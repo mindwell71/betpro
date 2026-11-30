@@ -5,7 +5,7 @@ import { BottomNav } from '@/components/bottom-nav';
 import { DesktopSidebar } from '@/components/desktop-sidebar';
 import { Footer } from '@/components/footer';
 import { BetSlipProvider } from '@/components/bet-slip/context';
-import { BetSlipPanel, BetSlipSheet, SlipBanner } from '@/components/bet-slip/bet-slip';
+import { BetSlipPanel, BetSlipSheet } from '@/components/bet-slip/bet-slip';
 import { getSports } from '@/lib/api';
 
 // Every page shows live sports data from the API, so render on each request.
@@ -42,7 +42,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </main>
             <BetSlipPanel />
           </div>
-          <SlipBanner />
           <BottomNav />
           <BetSlipSheet />
         </BetSlipProvider>

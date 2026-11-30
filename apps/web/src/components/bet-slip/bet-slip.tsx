@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Trash2, X, ReceiptText, ChevronUp } from 'lucide-react';
+import { Trash2, X, ReceiptText } from 'lucide-react';
 import { accumulatorOdds, formatOdds, potentialReturn } from '@betpro/shared';
 import { useBetSlip } from './context';
 
@@ -127,25 +127,6 @@ export function BetSlipSheet() {
       <div className="pb-safe absolute inset-x-0 bottom-0 h-[80vh] overflow-hidden rounded-t-3xl bg-white shadow-2xl">
         <SlipBody onClose={() => setOpen(false)} />
       </div>
-    </div>
-  );
-}
-
-/** Strip above the bottom navigation summarising the slip (mobile only). */
-export function SlipBanner() {
-  const { selections, setOpen } = useBetSlip();
-  const n = selections.length;
-  return (
-    // Extra bottom padding keeps the text clear of the raised bet-slip button in the nav.
-    <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 bg-brand-600 pb-5 lg:hidden">
-      {n === 0 ? (
-        <p className="py-2 text-center text-sm font-semibold text-white">Tap any odds to build your bet slip</p>
-      ) : (
-        <button onClick={() => setOpen(true)} className="flex w-full items-center justify-center gap-2 py-2 text-sm font-semibold text-white">
-          {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds(selections.map((s) => s.odds)))}
-          <ChevronUp className="size-4" aria-hidden />
-        </button>
-      )}
     </div>
   );
 }
