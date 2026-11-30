@@ -20,93 +20,90 @@ function toSlip(match: MatchSummary) {
   }));
 }
 
-function StatusLabel({ match }: { match: MatchSummary }) {
+function StatusLabel({ match, small = false }: { match: MatchSummary; small?: boolean }) {
+  const text = small ? 'text-xs' : 'text-sm';
   if (match.status === 'live') {
     return (
-      <span className="flex items-center gap-1.5 text-sm font-bold text-red-600">
+      <span className={`flex shrink-0 items-center gap-1.5 font-bold text-red-600 ${text}`}>
         <span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden /> LIVE
       </span>
     );
   }
-  return <KickoffTime iso={match.startsAt} className="text-sm font-semibold text-muted" />;
+  return <KickoffTime iso={match.startsAt} className={`shrink-0 font-semibold text-muted ${text}`} />;
 }
 
-/** Large card used in the "Top matches" carousel. */
+/** Compact card used in the "Top matches" carousel — kept short so it takes little screen height. */
 export function TopMatchCard({ match }: { match: MatchSummary }) {
   return (
-    <article className="w-[86vw] max-w-[340px] shrink-0 snap-start rounded-3xl border border-line bg-white p-4 sm:w-[340px]">
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-sm font-semibold">
+    <article className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl border border-line bg-white p-3 sm:w-[290px]">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="flex min-w-0 items-center gap-1 text-muted">
           <span aria-hidden>{sportEmoji(match.sport.icon)}</span>
-          {match.sport.name}
+          <span className="truncate">{match.competition.name}</span>
         </span>
-        <StatusLabel match={match} />
+        <StatusLabel match={match} small />
       </div>
-      <p className="mt-1 truncate text-xs text-muted">
-        {match.competition.countryName ? `${match.competition.countryName} · ` : ''}
-        {match.competition.name}
-      </p>
-      <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
-        <div className="flex flex-col items-center gap-2">
-          <TeamBadge name={match.home.name} logoUrl={match.home.logoUrl} />
-          <span className="line-clamp-2 font-bold">{match.home.name}</span>
+      <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <TeamBadge name={match.home.name} logoUrl={match.home.logoUrl} size={26} />
+          <span className="truncate text-sm font-bold">{match.home.name}</span>
         </div>
-        <span className="text-lg font-bold text-muted">
-          {match.score ? `${match.score.home} : ${match.score.away}` : 'VS'}
+        <span className="text-xs font-bold text-muted">
+          {match.score ? `${match.score.home}:${match.score.away}` : 'vs'}
         </span>
-        <div className="flex flex-col items-center gap-2">
-          <TeamBadge name={match.away.name} logoUrl={match.away.logoUrl} />
-          <span className="line-clamp-2 font-bold">{match.away.name}</span>
+        <div className="flex min-w-0 items-center justify-end gap-1.5">
+          <span className="truncate text-right text-sm font-bold">{match.away.name}</span>
+          <TeamBadge name={match.away.name} logoUrl={match.away.logoUrl} size={26} />
         </div>
       </div>
       {match.mainMarket ? (
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-2 grid grid-cols-3 gap-1.5">
           {toSlip(match).map((s) => (
-            <OddsButton key={s.selectionId} selection={s} />
+            <OddsButton key={s.selectionId} selection={s} size="sm" />
           ))}
         </div>
       ) : (
-        <p className="mt-4 rounded-xl bg-surface py-4 text-center text-sm text-muted">Odds not yet available</p>
+        <p className="mt-2 rounded-lg bg-surface py-2 text-center text-xs text-muted">Odds not yet available</p>
       )}
       {match.extraMarkets > 0 && (
-        <Link href={`/sports/${match.sport.slug}`} className="mt-3 flex items-center justify-center gap-1 text-sm font-semibold text-navy-800 hover:text-brand-600">
-          +{match.extraMarkets} more markets <ChevronRight className="size-4" aria-hidden />
+        <Link href={`/sports/${match.sport.slug}`} className="mt-1.5 flex items-center justify-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
+          +{match.extraMarkets} more markets <ChevronRight className="size-3.5" aria-hidden />
         </Link>
       )}
     </article>
   );
 }
 
-/** Compact row used in match lists. */
+/** Compact row used in match lists: teams on the left, odds on the same line to the right. */
 export function MatchRow({ match }: { match: MatchSummary }) {
   return (
-    <article className="bg-white px-4 py-3">
+    <article className="bg-white px-4 py-2">
       <div className="flex items-center justify-between gap-2 text-xs text-muted">
         <span className="truncate">
           <span aria-hidden>{sportEmoji(match.sport.icon)}</span> {match.competition.countryName ? `${match.competition.countryName} · ` : ''}
           {match.competition.name}
         </span>
-        <StatusLabel match={match} />
+        <StatusLabel match={match} small />
       </div>
-      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1 space-y-1">
-          <p className="flex items-center justify-between gap-2 font-semibold">
+      <div className="mt-1 flex items-center gap-3">
+        <div className="min-w-0 flex-1 text-sm font-semibold leading-snug">
+          <p className="flex items-center justify-between gap-2">
             <span className="truncate">{match.home.name}</span>
             {match.score && <span className="font-bold tabular-nums">{match.score.home}</span>}
           </p>
-          <p className="flex items-center justify-between gap-2 font-semibold">
+          <p className="flex items-center justify-between gap-2">
             <span className="truncate">{match.away.name}</span>
             {match.score && <span className="font-bold tabular-nums">{match.score.away}</span>}
           </p>
         </div>
         {match.mainMarket ? (
-          <div className="grid grid-cols-3 gap-2 sm:w-72">
+          <div className={`grid shrink-0 gap-1.5 ${match.mainMarket.selections.length === 3 ? 'w-[54%] grid-cols-3 sm:w-72' : 'w-[38%] grid-cols-2 sm:w-48'}`}>
             {toSlip(match).map((s) => (
-              <OddsButton key={s.selectionId} selection={s} compact />
+              <OddsButton key={s.selectionId} selection={s} size="sm" />
             ))}
           </div>
         ) : (
-          <p className="text-sm text-muted sm:w-72 sm:text-center">Odds not yet available</p>
+          <p className="shrink-0 text-xs text-muted">Odds soon</p>
         )}
       </div>
     </article>

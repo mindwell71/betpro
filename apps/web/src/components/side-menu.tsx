@@ -48,7 +48,7 @@ export function SideMenu({ sports }: { sports: Sport[] }) {
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button className="absolute inset-0 bg-navy-900/50" aria-label="Close menu" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-[82%] max-w-xs flex-col overflow-y-auto bg-white shadow-xl">
-            <div className="flex h-16 items-center justify-between border-b border-line px-4">
+            <div className="flex h-14 items-center justify-between border-b border-line px-4">
               <Logo />
               <button onClick={() => setOpen(false)} className="grid size-10 place-items-center rounded-lg hover:bg-surface" aria-label="Close menu">
                 <X className="size-6" />

@@ -98,7 +98,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
 export function BetSlipPanel() {
   return (
     <aside className="hidden lg:block">
-      <div className="sticky top-22 h-[calc(100vh-7rem)] overflow-hidden rounded-2xl border border-line bg-white">
+      <div className="sticky top-20 h-[calc(100vh-6.5rem)] overflow-hidden rounded-2xl border border-line bg-white">
         <SlipBody />
       </div>
     </aside>
