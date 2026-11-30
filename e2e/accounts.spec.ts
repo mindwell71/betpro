@@ -106,7 +106,7 @@ test('log in with phone + password, see the signed-in bet slip, and log out', as
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   if (isMobile) await page.getByRole('button', { name: /Open bet slip/ }).click();
   const slip = isMobile ? page.getByRole('dialog', { name: 'Bet slip' }) : page.locator('aside', { hasText: 'Bet slip' }).last();
-  await expect(slip.getByRole('button', { name: 'Betting opens soon' })).toBeDisabled();
+  await expect(slip.getByRole('button', { name: 'Place bet' })).toBeDisabled(); // no stake yet
   await page.goto('/deposit');
   await expect(page.getByRole('heading', { name: 'Deposits are coming soon' })).toBeVisible();
 

@@ -1,0 +1,359 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  and,
+  competitions,
+  desc,
+  eq,
+  events,
+  gte,
+  inArray,
+  lt,
+  markets,
+  selections,
+  sports,
+  sql,
+  syncRuns,
+  teams,
+  type DbHandle,
+} from '@betpro/db';
+import { DB } from '../db/db.module';
+import { APP_CONFIG, type AppConfig } from '../config';
+import { BettingService } from '../betting/betting.service';
+import { ApiFootballClient, mapStatus, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
+import { RequestBudget, type BudgetJob } from './budget';
+
+export const PROVIDER = 'api-football';
+export const API_FOOTBALL_CLIENT = Symbol('API_FOOTBALL_CLIENT');
+export type SyncJob = BudgetJob;
+
+/**
+ * Real fixtures, odds (pre-match and live) and results from API-Football into our catalogue,
+ * paced by the daily request budget; settles tickets as results arrive.
+ */
+@Injectable()
+export class SportsSyncService {
+  private readonly logger = new Logger('SportsSync');
+  readonly budget: RequestBudget;
+  private budgetLoaded = false;
+
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(API_FOOTBALL_CLIENT) private readonly client: ApiFootballClient | null,
+    @Inject(BettingService) private readonly betting: BettingService,
+  ) {
+    this.budget = new RequestBudget({ dailyLimit: config.API_FOOTBALL_DAILY_LIMIT, reserve: config.API_FOOTBALL_RESERVE, resetUtcHour: config.API_FOOTBALL_RESET_UTC_HOUR });
+  }
+
+  private get db() {
+    return this.handle.db;
+  }
+
+  get configured(): boolean {
+    return this.client !== null;
+  }
+
+  /** After a restart, count what each job already used since the last reset (02:00 CAT). */
+  private async loadBudget() {
+    if (this.budgetLoaded) return;
+    this.budgetLoaded = true;
+    const since = new Date(this.budget.currentDayStart());
+    const rows = await this.db
+      .select({ job: syncRuns.job, n: sql<number>`coalesce(sum(${syncRuns.requests}), 0)::int` })
+      .from(syncRuns)
+      .where(gte(syncRuns.startedAt, since))
+      .groupBy(syncRuns.job);
+    const known = new Set(this.budget.snapshot().jobs.map((j) => j.job as string));
+    for (const r of rows) if (r.n > 0 && known.has(r.job)) this.budget.record(r.job as BudgetJob, r.n);
+  }
+
+  /** Calls the API only if the job's budget allows it, and records the request. */
+  private async call<T>(job: BudgetJob, fn: (c: ApiFootballClient) => Promise<T>): Promise<T | null> {
+    if (!this.budget.allow(job)) return null;
+    const result = await fn(this.client!);
+    this.budget.record(job, 1, this.client!.remaining);
+    return result;
+  }
+
+  private wantedLeague(id: number) {
+    const leagues = this.config.API_FOOTBALL_LEAGUES;
+    return leagues.length === 0 || leagues.includes(id);
+  }
+
+  private dates(fromDay: number, toDay: number): string[] {
+    const out: string[] = [];
+    for (let d = fromDay; d <= toDay; d++) out.push(new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10));
+    return out;
+  }
+
+  private async footballId(): Promise<number> {
+    await this.db.insert(sports).values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 }).onConflictDoNothing();
+    const [s] = await this.db.select({ id: sports.id }).from(sports).where(eq(sports.slug, 'football'));
+    return s!.id;
+  }
+
+  /* ---------------- fixtures ---------------- */
+
+  async upsertFixture(f: AfFixture, sportId: number): Promise<number> {
+    const db = this.db;
+    const [comp] = await db
+      .insert(competitions)
+      .values({ sportId, name: f.league.name, countryName: f.league.country && f.league.country !== 'World' ? f.league.country : null, provider: PROVIDER, externalId: String(f.league.id) })
+      .onConflictDoUpdate({ target: [competitions.provider, competitions.externalId], set: { name: f.league.name } })
+      .returning({ id: competitions.id });
+    const team = async (t: AfFixture['teams']['home']) => {
+      const [row] = await db
+        .insert(teams)
+        .values({ sportId, name: t.name, logoUrl: t.logo, provider: PROVIDER, externalId: String(t.id) })
+        .onConflictDoUpdate({ target: [teams.provider, teams.externalId], set: { name: t.name, logoUrl: t.logo } })
+        .returning({ id: teams.id });
+      return row!.id;
+    };
+    const [homeId, awayId] = [await team(f.teams.home), await team(f.teams.away)];
+    const status = mapStatus(f.fixture.status.short);
+    const finished = status === 'finished';
+    const values = {
+      sportId,
+      competitionId: comp!.id,
+      homeTeamId: homeId,
+      awayTeamId: awayId,
+      startsAt: new Date(f.fixture.date),
+      status,
+      providerStatus: f.fixture.status.short.slice(0, 8),
+      elapsedMinutes: f.fixture.status.elapsed,
+      homeScore: f.goals.home,
+      awayScore: f.goals.away,
+      // Markets settle on the 90-minute score; for FT matches that equals the final goals.
+      regulationHomeScore: finished ? (f.score.fulltime.home ?? f.goals.home) : null,
+      regulationAwayScore: finished ? (f.score.fulltime.away ?? f.goals.away) : null,
+    };
+    const [ev] = await db
+      .insert(events)
+      .values({ ...values, provider: PROVIDER, externalId: String(f.fixture.id) })
+      .onConflictDoUpdate({ target: [events.provider, events.externalId], set: values })
+      .returning({ id: events.id });
+    if (status !== 'scheduled' && status !== 'live') {
+      // Over, cancelled or postponed: nothing more can be bet on.
+      await db.update(markets).set({ open: false }).where(eq(markets.eventId, ev!.id));
+    }
+    return ev!.id;
+  }
+
+  private async upsertFixtures(list: AfFixture[]) {
+    const sportId = await this.footballId();
+    let n = 0;
+    for (const f of list) {
+      if (!this.wantedLeague(f.league.id)) continue;
+      await this.upsertFixture(f, sportId);
+      n++;
+    }
+    return n;
+  }
+
+  /* ---------------- odds ---------------- */
+
+  private async writeMarkets(eventId: number, parsed: (ParsedMarket & { suspended?: string[] })[]) {
+    const db = this.db;
+    for (const m of parsed) {
+      const [market] = await db
+        .insert(markets)
+        .values({ eventId, key: m.key, name: m.name, isMain: m.isMain, open: true })
+        .onConflictDoUpdate({ target: [markets.eventId, markets.key], set: { name: m.name, isMain: m.isMain, open: true } })
+        .returning({ id: markets.id });
+      for (const s of m.selections) {
+        const open = !(m.suspended ?? []).includes(s.label);
+        await db
+          .insert(selections)
+          .values({ marketId: market!.id, label: s.label, name: s.name, odds: s.odds.toFixed(3), sortOrder: s.sortOrder, open })
+          .onConflictDoUpdate({ target: [selections.marketId, selections.label], set: { odds: s.odds.toFixed(3), name: s.name, open } });
+      }
+    }
+    // Markets the bookmaker no longer offers are closed (never left with stale prices).
+    const keys = parsed.map((m) => m.key);
+    await db
+      .update(markets)
+      .set({ open: false })
+      .where(and(eq(markets.eventId, eventId), keys.length ? sql`${markets.key} not in (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})` : undefined));
+  }
+
+  async applyOdds(item: AfOddsItem): Promise<boolean> {
+    const [ev] = await this.db
+      .select({ id: events.id, status: events.status })
+      .from(events)
+      .where(and(eq(events.provider, PROVIDER), eq(events.externalId, String(item.fixture.id))));
+    if (!ev || ev.status !== 'scheduled') return false;
+    const book = item.bookmakers.find((b) => b.id === this.config.API_FOOTBALL_BOOKMAKER) ?? item.bookmakers[0];
+    if (!book) return false;
+    const parsed = parseMarkets(book.bets);
+    await this.writeMarkets(ev.id, parsed);
+    return parsed.length > 0;
+  }
+
+  /** In-play prices for one match. Blocked/stopped matches have every market suspended. */
+  async applyLiveOdds(item: AfLiveOddsItem): Promise<boolean> {
+    const [ev] = await this.db
+      .select({ id: events.id, status: events.status })
+      .from(events)
+      .where(and(eq(events.provider, PROVIDER), eq(events.externalId, String(item.fixture.id))));
+    if (!ev) return false;
+    if (item.status?.blocked || item.status?.stopped || item.status?.finished) {
+      await this.db.update(markets).set({ open: false }).where(eq(markets.eventId, ev.id));
+      return false;
+    }
+    const parsed = parseLiveMarkets(item.odds);
+    await this.writeMarkets(ev.id, parsed);
+    // The same response carries the score and minute: update them too, for free.
+    const homeGoals = item.teams?.home?.goals;
+    const awayGoals = item.teams?.away?.goals;
+    await this.db
+      .update(events)
+      .set({
+        liveOddsUpdatedAt: new Date(),
+        ...(ev.status === 'scheduled' ? { status: 'live' as const } : {}),
+        ...(typeof homeGoals === 'number' && typeof awayGoals === 'number' ? { homeScore: homeGoals, awayScore: awayGoals } : {}),
+        ...(typeof item.fixture.status?.elapsed === 'number' ? { elapsedMinutes: item.fixture.status.elapsed } : {}),
+      })
+      .where(eq(events.id, ev.id));
+    return parsed.length > 0;
+  }
+
+  /* ---------------- jobs ---------------- */
+
+  private async run(job: SyncJob, work: () => Promise<Record<string, unknown>>) {
+    if (!this.client) return { skipped: 'API_FOOTBALL_KEY is not set' };
+    await this.loadBudget();
+    const before = this.client.requests;
+    const [row] = await this.db.insert(syncRuns).values({ job }).returning({ id: syncRuns.id });
+    try {
+      const summary = await work();
+      const used = this.client.requests - before;
+      await this.db
+        .update(syncRuns)
+        .set({ finishedAt: new Date(), ok: true, requests: used, summary: { ...summary, remaining: this.client.remaining } })
+        .where(eq(syncRuns.id, row!.id));
+      return summary;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`${job} sync failed: ${message}`);
+      await this.db.update(syncRuns).set({ finishedAt: new Date(), ok: false, requests: this.client.requests - before, error: message.slice(0, 500) }).where(eq(syncRuns.id, row!.id));
+      throw err;
+    }
+  }
+
+  /** Fixtures for today and the next API_FOOTBALL_DAYS_AHEAD days (1 request per day). */
+  syncFixtures() {
+    return this.run('fixtures', async () => {
+      let fixtures = 0;
+      for (const date of this.dates(0, this.config.API_FOOTBALL_DAYS_AHEAD)) {
+        const list = await this.call('fixtures', (c) => c.fixturesByDate(date));
+        if (!list) return { fixtures, budgetPaused: true };
+        fixtures += await this.upsertFixtures(list);
+      }
+      return { fixtures };
+    });
+  }
+
+  private async oddsForDates(job: 'odds_near' | 'odds_far', dates: string[]) {
+    let priced = 0;
+    let pages = 0;
+    for (const date of dates) {
+      for (let page = 1, total = 1; page <= total; page++) {
+        if (pages >= this.config.API_FOOTBALL_MAX_ODDS_PAGES) return { priced, pages, pageCap: true };
+        const res = await this.call(job, (c) => c.oddsByDate(date, this.config.API_FOOTBALL_BOOKMAKER, page));
+        if (!res) return { priced, pages, budgetPaused: true };
+        pages++;
+        total = res.totalPages;
+        for (const item of res.items) if (await this.applyOdds(item)) priced++;
+      }
+    }
+    return { priced, pages };
+  }
+
+  /** Pre-match odds for today and tomorrow (refreshed often). */
+  syncOddsNear() {
+    return this.run('odds_near', () => this.oddsForDates('odds_near', this.dates(0, 1)));
+  }
+
+  /** Pre-match odds for later days (refreshed less often). */
+  syncOddsFar() {
+    return this.run('odds_far', () => this.oddsForDates('odds_far', this.dates(2, this.config.API_FOOTBALL_DAYS_AHEAD)));
+  }
+
+  /** Live scores and minutes for every match in play (1 request). */
+  syncLiveScores() {
+    return this.run('live_scores', async () => {
+      const list = await this.call('live_scores', (c) => c.liveFixtures());
+      if (!list) return { budgetPaused: true };
+      return { live: await this.upsertFixtures(list) };
+    });
+  }
+
+  /** Live odds for every match in play (1 request). */
+  syncLiveOdds() {
+    return this.run('live_odds', async () => {
+      const items = await this.call('live_odds', (c) => c.liveOdds());
+      if (!items) return { budgetPaused: true };
+      let priced = 0;
+      for (const item of items) if (await this.applyLiveOdds(item)) priced++;
+      return { matches: items.length, priced };
+    });
+  }
+
+  /** Final results for matches that should be over, then settles tickets. */
+  syncResults() {
+    return this.run('results', async () => {
+      const due = await this.db
+        .select({ externalId: events.externalId })
+        .from(events)
+        .where(
+          and(
+            eq(events.provider, PROVIDER),
+            inArray(events.status, ['scheduled', 'live', 'postponed']),
+            lt(events.startsAt, new Date(Date.now() - 105 * 60_000)),
+            sql`${events.startsAt} > now() - interval '3 days'`,
+          ),
+        )
+        .orderBy(events.startsAt)
+        .limit(200);
+      const ids = due.map((d) => Number(d.externalId)).filter(Number.isInteger);
+      let results = 0;
+      for (let i = 0; i < ids.length; i += 20) {
+        const list = await this.call('results', (c) => c.fixturesByIds(ids.slice(i, i + 20)));
+        if (!list) break;
+        results += await this.upsertFixtures(list);
+      }
+      return { results, settled: await this.betting.settlePending() };
+    });
+  }
+
+  /** Status for the admin dashboard: recent runs and today's usage per job since 02:00 CAT. */
+  async status() {
+    await this.loadBudget();
+    const dayStart = new Date(this.budget.currentDayStart());
+    const [rows, usage] = await Promise.all([
+      this.db
+        .select({ job: syncRuns.job, startedAt: syncRuns.startedAt, finishedAt: syncRuns.finishedAt, ok: syncRuns.ok, requests: syncRuns.requests, summary: syncRuns.summary, error: syncRuns.error })
+        .from(syncRuns)
+        .orderBy(desc(syncRuns.id))
+        .limit(15),
+      this.db
+        .select({ job: syncRuns.job, requests: sql<number>`coalesce(sum(${syncRuns.requests}), 0)::int`, lastOkAt: sql<string | null>`max(${syncRuns.finishedAt}) filter (where ${syncRuns.ok})` })
+        .from(syncRuns)
+        .where(gte(syncRuns.startedAt, dayStart))
+        .groupBy(syncRuns.job),
+    ]);
+    const snap = this.budget.snapshot();
+    const byJob = new Map(usage.map((u) => [u.job, u]));
+    const usedToday = usage.reduce((a, u) => a + Number(u.requests), 0);
+    return {
+      configured: this.configured,
+      bookmaker: this.config.API_FOOTBALL_BOOKMAKER,
+      dailyLimit: this.config.API_FOOTBALL_DAILY_LIMIT,
+      usedToday,
+      dayStartedAt: snap.dayStartedAt,
+      nextResetAt: snap.nextResetAt,
+      jobs: snap.jobs.map((j) => ({ job: j.job, share: j.share, usedToday: Number(byJob.get(j.job)?.requests ?? 0), lastOkAt: byJob.get(j.job)?.lastOkAt ?? null })),
+      runs: rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
+    };
+  }
+}

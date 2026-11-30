@@ -32,6 +32,46 @@ const envSchema = z
     .transform((v) => v.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)),
   DEFAULT_PHONE_COUNTRY: z.string().length(2).toUpperCase().optional(),
 
+  /* API-Football (sports data). Without a key the sync worker stays idle. */
+  API_FOOTBALL_KEY: z.string().optional(),
+  API_FOOTBALL_BASE_URL: z.string().url().default('https://v3.football.api-sports.io'),
+  /** Bookmaker whose prices we take (8 = Bet365 in API-Football). */
+  API_FOOTBALL_BOOKMAKER: z.coerce.number().int().positive().default(8),
+  /** Optional comma-separated league ids to import (empty = all leagues that have odds). */
+  API_FOOTBALL_LEAGUES: z
+    .string()
+    .default('')
+    .transform((v) => v.split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0)),
+  API_FOOTBALL_DAYS_AHEAD: z.coerce.number().int().min(0).max(14).default(7),
+  API_FOOTBALL_MAX_ODDS_PAGES: z.coerce.number().int().min(1).max(500).default(150),
+  /** Daily quota of the plan (Mega = 75,000) and when it resets (00:00 UTC = 02:00 CAT). */
+  API_FOOTBALL_DAILY_LIMIT: z.coerce.number().int().min(100).default(75_000),
+  API_FOOTBALL_RESET_UTC_HOUR: z.coerce.number().int().min(0).max(23).default(0),
+  /** Never use the last N requests of the day. */
+  API_FOOTBALL_RESERVE: z.coerce.number().int().min(0).default(1_000),
+  /** Requests are spaced to stay under this per-minute rate. */
+  API_FOOTBALL_MAX_PER_MINUTE: z.coerce.number().int().min(1).default(450),
+  /* How often each job runs (see docs/SPORTS_DATA.md for the request budget). */
+  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(2).default(5),
+  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(5).default(10),
+  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(15).default(60),
+  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(5).default(30),
+  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(30).default(180),
+  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(5).default(30),
+
+  /* Live betting. */
+  LIVE_BETTING_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  /** Live bets are re-checked after this delay; refused if odds moved or the market closed. */
+  LIVE_BET_DELAY_SECONDS: z.coerce.number().min(0).max(30).default(5),
+  /** Live prices older than this are treated as suspended. */
+  LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(20),
+
+  /* Betting limits (US cents). */
+  BET_MIN_STAKE_CENTS: z.coerce.number().int().min(1).default(50),
+  BET_MAX_STAKE_CENTS: z.coerce.number().int().min(1).default(50_000),
+  BET_MAX_PAYOUT_CENTS: z.coerce.number().int().min(1).default(500_000),
+  BET_MAX_SELECTIONS: z.coerce.number().int().min(1).max(50).default(30),
+
   /** log = print codes to the server log (development only); memory = tests only. */
   SMS_PROVIDER: z.enum(['africastalking', 'twilio', 'log', 'memory']).default('log'),
   SMS_BRAND: z.string().min(1).max(20).default('BetPro'),

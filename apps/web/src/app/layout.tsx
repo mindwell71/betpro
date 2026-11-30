@@ -7,7 +7,8 @@ import { Footer } from '@/components/footer';
 import { BetSlipProvider } from '@/components/bet-slip/context';
 import { BetSlipPanel, BetSlipSheet } from '@/components/bet-slip/bet-slip';
 import { getSports } from '@/lib/api';
-import { getPlayer } from '@/lib/auth';
+import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import type { BetLimits } from '@/components/bet-slip/context';
 
 // Every page shows live sports data from the API, so render on each request.
 export const dynamic = 'force-dynamic';
@@ -27,14 +28,17 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [sports, player] = await Promise.all([getSports(), getPlayer()]);
+  const [sports, player, limits] = await Promise.all([getSports(), getPlayer(), apiCall<BetLimits>('/betting/limits')]);
+  const token = player ? await getToken() : undefined;
+  const wallet = token ? await apiCall<{ balanceCents: number }>('/wallet', { token }) : null;
+  const balanceCents = wallet?.ok ? wallet.data.balanceCents : null;
   const sportList = sports.ok ? sports.data : [];
 
   return (
     <html lang="en">
       <body>
-        <BetSlipProvider signedIn={Boolean(player)}>
-          <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} />
+        <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined}>
+          <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
             <DesktopSidebar sports={sportList} />
             <main className="min-h-[60vh] pb-48 lg:pb-0">

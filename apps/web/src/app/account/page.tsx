@@ -36,9 +36,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <ChevronRight className="size-5" aria-hidden />
         </Link>
       )}
-      <div className="rounded-3xl border border-dashed border-line bg-white p-5 text-sm text-muted">
-        <p className="font-semibold text-ink">Wallet and deposits are coming next</p>
-        <p className="mt-1">You will be able to add money and place bets once payments are connected.</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Link href="/wallet" className="rounded-2xl border border-line bg-white p-4 font-semibold hover:bg-surface">💰 Wallet</Link>
+        <Link href="/my-bets" className="rounded-2xl border border-line bg-white p-4 font-semibold hover:bg-surface">🎟️ My bets</Link>
       </div>
       <form action={logoutAction}>
         <button className="flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-white py-3 font-semibold hover:bg-surface"><LogOut className="size-5" /> Log out</button>

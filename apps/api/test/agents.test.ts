@@ -54,7 +54,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await handle.sql`truncate agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
+  await handle.sql`truncate sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
   sms.outbox.length = 0;
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
@@ -110,8 +110,8 @@ describe('referral links', () => {
     const stats = (await req('GET', '/api/v1/agent/stats?period=all_time', { token })).json();
     expect(stats.signups.value).toBe(2);
     expect(stats.unverifiedSignups.value).toBe(1);
-    expect(stats.deposited).toEqual({ value: 0, available: false });
-    expect(stats.ticketsPlayed).toEqual({ value: 0, available: false });
+    expect(stats.deposited).toEqual({ value: 0, available: true });
+    expect(stats.ticketsPlayed).toEqual({ value: 0, available: true });
 
     const customers = (await req('GET', '/api/v1/agent/customers?period=all_time', { token })).json();
     expect(customers.total).toBe(3);
@@ -171,7 +171,7 @@ describe('agent dashboard periods and privacy', () => {
     await player('+263771000010', AAA);
     const id = (await req('GET', '/api/v1/agent/customers?period=all_time', { token: a.token })).json().data[0].id;
     const mine = await req('GET', `/api/v1/agent/customers/${id}`, { token: a.token });
-    expect(mine.json()).toMatchObject({ id, tickets: [], ticketsAvailable: false });
+    expect(mine.json()).toMatchObject({ id, ticketsAvailable: true });
     expect((await req('GET', `/api/v1/agent/customers/${id}`, { token: b.token })).statusCode).toBe(404);
     const plain = await player('+263771000020');
     expect((await req('GET', '/api/v1/agent/stats', { token: plain })).statusCode).toBe(403);

@@ -91,6 +91,11 @@ export class AdminController {
     return this.admin.listPlayers(parse(playerQuery, query));
   }
 
+  @Get('players/:id')
+  player(@Param('id', ParseIntPipe) pid: number) {
+    return this.admin.getPlayer(pid);
+  }
+
   @Patch('players/:id')
   @Roles(...WRITE_ROLES)
   updatePlayer(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {

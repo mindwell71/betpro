@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { apiRequest, ApiError } from '@/lib/api';
 import { clearSession } from '@/lib/session';
+import { formatUsd } from '@/lib/money';
 
 const id = (n: number) => {
   if (!Number.isInteger(n) || n <= 0) throw new Error('Invalid id');
@@ -96,6 +97,60 @@ export async function setAgentPlan(agentId: number, form: FormData) {
   if (Object.values(body).some((v) => !Number.isFinite(v) || v < 0)) return;
   await apiRequest(`/agents/${id(agentId)}`, { method: 'PATCH', body });
   revalidatePath('/agents');
+}
+
+export type SimpleState = { error?: string; ok?: string };
+
+function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const issues = (err.body as { issues?: { message: string }[] } | undefined)?.issues;
+    return issues?.[0]?.message ?? err.message;
+  }
+  return fallback;
+}
+
+export async function voidTicketAction(ticketId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    await apiRequest(`/tickets/${id(ticketId)}/void`, { method: 'POST', body: { reason: String(form.get('reason') ?? '').slice(0, 200) } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not void the ticket') };
+  }
+  revalidatePath('/bets');
+  return { ok: 'Ticket voided and stake refunded.' };
+}
+
+export async function recordMoneyAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const type = String(form.get('type'));
+  if (!['deposit', 'credit', 'debit'].includes(type)) return { error: 'Choose a type' };
+  try {
+    const r = await apiRequest<{ duplicate: boolean; balanceCents: number }>(`/players/${id(playerId)}/wallet`, {
+      method: 'POST',
+      body: {
+        type,
+        amountUsd: Math.round(Number(form.get('amountUsd')) * 100) / 100,
+        note: String(form.get('note') ?? '').slice(0, 200),
+        requestId: String(form.get('requestId') ?? '').slice(0, 64),
+      },
+    });
+    revalidatePath(`/users/${playerId}`);
+    return { ok: r.duplicate ? 'Already recorded.' : `Saved. New balance ${formatUsd(r.balanceCents)}.` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save') };
+  }
+}
+
+const SYNC_JOBS = ['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results'] as const;
+
+export async function runSyncAction(job: (typeof SYNC_JOBS)[number]): Promise<void> {
+  if (!SYNC_JOBS.includes(job)) return;
+  try {
+    await apiRequest(`/sync/${job}`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/');
 }
 
 export type PasswordState = { error?: string; ok?: boolean };

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Activity, CalendarClock, Radio, Star, Trophy, Store, ShieldCheck, Users, UserPlus } from 'lucide-react';
-import { apiRequest, type AuditRow, type Paged, type Stats } from '@/lib/api';
+import { apiRequest, canWrite, type AuditRow, type Me, type Paged, type Stats } from '@/lib/api';
+import { SyncPanel, type SyncStatus } from './sync-panel';
 import { Card, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 
@@ -16,7 +17,13 @@ async function health(): Promise<{ status: string; db: string } | null> {
 }
 
 export default async function Dashboard() {
-  const [stats, audit, h] = await Promise.all([apiRequest<Stats>('/stats'), apiRequest<Paged<AuditRow>>('/audit?pageSize=6'), health()]);
+  const [stats, audit, h, sync, me] = await Promise.all([
+    apiRequest<Stats>('/stats'),
+    apiRequest<Paged<AuditRow>>('/audit?pageSize=6'),
+    health(),
+    apiRequest<SyncStatus>('/sync'),
+    apiRequest<Me>('/me'),
+  ]);
   const tiles = [
     { label: 'Live now', value: stats.events.live, icon: Radio, tone: 'text-red-600 bg-red-50', href: '/matches?status=live' },
     { label: 'Upcoming matches', value: stats.events.scheduled, icon: CalendarClock, tone: 'text-blue-600 bg-blue-50', href: '/matches?status=scheduled' },
@@ -47,15 +54,16 @@ export default async function Dashboard() {
       </div>
 
       <div className="mt-5 grid gap-4 lg:grid-cols-3">
+        <SyncPanel s={sync} writable={canWrite(me.role)} />
         <Card className="p-4">
           <h2 className="font-bold">System status</h2>
           <ul className="mt-3 space-y-2 text-sm">
             <li className="flex justify-between"><span>API</span><span className={up ? 'font-semibold text-green-700' : 'font-semibold text-red-600'}>{h ? (up ? 'Online' : 'Degraded') : 'Unreachable'}</span></li>
             <li className="flex justify-between"><span>Database</span><span className={h?.db === 'up' ? 'font-semibold text-green-700' : 'font-semibold text-red-600'}>{h?.db === 'up' ? 'Online' : 'Down'}</span></li>
-            <li className="flex justify-between"><span>Sports data feed</span><span className="font-semibold text-amber-700">Not connected</span></li>
+            <li className="flex justify-between"><span>Sports data feed</span><span className={`font-semibold ${sync.configured ? 'text-green-700' : 'text-amber-700'}`}>{sync.configured ? 'Connected' : 'Not connected'}</span></li>
             <li className="flex justify-between"><span>Active admins</span><span className="font-semibold">{stats.activeAdmins}</span></li>
           </ul>
-          <p className="mt-3 flex items-start gap-1.5 text-xs text-muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Fixtures and odds appear automatically once the data provider is connected (Phase 3).</p>
+          <p className="mt-3 flex items-start gap-1.5 text-xs text-muted"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Fixtures, odds and results are imported automatically by the worker.</p>
         </Card>
 
         <Card className="lg:col-span-2">

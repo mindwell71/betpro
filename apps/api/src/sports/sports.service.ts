@@ -19,13 +19,17 @@ import {
 } from '@betpro/db';
 import type { Competition, MatchListQuery, MatchSummary, Market, Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
+import { APP_CONFIG, type AppConfig } from '../config';
 
 /** Events whose kickoff is older than this are no longer listed as "upcoming". */
 const UPCOMING_GRACE_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class SportsService {
-  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   private get db() {
     return this.handle.db;
@@ -96,6 +100,8 @@ export class SportsService {
         homeScore: events.homeScore,
         awayScore: events.awayScore,
         featured: events.featured,
+        elapsedMinutes: events.elapsedMinutes,
+        liveOddsUpdatedAt: events.liveOddsUpdatedAt,
         sportSlug: sports.slug,
         sportName: sports.name,
         sportIcon: sports.icon,
@@ -164,8 +170,11 @@ export class SportsService {
     }
     const marketCount = new Map(countRows.map((r) => [r.eventId, Number(r.n)]));
 
+    const maxAge = this.config.LIVE_ODDS_MAX_AGE_SECONDS * 1000;
     return rows.map((r) => {
-      const main = mainByEvent.get(r.id) ?? null;
+      // Live matches only show prices that are fresh and actually bettable; otherwise "suspended".
+      const liveFresh = r.status !== 'live' || (this.config.LIVE_BETTING_ENABLED && r.liveOddsUpdatedAt !== null && Date.now() - r.liveOddsUpdatedAt.getTime() <= maxAge);
+      const main = liveFresh ? (mainByEvent.get(r.id) ?? null) : null;
       const total = marketCount.get(r.id) ?? 0;
       return {
         id: r.id,
@@ -177,6 +186,7 @@ export class SportsService {
         status: r.status,
         score: r.homeScore !== null && r.awayScore !== null ? { home: r.homeScore, away: r.awayScore } : null,
         featured: r.featured,
+        minute: r.status === 'live' ? r.elapsedMinutes : null,
         mainMarket: main,
         extraMarkets: Math.max(0, total - (main ? 1 : 0)),
       };

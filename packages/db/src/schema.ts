@@ -102,6 +102,15 @@ export const events = pgTable(
     status: eventStatus('status').notNull().default('scheduled'),
     homeScore: smallint('home_score'),
     awayScore: smallint('away_score'),
+    /** Score after regular time (90 min) — what markets settle on, even after extra time. */
+    regulationHomeScore: smallint('regulation_home_score'),
+    regulationAwayScore: smallint('regulation_away_score'),
+    /** Provider's raw status code (e.g. NS, 1H, FT, PST) for staff and debugging. */
+    providerStatus: varchar('provider_status', { length: 8 }),
+    /** Minute of play while live (from the provider). */
+    elapsedMinutes: smallint('elapsed_minutes'),
+    /** When live odds were last refreshed; live bets are only accepted on fresh prices. */
+    liveOddsUpdatedAt: timestamp('live_odds_updated_at', { withTimezone: true }),
     featured: boolean('featured').notNull().default(false),
     provider: varchar('provider', { length: 40 }),
     externalId: varchar('external_id', { length: 80 }),
@@ -147,7 +156,11 @@ export const selections = pgTable(
     open: boolean('open').notNull().default(true),
     ...timestamps,
   },
-  (t) => [index("selections_market_idx").on(t.marketId), check("selections_odds_min", sql`${t.odds} >= 1`)],
+  (t) => [
+    index('selections_market_idx').on(t.marketId),
+    uniqueIndex('selections_market_label_uq').on(t.marketId, t.label),
+    check('selections_odds_min', sql`${t.odds} >= 1`),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -350,4 +363,158 @@ export const agentCommissions = pgTable(
     index('agent_commissions_agent_idx').on(t.agentId, t.createdAt),
     check('agent_commissions_amount_nonneg', sql`${t.amountCents} >= 0 and ${t.baseAmountCents} >= 0`),
   ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Wallet: double-entry ledger (US cents)                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * player: a player's spendable balance (never negative).
+ * house: the operator's book (receives stakes, pays winnings) — may go negative.
+ * cash_in: where staff-recorded deposits come from (and future payment-provider deposits).
+ * adjustments: corrections made by staff.
+ */
+export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments']);
+
+export const walletAccounts = pgTable(
+  'wallet_accounts',
+  {
+    id: serial('id').primaryKey(),
+    kind: walletAccountKind('kind').notNull(),
+    /** Set for player accounts only. */
+    userId: integer('user_id').references(() => users.id, { onDelete: 'restrict' }),
+    currency: varchar('currency', { length: 3 }).notNull().default('USD'),
+    balanceCents: bigint('balance_cents', { mode: 'number' }).notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('wallet_accounts_user_uq').on(t.userId),
+    uniqueIndex('wallet_accounts_system_uq').on(t.kind).where(sql`${t.userId} is null`),
+    check('wallet_player_nonneg', sql`${t.kind} <> 'player' or ${t.balanceCents} >= 0`),
+    check('wallet_player_has_user', sql`(${t.kind} = 'player') = (${t.userId} is not null)`),
+  ],
+);
+
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment']);
+
+/** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
+export const ledgerTransactions = pgTable(
+  'ledger_transactions',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    kind: ledgerTxnKind('kind').notNull(),
+    reference: varchar('reference', { length: 100 }).notNull().unique(),
+    description: varchar('description', { length: 200 }),
+    /** Staff member who made it (deposits recorded by staff, adjustments). */
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('ledger_txn_created_idx').on(t.createdAt)],
+);
+
+/** The legs of a transaction; the amounts of one transaction always add up to zero. */
+export const ledgerEntries = pgTable(
+  'ledger_entries',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    transactionId: bigint('transaction_id', { mode: 'number' })
+      .notNull()
+      .references(() => ledgerTransactions.id, { onDelete: 'restrict' }),
+    accountId: integer('account_id')
+      .notNull()
+      .references(() => walletAccounts.id, { onDelete: 'restrict' }),
+    /** Positive = money into the account, negative = out of it. */
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    balanceAfterCents: bigint('balance_after_cents', { mode: 'number' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('ledger_entries_account_idx').on(t.accountId, t.id),
+    index('ledger_entries_txn_idx').on(t.transactionId),
+    check('ledger_entry_nonzero', sql`${t.amountCents} <> 0`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Betting                                                             */
+/* ------------------------------------------------------------------ */
+
+export const ticketStatus = pgEnum('ticket_status', ['open', 'won', 'lost', 'void']);
+export const selectionResult = pgEnum('selection_result', ['pending', 'won', 'lost', 'void']);
+
+export const tickets = pgTable(
+  'tickets',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
+    /** Combined odds × 1000 at placement (e.g. 2.300 × 3.400 = 7820). */
+    totalOddsMilli: bigint('total_odds_milli', { mode: 'number' }).notNull(),
+    potentialPayoutCents: bigint('potential_payout_cents', { mode: 'number' }).notNull(),
+    status: ticketStatus('status').notNull().default('open'),
+    payoutCents: bigint('payout_cents', { mode: 'number' }),
+    placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+    /** Why a ticket was voided by staff, if it was. */
+    voidReason: varchar('void_reason', { length: 200 }),
+    /** Random id sent by the bet slip so a double-tap can never place the same ticket twice. */
+    clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('tickets_client_request_uq').on(t.userId, t.clientRequestId),
+    index('tickets_user_idx').on(t.userId, t.placedAt),
+    index('tickets_status_idx').on(t.status),
+    check('tickets_stake_pos', sql`${t.stakeCents} > 0`),
+  ],
+);
+
+export const ticketSelections = pgTable(
+  'ticket_selections',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    ticketId: bigint('ticket_id', { mode: 'number' })
+      .notNull()
+      .references(() => tickets.id, { onDelete: 'cascade' }),
+    selectionId: integer('selection_id')
+      .notNull()
+      .references(() => selections.id, { onDelete: 'restrict' }),
+    eventId: integer('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'restrict' }),
+    /** Odds × 1000 locked at placement. */
+    oddsMilli: integer('odds_milli').notNull(),
+    /** Snapshots so the ticket reads the same forever. */
+    eventName: varchar('event_name', { length: 260 }).notNull(),
+    marketName: varchar('market_name', { length: 120 }).notNull(),
+    selectionName: varchar('selection_name', { length: 120 }).notNull(),
+    result: selectionResult('result').notNull().default('pending'),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('ticket_selections_ticket_idx').on(t.ticketId),
+    index('ticket_selections_event_idx').on(t.eventId, t.result),
+    uniqueIndex('ticket_selections_one_per_event').on(t.ticketId, t.eventId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Sports-data sync bookkeeping                                        */
+/* ------------------------------------------------------------------ */
+
+export const syncRuns = pgTable(
+  'sync_runs',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    job: varchar('job', { length: 40 }).notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    ok: boolean('ok'),
+    requests: integer('requests').notNull().default(0),
+    summary: jsonb('summary'),
+    error: text('error'),
+  },
+  (t) => [index('sync_runs_job_idx').on(t.job, t.startedAt)],
 );

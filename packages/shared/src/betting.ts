@@ -1,0 +1,89 @@
+/**
+ * Betting maths and settlement rules, shared by the API and the website.
+ *
+ * Odds are integers × 1000 ("milli-odds": 2.30 → 2300) and money is integer US cents, so all
+ * calculations are exact. Payouts are always rounded DOWN to the cent.
+ */
+
+export const toOddsMilli = (odds: number): number => Math.round(odds * 1000);
+export const fromOddsMilli = (milli: number): number => milli / 1000;
+
+/** stake × odds₁ × odds₂ … rounded down to the cent (exact, using BigInt). */
+export function payoutCents(stakeCents: number, oddsMilli: readonly number[]): number {
+  if (!Number.isSafeInteger(stakeCents) || stakeCents <= 0) return 0;
+  let num = BigInt(stakeCents);
+  let den = 1n;
+  for (const o of oddsMilli) {
+    if (!Number.isInteger(o) || o < 1000) throw new RangeError(`Invalid odds: ${o}`);
+    num *= BigInt(o);
+    den *= 1000n;
+  }
+  return Number(num / den);
+}
+
+/** Combined odds × 1000, rounded down (for display/storage). */
+export function combinedOddsMilli(oddsMilli: readonly number[]): number {
+  if (oddsMilli.length === 0) return 1000;
+  let num = 1n;
+  for (const o of oddsMilli) num *= BigInt(o);
+  return Number(num / 1000n ** BigInt(oddsMilli.length - 1));
+}
+
+/* ---------------- settlement ---------------- */
+
+export type SelectionOutcome = 'won' | 'lost' | 'void';
+
+/** Market keys the platform offers. Selections are identified by their label within a market. */
+export const MARKETS = {
+  '1x2': { name: 'Match result', labels: ['1', 'X', '2'] },
+  over_under_2_5: { name: 'Total goals 2.5', labels: ['Over', 'Under'] },
+  btts: { name: 'Both teams to score', labels: ['Yes', 'No'] },
+} as const;
+export type MarketKey = keyof typeof MARKETS;
+
+/**
+ * Result of one selection from the score after regular time (90 minutes + stoppage).
+ * Extra time and penalties do not count, as is standard for these markets.
+ */
+export function settleSelection(marketKey: string, label: string, home: number, away: number): SelectionOutcome {
+  switch (marketKey) {
+    case '1x2': {
+      const result = home > away ? '1' : home < away ? '2' : 'X';
+      return label === result ? 'won' : MARKETS['1x2'].labels.includes(label as '1') ? 'lost' : 'void';
+    }
+    case 'over_under_2_5': {
+      const over = home + away > 2.5;
+      if (label === 'Over') return over ? 'won' : 'lost';
+      if (label === 'Under') return over ? 'lost' : 'won';
+      return 'void';
+    }
+    case 'btts': {
+      const both = home > 0 && away > 0;
+      if (label === 'Yes') return both ? 'won' : 'lost';
+      if (label === 'No') return both ? 'lost' : 'won';
+      return 'void';
+    }
+    default:
+      // A market we don't know how to settle is never guessed: it is voided (stake returned).
+      return 'void';
+  }
+}
+
+export type TicketOutcome =
+  | { status: 'open' }
+  | { status: 'lost'; payoutCents: 0 }
+  | { status: 'won'; payoutCents: number }
+  | { status: 'void'; payoutCents: number };
+
+/**
+ * A ticket is lost as soon as one selection loses; open while any selection is pending;
+ * otherwise it pays stake × the odds of the winning selections (void selections count as 1.00).
+ * If every selection is void the stake is returned.
+ */
+export function evaluateTicket(stakeCents: number, legs: readonly { result: 'pending' | SelectionOutcome; oddsMilli: number }[]): TicketOutcome {
+  if (legs.some((l) => l.result === 'lost')) return { status: 'lost', payoutCents: 0 };
+  if (legs.some((l) => l.result === 'pending')) return { status: 'open' };
+  const won = legs.filter((l) => l.result === 'won').map((l) => l.oddsMilli);
+  if (won.length === 0) return { status: 'void', payoutCents: stakeCents };
+  return { status: 'won', payoutCents: payoutCents(stakeCents, won) };
+}

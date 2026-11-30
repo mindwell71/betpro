@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, Ticket } from 'lucide-react';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { TicketCard, type TicketView } from '@/components/ticket-card';
 
 export const metadata = { title: 'Customer tickets' };
 
-interface CustomerDetail { id: number; name: string | null; maskedPhone: string; countryCode: string; verified: boolean; status: string; joinedAt: string; tickets: unknown[]; ticketsAvailable: boolean }
+interface CustomerDetail { id: number; name: string | null; maskedPhone: string; countryCode: string; verified: boolean; status: string; joinedAt: string; ticketsAvailable: boolean }
 
 export default async function CustomerTickets({ params }: { params: Promise<{ id: string }> }) {
   const player = await getPlayer();
@@ -13,8 +14,13 @@ export default async function CustomerTickets({ params }: { params: Promise<{ id
   if (!player.isAgent) redirect('/account');
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
-  const r = await apiCall<CustomerDetail>(`/agent/customers/${id}`, { token: (await getToken())! });
+  const token = (await getToken())!;
+  const [r, tix] = await Promise.all([
+    apiCall<CustomerDetail>(`/agent/customers/${id}`, { token }),
+    apiCall<{ data: TicketView[]; total: number }>(`/agent/customers/${id}/tickets?pageSize=50`, { token }),
+  ]);
   if (!r.ok) notFound();
+  const tickets = tix.ok ? tix.data.data : [];
   const c = r.data;
   const names = new Intl.DisplayNames(['en'], { type: 'region' });
   return (
@@ -27,15 +33,17 @@ export default async function CustomerTickets({ params }: { params: Promise<{ id
         </p>
         <p className="mt-2 text-sm">{c.verified ? <span className="font-semibold text-green-700">Phone verified</span> : <span className="font-semibold text-amber-700">Not verified yet</span>}</p>
       </section>
-      <section className="rounded-3xl border border-line bg-white">
-        <h2 className="border-b border-line px-4 py-3 font-bold">Tickets</h2>
-        <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-          <span className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-600"><Ticket className="size-6" aria-hidden /></span>
-          <p className="font-semibold">No tickets yet</p>
-          <p className="max-w-sm text-sm text-muted">
-            {c.ticketsAvailable ? 'This customer has not placed any bets yet.' : 'Betting opens soon. Every ticket this customer plays will appear here with its stake, odds and result.'}
-          </p>
-        </div>
+      <section className="space-y-3">
+        <h2 className="font-bold">Tickets {tix.ok && <span className="text-sm font-normal text-muted">({tix.data.total})</span>}</h2>
+        {tickets.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-3xl border border-line bg-white px-6 py-10 text-center">
+            <span className="grid size-12 place-items-center rounded-full bg-brand-50 text-brand-600"><Ticket className="size-6" aria-hidden /></span>
+            <p className="font-semibold">No tickets yet</p>
+            <p className="max-w-sm text-sm text-muted">Every ticket this customer plays will appear here with its stake, odds and result.</p>
+          </div>
+        ) : (
+          tickets.map((t) => <TicketCard key={t.id} t={t} />)
+        )}
       </section>
     </div>
   );

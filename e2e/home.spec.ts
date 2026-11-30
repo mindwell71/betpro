@@ -75,7 +75,7 @@ test.describe('with fixtures', () => {
     await expect(slip).toContainText('Demo City');
     await expect(slip).toContainText('Multiple (2 legs)');
     await expect(slip).toContainText('11.89');
-    await slip.getByPlaceholder('0.00').fill('10');
+    await slip.getByPlaceholder(/Min/).fill('10');
     await expect(slip).toContainText('118.90');
     await expect(slip.getByRole('link', { name: 'Log in to place bet' })).toBeVisible();
 

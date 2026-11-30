@@ -43,6 +43,27 @@
       "when": 1796060643267,
       "tag": "0005_drop_single_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796062129142,
+      "tag": "0006_wallet_betting",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796062176133,
+      "tag": "0007_betting_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796063167034,
+      "tag": "0008_live_betting",
+      "breakpoints": true
     }
   ]
 }

@@ -25,7 +25,7 @@ function StatusLabel({ match, small = false }: { match: MatchSummary; small?: bo
   if (match.status === 'live') {
     return (
       <span className={`flex shrink-0 items-center gap-1.5 font-bold text-red-600 ${text}`}>
-        <span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden /> LIVE
+        <span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden /> LIVE{match.minute ? ` ${match.minute}'` : ''}
       </span>
     );
   }
@@ -63,7 +63,7 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
           ))}
         </div>
       ) : (
-        <p className="mt-2 rounded-lg bg-surface py-2 text-center text-xs text-muted">Odds not yet available</p>
+        <p className="mt-2 rounded-lg bg-surface py-2 text-center text-xs text-muted">{match.status === 'live' ? 'Odds suspended' : 'Odds not yet available'}</p>
       )}
       {match.extraMarkets > 0 && (
         <Link href={`/sports/${match.sport.slug}`} className="mt-1.5 flex items-center justify-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
@@ -103,7 +103,7 @@ export function MatchRow({ match }: { match: MatchSummary }) {
             ))}
           </div>
         ) : (
-          <p className="shrink-0 text-xs text-muted">Odds soon</p>
+          <p className="shrink-0 text-xs text-muted">{match.status === 'live' ? 'Odds suspended' : 'Odds soon'}</p>
         )}
       </div>
     </article>

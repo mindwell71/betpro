@@ -5,6 +5,7 @@ import { sportEmoji } from '@/lib/sports';
 import { SportChips } from '@/components/sport-chips';
 import { MatchList } from '@/components/match-card';
 import { EmptyState } from '@/components/empty-state';
+import { AutoRefresh } from '@/components/auto-refresh';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,7 @@ export default async function SportPage({ params, searchParams }: Props) {
 
   return (
     <div className="space-y-4">
+      <AutoRefresh seconds={status === 'live' ? 8 : 60} />
       <SportChips sports={sports.ok ? sports.data : []} active={slug} />
       <h1 className="flex items-center gap-2 px-4 text-2xl font-bold lg:px-0">
         <span aria-hidden>{sport ? sportEmoji(sport.icon) : '🏆'}</span>

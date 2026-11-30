@@ -1,0 +1,66 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ChevronLeft } from 'lucide-react';
+import { apiRequest, ApiError, canWrite, type AdminPlayer, type Me } from '@/lib/api';
+import { formatUsd } from '@/lib/money';
+import { Card, PageHeader } from '@/components/ui';
+import { LocalTime } from '@/components/local-time';
+import { MoneyForm } from './money-form';
+
+export const metadata = { title: 'Player' };
+
+interface Entry { id: number; amountCents: number; balanceAfterCents: number; createdAt: string; kind: string; description: string | null }
+
+export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!/^\d{1,9}$/.test(id)) notFound();
+  let wallet: { balanceCents: number; history: { data: Entry[]; total: number } };
+  try {
+    wallet = await apiRequest(`/players/${id}/wallet?pageSize=30`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) notFound();
+    throw err;
+  }
+  const [me, player] = await Promise.all([apiRequest<Me>('/me'), apiRequest<AdminPlayer>(`/players/${id}`)]);
+  const writable = canWrite(me.role);
+
+  return (
+    <>
+      <Link href="/users" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink"><ChevronLeft className="size-4" /> Players</Link>
+      <PageHeader title={player.fullName ?? `Player #${id}`} subtitle={`${player.phone} · ${player.status}`}>
+        <Link href={`/bets?player=${id}`} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">View tickets</Link>
+      </PageHeader>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="p-4">
+          <p className="text-sm text-muted">Balance</p>
+          <p className="text-3xl font-black tabular-nums">{formatUsd(wallet.balanceCents)}</p>
+          {writable && player.status === 'active' && (
+            <div className="mt-4 border-t border-line pt-4">
+              <h2 className="mb-2 font-bold">Record money</h2>
+              <MoneyForm playerId={Number(id)} />
+            </div>
+          )}
+        </Card>
+        <Card className="overflow-hidden lg:col-span-2">
+          <h2 className="border-b border-line px-4 py-3 font-bold">Wallet history <span className="text-sm font-normal text-muted">({wallet.history.total})</span></h2>
+          {wallet.history.data.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-muted">No transactions yet.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <tbody className="divide-y divide-line">
+                {wallet.history.data.map((e) => (
+                  <tr key={e.id}>
+                    <td className="whitespace-nowrap px-4 py-2 text-xs text-muted"><LocalTime iso={e.createdAt} /></td>
+                    <td className="px-4 py-2"><span className="font-semibold capitalize">{e.kind}</span> <span className="text-xs text-muted">{e.description}</span></td>
+                    <td className={`px-4 py-2 text-right font-semibold tabular-nums ${e.amountCents > 0 ? 'text-green-700' : ''}`}>{e.amountCents > 0 ? '+' : '−'}{formatUsd(Math.abs(e.amountCents))}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums text-muted">{formatUsd(e.balanceAfterCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}

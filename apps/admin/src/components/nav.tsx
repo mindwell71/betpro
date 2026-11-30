@@ -13,10 +13,10 @@ const MAIN = [
   { href: '/competitions', label: 'Leagues', icon: BarChart3 },
   { href: '/users', label: 'Players', icon: Users },
   { href: '/agents', label: 'Agents', icon: Handshake },
+  { href: '/bets', label: 'Bets', icon: ReceiptText },
   { href: '/audit', label: 'Audit log', icon: History },
 ];
 const LATER = [
-  { href: '/bets', label: 'Bets', icon: ReceiptText },
   { href: '/payments', label: 'Payments', icon: CreditCard },
 ];
 

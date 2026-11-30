@@ -1,27 +1,64 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { Trash2, X, ReceiptText } from 'lucide-react';
-import { accumulatorOdds, formatOdds, potentialReturn } from '@betpro/shared';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, useTransition } from 'react';
+import { CheckCircle2, ReceiptText, Trash2, X } from 'lucide-react';
+import { accumulatorOdds, formatOdds, formatUsd, payoutCents, toOddsMilli } from '@betpro/shared';
+import { placeBetAction } from '@/app/bets/actions';
 import { useBetSlip } from './context';
 
+const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 function SlipBody({ onClose }: { onClose?: () => void }) {
-  const { selections, remove, clear, signedIn } = useBetSlip();
+  const { selections, remove, clear, signedIn, balanceCents, limits, updateOdds } = useBetSlip();
+  const router = useRouter();
   const [stake, setStake] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<{ ticketId: number; stakeCents: number; potentialPayoutCents: number } | null>(null);
+  const [pending, start] = useTransition();
+  // One id per attempt: a double tap or retry of the same attempt can never place two tickets.
+  const [requestId, setRequestId] = useState(newRequestId);
 
   const totalOdds = accumulatorOdds(selections.map((s) => s.odds));
-  const stakeNum = Number(stake);
-  const returns = potentialReturn(stakeNum, totalOdds);
+  const stakeCents = Math.round(Number(stake) * 100);
+  const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
+  const returns = validStake && selections.length ? payoutCents(stakeCents, selections.map((s) => toOddsMilli(s.odds))) : 0;
+
+  let problem: string | null = null;
+  if (validStake && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
+  else if (stakeCents > limits.maxStakeCents) problem = `Maximum stake is ${formatUsd(limits.maxStakeCents)}`;
+  else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
+  else if (balanceCents !== null && validStake && stakeCents > balanceCents) problem = 'Your balance is too low for this stake';
+
+  const placeBet = () => {
+    setError(null);
+    start(async () => {
+      const r = await placeBetAction({ selections: selections.map((s) => ({ selectionId: s.selectionId, odds: s.odds })), stake: stakeCents / 100, clientRequestId: requestId });
+      if (r.ok) {
+        setPlaced({ ticketId: r.ticketId, stakeCents: r.stakeCents, potentialPayoutCents: r.potentialPayoutCents });
+        clear();
+        setStake('');
+        setRequestId(newRequestId());
+        router.refresh(); // updates the balance in the header
+        return;
+      }
+      if (r.needsLogin) {
+        router.push('/login');
+        return;
+      }
+      if (r.reason === 'odds_changed' && r.changes) updateOdds(r.changes);
+      setError(r.message);
+      setRequestId(newRequestId());
+    });
+  };
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <ReceiptText className="size-5 text-brand-600" aria-hidden />
         <h2 className="text-lg font-bold">Bet slip</h2>
-        {selections.length > 0 && (
-          <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">{selections.length}</span>
-        )}
+        {selections.length > 0 && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">{selections.length}</span>}
         <div className="ml-auto flex items-center gap-1">
           {selections.length > 0 && (
             <button onClick={clear} className="rounded-lg px-2 py-1 text-sm font-semibold text-muted hover:bg-surface hover:text-ink">
@@ -36,7 +73,18 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
-      {selections.length === 0 ? (
+      {placed && selections.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" role="status">
+          <CheckCircle2 className="size-12 text-green-600" aria-hidden />
+          <p className="text-lg font-bold">Bet placed!</p>
+          <p className="text-sm text-muted">
+            Ticket #{placed.ticketId} · stake {formatUsd(placed.stakeCents)} · potential win {formatUsd(placed.potentialPayoutCents)}
+          </p>
+          <Link href="/my-bets" onClick={onClose} className="mt-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white">
+            View my bets
+          </Link>
+        </div>
+      ) : selections.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
           <span className="grid size-14 place-items-center rounded-full bg-brand-50 text-brand-600">
             <ReceiptText className="size-7" aria-hidden />
@@ -62,27 +110,36 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             ))}
           </ul>
           <div className="space-y-3 border-t border-line bg-surface/60 p-4">
+            {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
             <div className="flex justify-between text-sm">
               <span className="text-muted">{selections.length > 1 ? `Multiple (${selections.length} legs)` : 'Single'} · Total odds</span>
               <span className="font-bold tabular-nums">{formatOdds(totalOdds)}</span>
             </div>
             <label className="block">
-              <span className="text-sm font-semibold">Stake</span>
+              <span className="flex justify-between text-sm font-semibold">
+                Stake ($)
+                {signedIn && balanceCents !== null && <span className="font-normal text-muted">Balance {formatUsd(balanceCents)}</span>}
+              </span>
               <input
                 inputMode="decimal"
                 value={stake}
                 onChange={(e) => setStake(e.target.value.replace(/[^0-9.]/g, '').slice(0, 10))}
-                placeholder="0.00"
+                placeholder={`Min ${formatUsd(limits.minStakeCents)}`}
                 className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-lg font-semibold tabular-nums outline-none focus:border-brand-500"
               />
             </label>
             <div className="flex justify-between">
-              <span className="text-muted">Potential return</span>
-              <span className="text-lg font-bold tabular-nums">{returns.toFixed(2)}</span>
+              <span className="text-muted">Potential win</span>
+              <span className="text-lg font-bold tabular-nums">{formatUsd(returns)}</span>
             </div>
+            {problem && <p className="text-sm text-amber-700">{problem}</p>}
             {signedIn ? (
-              <button disabled className="block w-full cursor-not-allowed rounded-xl bg-go-600 py-3 text-center font-bold text-white opacity-60">
-                Betting opens soon
+              <button
+                onClick={placeBet}
+                disabled={pending || !validStake || problem !== null}
+                className="block w-full rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {pending ? 'Placing…' : validStake ? `Place bet ${formatUsd(stakeCents)}` : 'Place bet'}
               </button>
             ) : (
               <Link href="/login" onClick={onClose} className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700">

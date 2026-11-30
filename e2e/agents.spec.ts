@@ -67,7 +67,8 @@ test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await expect(page.getByText('30% of the stake on every ticket', { exact: false })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('max');
   await expect(page.locator('main')).not.toContainText('$3');
-  await expect(page.getByText('Starts when betting goes live').first()).toBeVisible();
+  await expect(page.getByTestId('stat-Tickets played')).toHaveText('0');
+  await expect(page.getByTestId('stat-Deposited')).toHaveText('$0.00');
 });
 
 test('agent links use the neutral link domain, which forwards to the site', async ({ page, request }) => {

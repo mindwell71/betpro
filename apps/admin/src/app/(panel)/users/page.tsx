@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { apiRequest, canWrite, type Me, type PlayersPage } from '@/lib/api';
 import { setPlayerStatus } from '../../actions';
 import { ActionButton } from '@/components/action-button';
@@ -57,7 +58,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
                 {list.data.map((p) => (
                   <tr key={p.id}>
                     <td className="px-4 py-2.5">
-                      <span className="block font-semibold">{p.fullName ?? '—'}</span>
+                      <Link href={`/users/${p.id}`} className="block font-semibold hover:text-brand-600">{p.fullName ?? '—'}</Link>
                       <span className="block text-xs tabular-nums text-muted">{p.phone} · ID {p.id}</span>
                     </td>
                     <td className="px-4 py-2.5">{names.of(p.countryCode) ?? p.countryCode}</td>

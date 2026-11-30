@@ -34,7 +34,7 @@ services:
   api:
     image: betpro-api:latest
     restart: unless-stopped
-    environment:
+    environment: &api-env
       NODE_ENV: production
       DATABASE_URL: postgres://betpro:${POSTGRES_PASSWORD}@db:5432/betpro
       API_PORT: 4000
@@ -42,7 +42,7 @@ services:
       TRUST_PROXY: "true"
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env.production}
       ALLOWED_PHONE_COUNTRIES: ${ALLOWED_PHONE_COUNTRIES:-}
-      DEFAULT_PHONE_COUNTRY: ${DEFAULT_PHONE_COUNTRY:-}
+      DEFAULT_PHONE_COUNTRY: ${DEFAULT_PHONE_COUNTRY:-ZW}
       SMS_PROVIDER: ${SMS_PROVIDER:?set SMS_PROVIDER in .env.production}
       SMS_BRAND: ${SMS_BRAND:-BetPro}
       AT_USERNAME: ${AT_USERNAME:-}
@@ -51,10 +51,29 @@ services:
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_FROM: ${TWILIO_FROM:-}
+      API_FOOTBALL_KEY: ${API_FOOTBALL_KEY:-}
+      API_FOOTBALL_DAILY_LIMIT: ${API_FOOTBALL_DAILY_LIMIT:-75000}
+      API_FOOTBALL_LEAGUES: ${API_FOOTBALL_LEAGUES:-}
+      BET_MIN_STAKE_CENTS: ${BET_MIN_STAKE_CENTS:-50}
+      BET_MAX_STAKE_CENTS: ${BET_MAX_STAKE_CENTS:-50000}
+      BET_MAX_PAYOUT_CENTS: ${BET_MAX_PAYOUT_CENTS:-500000}
     depends_on:
       migrate: { condition: service_completed_successfully }
     ports:
       - "127.0.0.1:4000:4000"
+    networks: [internal]
+
+  # Imports fixtures, odds (pre-match + live) and results from API-Football and settles tickets.
+  # Exactly one copy should run (a database lock keeps any extra copy idle).
+  worker:
+    image: betpro-api:latest
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      disable: true
     networks: [internal]
 
   web:

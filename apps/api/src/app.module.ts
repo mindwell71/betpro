@@ -6,6 +6,9 @@ import { SportsModule } from './sports/sports.module';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { AgentsModule } from './agents/agents.module';
+import { WalletModule } from './wallet/wallet.module';
+import { BettingModule } from './betting/betting.module';
+import { SportsDataModule } from './sports-data/sports-data.module';
 import { SmsModule } from './sms/sms.module';
 
 @Module({})
@@ -22,6 +25,9 @@ export class AppModule {
         SmsModule,
         AuthModule,
         AgentsModule,
+        WalletModule,
+        BettingModule,
+        SportsDataModule,
       ],
       controllers: [HealthController],
     };

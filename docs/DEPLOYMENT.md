@@ -83,7 +83,11 @@ docker compose -f docker-compose.prod.yml --env-file .env.production ps
 curl http://127.0.0.1:4000/api/health      # {"status":"ok","db":"up",...}
 ```
 
-The first build takes a few minutes. `migrate` should show `Exited (0)`, and the other services should show `healthy`.
+The first build takes a few minutes. `migrate` should show `Exited (0)`, `worker` should be `Up`, and the other services `healthy`.
+
+The worker starts importing matches and odds as soon as `API_FOOTBALL_KEY` is set (see
+[SPORTS_DATA.md](SPORTS_DATA.md) for the 75,000-requests/day plan). Check progress on the admin dashboard
+or with `docker compose -f docker-compose.prod.yml --env-file .env.production logs -f worker`.
 
 ## 7. Nginx and HTTPS
 

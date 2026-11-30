@@ -7,7 +7,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { CommissionService } from './commission.service';
 
 /** Deposits (Phase 8) and betting (Phase 6) are not live yet; flip these when they are. */
-export const FEATURES = { deposits: false, betting: false };
+export const FEATURES = { deposits: true, betting: true };
 
 /** Repeat clicks from the same visitor within this window count once. */
 const CLICK_DEDUP_MINUTES = 30;
@@ -98,11 +98,26 @@ export class AgentsService {
         .where(and(eq(users.referredByAgentId, agentId), this.inPeriod(users.createdAt, p))),
       this.db.select({ n: count() }).from(users).where(and(eq(users.referredByAgentId, agentId), sql`${users.phoneVerifiedAt} is not null`)),
     ]);
-    // Commission is read from the commission ledger. Deposits and tickets come from phases that
-    // aren't live yet; until then those numbers are genuinely zero and flagged as such.
-    const [inPeriod, allTime] = await Promise.all([this.commission.totals(agentId, p.from, p.to), this.commission.totals(agentId, null, null)]);
+    const range = (col: string) =>
+      sql.raw(
+        [p.from ? `${col} >= '${p.from.toISOString()}'` : 'true', p.to ? `${col} < '${p.to.toISOString()}'` : 'true'].join(' and '),
+      );
+    const [inPeriod, allTime, [money]] = await Promise.all([
+      this.commission.totals(agentId, p.from, p.to),
+      this.commission.totals(agentId, null, null),
+      this.db.execute<{ deposited: string; played: string; won: string }>(sql`
+        select
+          (select coalesce(sum(e.amount_cents), 0) from ledger_entries e
+             join ledger_transactions t on t.id = e.transaction_id
+             join wallet_accounts a on a.id = e.account_id
+             join users u on u.id = a.user_id
+           where u.referred_by_agent_id = ${agentId} and t.kind = 'deposit' and e.amount_cents > 0 and ${range('t.created_at')}) as deposited,
+          (select count(*) from tickets k join users u on u.id = k.user_id
+           where u.referred_by_agent_id = ${agentId} and ${range('k.placed_at')}) as played,
+          (select count(*) from tickets k join users u on u.id = k.user_id
+           where u.referred_by_agent_id = ${agentId} and k.status = 'won' and ${range('k.placed_at')}) as won`),
+    ]);
     const moneyLive = FEATURES.deposits || FEATURES.betting;
-    const pending: Metric = { value: 0, available: false };
     return {
       period: { preset: p.preset, fromDate: p.fromDate, toDate: p.toDate, timeZone: this.config.REPORTS_TIMEZONE },
       clicks: { value: Number(clicks!.total), available: true },
@@ -110,14 +125,14 @@ export class AgentsService {
       signups: { value: Number(signups!.verified), available: true },
       unverifiedSignups: { value: Number(signups!.total) - Number(signups!.verified), available: true },
       totalCustomers: { value: Number(customers!.n), available: true },
-      deposited: pending,
+      deposited: { value: Number(money!.deposited), available: FEATURES.deposits },
       commission: { value: inPeriod.total, available: moneyLive },
       commissionFirstDeposit: { value: inPeriod.firstDeposit, available: FEATURES.deposits },
       commissionTickets: { value: inPeriod.tickets, available: FEATURES.betting },
       // Payouts arrive with the wallet; until then the balance is all commission earned so far.
       balance: { value: allTime.total, available: moneyLive },
-      ticketsPlayed: pending,
-      ticketsWon: pending,
+      ticketsPlayed: { value: Number(money!.played), available: FEATURES.betting },
+      ticketsWon: { value: Number(money!.won), available: FEATURES.betting },
     };
   }
 
@@ -125,7 +140,18 @@ export class AgentsService {
     const where = and(eq(users.referredByAgentId, agentId), this.inPeriod(users.createdAt, p));
     const [rows, [total]] = await Promise.all([
       this.db
-        .select({ id: users.id, fullName: users.fullName, phone: users.phone, countryCode: users.countryCode, status: users.status, createdAt: users.createdAt, verifiedAt: users.phoneVerifiedAt })
+        .select({
+          id: users.id,
+          fullName: users.fullName,
+          phone: users.phone,
+          countryCode: users.countryCode,
+          status: users.status,
+          createdAt: users.createdAt,
+          verifiedAt: users.phoneVerifiedAt,
+          deposited: sql<number>`(select coalesce(sum(e.amount_cents), 0)::bigint from ledger_entries e join ledger_transactions t on t.id = e.transaction_id join wallet_accounts a on a.id = e.account_id where a.user_id = "users"."id" and t.kind = 'deposit' and e.amount_cents > 0)`,
+          ticketsPlayed: sql<number>`(select count(*)::int from tickets k where k.user_id = "users"."id")`,
+          ticketsWon: sql<number>`(select count(*)::int from tickets k where k.user_id = "users"."id" and k.status = 'won')`,
+        })
         .from(users)
         .where(where)
         .orderBy(desc(users.createdAt), desc(users.id))
@@ -143,9 +169,9 @@ export class AgentsService {
         verified: r.verifiedAt !== null,
         status: r.status,
         joinedAt: r.createdAt.toISOString(),
-        deposited: 0,
-        ticketsPlayed: 0,
-        ticketsWon: 0,
+        deposited: Number(r.deposited),
+        ticketsPlayed: Number(r.ticketsPlayed),
+        ticketsWon: Number(r.ticketsWon),
       })),
       total: Number(total!.n),
       page,
@@ -169,8 +195,7 @@ export class AgentsService {
       verified: r.verifiedAt !== null,
       status: r.status,
       joinedAt: r.createdAt.toISOString(),
-      tickets: [] as unknown[],
-      ticketsAvailable: false,
+      ticketsAvailable: FEATURES.betting,
     };
   }
 

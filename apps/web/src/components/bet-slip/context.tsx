@@ -16,7 +16,8 @@ type Action =
   | { type: 'toggle'; selection: SlipSelection }
   | { type: 'remove'; selectionId: number }
   | { type: 'clear' }
-  | { type: 'hydrate'; selections: SlipSelection[] };
+  | { type: 'hydrate'; selections: SlipSelection[] }
+  | { type: 'updateOdds'; changes: { selectionId: number; odds: number | null }[] };
 
 const MAX_SELECTIONS = 30;
 const STORAGE_KEY = 'betpro.slip.v1';
@@ -38,6 +39,15 @@ export function slipReducer(state: SlipSelection[], action: Action): SlipSelecti
       return [];
     case 'hydrate':
       return action.selections.slice(0, MAX_SELECTIONS);
+    case 'updateOdds': {
+      // New prices from the server; null means the selection can no longer be bet on.
+      const byId = new Map(action.changes.map((c) => [c.selectionId, c.odds]));
+      return state.flatMap((s) => {
+        if (!byId.has(s.selectionId)) return [s];
+        const odds = byId.get(s.selectionId);
+        return odds ? [{ ...s, odds }] : [];
+      });
+    }
   }
 }
 
@@ -50,7 +60,18 @@ interface BetSlipValue {
   open: boolean;
   setOpen: (open: boolean) => void;
   signedIn: boolean;
+  balanceCents: number | null;
+  limits: BetLimits;
+  updateOdds: (changes: { selectionId: number; odds: number | null }[]) => void;
 }
+
+export interface BetLimits {
+  minStakeCents: number;
+  maxStakeCents: number;
+  maxPayoutCents: number;
+  maxSelections: number;
+}
+const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30 };
 
 const BetSlipContext = createContext<BetSlipValue | null>(null);
 
@@ -69,7 +90,17 @@ function isSlipSelection(v: unknown): v is SlipSelection {
   );
 }
 
-export function BetSlipProvider({ children, signedIn = false }: { children: React.ReactNode; signedIn?: boolean }) {
+export function BetSlipProvider({
+  children,
+  signedIn = false,
+  balanceCents = null,
+  limits = DEFAULT_LIMITS,
+}: {
+  children: React.ReactNode;
+  signedIn?: boolean;
+  balanceCents?: number | null;
+  limits?: BetLimits;
+}) {
   const [selections, dispatch] = useReducer(slipReducer, []);
   const [open, setOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -98,6 +129,7 @@ export function BetSlipProvider({ children, signedIn = false }: { children: Reac
   const toggle = useCallback((selection: SlipSelection) => dispatch({ type: 'toggle', selection }), []);
   const remove = useCallback((selectionId: number) => dispatch({ type: 'remove', selectionId }), []);
   const clear = useCallback(() => dispatch({ type: 'clear' }), []);
+  const updateOdds = useCallback((changes: { selectionId: number; odds: number | null }[]) => dispatch({ type: 'updateOdds', changes }), []);
 
   const value = useMemo<BetSlipValue>(
     () => ({
@@ -109,8 +141,11 @@ export function BetSlipProvider({ children, signedIn = false }: { children: Reac
       open,
       setOpen,
       signedIn,
+      balanceCents,
+      limits,
+      updateOdds,
     }),
-    [selections, toggle, remove, clear, open, signedIn],
+    [selections, toggle, remove, clear, open, signedIn, balanceCents, limits, updateOdds],
   );
 
   return <BetSlipContext.Provider value={value}>{children}</BetSlipContext.Provider>;

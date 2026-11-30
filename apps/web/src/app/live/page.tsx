@@ -2,6 +2,7 @@ import { getMatches, getSports } from '@/lib/api';
 import { SportChips } from '@/components/sport-chips';
 import { MatchList } from '@/components/match-card';
 import { EmptyState } from '@/components/empty-state';
+import { AutoRefresh } from '@/components/auto-refresh';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Live betting' };
@@ -10,6 +11,7 @@ export default async function LivePage() {
   const [sports, live] = await Promise.all([getSports(), getMatches({ status: 'live', limit: 100 })]);
   return (
     <div className="space-y-4">
+      <AutoRefresh seconds={8} />
       <SportChips sports={sports.ok ? sports.data : []} active="live" />
       <h1 className="flex items-center gap-2 px-4 text-2xl font-bold lg:px-0">
         <span className="size-3 animate-pulse rounded-full bg-red-500" aria-hidden /> Live now

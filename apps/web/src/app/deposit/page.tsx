@@ -7,9 +7,9 @@ export const metadata = { title: 'Deposit' };
 export default async function DepositPage() {
   if (!(await getPlayer())) redirect('/login?next=/deposit');
   return (
-    <InfoPage icon="💳" title="Deposits are coming soon" cta={{ href: '/', label: 'Back to matches' }}>
+    <InfoPage icon="💳" title="Online deposits are coming soon" cta={{ href: '/wallet', label: 'View my wallet' }}>
       <p>Mobile money and card deposits will be available here once payments are connected.</p>
-      <p>Your balance is $0.00.</p>
+      <p>Until then, deposits are recorded for you by BetPro staff.</p>
     </InfoPage>
   );
 }

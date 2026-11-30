@@ -1,0 +1,111 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers, events, sql, users } from '@betpro/db';
+import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
+import { clearFixtures, insertSampleFixtures, withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+const API = 'http://localhost:4100/api';
+const PHONE = '+263771239000';
+const LOCAL = '0771239000';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Money flow covered on desktop; mobile slip covered in home tests');
+
+let playerId = 0;
+
+test.beforeAll(async () => {
+  await clearFixtures();
+  await insertSampleFixtures();
+  await withDb(async (h) => {
+    await h.sql`delete from users where phone = ${PHONE}`;
+    await h.sql`delete from admin_users where email = 'money@betpro.test'`;
+    const [u] = await h.db
+      .insert(users)
+      .values({ phone: PHONE, countryCode: 'ZW', fullName: 'Chipo Bettor', passwordHash: await hashPassword('betpass12', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() })
+      .returning();
+    playerId = u!.id;
+    await h.db.insert(adminUsers).values({ email: 'money@betpro.test', passwordHash: await hashPassword('money-pass-123'), role: 'admin' });
+  });
+});
+
+async function adminLogin(page: Page) {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('money@betpro.test');
+  await page.getByLabel('Password').fill('money-pass-123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+async function playerLogin(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill(LOCAL);
+  await page.getByLabel('Password', { exact: true }).fill('betpass12');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: 'My account' }).first()).toBeVisible();
+}
+
+test('staff record a cash deposit for the player', async ({ page }) => {
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/users/${playerId}`);
+  await expect(page.getByRole('heading', { name: 'Chipo Bettor' })).toBeVisible();
+  await page.getByLabel('Amount (USD)').fill('20');
+  await page.getByLabel('Note').fill('Cash received at Harare office');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toContainText('$20.00');
+});
+
+test('the player sees the balance, places a bet, and the balance drops', async ({ page }) => {
+  await playerLogin(page);
+  await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByPlaceholder(/Min/).fill('5');
+  await expect(slip).toContainText('$11.50'); // potential win 5 × 2.30
+  await slip.getByRole('button', { name: 'Place bet $5.00' }).click();
+  await expect(slip.getByRole('status')).toContainText('Bet placed!');
+  await expect(page.getByRole('link', { name: 'Balance $15.00' })).toBeVisible();
+
+  await page.goto('/my-bets');
+  const ticket = page.getByRole('article', { name: /Ticket \d+/ }).first();
+  await expect(ticket).toContainText('Open');
+  await expect(ticket).toContainText('Sample United');
+  await expect(ticket).toContainText('$11.50');
+});
+
+test('a bet larger than the balance is refused', async ({ page }) => {
+  await playerLogin(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Demo City at 2.90' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByPlaceholder(/Min/).fill('50');
+  await expect(slip.getByText('Your balance is too low for this stake')).toBeVisible();
+  await expect(slip.getByRole('button', { name: /Place bet/ })).toBeDisabled();
+});
+
+test('when the match ends, the ticket settles and winnings land in the wallet', async ({ page, request }) => {
+  // The official result arrives (normally from API-Football via the worker).
+  await withDb((h) =>
+    h.db
+      .update(events)
+      .set({ status: 'finished', homeScore: 2, awayScore: 0, regulationHomeScore: 2, regulationAwayScore: 0 })
+      .where(sql`${events.homeTeamId} = (select id from teams where name = 'Sample United' limit 1)`),
+  );
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'money@betpro.test', password: 'money-pass-123' } })).json()).token;
+  const res = await request.post(`${API}/admin/tickets/settle`, { headers: { authorization: `Bearer ${token}` } });
+  expect((await res.json()).tickets).toBeGreaterThanOrEqual(1);
+
+  await playerLogin(page);
+  await expect(page.getByRole('link', { name: 'Balance $26.50' })).toBeVisible(); // 15 + 11.50
+  await page.goto('/my-bets?status=won');
+  await expect(page.getByRole('article', { name: /Ticket \d+/ }).first()).toContainText('Won');
+  await page.goto('/wallet');
+  await expect(page.getByText('Winnings').first()).toBeVisible();
+});
+
+test('staff see the ticket on the Bets page', async ({ page }) => {
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/bets`);
+  await expect(page.locator('table')).toContainText('Sample United');
+  await expect(page.locator('table')).toContainText('won');
+});

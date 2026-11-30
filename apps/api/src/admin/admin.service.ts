@@ -291,6 +291,16 @@ export class AdminService {
     };
   }
 
+  async getPlayer(id: number) {
+    const [r] = await this.db
+      .select({ id: users.id, phone: users.phone, fullName: users.fullName, countryCode: users.countryCode, status: users.status, phoneVerifiedAt: users.phoneVerifiedAt, lastLoginAt: users.lastLoginAt, lockedUntil: users.lockedUntil, createdAt: users.createdAt })
+      .from(users)
+      .where(eq(users.id, id));
+    if (!r) throw new NotFoundException('Player not found');
+    const iso = (d: Date | null) => d?.toISOString() ?? null;
+    return { ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), createdAt: r.createdAt.toISOString() };
+  }
+
   /** Suspend (signs the player out everywhere) or reactivate a verified player. */
   async setPlayerStatus(id: number, status: 'active' | 'suspended', reason: string | undefined, actor: Actor) {
     const [user] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, id));

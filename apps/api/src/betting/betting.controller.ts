@@ -1,0 +1,126 @@
+import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import { agents, and, eq, users, type DbHandle } from '@betpro/db';
+import { DB } from '../db/db.module';
+import { parse } from '../common/validation';
+import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
+import type { AdminIdentity } from '../admin/admin-auth.service';
+import { AuditService } from '../admin/audit.service';
+import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
+import type { PlayerIdentity } from '../auth/players.service';
+import { BettingService } from './betting.service';
+
+const placeSchema = z.object({
+  selections: z
+    .array(z.object({ selectionId: z.number().int().positive(), odds: z.number().min(1.001).max(100_000) }))
+    .min(1)
+    .max(50),
+  stake: z.number().positive().max(1_000_000).multipleOf(0.01),
+  acceptHigherOdds: z.boolean().default(true),
+  clientRequestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+});
+
+const listSchema = z.object({
+  status: z.enum(['open', 'won', 'lost', 'void']).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+@Controller({ path: 'betting', version: '1' })
+export class BettingInfoController {
+  constructor(@Inject(BettingService) private readonly betting: BettingService) {}
+
+  @Get('limits')
+  limits() {
+    return this.betting.limits();
+  }
+}
+
+@Controller({ path: 'tickets', version: '1' })
+@UseGuards(PlayerGuard)
+export class TicketsController {
+  constructor(@Inject(BettingService) private readonly betting: BettingService) {}
+
+  @Post()
+  @HttpCode(201)
+  place(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
+    const v = parse(placeSchema, body);
+    return this.betting.place(p.id, {
+      selections: v.selections,
+      stakeCents: Math.round(v.stake * 100),
+      acceptHigherOdds: v.acceptHigherOdds,
+      clientRequestId: v.clientRequestId,
+    });
+  }
+
+  @Get()
+  list(@CurrentPlayer() p: PlayerIdentity, @Query() query: Record<string, unknown>) {
+    const q = parse(listSchema, query);
+    return this.betting.list({ userId: p.id, status: q.status }, q.page, q.pageSize);
+  }
+
+  @Get(':id')
+  one(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
+    return this.betting.ticket(p.id, id);
+  }
+}
+
+/** An agent reading the tickets of one of their own customers. */
+@Controller({ path: 'agent/customers', version: '1' })
+@UseGuards(PlayerGuard)
+export class AgentCustomerTicketsController {
+  constructor(
+    @Inject(BettingService) private readonly betting: BettingService,
+    @Inject(DB) private readonly handle: DbHandle,
+  ) {}
+
+  @Get(':id/tickets')
+  async tickets(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) customerId: number, @Query() query: Record<string, unknown>) {
+    const [agent] = await this.handle.db.select({ id: agents.id }).from(agents).where(eq(agents.userId, p.id));
+    if (!agent) throw new ForbiddenException({ message: 'This account is not an agent', reason: 'not_agent' });
+    const [customer] = await this.handle.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, customerId), eq(users.referredByAgentId, agent.id)));
+    if (!customer) throw new NotFoundException('Customer not found');
+    const q = parse(listSchema, query);
+    const list = await this.betting.list({ userId: customerId, status: q.status }, q.page, q.pageSize);
+    // Agents don't need internal ids of other players.
+    return { ...list, data: list.data.map(({ userId: _u, ...t }) => t) };
+  }
+}
+
+@Controller('admin/tickets')
+@UseGuards(AdminGuard)
+export class AdminTicketsController {
+  constructor(
+    @Inject(BettingService) private readonly betting: BettingService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  @Get()
+  list(@Query() query: Record<string, unknown>) {
+    const q = parse(listSchema.extend({ userId: z.coerce.number().int().positive().optional() }), query);
+    return this.betting.list({ status: q.status, userId: q.userId }, q.page, q.pageSize);
+  }
+
+  /** Settle every ticket whose matches have results now (the worker also does this on a schedule). */
+  @Post('settle')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async settle(@CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const result = await this.betting.settlePending();
+    await this.audit.record({ adminId: admin.id, action: 'ticket.settle_run', details: result, ip });
+    return result;
+  }
+
+  @Post(':id/void')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async void(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const { reason } = parse(z.object({ reason: z.string().trim().min(3, 'Give a reason').max(200) }), body);
+    await this.betting.voidTicket(id, reason);
+    await this.audit.record({ adminId: admin.id, action: 'ticket.void', entity: 'ticket', entityId: id, details: { reason }, ip });
+    return this.betting.ticket(null, id);
+  }
+}

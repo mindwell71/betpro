@@ -28,8 +28,16 @@ Done:
 - **Player accounts**: register and log in with phone number + password; a 6-digit SMS code verifies the number
   (Africa's Talking or Twilio), forgot-password by SMS, lockout after 5 wrong passwords, admin Players page
 
-Not yet built (later phases): wallet, real sports-data feed, placing bets, deposits/withdrawals, admin, bonuses, casino.
-**No fixtures or odds are invented.** Until the sports-data provider is connected the site shows clear "no matches yet" states.
+- **Wallet**: double-entry ledger in US cents, balances never negative, idempotent movements; staff record cash
+  deposits and corrections (audited) until online payments are connected
+- **Betting engine**: pre-match and **live** singles/accumulators (1X2, total goals 2.5, both teams to score), odds
+  re-checked at placement, live bet delay, stake/payout limits, automatic settlement from official results,
+  staff void with refund; My bets; agent commission paid from real deposits and tickets
+- **Sports data**: API-Football fixtures, odds, live odds, live scores and results via a background worker,
+  paced to a 75,000 requests/day budget that resets at 02:00 CAT ([docs/SPORTS_DATA.md](docs/SPORTS_DATA.md))
+
+Not yet built (later phases): online deposits/withdrawals (mobile money, cards), bonuses, casino, reports.
+**No fixtures or odds are invented.** Until API_FOOTBALL_KEY is set the site shows clear "no matches yet" states.
 
 ## Run locally (Windows, macOS or Linux)
 

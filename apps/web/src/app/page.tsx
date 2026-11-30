@@ -7,6 +7,7 @@ import { TopMatchCard, MatchList } from '@/components/match-card';
 import { HomeTabs } from '@/components/home-tabs';
 import { EmptyState } from '@/components/empty-state';
 import { CompetitionList } from '@/components/competition-list';
+import { AutoRefresh } from '@/components/auto-refresh';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-4">
+      {/* Live tab: scores and odds update every few seconds; elsewhere prices refresh each minute. */}
+      <AutoRefresh seconds={tab === 'live' ? 8 : 60} />
       <SportChips sports={sports.ok ? sports.data : []} />
       <HeroBanner />
 

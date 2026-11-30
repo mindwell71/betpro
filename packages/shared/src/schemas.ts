@@ -58,6 +58,8 @@ export const matchSummarySchema = z.object({
   status: eventStatusSchema,
   score: z.object({ home: z.number().int(), away: z.number().int() }).nullable(),
   featured: z.boolean(),
+  /** Minute of play while live. */
+  minute: z.number().int().nullable().optional(),
   /** The headline market (1X2 / match winner), if one is open. */
   mainMarket: marketSchema.nullable(),
   /** Number of additional open markets beyond the headline one. */
