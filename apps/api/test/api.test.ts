@@ -1,0 +1,181 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { competitions, createDb, runMigrations, events, markets, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { createApp } from '../src/app';
+import { loadConfig } from '../src/config';
+
+/**
+ * Integration tests against a real PostgreSQL database (TEST_DATABASE_URL).
+ * The data inserted here exists only in the test database.
+ */
+const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
+
+let app: NestFastifyApplication;
+let handle: DbHandle;
+
+async function resetDb() {
+  await handle.sql`truncate selections, markets, events, teams, competitions, sports restart identity cascade`;
+}
+
+async function insertMatch(opts: {
+  sportId: number;
+  startsAt: Date;
+  status?: 'scheduled' | 'live' | 'finished';
+  featured?: boolean;
+  extraMarkets?: number;
+}) {
+  const [comp] = await handle.db
+    .insert(competitions)
+    .values({ sportId: opts.sportId, name: 'Test League', countryCode: 'TS', countryName: 'Testland' })
+    .returning();
+  const [h, a] = await handle.db
+    .insert(teams)
+    .values([
+      { sportId: opts.sportId, name: 'Home Test FC' },
+      { sportId: opts.sportId, name: 'Away Test FC' },
+    ])
+    .returning();
+  const [ev] = await handle.db
+    .insert(events)
+    .values({
+      sportId: opts.sportId,
+      competitionId: comp!.id,
+      homeTeamId: h!.id,
+      awayTeamId: a!.id,
+      startsAt: opts.startsAt,
+      status: opts.status ?? 'scheduled',
+      featured: opts.featured ?? false,
+    })
+    .returning();
+  const [main] = await handle.db
+    .insert(markets)
+    .values({ eventId: ev!.id, key: '1x2', name: 'Match result', isMain: true })
+    .returning();
+  await handle.db.insert(selections).values([
+    { marketId: main!.id, label: '1', name: 'Home', odds: '2.300', sortOrder: 0 },
+    { marketId: main!.id, label: 'X', name: 'Draw', odds: '3.400', sortOrder: 1 },
+    { marketId: main!.id, label: '2', name: 'Away', odds: '2.900', sortOrder: 2 },
+  ]);
+  for (let i = 0; i < (opts.extraMarkets ?? 0); i++) {
+    await handle.db.insert(markets).values({ eventId: ev!.id, key: `extra_${i}`, name: `Extra ${i}` });
+  }
+  return ev!;
+}
+
+beforeAll(async () => {
+  handle = createDb(TEST_DB, { max: 2 });
+  await runMigrations(handle.db);
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '1000' }));
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+});
+
+afterAll(async () => {
+  await app?.close();
+  await handle?.close();
+});
+
+beforeEach(resetDb);
+
+describe('GET /api/health', () => {
+  it('reports the database as up', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ status: 'ok', db: 'up' });
+  });
+
+  it('sends security headers', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/health' });
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+});
+
+describe('GET /api/v1/sports', () => {
+  it('lists active sports in order with open-event counts', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values([
+        { slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 },
+        { slug: 'tennis', name: 'Tennis', icon: 'tennis', sortOrder: 2 },
+        { slug: 'hidden', name: 'Hidden', icon: 'x', sortOrder: 0, active: false },
+      ])
+      .returning();
+    await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() - 86_400_000), status: 'finished' });
+
+    const res = await app.inject({ method: 'GET', url: '/api/v1/sports' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.data.map((s: { slug: string }) => s.slug)).toEqual(['football', 'tennis']);
+    expect(body.data[0].eventCount).toBe(1);
+    expect(body.data[1].eventCount).toBe(0);
+  });
+});
+
+describe('GET /api/v1/matches', () => {
+  it('returns an empty list when no fixtures exist', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/matches' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ data: [] });
+  });
+
+  it('returns matches with the main market, numeric odds and extra market count', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 7_200_000), featured: true, extraMarkets: 3 });
+
+    const res = await app.inject({ method: 'GET', url: '/api/v1/matches?featured=true' });
+    expect(res.statusCode).toBe(200);
+    const [m] = res.json().data;
+    expect(m.home.name).toBe('Home Test FC');
+    expect(m.mainMarket.selections.map((s: { label: string; odds: number }) => [s.label, s.odds])).toEqual([
+      ['1', 2.3],
+      ['X', 3.4],
+      ['2', 2.9],
+    ]);
+    expect(m.extraMarkets).toBe(3);
+  });
+
+  it('puts live matches first and filters by status', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    const upcoming = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    const live = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() - 1_800_000), status: 'live' });
+
+    const all = (await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data;
+    expect(all.map((m: { id: number }) => m.id)).toEqual([live.id, upcoming.id]);
+
+    const liveOnly = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=live' })).json().data;
+    expect(liveOnly.map((m: { id: number }) => m.id)).toEqual([live.id]);
+
+    const upcomingOnly = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming' })).json().data;
+    expect(upcomingOnly.map((m: { id: number }) => m.id)).toEqual([upcoming.id]);
+  });
+
+  it('rejects invalid query parameters with 400', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/matches?limit=5000' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('Invalid query parameters');
+  });
+});
+
+describe('GET /api/v1/competitions', () => {
+  it('lists only competitions that have open events', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    await handle.db.insert(competitions).values({ sportId: football!.id, name: 'Empty Cup' });
+
+    const res = await app.inject({ method: 'GET', url: '/api/v1/competitions?sport=football' });
+    expect(res.json().data).toEqual([
+      expect.objectContaining({ name: 'Test League', countryName: 'Testland', eventCount: 1, sportSlug: 'football' }),
+    ]);
+  });
+});

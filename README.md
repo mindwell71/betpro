@@ -1,2 +1,58 @@
-# betpro
-a complete betting webite
+# BetPro
+
+A modern, mobile-first international sports betting platform.
+
+| Part | Tech |
+| --- | --- |
+| `apps/web` | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| `apps/api` | NestJS 11 on Fastify, TypeScript, Zod validation |
+| `packages/db` | PostgreSQL 16 + Drizzle ORM (schema, migrations, seed) |
+| `packages/shared` | Zod contracts and odds maths shared by web and API |
+| Tooling | pnpm workspaces, Turborepo, Vitest, Playwright, Docker, Nginx |
+
+## Status — Phase 0 (foundations) + homepage UI
+
+Done:
+- Monorepo, strict TypeScript, shared API contracts
+- Database schema for sports, competitions, teams, events, markets and selections (with provider IDs ready for a real data feed)
+- REST API: `GET /api/health`, `GET /api/v1/sports`, `GET /api/v1/competitions`, `GET /api/v1/matches`
+- Mobile-first site: header, side menu, sport chips, banner, Top matches carousel, Live/Top/Leagues/Upcoming/Countries tabs, sport pages, live page, bottom navigation, bet slip (single + multiple, potential return), desktop 3-column layout
+- Security basics: Helmet headers, rate limiting, CORS allow-list, validated env and query params, non-root containers
+- Tests: unit, API integration (real PostgreSQL) and browser end-to-end (mobile + desktop)
+- Docker production stack and Nginx config for the VPS
+
+Not yet built (later phases): accounts/login, wallet, real sports-data feed, placing bets, deposits/withdrawals, admin, bonuses, casino.
+**No fixtures or odds are invented.** Until the sports-data provider is connected the site shows clear "no matches yet" states.
+
+## Run locally (Windows, macOS or Linux)
+
+Requirements: Node.js 22, pnpm 10 (`corepack enable`), Docker Desktop.
+
+```bash
+pnpm install
+cp .env.example .env            # on Windows PowerShell: copy .env.example .env
+docker compose up -d db         # PostgreSQL on localhost:5432 (creates betpro_dev + betpro_test)
+pnpm build                      # builds shared packages, API and web
+pnpm db:migrate                 # needs DATABASE_URL from .env in your shell (see note)
+pnpm db:seed                    # inserts the list of sports
+pnpm dev                        # web on http://localhost:3000, API on http://localhost:4000
+```
+
+Note: `pnpm dev` reads `.env` automatically for the API. For `db:migrate` / `db:seed`, export the variables first
+(Linux/macOS: `set -a; . ./.env; set +a`; PowerShell: `$env:DATABASE_URL="postgres://betpro:betpro@localhost:5432/betpro_dev"`).
+
+## Tests
+
+```bash
+pnpm typecheck
+pnpm test          # unit + API integration tests (uses TEST_DATABASE_URL)
+pnpm build && pnpm test:e2e   # browser tests on mobile + desktop against a production build
+```
+
+## Database changes
+
+Edit `packages/db/src/schema.ts`, then `pnpm db:generate` to create a migration and commit it.
+
+## Deploy
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the Contabo Ubuntu 24.04 guide.

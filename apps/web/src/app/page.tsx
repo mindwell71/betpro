@@ -1,0 +1,75 @@
+import type { MatchSummary } from '@betpro/shared';
+import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
+import { parseHomeTab, type HomeTab } from '@/lib/sports';
+import { SportChips } from '@/components/sport-chips';
+import { HeroBanner } from '@/components/hero-banner';
+import { TopMatchCard, MatchList } from '@/components/match-card';
+import { HomeTabs } from '@/components/home-tabs';
+import { EmptyState } from '@/components/empty-state';
+import { CompetitionList } from '@/components/competition-list';
+
+export const dynamic = 'force-dynamic';
+
+const EMPTY_TEXT: Record<HomeTab, { title: string; text: string }> = {
+  live: { title: 'No live matches right now', text: 'Live events appear here the moment they kick off.' },
+  top: { title: 'No top matches yet', text: 'Our featured matches will show here once odds are published.' },
+  upcoming: { title: 'No upcoming matches yet', text: 'Fixtures and odds appear here as soon as our sports data feed publishes them.' },
+  leagues: { title: 'No leagues available', text: 'Leagues with open matches will be listed here.' },
+  countries: { title: 'No countries available', text: 'Countries with open matches will be listed here.' },
+};
+
+function MatchesOrEmpty({ result, tab }: { result: ApiResult<MatchSummary[]>; tab: HomeTab }) {
+  if (!result.ok) return <EmptyState error title="Couldn't load matches" text="Please check your connection and try again in a moment." />;
+  if (result.data.length === 0) return <EmptyState {...EMPTY_TEXT[tab]} />;
+  return <MatchList matches={result.data} />;
+}
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const tab = parseHomeTab((await searchParams).tab);
+
+  const [sports, featured] = await Promise.all([getSports(), getMatches({ featured: true, limit: 10 })]);
+  const featuredMatches = featured.ok ? featured.data : [];
+
+  let tabContent: React.ReactNode;
+  if (tab === 'leagues' || tab === 'countries') {
+    const comps = await getCompetitions();
+    tabContent = !comps.ok ? (
+      <EmptyState error title="Couldn't load leagues" text="Please try again in a moment." />
+    ) : comps.data.length === 0 ? (
+      <EmptyState {...EMPTY_TEXT[tab]} />
+    ) : (
+      <CompetitionList competitions={comps.data} groupByCountry={tab === 'countries'} />
+    );
+  } else {
+    const result =
+      tab === 'live'
+        ? await getMatches({ status: 'live' })
+        : tab === 'top'
+          ? featured
+          : await getMatches({ status: 'upcoming' });
+    tabContent = <MatchesOrEmpty result={result} tab={tab} />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <SportChips sports={sports.ok ? sports.data : []} />
+      <HeroBanner />
+
+      {featuredMatches.length > 0 && (
+        <section aria-labelledby="top-matches">
+          <h2 id="top-matches" className="px-4 text-2xl font-bold lg:px-0">Top matches</h2>
+          <div className="no-scrollbar mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 lg:px-0">
+            {featuredMatches.map((m) => (
+              <TopMatchCard key={m.id} match={m} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-label="Matches" className="space-y-3">
+        <HomeTabs active={tab} />
+        {tabContent}
+      </section>
+    </div>
+  );
+}
