@@ -204,8 +204,26 @@ describe('admin endpoints', () => {
     expect(stats).toMatchObject({ events: { scheduled: 1, live: 0 }, activeSports: 1, openMarkets: 1, activeAdmins: 1 });
     const found = (await app.inject({ method: 'GET', url: '/api/admin/events?search=home', headers: auth(token) })).json();
     expect(found.total).toBe(1);
+    expect(found.data[0]).toMatchObject({ openMarkets: 1, totalMarkets: 1 });
     const none = (await app.inject({ method: 'GET', url: '/api/admin/events?search=%25zzz', headers: auth(token) })).json();
     expect(none.total).toBe(0);
+  });
+
+  it('counts matches per sport and league correctly', async () => {
+    await createAdmin('ops@example.com', 'admin');
+    const token = await tokenFor('ops@example.com');
+    const { sport } = await seedMatch();
+    const [c2] = await handle.db.insert(competitions).values({ sportId: sport.id, name: 'Second League' }).returning();
+    const [t1, t2] = await handle.db.insert(teams).values([{ sportId: sport.id, name: 'C FC' }, { sportId: sport.id, name: 'D FC' }]).returning();
+    await handle.db.insert(events).values([
+      { sportId: sport.id, competitionId: c2!.id, homeTeamId: t1!.id, awayTeamId: t2!.id, startsAt: new Date() },
+      { sportId: sport.id, competitionId: c2!.id, homeTeamId: t2!.id, awayTeamId: t1!.id, startsAt: new Date() },
+    ]);
+    await handle.db.insert(sports).values({ slug: 'tennis', name: 'Tennis', icon: 'tennis' });
+    const sportsRes = (await app.inject({ method: 'GET', url: '/api/admin/sports', headers: auth(token) })).json().data;
+    expect(Object.fromEntries(sportsRes.map((s: { slug: string; eventCount: number }) => [s.slug, s.eventCount]))).toEqual({ football: 3, tennis: 0 });
+    const comps = (await app.inject({ method: 'GET', url: '/api/admin/competitions', headers: auth(token) })).json().data;
+    expect(Object.fromEntries(comps.map((c: { name: string; eventCount: number }) => [c.name, c.eventCount]))).toEqual({ 'Test League': 1, 'Second League': 2 });
   });
 
   it('validates input and returns 404 for missing records', async () => {

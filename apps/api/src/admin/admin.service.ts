@@ -64,7 +64,10 @@ export class AdminService {
     };
   }
 
-  /* ---------------- sports ---------------- */
+  /* ---------------- sports ----------------
+   * Count subqueries use explicit table aliases: Drizzle renders columns unqualified in
+   * single-table selects, which would otherwise bind to the subquery's own table.
+   */
 
   listSports() {
     return this.db
@@ -75,7 +78,7 @@ export class AdminService {
         icon: sports.icon,
         sortOrder: sports.sortOrder,
         active: sports.active,
-        eventCount: sql<number>`(select count(*)::int from ${events} where ${events.sportId} = ${sports.id})`,
+        eventCount: sql<number>`(select count(*)::int from events e where e.sport_id = "sports"."id")`,
       })
       .from(sports)
       .orderBy(asc(sports.sortOrder), asc(sports.name));
@@ -99,7 +102,7 @@ export class AdminService {
         sportName: sports.name,
         active: competitions.active,
         provider: competitions.provider,
-        eventCount: sql<number>`(select count(*)::int from ${events} where ${events.competitionId} = ${competitions.id})`,
+        eventCount: sql<number>`(select count(*)::int from events e where e.competition_id = "competitions"."id")`,
       })
       .from(competitions)
       .innerJoin(sports, eq(sports.id, competitions.sportId))
@@ -138,8 +141,8 @@ export class AdminService {
         competitionName: competitions.name,
         homeName: home.name,
         awayName: away.name,
-        openMarkets: sql<number>`(select count(*)::int from ${markets} where ${markets.eventId} = ${events.id} and ${markets.open})`,
-        totalMarkets: sql<number>`(select count(*)::int from ${markets} where ${markets.eventId} = ${events.id})`,
+        openMarkets: sql<number>`(select count(*)::int from markets m where m.event_id = "events"."id" and m.open)`,
+        totalMarkets: sql<number>`(select count(*)::int from markets m where m.event_id = "events"."id")`,
       })
       .from(events)
       .innerJoin(sports, eq(sports.id, events.sportId))
