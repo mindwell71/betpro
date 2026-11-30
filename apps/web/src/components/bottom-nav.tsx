@@ -18,8 +18,9 @@ export function BottomNav() {
   const { selections, setOpen } = useBetSlip();
 
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white lg:hidden" aria-label="Primary">
-      <ul className="mx-auto grid h-18 max-w-lg grid-cols-5 items-end">
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 bg-white lg:hidden" aria-label="Primary">
+      <NavBackground />
+      <ul className="relative mx-auto grid h-18 max-w-lg grid-cols-5 items-end">
         {ITEMS.map((item) => {
           if (!item) {
             return (
@@ -27,10 +28,10 @@ export function BottomNav() {
                 <button
                   type="button"
                   onClick={() => setOpen(true)}
-                  className="relative -mt-8 flex flex-col items-center gap-1 pb-2"
+                  className="relative -mt-5 flex flex-col items-center gap-2.5 pb-2"
                   aria-label={`Open bet slip, ${selections.length} selections`}
                 >
-                  <span className="grid size-16 place-items-center rounded-full border-4 border-white bg-navy-900 text-white shadow-lg">
+                  <span className="grid size-14 place-items-center rounded-full bg-navy-900 text-white shadow-md shadow-navy-900/25">
                     <ReceiptText className="size-7" />
                   </span>
                   {selections.length > 0 && (
@@ -49,10 +50,10 @@ export function BottomNav() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className={`flex flex-col items-center gap-1 pb-2 pt-2 text-xs font-semibold ${active ? 'text-brand-600' : 'text-muted'}`}
+                className={`flex flex-col items-center gap-1 pb-2 pt-2 text-xs font-semibold ${active ? 'text-brand-600' : 'text-navy-800'}`}
                 aria-current={active ? 'page' : undefined}
               >
-                <span className={`grid h-8 w-14 place-items-center rounded-full ${active ? 'bg-brand-100' : ''}`}>
+                <span className={`grid h-8 w-14 place-items-center rounded-full ${active ? 'bg-white shadow-sm' : ''}`}>
                   <Icon className="size-6" />
                 </span>
                 {item.label}
@@ -62,5 +63,26 @@ export function BottomNav() {
         })}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * Light-green bar with a U-shaped notch in the middle that cradles the bet-slip button.
+ * The notch is a fixed-width SVG (so the curve never stretches); the sides are plain fills.
+ */
+function NavBackground() {
+  return (
+    <div className="pointer-events-none absolute inset-0 flex drop-shadow-[0_-1px_0_rgba(17,24,39,0.08)]" aria-hidden>
+      <div className="flex-1 bg-green-200" />
+      <div className="-mx-px flex w-[110px] shrink-0 flex-col">
+        <svg width="110" height="72" viewBox="0 0 110 72" className="block shrink-0 fill-green-200">
+          {/* Notch: circle centred at (55, 8), r = 34, with soft shoulders. */}
+          <path d="M0 0 H13 Q19 0 21.2 4 A34 34 0 1 0 88.8 4 Q91 0 97 0 H110 V72 H0 Z" />
+        </svg>
+        {/* Fills the phone's safe-area inset below the bar. */}
+        <div className="-mt-px flex-1 bg-green-200" />
+      </div>
+      <div className="flex-1 bg-green-200" />
+    </div>
   );
 }

@@ -137,7 +137,7 @@ export function SlipBanner() {
   const n = selections.length;
   return (
     // Extra bottom padding keeps the text clear of the raised bet-slip button in the nav.
-    <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 bg-brand-600 pb-7 lg:hidden">
+    <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 bg-brand-600 pb-5 lg:hidden">
       {n === 0 ? (
         <p className="py-2 text-center text-sm font-semibold text-white">Tap any odds to build your bet slip</p>
       ) : (
