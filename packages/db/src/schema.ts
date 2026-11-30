@@ -216,15 +216,23 @@ export const users = pgTable(
     phone: varchar('phone', { length: 20 }).notNull().unique(),
     /** ISO 3166-1 alpha-2 country of the phone number. */
     countryCode: varchar('country_code', { length: 2 }).notNull(),
+    /** Optional, set by the player on "My account". Shown to their agent. */
+    fullName: varchar('full_name', { length: 80 }),
     passwordHash: text('password_hash').notNull(),
     status: userStatus('status').notNull().default('pending'),
+    /** The agent whose referral link the player signed up through (never changes afterwards). */
+    referredByAgentId: integer('referred_by_agent_id'),
     phoneVerifiedAt: timestamp('phone_verified_at', { withTimezone: true }),
     failedLogins: smallint('failed_logins').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index('users_status_idx').on(t.status), index('users_created_idx').on(t.createdAt)],
+  (t) => [
+    index('users_status_idx').on(t.status),
+    index('users_created_idx').on(t.createdAt),
+    index('users_referred_by_idx').on(t.referredByAgentId, t.createdAt),
+  ],
 );
 
 export const userSessions = pgTable(
@@ -261,4 +269,43 @@ export const phoneCodes = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('phone_codes_phone_idx').on(t.phone, t.purpose, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Agents (affiliates)                                                 */
+/* ------------------------------------------------------------------ */
+
+export const agentStatus = pgEnum('agent_status', ['active', 'suspended']);
+/** net_revenue: % of (stakes − winnings) of referred players · deposits: % of their deposits */
+export const commissionBasis = pgEnum('commission_basis', ['net_revenue', 'deposits']);
+
+/** An agent is a verified player account with an agent profile, created by staff. */
+export const agents = pgTable('agents', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  /** Used in the referral link: /r/<code> */
+  code: varchar('code', { length: 20 }).notNull().unique(),
+  displayName: varchar('display_name', { length: 80 }).notNull(),
+  status: agentStatus('status').notNull().default('active'),
+  commissionBasis: commissionBasis('commission_basis').notNull(),
+  /** Basis points: 2500 = 25.00% */
+  commissionRateBp: integer('commission_rate_bp').notNull(),
+  ...timestamps,
+}, (t) => [check('agents_rate_range', sql`${t.commissionRateBp} between 0 and 10000`)]);
+
+export const referralClicks = pgTable(
+  'referral_clicks',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    /** Keyed hash of the visitor IP, so unique visitors can be counted without storing IPs. */
+    visitorHash: varchar('visitor_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('referral_clicks_agent_idx').on(t.agentId, t.createdAt)],
 );

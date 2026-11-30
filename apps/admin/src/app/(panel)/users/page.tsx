@@ -45,7 +45,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
             <table className="w-full text-sm">
               <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
-                  <th className="px-4 py-2.5">Phone</th>
+                  <th className="px-4 py-2.5">Player</th>
                   <th className="px-4 py-2.5">Country</th>
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5">Registered</th>
@@ -56,9 +56,9 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
               <tbody className="divide-y divide-line">
                 {list.data.map((p) => (
                   <tr key={p.id}>
-                    <td className="px-4 py-2.5 font-semibold tabular-nums">
-                      {p.phone}
-                      <span className="block text-xs font-normal text-muted">ID {p.id}</span>
+                    <td className="px-4 py-2.5">
+                      <span className="block font-semibold">{p.fullName ?? '—'}</span>
+                      <span className="block text-xs tabular-nums text-muted">{p.phone} · ID {p.id}</span>
                     </td>
                     <td className="px-4 py-2.5">{names.of(p.countryCode) ?? p.countryCode}</td>
                     <td className="px-4 py-2.5">

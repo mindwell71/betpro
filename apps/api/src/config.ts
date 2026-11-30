@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidTimeZone } from '@betpro/shared';
 
 const bool = z.enum(['true', 'false']).default('false').transform((v) => v === 'true');
 const DEV_AUTH_SECRET = 'dev-only-insecure-secret-change-me-0123456789';
@@ -21,6 +22,8 @@ const envSchema = z
 
   /** Secret used to sign one-time SMS codes. Required (32+ chars) in production. */
   AUTH_SECRET: z.string().min(32).default(DEV_AUTH_SECRET),
+  /** Time zone for reporting periods ("today", "this month"…). */
+  REPORTS_TIMEZONE: z.string().default('Africa/Harare').refine(isValidTimeZone, 'must be an IANA time zone such as Africa/Harare'),
   USER_SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   /** Comma-separated ISO country codes players may register from (empty = any country). */
   ALLOWED_PHONE_COUNTRIES: z

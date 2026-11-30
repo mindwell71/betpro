@@ -17,7 +17,7 @@ const LINKS = [
   { href: '/responsible-gambling', label: 'Responsible gambling' },
 ];
 
-export function SideMenu({ sports, signedIn }: { sports: Sport[]; signedIn: boolean }) {
+export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[]; signedIn: boolean; isAgent?: boolean }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -55,7 +55,7 @@ export function SideMenu({ sports, signedIn }: { sports: Sport[]; signedIn: bool
               </button>
             </div>
             <nav className="p-3" aria-label="Menu">
-              {[...LINKS, signedIn ? { href: '/account', label: 'My account' } : { href: '/login', label: 'Log in / Register' }].map((l) => (
+              {[...LINKS, ...(isAgent ? [{ href: '/agent', label: 'Agent dashboard' }] : []), signedIn ? { href: '/account', label: 'My account' } : { href: '/login', label: 'Log in / Register' }].map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}

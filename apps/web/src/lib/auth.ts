@@ -20,6 +20,8 @@ export interface Player {
   countryCode: string;
   status: string;
   createdAt: string;
+  fullName: string | null;
+  isAgent: boolean;
 }
 
 export interface ApiFailure {
@@ -41,7 +43,7 @@ async function forwarded(): Promise<Record<string, string>> {
   return out;
 }
 
-export async function apiCall<T>(path: string, init: { method?: 'GET' | 'POST'; body?: unknown; token?: string } = {}): Promise<ApiResult<T>> {
+export async function apiCall<T>(path: string, init: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; token?: string } = {}): Promise<ApiResult<T>> {
   const hdrs = await forwarded();
   if (init.body !== undefined) hdrs['content-type'] = 'application/json';
   if (init.token) hdrs.authorization = `Bearer ${init.token}`;

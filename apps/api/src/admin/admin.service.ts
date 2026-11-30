@@ -265,6 +265,7 @@ export class AdminService {
         .select({
           id: users.id,
           phone: users.phone,
+          fullName: users.fullName,
           countryCode: users.countryCode,
           status: users.status,
           phoneVerifiedAt: users.phoneVerifiedAt,

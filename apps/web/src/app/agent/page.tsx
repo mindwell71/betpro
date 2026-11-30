@@ -1,0 +1,132 @@
+import Link from 'next/link';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { Banknote, ChevronRight, MousePointerClick, Percent, Ticket, Trophy, UserPlus, Wallet } from 'lucide-react';
+import { PERIOD_LABELS } from '@betpro/shared';
+import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { periodQuery, readPeriod, type AgentProfile, type AgentStats, type CustomersPage, type Metric } from '@/lib/agent';
+import { PeriodPicker } from '@/components/agent/period-picker';
+import { CopyLink } from '@/components/agent/copy-link';
+
+export const metadata = { title: 'Agent dashboard' };
+
+const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const whole = (n: number) => n.toLocaleString('en-US');
+
+function StatCard({ label, metric, icon: Icon, tone, format = whole, note }: { label: string; metric: Metric; icon: typeof Wallet; tone: string; format?: (n: number) => string; note?: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-white p-3">
+      <div className="flex items-center gap-2">
+        <span className={`grid size-8 place-items-center rounded-lg ${tone}`}><Icon className="size-4.5" aria-hidden /></span>
+        <span className="text-xs font-semibold text-muted">{label}</span>
+      </div>
+      <p className="mt-2 text-2xl font-bold tabular-nums" data-testid={`stat-${label}`}>{format(metric.value)}</p>
+      {!metric.available && <p className="mt-0.5 text-[11px] leading-tight text-muted">{note ?? 'Starts when this goes live'}</p>}
+    </div>
+  );
+}
+
+export default async function AgentDashboard({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const player = await getPlayer();
+  if (!player) redirect('/login?next=/agent');
+  if (!player.isAgent) redirect('/account');
+  const token = (await getToken())!;
+  const sp = await searchParams;
+  const period = readPeriod(sp);
+  const page = Math.max(1, Number(sp.page) || 1);
+
+  const needsDates = period.period === 'custom' && (!period.from || !period.to);
+  const [profile, stats, customers] = await Promise.all([
+    apiCall<AgentProfile>('/agent', { token }),
+    needsDates ? null : apiCall<AgentStats>(`/agent/stats?${periodQuery(period)}`, { token }),
+    needsDates ? null : apiCall<CustomersPage>(`/agent/customers?${periodQuery(period, { page: String(page), pageSize: '20' })}`, { token }),
+  ]);
+  if (!profile.ok) redirect('/account');
+
+  const h = await headers();
+  // PUBLIC_SITE_URL (e.g. https://betpro.co.zw) is used in production; the request host is a dev fallback.
+  const origin = process.env.PUBLIC_SITE_URL?.replace(/\/$/, '') ?? `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
+  const link = `${origin}/r/${profile.data.code}`;
+  const s = stats?.ok ? stats.data : null;
+  const rangeLabel = s?.period.fromDate ? (s.period.fromDate === s.period.toDate ? s.period.fromDate : `${s.period.fromDate} → ${s.period.toDate}`) : 'Since you joined';
+  const basis = profile.data.commissionBasis === 'net_revenue' ? 'of net revenue' : 'of deposits';
+
+  return (
+    <div className="space-y-4 px-4 pt-4 lg:px-0 lg:pt-0">
+      <section className="rounded-3xl bg-navy-900 p-4 text-white">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 className="text-xl font-bold">Agent dashboard</h1>
+          <span className="text-sm text-white/70">{profile.data.displayName} · {profile.data.commissionRate}% {basis}</span>
+        </div>
+        {profile.data.status === 'suspended' && (
+          <p className="mt-2 rounded-lg bg-red-500/20 px-3 py-2 text-sm">Your agent account is suspended, so your link is not counting new visitors. Please contact support.</p>
+        )}
+        <p className="mb-1.5 mt-3 text-xs font-semibold uppercase tracking-wide text-white/60">Your referral link</p>
+        <CopyLink url={link} />
+      </section>
+
+      <PeriodPicker active={period.period} from={period.from} to={period.to} basePath="/agent" />
+
+      {needsDates ? (
+        <p className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">Choose a start and end date, then tap Show.</p>
+      ) : !s ? (
+        <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-700">{stats && !stats.ok ? stats.message : 'Could not load your numbers.'}</p>
+      ) : (
+        <>
+          <p className="text-xs text-muted">{PERIOD_LABELS[s.period.preset]} · {rangeLabel} · times in {s.period.timeZone.replace('_', ' ')}</p>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <StatCard label="Balance" metric={s.balance} icon={Wallet} tone="bg-green-50 text-green-700" format={money} note="Starts when wallets go live" />
+            <StatCard label="Clicks" metric={s.clicks} icon={MousePointerClick} tone="bg-blue-50 text-blue-700" />
+            <StatCard label="Sign ups" metric={s.signups} icon={UserPlus} tone="bg-indigo-50 text-indigo-700" />
+            <StatCard label="Deposited" metric={s.deposited} icon={Banknote} tone="bg-emerald-50 text-emerald-700" format={money} note="Starts when deposits go live" />
+            <StatCard label="Commission" metric={s.commission} icon={Percent} tone="bg-amber-50 text-amber-700" format={money} note="Starts when deposits & betting go live" />
+            <StatCard label="Tickets played" metric={s.ticketsPlayed} icon={Ticket} tone="bg-sky-50 text-sky-700" note="Starts when betting goes live" />
+            <StatCard label="Tickets won" metric={s.ticketsWon} icon={Trophy} tone="bg-pink-50 text-pink-700" note="Starts when betting goes live" />
+            <StatCard label="All customers" metric={s.totalCustomers} icon={UserPlus} tone="bg-violet-50 text-violet-700" note="" />
+          </div>
+          {s.unverifiedSignups.value > 0 && (
+            <p className="text-xs text-muted">+{s.unverifiedSignups.value} more started signing up but haven&apos;t verified their phone yet.</p>
+          )}
+        </>
+      )}
+
+      {customers?.ok && (
+        <section className="overflow-hidden rounded-2xl border border-line bg-white">
+          <h2 className="flex items-center justify-between border-b border-line px-4 py-3 font-bold">
+            Customers <span className="text-sm font-normal text-muted">{customers.data.total} joined in this period</span>
+          </h2>
+          {customers.data.data.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-muted">No customers joined in this period. Share your link to invite players.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {customers.data.data.map((c) => (
+                <li key={c.id}>
+                  <Link href={`/agent/customers/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold">{c.name ?? 'Unnamed player'}</p>
+                      <p className="text-xs text-muted">
+                        {c.maskedPhone} · joined {new Date(c.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {!c.verified && <span className="ml-1 font-semibold text-amber-700">· not verified</span>}
+                      </p>
+                    </div>
+                    <span className="text-right text-xs text-muted">
+                      <span className="block font-semibold text-ink">{c.ticketsPlayed} tickets</span>
+                      View tickets
+                    </span>
+                    <ChevronRight className="size-4 text-muted" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {customers.data.total > customers.data.pageSize && (
+            <div className="flex justify-between border-t border-line px-4 py-2 text-sm">
+              {page > 1 ? <Link href={`/agent?${periodQuery(period, { page: String(page - 1) })}`} className="font-semibold text-brand-600">Previous</Link> : <span />}
+              {page * customers.data.pageSize < customers.data.total && <Link href={`/agent?${periodQuery(period, { page: String(page + 1) })}`} className="font-semibold text-brand-600">Next</Link>}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

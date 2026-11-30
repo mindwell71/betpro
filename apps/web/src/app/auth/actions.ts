@@ -1,5 +1,6 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { apiCall, clearPending, clearSession, getPending, getToken, setPending, setSession } from '@/lib/auth';
 
@@ -18,10 +19,15 @@ const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? '').slice(
 const safeNext = (v: string) => (/^\/(?!\/)[\w\-/?=&.%]*$/.test(v) ? v : '/');
 
 export async function registerAction(_: FormState, f: FormData): Promise<FormState> {
-  const values = { country: str(f, 'country', 2), phone: str(f, 'phone', 40) };
+  const values = { fullName: str(f, 'fullName', 80), country: str(f, 'country', 2), phone: str(f, 'phone', 40) };
   const r = await apiCall<PendingResponse & { phone: string }>('/auth/register', {
     method: 'POST',
-    body: { ...values, password: str(f, 'password', 128), acceptTerms: f.get('acceptTerms') === 'on' },
+    body: {
+      ...values,
+      password: str(f, 'password', 128),
+      acceptTerms: f.get('acceptTerms') === 'on',
+      referralCode: (await cookies()).get('bp_ref')?.value,
+    },
   });
   if (!r.ok) return { error: r.message, values };
   await setPending({ phone: r.data.phone, maskedPhone: r.data.maskedPhone, purpose: 'verify_phone', resendAt: Date.now() + r.data.resendAfter * 1000 });
@@ -35,6 +41,7 @@ export async function verifyAction(_: FormState, f: FormData): Promise<FormState
   if (!r.ok) return { error: r.message };
   await setSession(r.data.token, r.data.expiresAt);
   await clearPending();
+  (await cookies()).delete('bp_ref');
   redirect('/account?welcome=1');
 }
 

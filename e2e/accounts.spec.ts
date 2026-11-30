@@ -45,8 +45,9 @@ test('Zimbabwe is the first and pre-selected country; every country is available
   expect(await select.locator('option').count()).toBeGreaterThan(200);
 });
 
-test('register with phone + password, then verify the SMS code', async ({ page }) => {
+test('register with name, phone + password, then verify the SMS code', async ({ page }) => {
   await page.goto('/register');
+  await page.getByLabel('Full name').fill('Tendai Moyo');
   await fillPhone(page, local);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox').check();
@@ -66,6 +67,8 @@ test('register with phone + password, then verify the SMS code', async ({ page }
   await expect(page).toHaveURL(/\/account\?welcome=1/);
   await expect(page.getByText('Your phone is verified')).toBeVisible();
   await expect(page.getByText(e164)).toBeVisible();
+  await expect(page.getByText('Tendai Moyo')).toBeVisible();
+  await expect(page.getByLabel('Full name')).toHaveCount(0); // not editable after registration
   await expect(page.getByRole('link', { name: 'My account' }).first()).toBeVisible();
 
   const cookie = (await page.context().cookies()).find((c) => c.name === 'bp_session');
@@ -74,6 +77,7 @@ test('register with phone + password, then verify the SMS code', async ({ page }
 
 test('the same number cannot register twice', async ({ page }) => {
   await page.goto('/register');
+  await page.getByLabel('Full name').fill('Tendai Moyo');
   await fillPhone(page, local);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('checkbox').check();

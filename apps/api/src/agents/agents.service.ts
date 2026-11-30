@@ -1,0 +1,219 @@
+import { createHmac, randomInt } from 'node:crypto';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { agents, and, count, desc, eq, gt, gte, lt, referralClicks, sql, users, type DbHandle } from '@betpro/db';
+import { maskPhone, PeriodError, resolvePeriod, type PeriodPreset, type ResolvedPeriod } from '@betpro/shared';
+import { DB } from '../db/db.module';
+import { APP_CONFIG, type AppConfig } from '../config';
+
+/** Repeat clicks from the same visitor within this window count once. */
+const CLICK_DEDUP_MINUTES = 30;
+
+export interface Metric {
+  value: number;
+  /** False until the part of the platform that produces this number is live. */
+  available: boolean;
+}
+
+@Injectable()
+export class AgentsService {
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  private get db() {
+    return this.handle.db;
+  }
+
+  period(preset: PeriodPreset, from?: string, to?: string): ResolvedPeriod {
+    try {
+      return resolvePeriod({ preset, from, to }, this.config.REPORTS_TIMEZONE);
+    } catch (err) {
+      if (err instanceof PeriodError) throw new BadRequestException({ message: err.message, reason: 'invalid_period' });
+      throw err;
+    }
+  }
+
+  /* ---------------- referral links ---------------- */
+
+  async findActiveByCode(code: string) {
+    const [a] = await this.db
+      .select({ id: agents.id, userId: agents.userId })
+      .from(agents)
+      .where(and(eq(agents.code, code.toUpperCase()), eq(agents.status, 'active')))
+      .limit(1);
+    return a ?? null;
+  }
+
+  async recordClick(code: string, ip: string): Promise<boolean> {
+    const agent = await this.findActiveByCode(code);
+    if (!agent) return false;
+    const visitorHash = createHmac('sha256', this.config.AUTH_SECRET).update(`click:${ip}`).digest('hex');
+    const [recent] = await this.db
+      .select({ id: referralClicks.id })
+      .from(referralClicks)
+      .where(
+        and(
+          eq(referralClicks.agentId, agent.id),
+          eq(referralClicks.visitorHash, visitorHash),
+          gt(referralClicks.createdAt, new Date(Date.now() - CLICK_DEDUP_MINUTES * 60_000)),
+        ),
+      )
+      .limit(1);
+    if (!recent) await this.db.insert(referralClicks).values({ agentId: agent.id, visitorHash });
+    return true;
+  }
+
+  /* ---------------- agent's own dashboard ---------------- */
+
+  async forUser(userId: number) {
+    const [a] = await this.db.select().from(agents).where(eq(agents.userId, userId)).limit(1);
+    return a ?? null;
+  }
+
+  async requireAgent(userId: number) {
+    const a = await this.forUser(userId);
+    if (!a) throw new ForbiddenException({ message: 'This account is not an agent', reason: 'not_agent' });
+    return a;
+  }
+
+  private inPeriod(column: typeof users.createdAt | typeof referralClicks.createdAt, p: ResolvedPeriod) {
+    return and(p.from ? gte(column, p.from) : undefined, p.to ? lt(column, p.to) : undefined);
+  }
+
+  async stats(agentId: number, p: ResolvedPeriod) {
+    const [[clicks], [signups], [customers]] = await Promise.all([
+      this.db
+        .select({ total: count(), unique: sql<number>`count(distinct ${referralClicks.visitorHash})::int` })
+        .from(referralClicks)
+        .where(and(eq(referralClicks.agentId, agentId), this.inPeriod(referralClicks.createdAt, p))),
+      this.db
+        .select({ verified: sql<number>`count(*) filter (where ${users.phoneVerifiedAt} is not null)::int`, total: count() })
+        .from(users)
+        .where(and(eq(users.referredByAgentId, agentId), this.inPeriod(users.createdAt, p))),
+      this.db.select({ n: count() }).from(users).where(and(eq(users.referredByAgentId, agentId), sql`${users.phoneVerifiedAt} is not null`)),
+    ]);
+    // Deposits, commission and tickets come from the wallet, payments and betting phases.
+    // Until those exist these are genuinely zero, flagged so the dashboard can say so.
+    const pending: Metric = { value: 0, available: false };
+    return {
+      period: { preset: p.preset, fromDate: p.fromDate, toDate: p.toDate, timeZone: this.config.REPORTS_TIMEZONE },
+      clicks: { value: Number(clicks!.total), available: true },
+      uniqueVisitors: { value: Number(clicks!.unique), available: true },
+      signups: { value: Number(signups!.verified), available: true },
+      unverifiedSignups: { value: Number(signups!.total) - Number(signups!.verified), available: true },
+      totalCustomers: { value: Number(customers!.n), available: true },
+      deposited: pending,
+      commission: pending,
+      balance: pending,
+      ticketsPlayed: pending,
+      ticketsWon: pending,
+    };
+  }
+
+  async customers(agentId: number, p: ResolvedPeriod, page: number, pageSize: number) {
+    const where = and(eq(users.referredByAgentId, agentId), this.inPeriod(users.createdAt, p));
+    const [rows, [total]] = await Promise.all([
+      this.db
+        .select({ id: users.id, fullName: users.fullName, phone: users.phone, countryCode: users.countryCode, status: users.status, createdAt: users.createdAt, verifiedAt: users.phoneVerifiedAt })
+        .from(users)
+        .where(where)
+        .orderBy(desc(users.createdAt), desc(users.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+      this.db.select({ n: count() }).from(users).where(where),
+    ]);
+    return {
+      data: rows.map((r) => ({
+        id: r.id,
+        name: r.fullName,
+        // Agents see a masked number only.
+        maskedPhone: maskPhone(r.phone),
+        countryCode: r.countryCode,
+        verified: r.verifiedAt !== null,
+        status: r.status,
+        joinedAt: r.createdAt.toISOString(),
+        deposited: 0,
+        ticketsPlayed: 0,
+        ticketsWon: 0,
+      })),
+      total: Number(total!.n),
+      page,
+      pageSize,
+    };
+  }
+
+  async customer(agentId: number, customerId: number) {
+    const [r] = await this.db
+      .select({ id: users.id, fullName: users.fullName, phone: users.phone, countryCode: users.countryCode, status: users.status, createdAt: users.createdAt, verifiedAt: users.phoneVerifiedAt })
+      .from(users)
+      .where(and(eq(users.id, customerId), eq(users.referredByAgentId, agentId)))
+      .limit(1);
+    // Same answer whether the player doesn't exist or belongs to another agent.
+    if (!r) throw new NotFoundException('Customer not found');
+    return {
+      id: r.id,
+      name: r.fullName,
+      maskedPhone: maskPhone(r.phone),
+      countryCode: r.countryCode,
+      verified: r.verifiedAt !== null,
+      status: r.status,
+      joinedAt: r.createdAt.toISOString(),
+      tickets: [] as unknown[],
+      ticketsAvailable: false,
+    };
+  }
+
+  /* ---------------- admin ---------------- */
+
+  async list() {
+    const rows = await this.db
+      .select({
+        id: agents.id,
+        code: agents.code,
+        displayName: agents.displayName,
+        status: agents.status,
+        commissionBasis: agents.commissionBasis,
+        commissionRateBp: agents.commissionRateBp,
+        createdAt: agents.createdAt,
+        phone: users.phone,
+        clicks: sql<number>`(select count(*)::int from referral_clicks rc where rc.agent_id = "agents"."id")`,
+        signups: sql<number>`(select count(*)::int from users u where u.referred_by_agent_id = "agents"."id" and u.phone_verified_at is not null)`,
+      })
+      .from(agents)
+      .innerJoin(users, eq(users.id, agents.userId))
+      .orderBy(desc(agents.id));
+    return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+  }
+
+  private async uniqueCode(name: string): Promise<string> {
+    const base = name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'AGENT';
+    for (let i = 0; i < 20; i++) {
+      const code = `${base}${randomInt(10, 1000)}`;
+      const [taken] = await this.db.select({ id: agents.id }).from(agents).where(eq(agents.code, code)).limit(1);
+      if (!taken) return code;
+    }
+    throw new ConflictException('Could not generate a unique code; please choose one');
+  }
+
+  async create(input: { phone: string; displayName: string; code?: string; commissionBasis: 'net_revenue' | 'deposits'; commissionRateBp: number }) {
+    const [user] = await this.db.select({ id: users.id, status: users.status }).from(users).where(eq(users.phone, input.phone)).limit(1);
+    if (!user) throw new NotFoundException({ message: 'No player has registered with this phone number yet', reason: 'no_player' });
+    if (user.status !== 'active') throw new BadRequestException({ message: 'The player must have a verified, active account', reason: 'player_not_active' });
+    if (await this.forUser(user.id)) throw new ConflictException({ message: 'This player is already an agent', reason: 'already_agent' });
+    const code = input.code ? input.code.toUpperCase() : await this.uniqueCode(input.displayName);
+    const [taken] = await this.db.select({ id: agents.id }).from(agents).where(eq(agents.code, code)).limit(1);
+    if (taken) throw new ConflictException({ message: 'This referral code is already used', reason: 'code_taken' });
+    const [row] = await this.db
+      .insert(agents)
+      .values({ userId: user.id, code, displayName: input.displayName, commissionBasis: input.commissionBasis, commissionRateBp: input.commissionRateBp })
+      .returning();
+    return row!;
+  }
+
+  async update(id: number, patch: Partial<{ status: 'active' | 'suspended'; displayName: string; commissionBasis: 'net_revenue' | 'deposits'; commissionRateBp: number }>) {
+    const [row] = await this.db.update(agents).set(patch).where(eq(agents.id, id)).returning();
+    if (!row) throw new NotFoundException('Agent not found');
+    return row;
+  }
+}

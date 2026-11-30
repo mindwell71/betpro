@@ -10,6 +10,20 @@ export function RegisterForm({ countries, defaultCountry }: { countries: Country
   return (
     <form action={action} className="space-y-4">
       <Messages state={state} />
+      <label className="block">
+        <span className="text-sm font-semibold">Full name</span>
+        <input
+          name="fullName"
+          required
+          minLength={2}
+          maxLength={80}
+          autoComplete="name"
+          defaultValue={state.values?.fullName}
+          placeholder="e.g. Tendai Moyo"
+          className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-3 text-base outline-none focus:border-brand-500"
+        />
+        <span className="mt-1 block text-xs text-muted">Use your real name. It appears on your account and can&apos;t be changed later.</span>
+      </label>
       <PhoneField countries={countries} defaultCountry={defaultCountry} values={state.values} />
       <PasswordField autoComplete="new-password" hint="At least 8 characters, with letters and numbers." />
       <label className="flex items-start gap-2.5 text-sm">

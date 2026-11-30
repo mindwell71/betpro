@@ -7,5 +7,6 @@ import { PlayersService } from './players.service';
 @Module({
   controllers: [AuthController, MeController],
   providers: [PlayersService, CodesService, PlayerGuard],
+  exports: [PlayersService, PlayerGuard],
 })
 export class AuthModule {}

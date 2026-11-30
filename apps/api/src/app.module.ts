@@ -5,6 +5,7 @@ import { HealthController } from './health/health.controller';
 import { SportsModule } from './sports/sports.module';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
+import { AgentsModule } from './agents/agents.module';
 import { SmsModule } from './sms/sms.module';
 
 @Module({})
@@ -20,6 +21,7 @@ export class AppModule {
         AdminModule,
         SmsModule,
         AuthModule,
+        AgentsModule,
       ],
       controllers: [HealthController],
     };

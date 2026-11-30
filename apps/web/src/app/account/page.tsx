@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
-import { CheckCircle2, LogOut, Phone, ShieldCheck } from 'lucide-react';
+import Link from 'next/link';
+import { BarChart3, CheckCircle2, ChevronRight, LogOut, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { getPlayer } from '@/lib/auth';
 import { logoutAction } from '../auth/actions';
 
@@ -18,12 +19,23 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <div className="rounded-3xl border border-line bg-white p-5">
         <h1 className="text-2xl font-bold">My account</h1>
         <ul className="mt-4 space-y-3 text-sm">
+          {player.fullName && <li className="flex items-center gap-3"><UserRound className="size-5 text-muted" /><span className="flex-1">Name</span><span className="font-semibold">{player.fullName}</span></li>}
           <li className="flex items-center gap-3"><Phone className="size-5 text-muted" /><span className="flex-1">Phone</span><span className="font-semibold">{player.phone}</span></li>
           <li className="flex items-center gap-3"><ShieldCheck className="size-5 text-green-600" /><span className="flex-1">Verification</span><span className="font-semibold text-green-700">Phone verified</span></li>
           <li className="flex items-center gap-3"><span className="w-5 text-center" aria-hidden>🌍</span><span className="flex-1">Country</span><span className="font-semibold">{names.of(player.countryCode) ?? player.countryCode}</span></li>
           <li className="flex items-center gap-3"><span className="w-5 text-center" aria-hidden>📅</span><span className="flex-1">Member since</span><span className="font-semibold">{since}</span></li>
         </ul>
       </div>
+      {player.isAgent && (
+        <Link href="/agent" className="flex items-center gap-3 rounded-3xl bg-navy-900 p-5 text-white hover:bg-navy-800">
+          <BarChart3 className="size-6 text-green-400" aria-hidden />
+          <span className="flex-1">
+            <span className="block font-bold">Agent dashboard</span>
+            <span className="block text-sm text-white/70">Your link, customers and commission</span>
+          </span>
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
+      )}
       <div className="rounded-3xl border border-dashed border-line bg-white p-5 text-sm text-muted">
         <p className="font-semibold text-ink">Wallet and deposits are coming next</p>
         <p className="mt-1">You will be able to add money and place bets once payments are connected.</p>

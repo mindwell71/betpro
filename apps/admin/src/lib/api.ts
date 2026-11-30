@@ -90,7 +90,11 @@ export interface AuditRow { id: number; createdAt: string; action: string; entit
 
 export const canWrite = (role: Role) => role === 'owner' || role === 'admin';
 export interface AdminPlayer {
-  id: number; phone: string; countryCode: string; status: 'pending' | 'active' | 'suspended';
+  id: number; phone: string; fullName: string | null; countryCode: string; status: 'pending' | 'active' | 'suspended';
   phoneVerifiedAt: string | null; lastLoginAt: string | null; lockedUntil: string | null; createdAt: string;
 }
 export interface PlayersPage extends Paged<AdminPlayer> { counts: Partial<Record<AdminPlayer['status'], number>> }
+export interface AdminAgent {
+  id: number; code: string; displayName: string; status: 'active' | 'suspended'; commissionBasis: 'net_revenue' | 'deposits';
+  commissionRateBp: number; createdAt: string; phone: string; clicks: number; signups: number;
+}

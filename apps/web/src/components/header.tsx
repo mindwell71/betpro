@@ -4,11 +4,11 @@ import type { Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SideMenu } from './side-menu';
 
-export function Header({ sports, phone }: { sports: Sport[]; phone: string | null }) {
+export function Header({ sports, phone, isAgent = false }: { sports: Sport[]; phone: string | null; isAgent?: boolean }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 lg:px-6">
-        <SideMenu sports={sports} signedIn={Boolean(phone)} />
+        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} />
         <Logo />
         <nav className="ml-6 hidden items-center gap-1 text-sm font-semibold text-muted lg:flex" aria-label="Main">
           <Link href="/sports" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Sports</Link>

@@ -9,7 +9,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { and, eq, gt, userSessions, users, type DbHandle } from '@betpro/db';
+import { agents, and, eq, gt, isNull, sql, userSessions, users, type DbHandle } from '@betpro/db';
 import { maskPhone, normalizePhone } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -81,7 +81,8 @@ export class PlayersService {
 
   /* ---------------- registration ---------------- */
 
-  async register(phoneInput: string, country: string | undefined, password: string, ip: string) {
+  /** The name is set here only; players can't change it afterwards (staff can, later, if needed). */
+  async register(phoneInput: string, country: string | undefined, password: string, fullName: string, ip: string, referralCode?: string) {
     const phone = this.parsePhone(phoneInput, country);
     const [existing] = await this.db.select().from(users).where(eq(users.phone, phone.e164)).limit(1);
     if (existing && existing.status !== 'pending') {
@@ -90,12 +91,37 @@ export class PlayersService {
     const passwordHash = await hashPassword(password, PLAYER_SCRYPT_N);
     if (existing) {
       // Unverified sign-up repeated (e.g. typo in password): replace it.
-      await this.db.update(users).set({ passwordHash, countryCode: phone.country }).where(eq(users.id, existing.id));
+      await this.db.update(users).set({ passwordHash, countryCode: phone.country, fullName }).where(eq(users.id, existing.id));
     } else {
-      await this.db.insert(users).values({ phone: phone.e164, countryCode: phone.country, passwordHash }).onConflictDoNothing();
+      await this.db.insert(users).values({ phone: phone.e164, countryCode: phone.country, fullName, passwordHash }).onConflictDoNothing();
     }
+    if (referralCode) await this.attributeToAgent(phone.e164, referralCode);
     const { resendAfter } = await this.codes.send(phone.e164, 'verify_phone', ip);
     return { phone: phone.e164, maskedPhone: maskPhone(phone.e164), resendAfter };
+  }
+
+  /** Links a new, still-unverified player to the agent whose link they used (first agent wins). */
+  private async attributeToAgent(phone: string, code: string) {
+    const [agent] = await this.db
+      .select({ id: agents.id, userId: agents.userId })
+      .from(agents)
+      .where(and(eq(agents.code, code.toUpperCase()), eq(agents.status, 'active')))
+      .limit(1);
+    if (!agent) return;
+    await this.db
+      .update(users)
+      .set({ referredByAgentId: agent.id })
+      .where(and(eq(users.phone, phone), isNull(users.referredByAgentId), eq(users.status, 'pending'), sql`${users.id} <> ${agent.userId}`));
+  }
+
+  async profile(userId: number) {
+    const [row] = await this.db
+      .select({ fullName: users.fullName, agentId: agents.id })
+      .from(users)
+      .leftJoin(agents, eq(agents.userId, users.id))
+      .where(eq(users.id, userId))
+      .limit(1);
+    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId) };
   }
 
   async verifyPhone(phoneInput: string, code: string, ip: string, ua?: string): Promise<SessionResult> {

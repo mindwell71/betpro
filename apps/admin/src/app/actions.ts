@@ -53,6 +53,43 @@ export async function setPlayerStatus(playerId: number, status: 'active' | 'susp
   revalidatePath('/users');
 }
 
+export type AgentFormState = { error?: string; ok?: string };
+
+export async function createAgentAction(_prev: AgentFormState, form: FormData): Promise<AgentFormState> {
+  const body = {
+    phone: String(form.get('phone') ?? '').slice(0, 40),
+    displayName: String(form.get('displayName') ?? '').slice(0, 80),
+    code: String(form.get('code') ?? '').slice(0, 20),
+    commissionBasis: form.get('commissionBasis') === 'deposits' ? 'deposits' : 'net_revenue',
+    commissionRate: Number(form.get('commissionRate')),
+  };
+  try {
+    const row = await apiRequest<{ code: string }>('/agents', { method: 'POST', body });
+    revalidatePath('/agents');
+    return { ok: `Agent created. Their referral code is ${row.code}.` };
+  } catch (err) {
+    unstable_rethrow(err);
+    if (err instanceof ApiError) {
+      const issues = (err.body as { issues?: { message: string }[] } | undefined)?.issues;
+      return { error: issues?.[0]?.message ?? err.message };
+    }
+    return { error: 'Could not create the agent' };
+  }
+}
+
+export async function setAgentStatus(agentId: number, status: 'active' | 'suspended') {
+  if (status !== 'active' && status !== 'suspended') throw new Error('Invalid status');
+  await apiRequest(`/agents/${id(agentId)}`, { method: 'PATCH', body: { status } });
+  revalidatePath('/agents');
+}
+
+export async function setAgentRate(agentId: number, form: FormData) {
+  const commissionRate = Number(form.get('commissionRate'));
+  if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) return;
+  await apiRequest(`/agents/${id(agentId)}`, { method: 'PATCH', body: { commissionRate: Math.round(commissionRate * 100) / 100 } });
+  revalidatePath('/agents');
+}
+
 export type PasswordState = { error?: string; ok?: boolean };
 
 export async function changePasswordAction(_prev: PasswordState, form: FormData): Promise<PasswordState> {

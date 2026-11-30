@@ -63,6 +63,7 @@ services:
     restart: unless-stopped
     environment:
       API_INTERNAL_URL: http://api:4000
+      PUBLIC_SITE_URL: https://${DOMAIN}
     depends_on:
       api: { condition: service_healthy }
     ports:

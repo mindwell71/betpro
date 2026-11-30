@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { Handshake, BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
@@ -12,6 +12,7 @@ const MAIN = [
   { href: '/sports', label: 'Sports', icon: Trophy },
   { href: '/competitions', label: 'Leagues', icon: BarChart3 },
   { href: '/users', label: 'Players', icon: Users },
+  { href: '/agents', label: 'Agents', icon: Handshake },
   { href: '/audit', label: 'Audit log', icon: History },
 ];
 const LATER = [

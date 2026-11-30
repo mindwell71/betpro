@@ -1,0 +1,124 @@
+import { createHmac } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers, users } from '@betpro/db';
+import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
+import { E2E_AUTH_SECRET } from '../playwright.config';
+import { withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+const AGENT_PHONE = '+263771234500';
+const AGENT_LOCAL = '0771234500';
+const CUSTOMER_LOCAL = '0771234501';
+const CUSTOMER_E164 = '+263771234501';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Agent journey covered on desktop; mobile layout checked in home tests');
+
+test.beforeAll(async () => {
+  await withDb(async (h) => {
+    await h.sql`delete from referral_clicks`;
+    await h.sql`delete from agents`;
+    await h.sql`delete from users where phone in (${AGENT_PHONE}, ${CUSTOMER_E164})`;
+    await h.sql`delete from phone_codes where phone in (${AGENT_PHONE}, ${CUSTOMER_E164})`;
+    await h.sql`delete from admin_users where email = 'agents@betpro.test'`;
+    await h.db.insert(users).values({ phone: AGENT_PHONE, countryCode: 'ZW', fullName: 'Tendai Agent', passwordHash: await hashPassword('agentpass1', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() });
+    await h.db.insert(adminUsers).values({ email: 'agents@betpro.test', passwordHash: await hashPassword('agents-pass-123'), role: 'admin' });
+  });
+});
+
+async function loginPlayer(page: Page, local: string, password: string) {
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill(local);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: 'My account' }).first()).toBeVisible();
+}
+
+test('staff turn a player into an agent', async ({ page }) => {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('agents@betpro.test');
+  await page.getByLabel('Password').fill('agents-pass-123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.goto(`${ADMIN}/agents`);
+  await page.getByLabel('Player phone').fill(AGENT_PHONE);
+  await page.getByLabel('Agent name').fill('Tendai Agent');
+  await page.getByLabel(/Referral code/).fill('TENDAI');
+  await page.getByLabel('Commission rate %').fill('30');
+  await page.getByRole('button', { name: 'Create agent' }).click();
+  await expect(page.getByRole('status')).toContainText('TENDAI');
+  await expect(page.getByRole('row', { name: /Tendai Agent/ })).toContainText('/r/TENDAI');
+});
+
+test('the agent sees an empty dashboard with their link', async ({ page }) => {
+  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
+  await page.goto('/account');
+  await page.getByRole('link', { name: /Agent dashboard/ }).click();
+  await expect(page.getByRole('heading', { name: 'Agent dashboard' })).toBeVisible();
+  await expect(page.getByText(/\/r\/TENDAI$/)).toBeVisible();
+  await expect(page.getByTestId('stat-Clicks')).toHaveText('0');
+  await expect(page.getByTestId('stat-Balance')).toHaveText('0.00');
+  await expect(page.getByText('Starts when betting goes live').first()).toBeVisible();
+});
+
+test('a visitor opens the link and signs up', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto('/r/tendai');
+  await expect(page).toHaveURL(/\/register$/);
+  await page.getByLabel('Full name').fill('Rudo Chikwanha');
+  await page.getByLabel('Phone number').fill(CUSTOMER_LOCAL);
+  await page.getByLabel('Password', { exact: true }).fill('custpass1');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Register' }).click();
+  await expect(page).toHaveURL(/\/verify$/);
+  const hash = createHmac('sha256', E2E_AUTH_SECRET).update(`verify_phone:${CUSTOMER_E164}:135790`).digest('hex');
+  await withDb((h) => h.sql`update phone_codes set code_hash = ${hash} where phone = ${CUSTOMER_E164} and consumed_at is null`);
+  await page.getByLabel('6-digit code').fill('135790');
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page).toHaveURL(/\/account\?welcome=1/);
+  await ctx.close();
+});
+
+test('the agent sees the click, the sign-up and the customer, by period', async ({ page }) => {
+  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
+  await page.goto('/agent?period=today');
+  await expect(page.getByTestId('stat-Clicks')).toHaveText('1');
+  await expect(page.getByTestId('stat-Sign ups')).toHaveText('1');
+  const customer = page.getByRole('link', { name: /Rudo Chikwanha/ });
+  await expect(customer).toContainText('+263 ••• ••• 501');
+  await expect(page.locator('main')).not.toContainText('771234501');
+
+  await page.getByRole('link', { name: 'Yesterday' }).click();
+  await expect(page).toHaveURL(/period=yesterday/);
+  await expect(page.getByTestId('stat-Sign ups')).toHaveText('0');
+  await expect(page.getByText('No customers joined in this period')).toBeVisible();
+
+  for (const label of ['This month', 'This year', 'All time']) {
+    await page.getByRole('link', { name: label }).click();
+    await expect(page.getByTestId('stat-Sign ups')).toHaveText('1');
+  }
+
+  await page.getByRole('link', { name: 'Custom' }).click();
+  await expect(page.getByText('Choose a start and end date')).toBeVisible();
+  const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Harare' }).format(new Date()));
+  await page.getByLabel('From').fill(today);
+  await page.getByLabel('To').fill(today);
+  await page.getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByTestId('stat-Clicks')).toHaveText('1');
+
+  await page.getByRole('link', { name: /Rudo Chikwanha/ }).click();
+  await expect(page.getByRole('heading', { name: 'Rudo Chikwanha' })).toBeVisible();
+  await expect(page.getByText('No tickets yet')).toBeVisible();
+});
+
+test('agents cannot open other players, and non-agents cannot open the dashboard', async ({ page }) => {
+  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
+  const res = await page.goto('/agent/customers/999999');
+  expect(res?.status()).toBe(404);
+  await page.goto('/account');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await loginPlayer(page, CUSTOMER_LOCAL, 'custpass1');
+  await page.goto('/agent');
+  await expect(page).toHaveURL(/\/account$/);
+});

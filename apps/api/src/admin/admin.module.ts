@@ -9,5 +9,6 @@ import { AuditService } from './audit.service';
 @Module({
   controllers: [AdminAuthController, AdminController],
   providers: [AdminAuthService, AdminService, AuditService, AdminGuard],
+  exports: [AdminAuthService, AuditService, AdminGuard],
 })
 export class AdminModule {}
