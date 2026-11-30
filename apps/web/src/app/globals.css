@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eef3ff;
+  --color-brand-100: #dce6ff;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1550e0;
+  --color-brand-700: #1240b8;
+  --color-navy-900: #0b1437;
+  --color-navy-800: #142257;
+  --color-surface: #f3f5fb;
+  --color-card: #ffffff;
+  --color-line: #e3e7f2;
+  --color-ink: #111827;
+  --color-muted: #5b6478;
+  --color-go-600: #15803d;
+  --color-go-700: #116632;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans",
+    sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-surface text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}

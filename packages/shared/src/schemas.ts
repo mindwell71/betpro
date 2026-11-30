@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+/** Contracts shared by the API (response shapes) and the web app (runtime validation). */
+
+export const eventStatusSchema = z.enum(['scheduled', 'live', 'finished', 'postponed', 'cancelled']);
+export type EventStatus = z.infer<typeof eventStatusSchema>;
+
+export const sportSchema = z.object({
+  id: z.number().int(),
+  slug: z.string(),
+  name: z.string(),
+  icon: z.string(),
+  sortOrder: z.number().int(),
+  eventCount: z.number().int().nonnegative(),
+});
+export type Sport = z.infer<typeof sportSchema>;
+
+export const competitionSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  sportSlug: z.string(),
+  countryCode: z.string().nullable(),
+  countryName: z.string().nullable(),
+  eventCount: z.number().int().nonnegative(),
+});
+export type Competition = z.infer<typeof competitionSchema>;
+
+export const selectionSchema = z.object({
+  id: z.number().int(),
+  /** Short label shown on the button, e.g. "1", "X", "2". */
+  label: z.string(),
+  name: z.string(),
+  /** Decimal odds, e.g. 2.3 */
+  odds: z.number().positive(),
+});
+export type Selection = z.infer<typeof selectionSchema>;
+
+export const marketSchema = z.object({
+  id: z.number().int(),
+  key: z.string(),
+  name: z.string(),
+  selections: z.array(selectionSchema),
+});
+export type Market = z.infer<typeof marketSchema>;
+
+export const teamSchema = z.object({
+  name: z.string(),
+  logoUrl: z.string().nullable(),
+});
+
+export const matchSummarySchema = z.object({
+  id: z.number().int(),
+  sport: z.object({ slug: z.string(), name: z.string(), icon: z.string() }),
+  competition: z.object({ id: z.number().int(), name: z.string(), countryName: z.string().nullable() }),
+  home: teamSchema,
+  away: teamSchema,
+  startsAt: z.string(),
+  status: eventStatusSchema,
+  score: z.object({ home: z.number().int(), away: z.number().int() }).nullable(),
+  featured: z.boolean(),
+  /** The headline market (1X2 / match winner), if one is open. */
+  mainMarket: marketSchema.nullable(),
+  /** Number of additional open markets beyond the headline one. */
+  extraMarkets: z.number().int().nonnegative(),
+});
+export type MatchSummary = z.infer<typeof matchSummarySchema>;
+
+export const matchListQuerySchema = z.object({
+  sport: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
+  status: z.enum(['live', 'upcoming']).optional(),
+  featured: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  competitionId: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type MatchListQuery = z.infer<typeof matchListQuerySchema>;
+
+export const listResponse = <T extends z.ZodTypeAny>(item: T) => z.object({ data: z.array(item) });

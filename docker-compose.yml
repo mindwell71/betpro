@@ -1,0 +1,19 @@
+# Local development: only the database (run the apps with `pnpm dev`).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: betpro
+      POSTGRES_PASSWORD: betpro
+      POSTGRES_DB: betpro_dev
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+      - ./infra/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U betpro"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata-dev:

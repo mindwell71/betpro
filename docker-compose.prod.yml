@@ -1,0 +1,77 @@
+# Production stack for the VPS. Nginx runs on the host (see infra/nginx/betpro.conf) and
+# terminates HTTPS; the containers only listen on 127.0.0.1.
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+name: betpro
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: betpro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: betpro
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U betpro"]
+      interval: 5s
+      retries: 20
+    networks: [internal]
+
+  # One-shot job: applies database migrations and seeds the sports list, then exits.
+  migrate:
+    build: { context: ., target: api }
+    image: betpro-api:latest
+    command: ["sh", "-c", "node node_modules/@betpro/db/dist/migrate.js && node node_modules/@betpro/db/dist/seed.js"]
+    environment:
+      DATABASE_URL: postgres://betpro:${POSTGRES_PASSWORD}@db:5432/betpro
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+    restart: "no"
+
+  api:
+    image: betpro-api:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://betpro:${POSTGRES_PASSWORD}@db:5432/betpro
+      API_PORT: 4000
+      CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.production}
+      TRUST_PROXY: "true"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks: [internal]
+
+  web:
+    build: { context: ., target: web }
+    image: betpro-web:latest
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [internal]
+
+  admin:
+    build: { context: ., target: admin }
+    image: betpro-admin:latest
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks: [internal]
+
+volumes:
+  pgdata:
+
+networks:
+  internal:

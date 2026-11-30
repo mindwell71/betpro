@@ -1,0 +1,124 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers, and, eq, events, markets } from '@betpro/db';
+import { hashPassword } from '../apps/api/src/admin/password';
+import { clearFixtures, insertSampleFixtures, withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+const OWNER = { email: 'owner@betpro.test', password: 'e2e-owner-pass-123' };
+const VIEWER = { email: 'viewer@betpro.test', password: 'e2e-viewer-pass-123' };
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Back-office flows are covered on desktop');
+
+test.beforeAll(async () => {
+  await clearFixtures();
+  await insertSampleFixtures();
+  await withDb(async (h) => {
+    await h.sql`truncate admin_audit_log, admin_sessions, admin_users restart identity cascade`;
+    await h.db.insert(adminUsers).values([
+      { email: OWNER.email, passwordHash: await hashPassword(OWNER.password), role: 'owner' },
+      { email: VIEWER.email, passwordHash: await hashPassword(VIEWER.password), role: 'viewer' },
+    ]);
+  });
+});
+
+async function signIn(page: Page, who: { email: string; password: string }) {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill(who.email);
+  await page.getByLabel('Password').fill(who.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+test('every admin page requires signing in', async ({ page }) => {
+  for (const path of ['/', '/matches', '/sports', '/audit']) {
+    await page.goto(`${ADMIN}${path}`);
+    await expect(page).toHaveURL(`${ADMIN}/login`);
+  }
+  // A forged cookie gets nowhere either.
+  await page.context().addCookies([{ name: 'bp_admin', value: 'forged', url: ADMIN }]);
+  await page.goto(`${ADMIN}/`);
+  await expect(page).toHaveURL(/\/login\?expired=1/);
+});
+
+test('wrong password shows an error', async ({ page }) => {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill(OWNER.email);
+  await page.getByLabel('Password').fill('not-the-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Wrong email or password' })).toBeVisible();
+});
+
+test('dashboard shows live numbers and the session cookie is locked down', async ({ page }) => {
+  await signIn(page, OWNER);
+  await expect(page.getByText('Upcoming matches')).toBeVisible();
+  await expect(page.locator('a', { hasText: 'Live now' })).toContainText('1');
+  await expect(page.getByText('Not connected')).toBeVisible();
+  const cookie = (await page.context().cookies(ADMIN)).find((c) => c.name === 'bp_admin');
+  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict' });
+});
+
+test('featuring a match puts it in Top matches on the website', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto(`${ADMIN}/matches?search=Placeholder`);
+  const row = page.getByRole('row', { name: /Placeholder FC vs Example Town/ });
+  await row.getByRole('button', { name: 'Feature' }).click();
+  await expect(row.getByRole('button', { name: 'Featured' })).toBeVisible();
+
+  await page.goto('/');
+  await expect(page.locator('article', { hasText: 'Placeholder FC' }).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Top matches' })).toContainText('Placeholder FC');
+});
+
+test('suspending a market removes its odds from the website', async ({ page }) => {
+  await signIn(page, OWNER);
+  const [ev] = await withDb((h) => h.db.select({ id: events.id }).from(events).orderBy(events.id).limit(1));
+  await page.goto(`${ADMIN}/matches/${ev!.id}`);
+  await page.getByRole('button', { name: 'Suspend' }).first().click();
+  await expect(page.getByText('Suspended')).toBeVisible();
+  const [m] = await withDb((h) => h.db.select({ open: markets.open }).from(markets).where(and(eq(markets.eventId, ev!.id), eq(markets.isMain, true))));
+  expect(m!.open).toBe(false);
+
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await expect(page.getByText('Suspended')).toHaveCount(0);
+});
+
+test('hiding a sport removes it from the website', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto(`${ADMIN}/sports`);
+  const row = page.getByRole('row', { name: /Basketball/ });
+  await row.getByRole('button', { name: 'Hide' }).click();
+  await expect(row.getByText('Hidden')).toBeVisible();
+  await page.goto('/sports');
+  await expect(page.locator('main')).not.toContainText('Basketball');
+
+  await page.goto(`${ADMIN}/sports`);
+  await page.getByRole('row', { name: /Basketball/ }).getByRole('button', { name: 'Show' }).click();
+  await expect(page.getByRole('row', { name: /Basketball/ }).getByText('Visible')).toBeVisible();
+});
+
+test('the audit log records who did what', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.goto(`${ADMIN}/audit`);
+  const table = page.locator('table');
+  for (const action of ['event.update', 'market.suspend', 'market.open', 'sport.update', 'auth.login', 'auth.login_failed']) {
+    await expect(table).toContainText(action);
+  }
+  await expect(table).toContainText(OWNER.email);
+});
+
+test('viewers can look but not change anything', async ({ page }) => {
+  await signIn(page, VIEWER);
+  await page.goto(`${ADMIN}/sports`);
+  await expect(page.getByRole('button', { name: 'Hide' }).first()).toBeDisabled();
+  await page.goto(`${ADMIN}/matches`);
+  await expect(page.getByRole('button', { name: /Feature/ }).first()).toBeDisabled();
+});
+
+test('sign out ends the session', async ({ page }) => {
+  await signIn(page, OWNER);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(`${ADMIN}/login`);
+  await page.goto(`${ADMIN}/`);
+  await expect(page).toHaveURL(/\/login/);
+});

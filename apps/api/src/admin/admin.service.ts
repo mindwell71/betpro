@@ -1,0 +1,282 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  adminAuditLog,
+  adminUsers,
+  alias,
+  and,
+  asc,
+  competitions,
+  count,
+  desc,
+  eq,
+  events,
+  ilike,
+  markets,
+  or,
+  selections,
+  sports,
+  sql,
+  teams,
+  type DbHandle,
+} from '@betpro/db';
+import { DB } from '../db/db.module';
+import { AuditService } from './audit.service';
+
+export interface Actor {
+  id: number;
+  ip: string;
+}
+
+@Injectable()
+export class AdminService {
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  private get db() {
+    return this.handle.db;
+  }
+
+  async stats() {
+    const [byStatus, [sportCount], [competitionCount], [openMarkets], [featured], [admins]] = await Promise.all([
+      this.db.select({ status: events.status, n: count() }).from(events).groupBy(events.status),
+      this.db.select({ n: count() }).from(sports).where(eq(sports.active, true)),
+      this.db.select({ n: count() }).from(competitions).where(eq(competitions.active, true)),
+      this.db.select({ n: count() }).from(markets).where(eq(markets.open, true)),
+      this.db.select({ n: count() }).from(events).where(and(eq(events.featured, true), or(eq(events.status, 'scheduled'), eq(events.status, 'live')))),
+      this.db.select({ n: count() }).from(adminUsers).where(eq(adminUsers.active, true)),
+    ]);
+    const events_ = Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)]));
+    return {
+      events: {
+        scheduled: events_.scheduled ?? 0,
+        live: events_.live ?? 0,
+        finished: events_.finished ?? 0,
+        postponed: events_.postponed ?? 0,
+        cancelled: events_.cancelled ?? 0,
+      },
+      featuredEvents: Number(featured!.n),
+      activeSports: Number(sportCount!.n),
+      activeCompetitions: Number(competitionCount!.n),
+      openMarkets: Number(openMarkets!.n),
+      activeAdmins: Number(admins!.n),
+    };
+  }
+
+  /* ---------------- sports ----------------
+   * Count subqueries use explicit table aliases: Drizzle renders columns unqualified in
+   * single-table selects, which would otherwise bind to the subquery's own table.
+   */
+
+  listSports() {
+    return this.db
+      .select({
+        id: sports.id,
+        slug: sports.slug,
+        name: sports.name,
+        icon: sports.icon,
+        sortOrder: sports.sortOrder,
+        active: sports.active,
+        eventCount: sql<number>`(select count(*)::int from events e where e.sport_id = "sports"."id")`,
+      })
+      .from(sports)
+      .orderBy(asc(sports.sortOrder), asc(sports.name));
+  }
+
+  async updateSport(id: number, patch: { active?: boolean; sortOrder?: number }, actor: Actor) {
+    const [row] = await this.db.update(sports).set(patch).where(eq(sports.id, id)).returning();
+    if (!row) throw new NotFoundException('Sport not found');
+    await this.audit.record({ adminId: actor.id, action: 'sport.update', entity: 'sport', entityId: id, details: patch, ip: actor.ip });
+    return row;
+  }
+
+  /* ---------------- competitions ---------------- */
+
+  listCompetitions(sportId?: number) {
+    return this.db
+      .select({
+        id: competitions.id,
+        name: competitions.name,
+        countryName: competitions.countryName,
+        sportName: sports.name,
+        active: competitions.active,
+        provider: competitions.provider,
+        eventCount: sql<number>`(select count(*)::int from events e where e.competition_id = "competitions"."id")`,
+      })
+      .from(competitions)
+      .innerJoin(sports, eq(sports.id, competitions.sportId))
+      .where(sportId ? eq(competitions.sportId, sportId) : undefined)
+      .orderBy(asc(sports.sortOrder), asc(competitions.countryName), asc(competitions.name))
+      .limit(500);
+  }
+
+  async updateCompetition(id: number, patch: { active: boolean }, actor: Actor) {
+    const [row] = await this.db.update(competitions).set(patch).where(eq(competitions.id, id)).returning();
+    if (!row) throw new NotFoundException('Competition not found');
+    await this.audit.record({ adminId: actor.id, action: 'competition.update', entity: 'competition', entityId: id, details: patch, ip: actor.ip });
+    return row;
+  }
+
+  /* ---------------- events ---------------- */
+
+  async listEvents(q: { status?: string; sportId?: number; search?: string; page: number; pageSize: number }) {
+    const home = alias(teams, 'home');
+    const away = alias(teams, 'away');
+    const where = and(
+      q.status ? eq(events.status, q.status as 'scheduled') : undefined,
+      q.sportId ? eq(events.sportId, q.sportId) : undefined,
+      q.search ? or(ilike(home.name, `%${escapeLike(q.search)}%`), ilike(away.name, `%${escapeLike(q.search)}%`), ilike(competitions.name, `%${escapeLike(q.search)}%`)) : undefined,
+    );
+    const base = this.db
+      .select({
+        id: events.id,
+        startsAt: events.startsAt,
+        status: events.status,
+        featured: events.featured,
+        homeScore: events.homeScore,
+        awayScore: events.awayScore,
+        provider: events.provider,
+        sportName: sports.name,
+        competitionName: competitions.name,
+        homeName: home.name,
+        awayName: away.name,
+        openMarkets: sql<number>`(select count(*)::int from markets m where m.event_id = "events"."id" and m.open)`,
+        totalMarkets: sql<number>`(select count(*)::int from markets m where m.event_id = "events"."id")`,
+      })
+      .from(events)
+      .innerJoin(sports, eq(sports.id, events.sportId))
+      .innerJoin(competitions, eq(competitions.id, events.competitionId))
+      .innerJoin(home, eq(home.id, events.homeTeamId))
+      .innerJoin(away, eq(away.id, events.awayTeamId))
+      .where(where);
+
+    const [rows, [total]] = await Promise.all([
+      base
+        .orderBy(sql`case ${events.status} when 'live' then 0 when 'scheduled' then 1 else 2 end`, asc(events.startsAt), asc(events.id))
+        .limit(q.pageSize)
+        .offset((q.page - 1) * q.pageSize),
+      this.db
+        .select({ n: count() })
+        .from(events)
+        .innerJoin(competitions, eq(competitions.id, events.competitionId))
+        .innerJoin(home, eq(home.id, events.homeTeamId))
+        .innerJoin(away, eq(away.id, events.awayTeamId))
+        .where(where),
+    ]);
+    return {
+      data: rows.map((r) => ({ ...r, startsAt: r.startsAt.toISOString() })),
+      total: Number(total!.n),
+      page: q.page,
+      pageSize: q.pageSize,
+    };
+  }
+
+  async getEvent(id: number) {
+    const home = alias(teams, 'home');
+    const away = alias(teams, 'away');
+    const [ev] = await this.db
+      .select({
+        id: events.id,
+        startsAt: events.startsAt,
+        status: events.status,
+        featured: events.featured,
+        homeScore: events.homeScore,
+        awayScore: events.awayScore,
+        provider: events.provider,
+        externalId: events.externalId,
+        sportName: sports.name,
+        competitionName: competitions.name,
+        countryName: competitions.countryName,
+        homeName: home.name,
+        awayName: away.name,
+      })
+      .from(events)
+      .innerJoin(sports, eq(sports.id, events.sportId))
+      .innerJoin(competitions, eq(competitions.id, events.competitionId))
+      .innerJoin(home, eq(home.id, events.homeTeamId))
+      .innerJoin(away, eq(away.id, events.awayTeamId))
+      .where(eq(events.id, id));
+    if (!ev) throw new NotFoundException('Match not found');
+
+    const rows = await this.db
+      .select({
+        marketId: markets.id,
+        key: markets.key,
+        name: markets.name,
+        isMain: markets.isMain,
+        open: markets.open,
+        selectionId: selections.id,
+        label: selections.label,
+        selectionName: selections.name,
+        odds: selections.odds,
+        selectionOpen: selections.open,
+      })
+      .from(markets)
+      .leftJoin(selections, eq(selections.marketId, markets.id))
+      .where(eq(markets.eventId, id))
+      .orderBy(desc(markets.isMain), asc(markets.id), asc(selections.sortOrder), asc(selections.id));
+
+    const byId = new Map<number, { id: number; key: string; name: string; isMain: boolean; open: boolean; selections: { id: number; label: string; name: string; odds: number; open: boolean }[] }>();
+    for (const r of rows) {
+      let m = byId.get(r.marketId);
+      if (!m) {
+        m = { id: r.marketId, key: r.key, name: r.name, isMain: r.isMain, open: r.open, selections: [] };
+        byId.set(r.marketId, m);
+      }
+      if (r.selectionId !== null) {
+        m.selections.push({ id: r.selectionId, label: r.label!, name: r.selectionName!, odds: Number(r.odds), open: r.selectionOpen! });
+      }
+    }
+    return { ...ev, startsAt: ev.startsAt.toISOString(), markets: [...byId.values()] };
+  }
+
+  async updateEvent(id: number, patch: { featured: boolean }, actor: Actor) {
+    const [row] = await this.db.update(events).set(patch).where(eq(events.id, id)).returning({ id: events.id, featured: events.featured });
+    if (!row) throw new NotFoundException('Match not found');
+    await this.audit.record({ adminId: actor.id, action: 'event.update', entity: 'event', entityId: id, details: patch, ip: actor.ip });
+    return row;
+  }
+
+  /** Suspend or reopen a market. Players can only bet on open markets. */
+  async updateMarket(id: number, patch: { open: boolean }, actor: Actor) {
+    const [row] = await this.db.update(markets).set(patch).where(eq(markets.id, id)).returning({ id: markets.id, open: markets.open, eventId: markets.eventId });
+    if (!row) throw new NotFoundException('Market not found');
+    await this.audit.record({ adminId: actor.id, action: patch.open ? 'market.open' : 'market.suspend', entity: 'market', entityId: id, details: { eventId: row.eventId }, ip: actor.ip });
+    return row;
+  }
+
+  /* ---------------- audit ---------------- */
+
+  async listAudit(page: number, pageSize: number) {
+    const [rows, [total]] = await Promise.all([
+      this.db
+        .select({
+          id: adminAuditLog.id,
+          createdAt: adminAuditLog.createdAt,
+          action: adminAuditLog.action,
+          entity: adminAuditLog.entity,
+          entityId: adminAuditLog.entityId,
+          details: adminAuditLog.details,
+          ip: adminAuditLog.ip,
+          adminEmail: adminUsers.email,
+        })
+        .from(adminAuditLog)
+        .leftJoin(adminUsers, eq(adminUsers.id, adminAuditLog.adminId))
+        .orderBy(desc(adminAuditLog.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+      this.db.select({ n: count() }).from(adminAuditLog),
+    ]);
+    return {
+      data: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      total: Number(total!.n),
+      page,
+      pageSize,
+    };
+  }
+}
+
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
+}

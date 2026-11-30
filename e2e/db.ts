@@ -1,0 +1,89 @@
+import { competitions, createDb, events, markets, selections, sports, teams, type DbHandle } from '@betpro/db';
+
+export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
+
+export async function withDb<T>(fn: (h: DbHandle) => Promise<T>): Promise<T> {
+  const h = createDb(TEST_DB, { max: 1 });
+  try {
+    return await fn(h);
+  } finally {
+    await h.close();
+  }
+}
+
+export async function clearFixtures() {
+  await withDb((h) => h.sql`truncate selections, markets, events, teams, competitions restart identity cascade`);
+}
+
+/** Obviously-fictional sample fixtures, used only inside the test database. */
+export async function insertSampleFixtures() {
+  await withDb(async ({ db }) => {
+    const [football] = await db.select().from(sports).where(eqSlug('football'));
+    const [basketball] = await db.select().from(sports).where(eqSlug('basketball'));
+    const [league] = await db
+      .insert(competitions)
+      .values({ sportId: football!.id, name: 'Sample League', countryCode: 'SL', countryName: 'Sampleland' })
+      .returning();
+    const [hoops] = await db
+      .insert(competitions)
+      .values({ sportId: basketball!.id, name: 'Demo Basketball League', countryName: 'Demoland' })
+      .returning();
+
+    const fixture = async (o: {
+      sportId: number;
+      competitionId: number;
+      home: string;
+      away: string;
+      inMinutes: number;
+      status?: 'live' | 'scheduled';
+      featured?: boolean;
+      odds: [string, string, string?];
+      extra?: number;
+    }) => {
+      const [h, a] = await db
+        .insert(teams)
+        .values([
+          { sportId: o.sportId, name: o.home },
+          { sportId: o.sportId, name: o.away },
+        ])
+        .returning();
+      const [ev] = await db
+        .insert(events)
+        .values({
+          sportId: o.sportId,
+          competitionId: o.competitionId,
+          homeTeamId: h!.id,
+          awayTeamId: a!.id,
+          startsAt: new Date(Date.now() + o.inMinutes * 60_000),
+          status: o.status ?? 'scheduled',
+          homeScore: o.status === 'live' ? 1 : null,
+          awayScore: o.status === 'live' ? 0 : null,
+          featured: o.featured ?? false,
+        })
+        .returning();
+      const [m] = await db.insert(markets).values({ eventId: ev!.id, key: '1x2', name: 'Match result', isMain: true }).returning();
+      const sels = o.odds[2]
+        ? [
+            { marketId: m!.id, label: '1', name: 'Home', odds: o.odds[0], sortOrder: 0 },
+            { marketId: m!.id, label: 'X', name: 'Draw', odds: o.odds[1], sortOrder: 1 },
+            { marketId: m!.id, label: '2', name: 'Away', odds: o.odds[2], sortOrder: 2 },
+          ]
+        : [
+            { marketId: m!.id, label: '1', name: 'Home', odds: o.odds[0], sortOrder: 0 },
+            { marketId: m!.id, label: '2', name: 'Away', odds: o.odds[1], sortOrder: 1 },
+          ];
+      await db.insert(selections).values(sels);
+      for (let i = 0; i < (o.extra ?? 0); i++) await db.insert(markets).values({ eventId: ev!.id, key: `x${i}`, name: `Extra ${i}` });
+    };
+
+    await fixture({ sportId: football!.id, competitionId: league!.id, home: 'Sample United', away: 'Demo City', inMinutes: 60 * 26, featured: true, odds: ['2.300', '3.400', '2.900'], extra: 12 });
+    await fixture({ sportId: football!.id, competitionId: league!.id, home: 'Test Rovers', away: 'Mock Athletic', inMinutes: 60 * 30, featured: true, odds: ['5.000', '4.100', '1.650'], extra: 4 });
+    await fixture({ sportId: football!.id, competitionId: league!.id, home: 'Placeholder FC', away: 'Example Town', inMinutes: -30, status: 'live', odds: ['1.800', '3.600', '4.200'] });
+    await fixture({ sportId: basketball!.id, competitionId: hoops!.id, home: 'Demo Dunkers', away: 'Sample Shooters', inMinutes: 60 * 5, odds: ['1.900', '1.900'] });
+  });
+}
+
+import { eq } from '@betpro/db';
+function eqSlug(slug: string) {
+  return eq(sports.slug, slug);
+}

@@ -1,0 +1,121 @@
+import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
+import type { MatchSummary } from '@betpro/shared';
+import { sportEmoji } from '@/lib/sports';
+import { KickoffTime } from './kickoff-time';
+import { OddsButton } from './odds-button';
+import { TeamBadge } from './team-badge';
+
+function toSlip(match: MatchSummary) {
+  const eventName = `${match.home.name} vs ${match.away.name}`;
+  const market = match.mainMarket!;
+  return market.selections.map((s) => ({
+    selectionId: s.id,
+    eventId: match.id,
+    eventName,
+    marketName: market.name,
+    label: s.label,
+    selectionName: s.label === '1' ? match.home.name : s.label === '2' ? match.away.name : s.name,
+    odds: s.odds,
+  }));
+}
+
+function StatusLabel({ match, small = false }: { match: MatchSummary; small?: boolean }) {
+  const text = small ? 'text-xs' : 'text-sm';
+  if (match.status === 'live') {
+    return (
+      <span className={`flex shrink-0 items-center gap-1.5 font-bold text-red-600 ${text}`}>
+        <span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden /> LIVE
+      </span>
+    );
+  }
+  return <KickoffTime iso={match.startsAt} className={`shrink-0 font-semibold text-muted ${text}`} />;
+}
+
+/** Compact card used in the "Top matches" carousel — kept short so it takes little screen height. */
+export function TopMatchCard({ match }: { match: MatchSummary }) {
+  return (
+    <article className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl border border-line bg-white p-3 sm:w-[290px]">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="flex min-w-0 items-center gap-1 text-muted">
+          <span aria-hidden>{sportEmoji(match.sport.icon)}</span>
+          <span className="truncate">{match.competition.name}</span>
+        </span>
+        <StatusLabel match={match} small />
+      </div>
+      <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <TeamBadge name={match.home.name} logoUrl={match.home.logoUrl} size={26} />
+          <span className="truncate text-sm font-bold">{match.home.name}</span>
+        </div>
+        <span className="text-xs font-bold text-muted">
+          {match.score ? `${match.score.home}:${match.score.away}` : 'vs'}
+        </span>
+        <div className="flex min-w-0 items-center justify-end gap-1.5">
+          <span className="truncate text-right text-sm font-bold">{match.away.name}</span>
+          <TeamBadge name={match.away.name} logoUrl={match.away.logoUrl} size={26} />
+        </div>
+      </div>
+      {match.mainMarket ? (
+        <div className="mt-2 grid grid-cols-3 gap-1.5">
+          {toSlip(match).map((s) => (
+            <OddsButton key={s.selectionId} selection={s} size="sm" />
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 rounded-lg bg-surface py-2 text-center text-xs text-muted">Odds not yet available</p>
+      )}
+      {match.extraMarkets > 0 && (
+        <Link href={`/sports/${match.sport.slug}`} className="mt-1.5 flex items-center justify-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
+          +{match.extraMarkets} more markets <ChevronRight className="size-3.5" aria-hidden />
+        </Link>
+      )}
+    </article>
+  );
+}
+
+/** Compact row used in match lists: teams on the left, odds on the same line to the right. */
+export function MatchRow({ match }: { match: MatchSummary }) {
+  return (
+    <article className="bg-white px-4 py-2">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted">
+        <span className="truncate">
+          <span aria-hidden>{sportEmoji(match.sport.icon)}</span> {match.competition.countryName ? `${match.competition.countryName} · ` : ''}
+          {match.competition.name}
+        </span>
+        <StatusLabel match={match} small />
+      </div>
+      <div className="mt-1 flex items-center gap-3">
+        <div className="min-w-0 flex-1 text-sm font-semibold leading-snug">
+          <p className="flex items-center justify-between gap-2">
+            <span className="truncate">{match.home.name}</span>
+            {match.score && <span className="font-bold tabular-nums">{match.score.home}</span>}
+          </p>
+          <p className="flex items-center justify-between gap-2">
+            <span className="truncate">{match.away.name}</span>
+            {match.score && <span className="font-bold tabular-nums">{match.score.away}</span>}
+          </p>
+        </div>
+        {match.mainMarket ? (
+          <div className={`grid shrink-0 gap-1.5 ${match.mainMarket.selections.length === 3 ? 'w-[54%] grid-cols-3 sm:w-72' : 'w-[38%] grid-cols-2 sm:w-48'}`}>
+            {toSlip(match).map((s) => (
+              <OddsButton key={s.selectionId} selection={s} size="sm" />
+            ))}
+          </div>
+        ) : (
+          <p className="shrink-0 text-xs text-muted">Odds soon</p>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function MatchList({ matches }: { matches: MatchSummary[] }) {
+  return (
+    <div className="divide-y divide-line overflow-hidden border-y border-line lg:rounded-2xl lg:border">
+      {matches.map((m) => (
+        <MatchRow key={m.id} match={m} />
+      ))}
+    </div>
+  );
+}
