@@ -3,12 +3,12 @@ import { AuthModule } from '../auth/auth.module';
 import { AdminModule } from '../admin/admin.module';
 import { AgentsModule } from '../agents/agents.module';
 import { WalletModule } from '../wallet/wallet.module';
-import { AdminTicketsController, AgentCustomerTicketsController, BettingInfoController, TicketsController } from './betting.controller';
+import { AdminHouseCommissionController, AdminTicketsController, AgentCustomerTicketsController, BettingInfoController, TicketsController } from './betting.controller';
 import { BettingService } from './betting.service';
 
 @Module({
   imports: [AuthModule, AdminModule, AgentsModule, WalletModule],
-  controllers: [BettingInfoController, TicketsController, AgentCustomerTicketsController, AdminTicketsController],
+  controllers: [BettingInfoController, TicketsController, AgentCustomerTicketsController, AdminTicketsController, AdminHouseCommissionController],
   providers: [BettingService],
   exports: [BettingService],
 })

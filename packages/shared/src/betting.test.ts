@@ -59,3 +59,24 @@ describe('evaluating tickets', () => {
     expect(evaluateTicket(1000, [{ result: 'void', oddsMilli: 2000 }])).toEqual({ status: 'void', payoutCents: 1000 });
   });
 });
+
+import { potentialPayoutAfterCommission, splitWinnings } from './betting';
+
+describe('company commission: 40% of net winnings', () => {
+  it('customer gets stake + 60% of net winnings', () => {
+    // $10 @ 2.30 → gross $23, net $13, commission $5.20, customer $17.80
+    expect(splitWinnings(1000, 2300)).toEqual({ grossCents: 2300, netWinningsCents: 1300, commissionCents: 520, payoutCents: 1780 });
+  });
+  it('never touches the stake: no commission when there are no net winnings', () => {
+    expect(splitWinnings(1000, 1000)).toMatchObject({ commissionCents: 0, payoutCents: 1000 });
+    expect(splitWinnings(1000, 0)).toMatchObject({ commissionCents: 0 });
+  });
+  it('rounds commission down (in the customer’s favour)', () => {
+    // net 333¢ × 40% = 133.2¢ → 133¢
+    expect(splitWinnings(100, 433)).toMatchObject({ commissionCents: 133, payoutCents: 300 });
+  });
+  it('applies to accumulators', () => {
+    // $5 @ 2.00 × 1.80 = $18 gross, net $13, commission $5.20, customer $12.80
+    expect(potentialPayoutAfterCommission(500, [2000, 1800])).toMatchObject({ grossCents: 1800, commissionCents: 520, payoutCents: 1280 });
+  });
+});

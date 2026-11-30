@@ -7,6 +7,8 @@ export interface TicketView {
   potentialPayoutCents: number;
   status: 'open' | 'won' | 'lost' | 'void';
   payoutCents: number | null;
+  grossPayoutCents?: number | null;
+  commissionCents?: number | null;
   placedAt: string;
   settledAt: string | null;
   voidReason?: string | null;
@@ -16,6 +18,7 @@ export interface TicketView {
     selectionName: string;
     odds: number;
     result: 'pending' | 'won' | 'lost' | 'void';
+    voidReason?: string | null;
     startsAt: string;
     eventStatus: string;
     homeScore: number | null;
@@ -61,6 +64,7 @@ export function TicketCard({ t }: { t: TicketView }) {
                 {l.homeScore !== null && l.awayScore !== null ? `${l.homeScore}–${l.awayScore} · ` : ''}
                 {when(l.startsAt)}
               </p>
+              {l.voidReason && <p className="text-xs font-semibold text-amber-700">{l.voidReason}</p>}
             </div>
             <div className="text-right">
               <p className="font-bold tabular-nums">{l.odds.toFixed(2)}</p>
@@ -79,6 +83,11 @@ export function TicketCard({ t }: { t: TicketView }) {
           </p>
         </div>
       </footer>
+      {t.status === 'won' && t.grossPayoutCents != null && t.commissionCents != null && (
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">
+          Winnings {formatUsd(t.grossPayoutCents)} − BetPro commission {formatUsd(t.commissionCents)} (40% of net winnings {formatUsd(t.grossPayoutCents - t.stakeCents)}) = {formatUsd(t.payoutCents ?? 0)} paid
+        </p>
+      )}
       {t.voidReason && <p className="border-t border-line px-4 py-2 text-xs text-muted">Voided: {t.voidReason}</p>}
     </article>
   );

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { CheckCircle2, ReceiptText, Trash2, X } from 'lucide-react';
-import { accumulatorOdds, formatOdds, formatUsd, payoutCents, toOddsMilli } from '@betpro/shared';
+import { accumulatorOdds, formatOdds, formatUsd, potentialPayoutAfterCommission, toOddsMilli } from '@betpro/shared';
 import { placeBetAction } from '@/app/bets/actions';
 import { useBetSlip } from './context';
 
@@ -23,7 +23,8 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const totalOdds = accumulatorOdds(selections.map((s) => s.odds));
   const stakeCents = Math.round(Number(stake) * 100);
   const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
-  const returns = validStake && selections.length ? payoutCents(stakeCents, selections.map((s) => toOddsMilli(s.odds))) : 0;
+  // Stake + 60% of net winnings: BetPro keeps 40% of net winnings on winning tickets.
+  const returns = validStake && selections.length ? potentialPayoutAfterCommission(stakeCents, selections.map((s) => toOddsMilli(s.odds)), limits.houseCommissionBp).payoutCents : 0;
 
   let problem: string | null = null;
   if (validStake && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
@@ -132,6 +133,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
               <span className="text-muted">Potential win</span>
               <span className="text-lg font-bold tabular-nums">{formatUsd(returns)}</span>
             </div>
+            <p className="-mt-2 text-[11px] text-muted">Includes your stake. BetPro keeps {limits.houseCommissionBp / 100}% of net winnings on winning tickets.</p>
             {problem && <p className="text-sm text-amber-700">{problem}</p>}
             {signedIn ? (
               <button

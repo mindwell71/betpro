@@ -61,7 +61,7 @@ test('the player sees the balance, places a bet, and the balance drops', async (
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
   await slip.getByPlaceholder(/Min/).fill('5');
-  await expect(slip).toContainText('$11.50'); // potential win 5 × 2.30
+  await expect(slip).toContainText('$8.90'); // gross 5 × 2.30 = 11.50; net 6.50; 40% commission 2.60 → 8.90
   await slip.getByRole('button', { name: 'Place bet $5.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
   await expect(page.getByRole('link', { name: 'Balance $15.00' })).toBeVisible();
@@ -70,7 +70,7 @@ test('the player sees the balance, places a bet, and the balance drops', async (
   const ticket = page.getByRole('article', { name: /Ticket \d+/ }).first();
   await expect(ticket).toContainText('Open');
   await expect(ticket).toContainText('Sample United');
-  await expect(ticket).toContainText('$11.50');
+  await expect(ticket).toContainText('$8.90');
 });
 
 test('a bet larger than the balance is refused', async ({ page }) => {
@@ -96,16 +96,21 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   expect((await res.json()).tickets).toBeGreaterThanOrEqual(1);
 
   await playerLogin(page);
-  await expect(page.getByRole('link', { name: 'Balance $26.50' })).toBeVisible(); // 15 + 11.50
+  await expect(page.getByRole('link', { name: 'Balance $23.90' })).toBeVisible(); // 15 + 8.90
   await page.goto('/my-bets?status=won');
   await expect(page.getByRole('article', { name: /Ticket \d+/ }).first()).toContainText('Won');
   await page.goto('/wallet');
   await expect(page.getByText('Winnings').first()).toBeVisible();
+  await expect(page.getByText('BetPro commission').first()).toBeVisible();
 });
 
-test('staff see the ticket on the Bets page', async ({ page }) => {
+test('staff see the ticket on the Bets page and the commission report', async ({ page }) => {
   await adminLogin(page);
   await page.goto(`${ADMIN}/bets`);
   await expect(page.locator('table')).toContainText('Sample United');
   await expect(page.locator('table')).toContainText('won');
+  await expect(page.locator('table')).toContainText('commission $2.60');
+  await page.goto(`${ADMIN}/commission?period=today`);
+  await expect(page.getByTestId('total-Company commission')).toHaveText('$2.60');
+  await expect(page.getByTestId('total-Paid to customers')).toHaveText('$8.90');
 });

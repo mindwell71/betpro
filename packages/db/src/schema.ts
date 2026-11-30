@@ -396,7 +396,7 @@ export const walletAccounts = pgTable(
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -453,9 +453,16 @@ export const tickets = pgTable(
     stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
     /** Combined odds × 1000 at placement (e.g. 2.300 × 3.400 = 7820). */
     totalOddsMilli: bigint('total_odds_milli', { mode: 'number' }).notNull(),
+    /** What the customer would receive if it wins, after BetPro's commission on net winnings. */
     potentialPayoutCents: bigint('potential_payout_cents', { mode: 'number' }).notNull(),
+    /** Stake × odds before commission. */
+    potentialGrossCents: bigint('potential_gross_cents', { mode: 'number' }),
     status: ticketStatus('status').notNull().default('open'),
+    /** Amount actually paid to the customer (winnings after commission, or the refund). */
     payoutCents: bigint('payout_cents', { mode: 'number' }),
+    /** For won tickets: gross return and BetPro's commission (40% of net winnings). */
+    grossPayoutCents: bigint('gross_payout_cents', { mode: 'number' }),
+    commissionCents: bigint('commission_cents', { mode: 'number' }),
     placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp('settled_at', { withTimezone: true }),
     /** Why a ticket was voided by staff, if it was. */
@@ -486,11 +493,16 @@ export const ticketSelections = pgTable(
       .references(() => events.id, { onDelete: 'restrict' }),
     /** Odds × 1000 locked at placement. */
     oddsMilli: integer('odds_milli').notNull(),
+    /** Kick-off time when the bet was placed: the 2-hour postponement countdown runs from here,
+     *  so rescheduling a match later can't extend it. */
+    eventStartsAt: timestamp('event_starts_at', { withTimezone: true }).notNull().defaultNow(),
     /** Snapshots so the ticket reads the same forever. */
     eventName: varchar('event_name', { length: 260 }).notNull(),
     marketName: varchar('market_name', { length: 120 }).notNull(),
     selectionName: varchar('selection_name', { length: 120 }).notNull(),
     result: selectionResult('result').notNull().default('pending'),
+    /** Why a selection was voided (e.g. "Match postponed"). */
+    voidReason: varchar('void_reason', { length: 120 }),
     settledAt: timestamp('settled_at', { withTimezone: true }),
   },
   (t) => [

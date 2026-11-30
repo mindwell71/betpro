@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import {
   alias,
   and,
+  lt,
+  or,
   competitions,
   count,
   desc,
@@ -17,7 +19,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, settleSelection, toOddsMilli } from '@betpro/shared';
+import { combinedOddsMilli, evaluateTicket, formatUsd, potentialPayoutAfterCommission, settleSelection, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -60,6 +62,8 @@ export class BettingService {
       minStakeCents: this.config.BET_MIN_STAKE_CENTS,
       maxStakeCents: this.config.BET_MAX_STAKE_CENTS,
       maxPayoutCents: this.config.BET_MAX_PAYOUT_CENTS,
+      houseCommissionBp: this.config.HOUSE_COMMISSION_BP,
+      postponedVoidHours: this.config.POSTPONED_VOID_HOURS,
       maxSelections: this.config.BET_MAX_SELECTIONS,
     };
   }
@@ -156,7 +160,9 @@ export class BettingService {
       legs = again;
     }
     const oddsList = legs.map((l) => l.oddsMilli);
-    const potential = payoutCents(input.stakeCents, oddsList);
+    // What the customer would receive: stake + 60% of net winnings (BetPro keeps 40%).
+    const split = potentialPayoutAfterCommission(input.stakeCents, oddsList, this.config.HOUSE_COMMISSION_BP);
+    const potential = split.payoutCents;
     if (potential > L.maxPayoutCents) {
       throw new BadRequestException({
         message: `The maximum win per ticket is ${formatUsd(L.maxPayoutCents)}. Lower your stake.`,
@@ -173,6 +179,7 @@ export class BettingService {
           stakeCents: input.stakeCents,
           totalOddsMilli: combinedOddsMilli(oddsList),
           potentialPayoutCents: potential,
+          potentialGrossCents: split.grossCents,
           clientRequestId: input.clientRequestId,
         })
         .returning({ id: tickets.id });
@@ -182,6 +189,7 @@ export class BettingService {
           selectionId: l.row.selectionId,
           eventId: l.row.eventId,
           oddsMilli: l.oddsMilli,
+          eventStartsAt: l.row.startsAt,
           eventName: `${l.row.homeName} vs ${l.row.awayName}`,
           marketName: l.row.marketName,
           selectionName: l.row.label === '1' ? l.row.homeName : l.row.label === '2' ? l.row.awayName : l.row.selectionName,
@@ -210,15 +218,18 @@ export class BettingService {
   /* ---------------- settling ---------------- */
 
   /**
-   * Settles every pending selection on finished or cancelled events, then every ticket they
-   * belong to. Safe to run repeatedly (the worker calls it on a schedule and after each sync).
+   * Settles every pending selection whose match is finished or cancelled, voids selections whose
+   * match has not started within POSTPONED_VOID_HOURS (2 h) of the kick-off time at which the bet
+   * was placed, then re-evaluates every ticket touched. Safe to run repeatedly.
    */
-  async settlePending(): Promise<{ selections: number; tickets: number }> {
+  async settlePending(): Promise<{ selections: number; tickets: number; postponedVoids: number }> {
+    const notStartedCutoff = new Date(Date.now() - this.config.POSTPONED_VOID_HOURS * 3_600_000);
     const pending = await this.db
       .select({
         id: ticketSelections.id,
         ticketId: ticketSelections.ticketId,
         status: events.status,
+        betKickoff: ticketSelections.eventStartsAt,
         home: events.regulationHomeScore,
         away: events.regulationAwayScore,
         marketKey: markets.key,
@@ -228,18 +239,35 @@ export class BettingService {
       .innerJoin(events, eq(events.id, ticketSelections.eventId))
       .innerJoin(selections, eq(selections.id, ticketSelections.selectionId))
       .innerJoin(markets, eq(markets.id, selections.marketId))
-      .where(and(eq(ticketSelections.result, 'pending'), inArray(events.status, ['finished', 'cancelled'])));
+      .where(
+        and(
+          eq(ticketSelections.result, 'pending'),
+          or(
+            inArray(events.status, ['finished', 'cancelled']),
+            // Postponed (or simply never kicked off): not started 2 h after the bet's kick-off time.
+            and(inArray(events.status, ['scheduled', 'postponed']), lt(ticketSelections.eventStartsAt, notStartedCutoff)),
+          ),
+        ),
+      );
 
     const touched = new Set<number>();
     let settledSelections = 0;
+    let postponedVoids = 0;
     for (const p of pending) {
       let result: 'won' | 'lost' | 'void';
-      if (p.status === 'cancelled') result = 'void';
-      else if (p.home === null || p.away === null) continue; // finished but no final score yet: wait
+      let voidReason: string | null = null;
+      if (p.status === 'cancelled') {
+        result = 'void';
+        voidReason = 'Match cancelled';
+      } else if (p.status === 'scheduled' || p.status === 'postponed') {
+        result = 'void';
+        voidReason = `Match not started within ${this.config.POSTPONED_VOID_HOURS} hours (postponed)`;
+        postponedVoids++;
+      } else if (p.home === null || p.away === null) continue; // finished but no final score yet: wait
       else result = settleSelection(p.marketKey, p.label, p.home, p.away);
       const updated = await this.db
         .update(ticketSelections)
-        .set({ result, settledAt: new Date() })
+        .set({ result, voidReason, settledAt: new Date() })
         .where(and(eq(ticketSelections.id, p.id), eq(ticketSelections.result, 'pending')))
         .returning({ id: ticketSelections.id });
       if (updated.length) {
@@ -250,7 +278,7 @@ export class BettingService {
 
     let settledTickets = 0;
     for (const id of touched) if (await this.settleTicket(id)) settledTickets++;
-    return { selections: settledSelections, tickets: settledTickets };
+    return { selections: settledSelections, tickets: settledTickets, postponedVoids };
   }
 
   /** Decides a ticket once its legs allow it, and pays winnings/refunds exactly once. */
@@ -260,11 +288,35 @@ export class BettingService {
       if (!t || t.status !== 'open') return null;
       const legs = await tx.select({ result: ticketSelections.result, oddsMilli: ticketSelections.oddsMilli }).from(ticketSelections).where(eq(ticketSelections.ticketId, ticketId));
       const outcome = opts.forceVoid ? ({ status: 'void', payoutCents: t.stakeCents } as const) : evaluateTicket(t.stakeCents, legs);
-      if (outcome.status === 'open') return null;
+      if (outcome.status === 'open') {
+        // A leg was voided (e.g. postponed) but others are still running: drop it from the
+        // accumulator and recalculate the remaining odds and potential payout.
+        const live = legs.filter((l) => l.result !== 'void').map((l) => l.oddsMilli);
+        const split = potentialPayoutAfterCommission(t.stakeCents, live, this.config.HOUSE_COMMISSION_BP);
+        await tx
+          .update(tickets)
+          .set({ totalOddsMilli: combinedOddsMilli(live), potentialPayoutCents: split.payoutCents, potentialGrossCents: split.grossCents })
+          .where(eq(tickets.id, ticketId));
+        return null;
+      }
+
+      // Winning tickets: BetPro keeps 40% of NET winnings; the stake is never touched.
+      // Lost and void tickets pay no commission.
+      const split = outcome.status === 'won' ? splitWinnings(t.stakeCents, outcome.payoutCents, this.config.HOUSE_COMMISSION_BP) : null;
+      const paid = split ? split.payoutCents : outcome.payoutCents;
+      const wonLegs = legs.filter((l) => l.result === 'won').map((l) => l.oddsMilli);
 
       await tx
         .update(tickets)
-        .set({ status: outcome.status, payoutCents: outcome.payoutCents, settledAt: new Date(), voidReason: opts.voidReason ?? null })
+        .set({
+          status: outcome.status,
+          payoutCents: paid,
+          grossPayoutCents: split?.grossCents ?? null,
+          commissionCents: split?.commissionCents ?? null,
+          ...(outcome.status === 'won' ? { totalOddsMilli: combinedOddsMilli(wonLegs) } : {}),
+          settledAt: new Date(),
+          voidReason: opts.voidReason ?? null,
+        })
         .where(eq(tickets.id, ticketId));
       if (opts.forceVoid) {
         await tx.update(ticketSelections).set({ result: 'void', settledAt: new Date() }).where(and(eq(ticketSelections.ticketId, ticketId), eq(ticketSelections.result, 'pending')));
@@ -272,6 +324,7 @@ export class BettingService {
       if (outcome.payoutCents > 0) {
         const playerAcc = await this.wallet.playerAccountId(t.userId, tx);
         const house = await this.wallet.systemAccountId('house', tx);
+        // Each movement has a unique reference per ticket, so it can never be posted twice.
         await this.wallet.post(tx, {
           kind: outcome.status === 'void' ? 'refund' : 'payout',
           reference: `${outcome.status === 'void' ? 'refund' : 'payout'}:ticket:${ticketId}`,
@@ -281,6 +334,17 @@ export class BettingService {
             { accountId: playerAcc, amountCents: outcome.payoutCents },
           ],
         });
+        if (split && split.commissionCents > 0) {
+          await this.wallet.post(tx, {
+            kind: 'commission',
+            reference: `commission:ticket:${ticketId}`,
+            description: `BetPro commission (${this.config.HOUSE_COMMISSION_BP / 100}% of net winnings ${formatUsd(split.netWinningsCents)}) on ticket #${ticketId}`,
+            legs: [
+              { accountId: playerAcc, amountCents: -split.commissionCents },
+              { accountId: house, amountCents: split.commissionCents },
+            ],
+          });
+        }
       }
       return outcome.status;
     });
@@ -297,6 +361,58 @@ export class BettingService {
     await this.settleTicket(ticketId, { forceVoid: true, voidReason: reason });
   }
 
+  /** BetPro's commission on winning tickets, for the admin "Company commission" page. */
+  async houseCommission(from: Date | null, to: Date | null, page: number, pageSize: number) {
+    const where = and(
+      eq(tickets.status, 'won'),
+      from ? sql`${tickets.settledAt} >= ${from.toISOString()}` : undefined,
+      to ? sql`${tickets.settledAt} < ${to.toISOString()}` : undefined,
+    );
+    const [[totals], rows, [count_]] = await Promise.all([
+      this.db
+        .select({
+          tickets: sql<number>`count(*)::int`,
+          stake: sql<number>`coalesce(sum(${tickets.stakeCents}), 0)::bigint`,
+          gross: sql<number>`coalesce(sum(${tickets.grossPayoutCents}), 0)::bigint`,
+          commission: sql<number>`coalesce(sum(${tickets.commissionCents}), 0)::bigint`,
+          paid: sql<number>`coalesce(sum(${tickets.payoutCents}), 0)::bigint`,
+        })
+        .from(tickets)
+        .where(where),
+      this.db
+        .select({
+          id: tickets.id,
+          userId: tickets.userId,
+          stakeCents: tickets.stakeCents,
+          grossPayoutCents: tickets.grossPayoutCents,
+          commissionCents: tickets.commissionCents,
+          payoutCents: tickets.payoutCents,
+          settledAt: tickets.settledAt,
+        })
+        .from(tickets)
+        .where(where)
+        .orderBy(desc(tickets.settledAt), desc(tickets.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+      this.db.select({ n: count() }).from(tickets).where(where),
+    ]);
+    return {
+      totals: {
+        winningTickets: Number(totals!.tickets),
+        stakeCents: Number(totals!.stake),
+        grossCents: Number(totals!.gross),
+        netWinningsCents: Number(totals!.gross) - Number(totals!.stake),
+        commissionCents: Number(totals!.commission),
+        paidCents: Number(totals!.paid),
+      },
+      ratePercent: this.config.HOUSE_COMMISSION_BP / 100,
+      data: rows.map((r) => ({ ...r, netWinningsCents: (r.grossPayoutCents ?? 0) - r.stakeCents, settledAt: r.settledAt?.toISOString() ?? null })),
+      total: Number(count_!.n),
+      page,
+      pageSize,
+    };
+  }
+
   /* ---------------- reading ---------------- */
 
   private async withLegs<T extends { id: number }>(rows: T[]) {
@@ -309,6 +425,7 @@ export class BettingService {
         selectionName: ticketSelections.selectionName,
         oddsMilli: ticketSelections.oddsMilli,
         result: ticketSelections.result,
+        voidReason: ticketSelections.voidReason,
         startsAt: events.startsAt,
         eventStatus: events.status,
         homeScore: events.homeScore,
@@ -332,8 +449,11 @@ export class BettingService {
     stakeCents: tickets.stakeCents,
     totalOddsMilli: tickets.totalOddsMilli,
     potentialPayoutCents: tickets.potentialPayoutCents,
+    potentialGrossCents: tickets.potentialGrossCents,
     status: tickets.status,
     payoutCents: tickets.payoutCents,
+    grossPayoutCents: tickets.grossPayoutCents,
+    commissionCents: tickets.commissionCents,
     placedAt: tickets.placedAt,
     settledAt: tickets.settledAt,
     voidReason: tickets.voidReason,

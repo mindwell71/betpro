@@ -15,6 +15,8 @@ interface Ticket {
   potentialPayoutCents: number;
   status: 'open' | 'won' | 'lost' | 'void';
   payoutCents: number | null;
+  grossPayoutCents: number | null;
+  commissionCents: number | null;
   placedAt: string;
   voidReason: string | null;
   selections: { eventName: string; marketName: string; selectionName: string; odds: number; result: string }[];
@@ -73,7 +75,12 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                   </td>
                   <td className="px-4 py-2.5 tabular-nums">{formatUsd(t.stakeCents)}</td>
                   <td className="px-4 py-2.5 tabular-nums">{t.totalOdds.toFixed(2)}</td>
-                  <td className="px-4 py-2.5 tabular-nums">{formatUsd(t.status === 'open' ? t.potentialPayoutCents : (t.payoutCents ?? 0))}</td>
+                  <td className="px-4 py-2.5 tabular-nums">
+                    {formatUsd(t.status === 'open' ? t.potentialPayoutCents : (t.payoutCents ?? 0))}
+                    {t.status === 'won' && t.commissionCents != null && t.grossPayoutCents != null && (
+                      <span className="block text-xs text-muted">gross {formatUsd(t.grossPayoutCents)} · commission {formatUsd(t.commissionCents)}</span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${STATUS_CLS[t.status]}`}>{t.status}</span>
                     {t.voidReason && <span className="mt-1 block max-w-40 text-xs text-muted">{t.voidReason}</span>}

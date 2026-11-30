@@ -70,8 +70,10 @@ export interface BetLimits {
   maxStakeCents: number;
   maxPayoutCents: number;
   maxSelections: number;
+  /** BetPro's share of net winnings, in basis points (4000 = 40%). */
+  houseCommissionBp: number;
 }
-const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30 };
+const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30, houseCommissionBp: 4000 };
 
 const BetSlipContext = createContext<BetSlipValue | null>(null);
 

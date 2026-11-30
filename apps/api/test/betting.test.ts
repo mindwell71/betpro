@@ -134,7 +134,8 @@ describe('placing tickets', () => {
     await deposit(p.id, 20);
     const res = await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ status: 'open', stakeCents: 1000, totalOdds: 2, potentialPayoutCents: 2000 });
+    // $10 @ 2.00 → gross $20, net $10, BetPro 40% = $4 → customer would receive $16
+    expect(res.json()).toMatchObject({ status: 'open', stakeCents: 1000, totalOdds: 2, potentialGrossCents: 2000, potentialPayoutCents: 1600 });
     expect(res.json().selections[0]).toMatchObject({ eventName: 'A Home vs A Away', selectionName: 'A Home', odds: 2, result: 'pending' });
     expect(await wallet.balanceCents(p.id)).toBe(1000);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
@@ -145,7 +146,7 @@ describe('placing tickets', () => {
     const [a, b] = [await match('A'), await match('B')];
     await deposit(p.id, 10);
     const t = (await place(p.token, [{ selectionId: a.home.id, odds: 2 }, { selectionId: b.over.id, odds: 1.8 }], 5)).json();
-    expect(t).toMatchObject({ totalOdds: 3.6, potentialPayoutCents: 1800 });
+    expect(t).toMatchObject({ totalOdds: 3.6, potentialGrossCents: 1800, potentialPayoutCents: 1280 });
   });
 
   it('refuses when the balance is too low, without creating a ticket', async () => {
@@ -257,13 +258,14 @@ describe('settlement', () => {
     const m = await match();
     await deposit(p.id, 10);
     await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
-    expect(await finish(m.eventId, 2, 1)).toEqual({ selections: 1, tickets: 1 });
+    expect(await finish(m.eventId, 2, 1)).toEqual({ selections: 1, tickets: 1, postponedVoids: 0 });
     const t = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data[0];
-    expect(t).toMatchObject({ status: 'won', payoutCents: 2000 });
-    expect(await wallet.balanceCents(p.id)).toBe(2000);
+    // gross $20, net winnings $10, BetPro commission $4, customer gets $16 (stake $10 + $6)
+    expect(t).toMatchObject({ status: 'won', grossPayoutCents: 2000, commissionCents: 400, payoutCents: 1600 });
+    expect(await wallet.balanceCents(p.id)).toBe(1600);
     // Running settlement again changes nothing.
-    expect(await betting.settlePending()).toEqual({ selections: 0, tickets: 0 });
-    expect(await wallet.balanceCents(p.id)).toBe(2000);
+    expect(await betting.settlePending()).toEqual({ selections: 0, tickets: 0, postponedVoids: 0 });
+    expect(await wallet.balanceCents(p.id)).toBe(1600);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
@@ -294,7 +296,7 @@ describe('settlement', () => {
     await deposit(p.id, 10);
     await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
     await handle.sql`update events set status = 'finished' where id = ${m.eventId}`;
-    expect(await betting.settlePending()).toEqual({ selections: 0, tickets: 0 });
+    expect(await betting.settlePending()).toEqual({ selections: 0, tickets: 0, postponedVoids: 0 });
   });
 
   it('staff can void an open ticket: stake refunded and audited', async () => {
@@ -315,6 +317,108 @@ describe('settlement', () => {
     await deposit(a.id, 10);
     const t = (await place(a.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json();
     expect((await req('GET', `/api/v1/tickets/${t.id}`, { token: b.token })).statusCode).toBe(404);
+  });
+});
+
+describe('company commission: 40% of net winnings', () => {
+  it('is deducted once, recorded in the ledger, and never charged on the stake', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    const t = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10)).json();
+    await finish(m.eventId, 1, 0);
+    await betting.settlePending();
+    await betting.settleTicket(t.id); // running settlement again must not deduct again
+    expect(await wallet.balanceCents(p.id)).toBe(1600);
+    const history = (await req('GET', '/api/v1/wallet/transactions', { token: p.token })).json().data;
+    expect(history.filter((e: { kind: string }) => e.kind === 'commission')).toHaveLength(1);
+    expect(history[0]).toMatchObject({ kind: 'commission', amountCents: -400 });
+    expect(history[1]).toMatchObject({ kind: 'payout', amountCents: 2000 });
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('is not charged on losing or void tickets', async () => {
+    const p = await player('+263771100001');
+    const [a, b] = [await match('A'), await match('B')];
+    await deposit(p.id, 20);
+    await place(p.token, [{ selectionId: a.away.id, odds: 4 }], 10);
+    await place(p.token, [{ selectionId: b.home.id, odds: 2 }], 10);
+    await finish(a.eventId, 1, 0); // lost
+    await handle.sql`update events set status = 'cancelled' where id = ${b.eventId}`; // void → refund $10
+    await betting.settlePending();
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    const rows = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data;
+    expect(rows.every((t: { commissionCents: number | null }) => !t.commissionCents)).toBe(true);
+  });
+
+  it('shows in the admin commission report', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
+    await finish(m.eventId, 1, 0);
+    const r = (await req('GET', '/api/admin/house-commission?period=today', { token: adminToken })).json();
+    expect(r.totals).toEqual({ winningTickets: 1, stakeCents: 1000, grossCents: 2000, netWinningsCents: 1000, commissionCents: 400, paidCents: 1600 });
+    expect(r.ratePercent).toBe(40);
+    expect((await req('GET', '/api/admin/house-commission', { token: p.token })).statusCode).toBe(401);
+  });
+});
+
+describe('postponed matches: void after 2 hours', () => {
+  const postpone = (eventId: number, hoursAgo: number) =>
+    handle.sql`update events set status = 'postponed' where id = ${eventId}`.then(
+      () => handle.sql`update ticket_selections set event_starts_at = now() - (${hoursAgo} || ' hours')::interval where event_id = ${eventId}`,
+    );
+
+  it('waits 2 hours, then voids a single and refunds the stake', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
+    await postpone(m.eventId, 1.5);
+    expect((await betting.settlePending()).postponedVoids).toBe(0); // still within 2 hours
+    await postpone(m.eventId, 2.1);
+    expect((await betting.settlePending()).postponedVoids).toBe(1);
+    const t = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data[0];
+    expect(t).toMatchObject({ status: 'void', payoutCents: 1000 });
+    expect(t.selections[0]).toMatchObject({ result: 'void', voidReason: 'Match not started within 2 hours (postponed)' });
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+  });
+
+  it('removes the leg from an accumulator and recalculates the rest', async () => {
+    const p = await player('+263771100001');
+    const [a, b] = [await match('A'), await match('B')];
+    await deposit(p.id, 10);
+    const t0 = (await place(p.token, [{ selectionId: a.home.id, odds: 2 }, { selectionId: b.over.id, odds: 1.8 }], 5)).json();
+    expect(t0).toMatchObject({ totalOdds: 3.6, potentialPayoutCents: 1280 });
+    await postpone(a.eventId, 3);
+    await betting.settlePending();
+    // Only the 1.80 leg is left: gross $9, net $4, commission $1.60 → $7.40
+    const t1 = (await req('GET', `/api/v1/tickets/${t0.id}`, { token: p.token })).json();
+    expect(t1).toMatchObject({ status: 'open', totalOdds: 1.8, potentialGrossCents: 900, potentialPayoutCents: 740 });
+    await finish(b.eventId, 2, 1); // over 2.5 wins
+    const t2 = (await req('GET', `/api/v1/tickets/${t0.id}`, { token: p.token })).json();
+    expect(t2).toMatchObject({ status: 'won', grossPayoutCents: 900, commissionCents: 160, payoutCents: 740 });
+  });
+
+  it('the countdown runs from the kick-off time when the bet was placed, even if the match is rescheduled', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
+    await postpone(m.eventId, 2.5);
+    await handle.sql`update events set starts_at = now() + interval '3 days' where id = ${m.eventId}`; // new date announced
+    expect((await betting.settlePending()).postponedVoids).toBe(1);
+  });
+
+  it('matches that are live or finished are never voided by the countdown', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
+    await handle.sql`update events set status = 'live' where id = ${m.eventId}`;
+    await handle.sql`update ticket_selections set event_starts_at = now() - interval '3 hours'`;
+    expect((await betting.settlePending()).postponedVoids).toBe(0);
   });
 });
 

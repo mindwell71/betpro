@@ -66,6 +66,12 @@ const envSchema = z
   /** Live prices older than this are treated as suspended. */
   LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(20),
 
+  /* Betting rules. */
+  /** BetPro's commission on NET winnings of winning tickets, in basis points (4000 = 40%). */
+  HOUSE_COMMISSION_BP: z.coerce.number().int().min(0).max(10_000).default(4000),
+  /** A selection whose match hasn't started this many hours after kick-off is voided. */
+  POSTPONED_VOID_HOURS: z.coerce.number().min(0.25).max(240).default(2),
+
   /* Betting limits (US cents). */
   BET_MIN_STAKE_CENTS: z.coerce.number().int().min(1).default(50),
   BET_MAX_STAKE_CENTS: z.coerce.number().int().min(1).default(50_000),

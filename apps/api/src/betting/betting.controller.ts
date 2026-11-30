@@ -1,4 +1,6 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
+import { APP_CONFIG, type AppConfig } from '../config';
 import { z } from 'zod';
 import { agents, and, eq, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
@@ -87,6 +89,36 @@ export class AgentCustomerTicketsController {
     const list = await this.betting.list({ userId: customerId, status: q.status }, q.page, q.pageSize);
     // Agents don't need internal ids of other players.
     return { ...list, data: list.data.map(({ userId: _u, ...t }) => t) };
+  }
+}
+
+const reportQuery = z.object({
+  period: z.enum(PERIOD_PRESETS).default('today'),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+@Controller('admin/house-commission')
+@UseGuards(AdminGuard)
+export class AdminHouseCommissionController {
+  constructor(
+    @Inject(BettingService) private readonly betting: BettingService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  @Get()
+  report(@Query() query: Record<string, unknown>) {
+    const q = parse(reportQuery, query);
+    let p;
+    try {
+      p = resolvePeriod({ preset: q.period, from: q.from, to: q.to }, this.config.REPORTS_TIMEZONE);
+    } catch (err) {
+      if (err instanceof PeriodError) throw new BadRequestException({ message: err.message, reason: 'invalid_period' });
+      throw err;
+    }
+    return this.betting.houseCommission(p.from, p.to, q.page, q.pageSize).then((r) => ({ ...r, period: { preset: p.preset, fromDate: p.fromDate, toDate: p.toDate } }));
   }
 }
 
