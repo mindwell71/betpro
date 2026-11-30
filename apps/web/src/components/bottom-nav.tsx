@@ -35,11 +35,11 @@ export function BottomNav() {
                     <ReceiptText className="size-7" />
                   </span>
                   {selections.length > 0 && (
-                    <span className="absolute right-0 top-0 grid min-w-6 place-items-center rounded-full bg-go-600 px-1.5 text-xs font-bold text-white ring-2 ring-white">
+                    <span className="absolute right-0 top-0 grid min-w-6 place-items-center rounded-full bg-amber-400 px-1.5 text-xs font-bold text-navy-900 ring-2 ring-white">
                       {selections.length}
                     </span>
                   )}
-                  <span className="text-xs font-semibold text-ink">Bet slip</span>
+                  <span className="text-xs font-semibold text-white">Bet slip</span>
                 </button>
               </li>
             );
@@ -50,10 +50,10 @@ export function BottomNav() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className={`flex flex-col items-center gap-1 pb-2 pt-2 text-xs font-semibold ${active ? 'text-brand-600' : 'text-navy-800'}`}
+                className={`flex flex-col items-center gap-1 pb-2 pt-2 text-xs font-semibold ${active ? 'font-bold text-white' : 'text-white/85'}`}
                 aria-current={active ? 'page' : undefined}
               >
-                <span className={`grid h-8 w-14 place-items-center rounded-full ${active ? 'bg-white shadow-sm' : ''}`}>
+                <span className={`grid h-8 w-14 place-items-center rounded-full ${active ? 'bg-white text-go-700 shadow-sm' : ''}`}>
                   <Icon className="size-6" />
                 </span>
                 {item.label}
@@ -67,22 +67,22 @@ export function BottomNav() {
 }
 
 /**
- * Light-green bar with a U-shaped notch in the middle that cradles the bet-slip button.
+ * Green bar with a U-shaped notch in the middle that cradles the bet-slip button.
  * The notch is a fixed-width SVG (so the curve never stretches); the sides are plain fills.
  */
 function NavBackground() {
   return (
     <div className="pointer-events-none absolute inset-0 flex drop-shadow-[0_-1px_0_rgba(17,24,39,0.08)]" aria-hidden>
-      <div className="flex-1 bg-green-200" />
+      <div className="flex-1 bg-go-600" />
       <div className="-mx-px flex w-[110px] shrink-0 flex-col">
-        <svg width="110" height="72" viewBox="0 0 110 72" className="block shrink-0 fill-green-200">
+        <svg width="110" height="72" viewBox="0 0 110 72" className="block shrink-0 fill-go-600">
           {/* Notch: circle centred at (55, 8), r = 34, with soft shoulders. */}
           <path d="M0 0 H13 Q19 0 21.2 4 A34 34 0 1 0 88.8 4 Q91 0 97 0 H110 V72 H0 Z" />
         </svg>
         {/* Fills the phone's safe-area inset below the bar. */}
-        <div className="-mt-px flex-1 bg-green-200" />
+        <div className="-mt-px flex-1 bg-go-600" />
       </div>
-      <div className="flex-1 bg-green-200" />
+      <div className="flex-1 bg-go-600" />
     </div>
   );
 }
