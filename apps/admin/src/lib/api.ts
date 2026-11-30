@@ -70,6 +70,8 @@ export interface Stats {
   activeCompetitions: number;
   openMarkets: number;
   activeAdmins: number;
+  players: number;
+  newPlayers24h: number;
 }
 export interface AdminSport { id: number; slug: string; name: string; icon: string; sortOrder: number; active: boolean; eventCount: number }
 export interface AdminCompetition { id: number; name: string; countryName: string | null; sportName: string; active: boolean; provider: string | null; eventCount: number }
@@ -87,3 +89,8 @@ export interface AdminEventDetail extends Omit<AdminEventRow, 'openMarkets' | 't
 export interface AuditRow { id: number; createdAt: string; action: string; entity: string | null; entityId: string | null; details: unknown; ip: string | null; adminEmail: string | null }
 
 export const canWrite = (role: Role) => role === 'owner' || role === 'admin';
+export interface AdminPlayer {
+  id: number; phone: string; countryCode: string; status: 'pending' | 'active' | 'suspended';
+  phoneVerifiedAt: string | null; lastLoginAt: string | null; lockedUntil: string | null; createdAt: string;
+}
+export interface PlayersPage extends Paged<AdminPlayer> { counts: Partial<Record<AdminPlayer['status'], number>> }

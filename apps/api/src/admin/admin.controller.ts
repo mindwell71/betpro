@@ -21,6 +21,13 @@ const sportPatch = z
 const activePatch = z.object({ active: z.boolean() });
 const featuredPatch = z.object({ featured: z.boolean() });
 const openPatch = z.object({ open: z.boolean() });
+const playerQuery = z.object({
+  search: z.string().trim().max(40).optional().transform((v) => v || undefined),
+  status: z.enum(['pending', 'active', 'suspended']).optional(),
+  page,
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+const playerPatch = z.object({ status: z.enum(['active', 'suspended']), reason: z.string().trim().max(300).optional() });
 
 const WRITE_ROLES = ['owner', 'admin'] as const;
 
@@ -77,6 +84,18 @@ export class AdminController {
   @Roles(...WRITE_ROLES)
   updateMarket(@Param('id', ParseIntPipe) mid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
     return this.admin.updateMarket(mid, parse(openPatch, body), { id: a.id, ip });
+  }
+
+  @Get('players')
+  players(@Query() query: Record<string, unknown>) {
+    return this.admin.listPlayers(parse(playerQuery, query));
+  }
+
+  @Patch('players/:id')
+  @Roles(...WRITE_ROLES)
+  updatePlayer(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(playerPatch, body);
+    return this.admin.setPlayerStatus(pid, v.status, v.reason, { id: a.id, ip });
   }
 
   @Get('audit')

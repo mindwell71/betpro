@@ -49,6 +49,7 @@ interface BetSlipValue {
   clear: () => void;
   open: boolean;
   setOpen: (open: boolean) => void;
+  signedIn: boolean;
 }
 
 const BetSlipContext = createContext<BetSlipValue | null>(null);
@@ -68,7 +69,7 @@ function isSlipSelection(v: unknown): v is SlipSelection {
   );
 }
 
-export function BetSlipProvider({ children }: { children: React.ReactNode }) {
+export function BetSlipProvider({ children, signedIn = false }: { children: React.ReactNode; signedIn?: boolean }) {
   const [selections, dispatch] = useReducer(slipReducer, []);
   const [open, setOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -107,8 +108,9 @@ export function BetSlipProvider({ children }: { children: React.ReactNode }) {
       clear,
       open,
       setOpen,
+      signedIn,
     }),
-    [selections, toggle, remove, clear, open],
+    [selections, toggle, remove, clear, open, signedIn],
   );
 
   return <BetSlipContext.Provider value={value}>{children}</BetSlipContext.Provider>;

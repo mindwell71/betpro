@@ -200,3 +200,65 @@ export const adminAuditLog = pgTable(
   },
   (t) => [index('admin_audit_created_idx').on(t.createdAt)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Players                                                             */
+/* ------------------------------------------------------------------ */
+
+/** pending: registered but phone not verified yet · active · suspended (by staff) */
+export const userStatus = pgEnum('user_status', ['pending', 'active', 'suspended']);
+
+export const users = pgTable(
+  'users',
+  {
+    id: serial('id').primaryKey(),
+    /** E.164 format, e.g. +254712345678. The only login identifier. */
+    phone: varchar('phone', { length: 20 }).notNull().unique(),
+    /** ISO 3166-1 alpha-2 country of the phone number. */
+    countryCode: varchar('country_code', { length: 2 }).notNull(),
+    passwordHash: text('password_hash').notNull(),
+    status: userStatus('status').notNull().default('pending'),
+    phoneVerifiedAt: timestamp('phone_verified_at', { withTimezone: true }),
+    failedLogins: smallint('failed_logins').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index('users_status_idx').on(t.status), index('users_created_idx').on(t.createdAt)],
+);
+
+export const userSessions = pgTable(
+  'user_sessions',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the session token; the token itself is never stored. */
+    tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    ip: varchar('ip', { length: 64 }),
+    userAgent: varchar('user_agent', { length: 300 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('user_sessions_user_idx').on(t.userId)],
+);
+
+export const otpPurpose = pgEnum('otp_purpose', ['verify_phone', 'reset_password']);
+
+/** One-time SMS codes. Only an HMAC of the code is stored. */
+export const phoneCodes = pgTable(
+  'phone_codes',
+  {
+    id: serial('id').primaryKey(),
+    phone: varchar('phone', { length: 20 }).notNull(),
+    purpose: otpPurpose('purpose').notNull(),
+    codeHash: varchar('code_hash', { length: 64 }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    attempts: smallint('attempts').notNull().default(0),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    ip: varchar('ip', { length: 64 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('phone_codes_phone_idx').on(t.phone, t.purpose, t.createdAt)],
+);

@@ -78,3 +78,14 @@ export const matchListQuerySchema = z.object({
 export type MatchListQuery = z.infer<typeof matchListQuerySchema>;
 
 export const listResponse = <T extends z.ZodTypeAny>(item: T) => z.object({ data: z.array(item) });
+
+/* ---------- player accounts ---------- */
+
+export const playerSchema = z.object({
+  id: z.number().int(),
+  phone: z.string(),
+  countryCode: z.string(),
+  status: z.enum(['pending', 'active', 'suspended']),
+  createdAt: z.string(),
+});
+export type Player = z.infer<typeof playerSchema>;

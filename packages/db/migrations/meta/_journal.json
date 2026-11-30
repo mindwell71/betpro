@@ -15,6 +15,13 @@
       "when": 1796037022124,
       "tag": "0001_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796052688744,
+      "tag": "0002_players",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { Footer } from '@/components/footer';
 import { BetSlipProvider } from '@/components/bet-slip/context';
 import { BetSlipPanel, BetSlipSheet } from '@/components/bet-slip/bet-slip';
 import { getSports } from '@/lib/api';
+import { getPlayer } from '@/lib/auth';
 
 // Every page shows live sports data from the API, so render on each request.
 export const dynamic = 'force-dynamic';
@@ -26,14 +27,14 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const sports = await getSports();
+  const [sports, player] = await Promise.all([getSports(), getPlayer()]);
   const sportList = sports.ok ? sports.data : [];
 
   return (
     <html lang="en">
       <body>
-        <BetSlipProvider>
-          <Header sports={sportList} />
+        <BetSlipProvider signedIn={Boolean(player)}>
+          <Header sports={sportList} phone={player?.phone ?? null} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
             <DesktopSidebar sports={sportList} />
             <main className="min-h-[60vh] pb-48 lg:pb-0">

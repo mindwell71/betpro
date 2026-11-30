@@ -4,6 +4,8 @@ import { DbModule } from './db/db.module';
 import { HealthController } from './health/health.controller';
 import { SportsModule } from './sports/sports.module';
 import { AdminModule } from './admin/admin.module';
+import { AuthModule } from './auth/auth.module';
+import { SmsModule } from './sms/sms.module';
 
 @Module({})
 export class AppModule {
@@ -16,6 +18,8 @@ export class AppModule {
         DbModule,
         SportsModule,
         AdminModule,
+        SmsModule,
+        AuthModule,
       ],
       controllers: [HealthController],
     };

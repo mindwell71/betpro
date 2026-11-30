@@ -1,13 +1,14 @@
 import Link from 'next/link';
+import { Mail, UserRound } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SideMenu } from './side-menu';
 
-export function Header({ sports }: { sports: Sport[] }) {
+export function Header({ sports, phone }: { sports: Sport[]; phone: string | null }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 lg:px-6">
-        <SideMenu sports={sports} />
+        <SideMenu sports={sports} signedIn={Boolean(phone)} />
         <Logo />
         <nav className="ml-6 hidden items-center gap-1 text-sm font-semibold text-muted lg:flex" aria-label="Main">
           <Link href="/sports" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Sports</Link>
@@ -15,6 +16,30 @@ export function Header({ sports }: { sports: Sport[] }) {
           <Link href="/casino" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Casino</Link>
           <Link href="/my-bets" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">My bets</Link>
         </nav>
+        {phone ? (
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <Link
+              href="/deposit"
+              className="rounded-lg border-2 border-navy-900 px-2.5 py-1 text-sm font-bold text-navy-900 hover:bg-navy-900 hover:text-white"
+            >
+              Deposit
+            </Link>
+            {/* Wallets arrive with payments; until then every balance is genuinely zero. */}
+            <Link
+              href="/account"
+              aria-label="Balance 0.00"
+              className="rounded-lg bg-go-600 px-2.5 py-1.5 text-sm font-bold tabular-nums text-white shadow-sm shadow-go-600/30 hover:bg-go-700"
+            >
+              0.00
+            </Link>
+            <Link href="/notifications" aria-label="Notifications" className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
+              <Mail className="size-6" aria-hidden />
+            </Link>
+            <Link href="/account" aria-label="My account" className="grid size-9 place-items-center rounded-full bg-navy-900 text-white ring-2 ring-brand-100 hover:bg-brand-700">
+              <UserRound className="size-5" aria-hidden />
+            </Link>
+          </div>
+        ) : (
         <div className="ml-auto flex items-center gap-2">
           <Link href="/login" className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-ink hover:bg-surface">
             Log in
@@ -26,6 +51,7 @@ export function Header({ sports }: { sports: Sport[] }) {
             Register
           </Link>
         </div>
+        )}
       </div>
     </header>
   );

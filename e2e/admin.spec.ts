@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { adminUsers, and, eq, events, markets } from '@betpro/db';
-import { hashPassword } from '../apps/api/src/admin/password';
+import { hashPassword } from '../apps/api/src/common/password';
 import { clearFixtures, insertSampleFixtures, withDb } from './db';
 
 const ADMIN = 'http://localhost:3101';

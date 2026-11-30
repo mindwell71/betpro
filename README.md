@@ -25,7 +25,10 @@ Done:
   passwords, httpOnly cookies), roles (owner / admin / viewer), dashboard, matches (choose Top matches, suspend
   markets), sports and leagues (show/hide, order), audit log of every action, change password
 
-Not yet built (later phases): player accounts/login, wallet, real sports-data feed, placing bets, deposits/withdrawals, admin, bonuses, casino.
+- **Player accounts**: register and log in with phone number + password; a 6-digit SMS code verifies the number
+  (Africa's Talking or Twilio), forgot-password by SMS, lockout after 5 wrong passwords, admin Players page
+
+Not yet built (later phases): wallet, real sports-data feed, placing bets, deposits/withdrawals, admin, bonuses, casino.
 **No fixtures or odds are invented.** Until the sports-data provider is connected the site shows clear "no matches yet" states.
 
 ## Run locally (Windows, macOS or Linux)

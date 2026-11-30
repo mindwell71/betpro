@@ -51,9 +51,22 @@ cd ~
 git clone https://github.com/mindwell71/betpro.git
 cd betpro
 cp .env.production.example .env.production
-nano .env.production        # set DOMAIN and a strong POSTGRES_PASSWORD (openssl rand -base64 32 | tr -d '/+=')
+nano .env.production        # set DOMAIN, POSTGRES_PASSWORD, AUTH_SECRET and your SMS provider keys (see below)
 chmod 600 .env.production
 ```
+
+### SMS provider (needed for sign-up codes)
+
+Players register and log in with their phone number; the API texts them a 6-digit code. The API refuses to start
+in production without a real SMS provider. Choose one and put its keys in `.env.production`:
+
+- **Africa's Talking** (good coverage in Africa): create an account at africastalking.com, top up SMS credit, go to
+  *Settings → API Key*, then set `SMS_PROVIDER=africastalking`, `AT_USERNAME` (your app username) and `AT_API_KEY`.
+  Request an approved sender ID if you want messages to show "BetPro" and set `AT_SENDER_ID`.
+- **Twilio** (worldwide): set `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`.
+
+Set `ALLOWED_PHONE_COUNTRIES` to the countries you are licensed for (e.g. `KE`). This also protects you from SMS
+fraud (bots requesting codes to expensive foreign numbers). Never commit `.env.production`.
 
 ## 5. Point your domain at the server
 

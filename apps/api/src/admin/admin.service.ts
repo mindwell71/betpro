@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   adminAuditLog,
   adminUsers,
@@ -17,6 +17,8 @@ import {
   sports,
   sql,
   teams,
+  userSessions,
+  users,
   type DbHandle,
 } from '@betpro/db';
 import { DB } from '../db/db.module';
@@ -39,13 +41,15 @@ export class AdminService {
   }
 
   async stats() {
-    const [byStatus, [sportCount], [competitionCount], [openMarkets], [featured], [admins]] = await Promise.all([
+    const [byStatus, [sportCount], [competitionCount], [openMarkets], [featured], [admins], [players], [newPlayers]] = await Promise.all([
       this.db.select({ status: events.status, n: count() }).from(events).groupBy(events.status),
       this.db.select({ n: count() }).from(sports).where(eq(sports.active, true)),
       this.db.select({ n: count() }).from(competitions).where(eq(competitions.active, true)),
       this.db.select({ n: count() }).from(markets).where(eq(markets.open, true)),
       this.db.select({ n: count() }).from(events).where(and(eq(events.featured, true), or(eq(events.status, 'scheduled'), eq(events.status, 'live')))),
       this.db.select({ n: count() }).from(adminUsers).where(eq(adminUsers.active, true)),
+      this.db.select({ n: count() }).from(users).where(eq(users.status, 'active')),
+      this.db.select({ n: count() }).from(users).where(and(eq(users.status, 'active'), sql`${users.createdAt} > now() - interval '24 hours'`)),
     ]);
     const events_ = Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)]));
     return {
@@ -61,6 +65,8 @@ export class AdminService {
       activeCompetitions: Number(competitionCount!.n),
       openMarkets: Number(openMarkets!.n),
       activeAdmins: Number(admins!.n),
+      players: Number(players!.n),
+      newPlayers24h: Number(newPlayers!.n),
     };
   }
 
@@ -244,6 +250,62 @@ export class AdminService {
     if (!row) throw new NotFoundException('Market not found');
     await this.audit.record({ adminId: actor.id, action: patch.open ? 'market.open' : 'market.suspend', entity: 'market', entityId: id, details: { eventId: row.eventId }, ip: actor.ip });
     return row;
+  }
+
+  /* ---------------- players ---------------- */
+
+  async listPlayers(q: { search?: string; status?: 'pending' | 'active' | 'suspended'; page: number; pageSize: number }) {
+    const digits = q.search?.replace(/\D/g, '');
+    const where = and(
+      q.status ? eq(users.status, q.status) : undefined,
+      digits ? ilike(users.phone, `%${digits}%`) : undefined,
+    );
+    const [rows, [total], byStatus] = await Promise.all([
+      this.db
+        .select({
+          id: users.id,
+          phone: users.phone,
+          countryCode: users.countryCode,
+          status: users.status,
+          phoneVerifiedAt: users.phoneVerifiedAt,
+          lastLoginAt: users.lastLoginAt,
+          lockedUntil: users.lockedUntil,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(where)
+        .orderBy(desc(users.id))
+        .limit(q.pageSize)
+        .offset((q.page - 1) * q.pageSize),
+      this.db.select({ n: count() }).from(users).where(where),
+      this.db.select({ status: users.status, n: count() }).from(users).groupBy(users.status),
+    ]);
+    const iso = (d: Date | null) => d?.toISOString() ?? null;
+    return {
+      data: rows.map((r) => ({ ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), createdAt: r.createdAt.toISOString() })),
+      total: Number(total!.n),
+      page: q.page,
+      pageSize: q.pageSize,
+      counts: Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)])) as Partial<Record<'pending' | 'active' | 'suspended', number>>,
+    };
+  }
+
+  /** Suspend (signs the player out everywhere) or reactivate a verified player. */
+  async setPlayerStatus(id: number, status: 'active' | 'suspended', reason: string | undefined, actor: Actor) {
+    const [user] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, id));
+    if (!user) throw new NotFoundException('Player not found');
+    if (user.status === 'pending') throw new BadRequestException('This player has not verified their phone yet');
+    await this.db.update(users).set({ status }).where(eq(users.id, id));
+    if (status === 'suspended') await this.db.delete(userSessions).where(eq(userSessions.userId, id));
+    await this.audit.record({
+      adminId: actor.id,
+      action: status === 'suspended' ? 'player.suspend' : 'player.reactivate',
+      entity: 'player',
+      entityId: id,
+      details: reason ? { reason } : undefined,
+      ip: actor.ip,
+    });
+    return { id, status };
   }
 
   /* ---------------- audit ---------------- */

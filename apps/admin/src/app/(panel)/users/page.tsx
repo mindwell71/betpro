@@ -1,5 +1,89 @@
-import { ComingSoon } from '@/components/ui';
+import { apiRequest, canWrite, type Me, type PlayersPage } from '@/lib/api';
+import { setPlayerStatus } from '../../actions';
+import { ActionButton } from '@/components/action-button';
+import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
+import { LocalTime } from '@/components/local-time';
+
 export const metadata = { title: 'Players' };
-export default function Page() {
-  return <ComingSoon title="Players" phase="Phase 1 (accounts) and Phase 9 (admin)" items={['Search players by phone, email or ID', 'See balance, bets and login history', 'Verify identity (KYC) and set limits', 'Suspend or close accounts']} />;
+
+const STATUS_STYLE = {
+  active: 'bg-green-100 text-green-800',
+  pending: 'bg-amber-100 text-amber-800',
+  suspended: 'bg-red-100 text-red-700',
+} as const;
+const STATUS_LABEL = { active: 'Active', pending: 'Not verified', suspended: 'Suspended' } as const;
+
+export default async function PlayersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const status = ['active', 'pending', 'suspended'].includes(sp.status ?? '') ? sp.status! : '';
+  const search = (sp.search ?? '').slice(0, 40);
+  const page = Math.max(1, Number(sp.page) || 1);
+  const qs = new URLSearchParams({ page: String(page), pageSize: '25', ...(status && { status }), ...(search && { search }) });
+  const [me, list] = await Promise.all([apiRequest<Me>('/me'), apiRequest<PlayersPage>(`/players?${qs}`)]);
+  const writable = canWrite(me.role);
+  const names = new Intl.DisplayNames(['en'], { type: 'region' });
+  const href = (p: number) => `/users?${new URLSearchParams({ ...(status && { status }), ...(search && { search }), page: String(p) })}`;
+
+  return (
+    <>
+      <PageHeader title="Players" subtitle={`${list.counts.active ?? 0} active · ${list.counts.pending ?? 0} not verified · ${list.counts.suspended ?? 0} suspended`} />
+      <form className="mb-4 flex flex-wrap gap-2" role="search">
+        <select name="status" defaultValue={status} aria-label="Status" className="rounded-lg border border-line bg-white px-3 py-2 text-sm">
+          <option value="">All players</option>
+          <option value="active">Active</option>
+          <option value="pending">Not verified</option>
+          <option value="suspended">Suspended</option>
+        </select>
+        <input name="search" defaultValue={search} inputMode="tel" placeholder="Search phone number" className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm" />
+        <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Search</button>
+      </form>
+      <Card className="overflow-hidden">
+        {list.data.length === 0 ? (
+          <Empty>No players found.</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-4 py-2.5">Phone</th>
+                  <th className="px-4 py-2.5">Country</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5">Registered</th>
+                  <th className="px-4 py-2.5">Last login</th>
+                  <th className="px-4 py-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {list.data.map((p) => (
+                  <tr key={p.id}>
+                    <td className="px-4 py-2.5 font-semibold tabular-nums">
+                      {p.phone}
+                      <span className="block text-xs font-normal text-muted">ID {p.id}</span>
+                    </td>
+                    <td className="px-4 py-2.5">{names.of(p.countryCode) ?? p.countryCode}</td>
+                    <td className="px-4 py-2.5">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+                      {p.lockedUntil && new Date(p.lockedUntil) > new Date() && <span className="ml-1 text-xs text-red-600">locked</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5"><LocalTime iso={p.createdAt} /></td>
+                    <td className="whitespace-nowrap px-4 py-2.5">{p.lastLoginAt ? <LocalTime iso={p.lastLoginAt} /> : <span className="text-muted">—</span>}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      {p.status !== 'pending' && (
+                        <form action={setPlayerStatus.bind(null, p.id, p.status === 'active' ? 'suspended' : 'active')} className="inline">
+                          <ActionButton variant={p.status === 'active' ? 'danger' : 'default'} disabled={!writable}>
+                            {p.status === 'active' ? 'Suspend' : 'Reactivate'}
+                          </ActionButton>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <Pagination page={list.page} pageSize={list.pageSize} total={list.total} href={href} />
+    </>
+  );
 }

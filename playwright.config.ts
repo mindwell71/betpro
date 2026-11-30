@@ -5,6 +5,8 @@ import { defineConfig, devices } from '@playwright/test';
  * Run `pnpm build` first. The sample fixtures created by e2e/db.ts exist only in that database.
  */
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
+/** Known only to the test run, so tests can set a code they know (SMS is not really sent in tests). */
+export const E2E_AUTH_SECRET = 'e2e-auth-secret-0123456789abcdef0123456789';
 const API_PORT = 4100;
 const WEB_PORT = 3100;
 export const ADMIN_PORT = 3101;
@@ -24,13 +26,24 @@ export default defineConfig({
     {
       command: 'node apps/api/dist/main.js',
       url: `http://localhost:${API_PORT}/api/health`,
-      env: { NODE_ENV: 'production', DATABASE_URL: TEST_DB, API_PORT: String(API_PORT), RATE_LIMIT_PER_MINUTE: '10000', ADMIN_MAX_FAILED_LOGINS_PER_IP: '1000' },
+      env: {
+        NODE_ENV: 'test',
+        DATABASE_URL: TEST_DB,
+        API_PORT: String(API_PORT),
+        RATE_LIMIT_PER_MINUTE: '10000',
+        ADMIN_MAX_FAILED_LOGINS_PER_IP: '1000',
+        SMS_PROVIDER: 'log',
+        SMS_MAX_PER_IP_PER_HOUR: '1000',
+        AUTH_SECRET: E2E_AUTH_SECRET,
+        ALLOWED_PHONE_COUNTRIES: 'KE,UG,TZ,NG,GH',
+        DEFAULT_PHONE_COUNTRY: 'KE',
+      },
       reuseExistingServer: false,
     },
     {
       command: `pnpm --filter @betpro/web exec next start -p ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/casino`,
-      env: { NODE_ENV: 'production', API_INTERNAL_URL: `http://localhost:${API_PORT}` },
+      env: { NODE_ENV: 'production', API_INTERNAL_URL: `http://localhost:${API_PORT}`, WEB_COOKIE_SECURE: 'true' },
       reuseExistingServer: false,
     },
     {

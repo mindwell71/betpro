@@ -40,6 +40,17 @@ services:
       API_PORT: 4000
       CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.production}
       TRUST_PROXY: "true"
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env.production}
+      ALLOWED_PHONE_COUNTRIES: ${ALLOWED_PHONE_COUNTRIES:-}
+      DEFAULT_PHONE_COUNTRY: ${DEFAULT_PHONE_COUNTRY:-}
+      SMS_PROVIDER: ${SMS_PROVIDER:?set SMS_PROVIDER in .env.production}
+      SMS_BRAND: ${SMS_BRAND:-BetPro}
+      AT_USERNAME: ${AT_USERNAME:-}
+      AT_API_KEY: ${AT_API_KEY:-}
+      AT_SENDER_ID: ${AT_SENDER_ID:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
     ports:

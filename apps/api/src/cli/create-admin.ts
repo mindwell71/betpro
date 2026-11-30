@@ -7,7 +7,7 @@
  * Running it again for an existing email resets that account's password and unlocks it.
  */
 import { adminSessions, adminUsers, createDb, eq } from '@betpro/db';
-import { generatePassword, hashPassword } from '../admin/password';
+import { generatePassword, hashPassword } from '../common/password';
 
 const ROLES = ['owner', 'admin', 'viewer'] as const;
 

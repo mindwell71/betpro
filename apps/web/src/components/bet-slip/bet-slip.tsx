@@ -7,7 +7,7 @@ import { accumulatorOdds, formatOdds, potentialReturn } from '@betpro/shared';
 import { useBetSlip } from './context';
 
 function SlipBody({ onClose }: { onClose?: () => void }) {
-  const { selections, remove, clear } = useBetSlip();
+  const { selections, remove, clear, signedIn } = useBetSlip();
   const [stake, setStake] = useState('');
 
   const totalOdds = accumulatorOdds(selections.map((s) => s.odds));
@@ -80,13 +80,15 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
               <span className="text-muted">Potential return</span>
               <span className="text-lg font-bold tabular-nums">{returns.toFixed(2)}</span>
             </div>
-            <Link
-              href="/login"
-              onClick={onClose}
-              className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700"
-            >
-              Log in to place bet
-            </Link>
+            {signedIn ? (
+              <button disabled className="block w-full cursor-not-allowed rounded-xl bg-go-600 py-3 text-center font-bold text-white opacity-60">
+                Betting opens soon
+              </button>
+            ) : (
+              <Link href="/login" onClick={onClose} className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700">
+                Log in to place bet
+              </Link>
+            )}
           </div>
         </>
       )}

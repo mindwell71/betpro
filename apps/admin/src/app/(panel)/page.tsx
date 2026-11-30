@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Activity, CalendarClock, Radio, Star, Trophy, Store, ShieldCheck } from 'lucide-react';
+import { Activity, CalendarClock, Radio, Star, Trophy, Store, ShieldCheck, Users, UserPlus } from 'lucide-react';
 import { apiRequest, type AuditRow, type Paged, type Stats } from '@/lib/api';
 import { Card, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -22,6 +22,8 @@ export default async function Dashboard() {
     { label: 'Upcoming matches', value: stats.events.scheduled, icon: CalendarClock, tone: 'text-blue-600 bg-blue-50', href: '/matches?status=scheduled' },
     { label: 'Top matches', value: stats.featuredEvents, icon: Star, tone: 'text-amber-600 bg-amber-50', href: '/matches' },
     { label: 'Open markets', value: stats.openMarkets, icon: Store, tone: 'text-green-700 bg-green-50', href: '/matches' },
+    { label: 'Players', value: stats.players, icon: Users, tone: 'text-indigo-600 bg-indigo-50', href: '/users' },
+    { label: 'New players (24h)', value: stats.newPlayers24h, icon: UserPlus, tone: 'text-pink-600 bg-pink-50', href: '/users' },
     { label: 'Active sports', value: stats.activeSports, icon: Trophy, tone: 'text-violet-600 bg-violet-50', href: '/sports' },
     { label: 'Active leagues', value: stats.activeCompetitions, icon: Activity, tone: 'text-cyan-700 bg-cyan-50', href: '/competitions' },
   ];

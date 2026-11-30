@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { parse } from '../common/validation';
 import { AdminAuthService, type AdminIdentity } from './admin-auth.service';
 import { AdminGuard, ClientIp, CurrentAdmin } from './admin.guard';
-import { passwordProblem } from './password';
+import { passwordProblem } from '../common/password';
 
 const loginSchema = z.object({
   email: z.string().trim().email().max(254),

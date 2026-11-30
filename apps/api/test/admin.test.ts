@@ -13,7 +13,7 @@ import {
 } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { hashPassword, verifyPassword, passwordProblem } from '../src/admin/password';
+import { hashPassword, verifyPassword, passwordProblem } from '../src/common/password';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 const PASSWORD = 'correct-horse-42-battery';
@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await handle.sql`truncate admin_audit_log, admin_sessions, admin_users, selections, markets, events, teams, competitions, sports restart identity cascade`;
+  await handle.sql`truncate phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users, selections, markets, events, teams, competitions, sports restart identity cascade`;
 });
 
 describe('password hashing', () => {

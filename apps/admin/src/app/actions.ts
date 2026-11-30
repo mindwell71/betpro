@@ -47,6 +47,12 @@ export async function setCompetitionActive(competitionId: number, active: boolea
   revalidatePath('/competitions');
 }
 
+export async function setPlayerStatus(playerId: number, status: 'active' | 'suspended') {
+  if (status !== 'active' && status !== 'suspended') throw new Error('Invalid status');
+  await apiRequest(`/players/${id(playerId)}`, { method: 'PATCH', body: { status } });
+  revalidatePath('/users');
+}
+
 export type PasswordState = { error?: string; ok?: boolean };
 
 export async function changePasswordAction(_prev: PasswordState, form: FormData): Promise<PasswordState> {

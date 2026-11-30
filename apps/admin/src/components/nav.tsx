@@ -11,10 +11,10 @@ const MAIN = [
   { href: '/matches', label: 'Matches', icon: CalendarDays },
   { href: '/sports', label: 'Sports', icon: Trophy },
   { href: '/competitions', label: 'Leagues', icon: BarChart3 },
+  { href: '/users', label: 'Players', icon: Users },
   { href: '/audit', label: 'Audit log', icon: History },
 ];
 const LATER = [
-  { href: '/users', label: 'Players', icon: Users },
   { href: '/bets', label: 'Bets', icon: ReceiptText },
   { href: '/payments', label: 'Payments', icon: CreditCard },
 ];

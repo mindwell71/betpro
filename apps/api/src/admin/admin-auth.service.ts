@@ -4,7 +4,7 @@ import { adminSessions, adminUsers, and, eq, gt, sql, type DbHandle } from '@bet
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { AuditService } from './audit.service';
-import { hashPassword, verifyPassword } from './password';
+import { hashPassword, verifyPassword } from '../common/password';
 
 export type AdminRole = 'owner' | 'admin' | 'viewer';
 export interface AdminIdentity {
