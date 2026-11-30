@@ -47,17 +47,17 @@ const envSchema = z
   /** Daily quota of the plan (Mega = 75,000) and when it resets (00:00 UTC = 02:00 CAT). */
   API_FOOTBALL_DAILY_LIMIT: z.coerce.number().int().min(100).default(75_000),
   API_FOOTBALL_RESET_UTC_HOUR: z.coerce.number().int().min(0).max(23).default(0),
-  /** Never use the last N requests of the day. */
-  API_FOOTBALL_RESERVE: z.coerce.number().int().min(0).default(1_000),
+  /** Requests to hold back at the end of the day. 0 = use the whole quota (leftovers expire anyway). */
+  API_FOOTBALL_RESERVE: z.coerce.number().int().min(0).default(0),
   /** Requests are spaced to stay under this per-minute rate. */
   API_FOOTBALL_MAX_PER_MINUTE: z.coerce.number().int().min(1).default(450),
   /* How often each job runs (see docs/SPORTS_DATA.md for the request budget). */
-  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(2).default(5),
-  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(5).default(10),
-  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(15).default(60),
-  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(5).default(30),
-  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(30).default(180),
-  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(5).default(30),
+  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(3),
+  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(5),
+  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(30),
+  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(1).default(8),
+  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(5).default(50),
+  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(10),
 
   /* Live betting. */
   LIVE_BETTING_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),

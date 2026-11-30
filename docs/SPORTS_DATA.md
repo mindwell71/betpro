@@ -9,7 +9,8 @@ API-Football directly.
 
 - Plan: **75,000 requests per day** (`API_FOOTBALL_DAILY_LIMIT=75000`).
 - The counter resets at **00:00 UTC = 02:00 CAT (Harare)** (`API_FOOTBALL_RESET_UTC_HOUR=0`).
-- The worker never uses the last **1,000** requests of the day (`API_FOOTBALL_RESERVE`).
+- Unused requests expire at the reset, so **the whole 75,000 is used**: nothing is held back
+  (`API_FOOTBALL_RESERVE=0`). The worker never goes over the limit.
 - Requests are spaced to stay under **450 per minute** (`API_FOOTBALL_MAX_PER_MINUTE`).
 
 ## One request = as much data as possible
@@ -24,34 +25,34 @@ Every job uses API-Football's bulk endpoints; nothing is fetched match-by-match.
 | Results | `GET /fixtures?ids=1-2-…-20` | 20 matches (the API maximum per request) |
 | Pre-match odds | `GET /odds?date=…&bookmaker=8&page=n` | 10 matches per page (fixed by API-Football) |
 
-## The daily plan
+## The daily plan: all 75,000 requests
 
-| Job | How often | Requests per run | Requests per day | Daily share (cap) |
+| Job | How often | Requests per run | Requests per day | Daily share |
 |---|---|---|---|---|
-| Live odds | every **5 s** | 1 | 86,400 s ÷ 5 = **17,280** | 18,000 |
-| Live scores | every **10 s** | 1 | 86,400 ÷ 10 = **8,640** | 9,000 |
-| Results + settlement | every **60 s** | 0–3 (20 matches each) | ≈ **1,440–2,000** | 2,500 |
-| Odds today + tomorrow | every **30 min** | ≈ 80 pages (≈ 400 matches/day × 2 days ÷ 10) | 80 × 48 = **3,840** | 7,000 |
-| Odds days 2–7 | every **3 h** | ≈ 240 pages (6 days × ≈ 40 pages) | 240 × 8 = **1,920** | 3,000 |
-| Fixtures (8 days) | every **30 min** | 8 | 8 × 48 = **384** | 1,000 |
-| **Total** | | | **≈ 33,500–34,100** | **40,500** |
+| Live odds | every **3 s** | 1 | 86,400 s ÷ 3 = **28,800** | 29,000 |
+| Live scores | every **5 s** | 1 | 86,400 ÷ 5 = **17,280** | 17,500 |
+| Results + settlement | every **30 s** | 0–3 (20 matches each) | ≈ **2,880–4,000** | 4,000 |
+| Odds today + tomorrow | every **8 min** | ≈ 80 pages (≈ 400 matches/day × 2 days ÷ 10) | 80 × 180 = **14,400** | 15,000 |
+| Odds days 2–7 | every **50 min** | ≈ 240 pages (6 days × ≈ 40 pages) | 240 × 28.8 = **6,912** | 7,500 |
+| Fixtures (8 days) | every **10 min** | 8 | 8 × 144 = **1,152** | 2,000 |
+| **Total** | | | **≈ 71,400–72,500** | **75,000** |
 
-That uses **about 45%** of the plan, keeping **~34,500 requests (46%) free** for busy weekends (more
-odds pages), staff "Sync now" clicks, and future features (match centre with statistics, line-ups,
-standings, more sports).
-
-The page counts depend on how many matches have odds each day; the caps ("daily share") are
-what the worker enforces.
+The shares add up to exactly 75,000. The small gap between the expected use (≈ 72,000) and 75,000
+is not wasted: on busy days (more odds pages, more live matches) jobs grow into it, and on quiet days
+the leftovers are shared out (see below).
 
 ## How the budget is enforced
 
-Each job has a daily share. Before every request the worker checks that the job has not used more
-than its share **for this point of the quota day** (plus a small burst allowance). At 08:00 CAT
-(25% of the day since the 02:00 reset), for example, live odds may have used at most ~4,500 + 360
-requests. A busy morning can therefore never eat the evening's live-betting budget. If the whole
-day's remaining quota (as reported by API-Football in `x-ratelimit-requests-remaining`) drops to
-the reserve, every job pauses until 02:00 CAT. After a restart the worker reloads today's usage
-from the `sync_runs` table.
+Each job has a daily share. Before every request the worker checks that the job is within its share
+**for this point of the quota day** (plus a small burst allowance); at 08:00 CAT (25% of the day since
+the 02:00 reset), for example, live odds may have used ~7,250 + 580 requests. A busy morning can
+therefore never eat the evening's live-betting budget.
+
+If a job is at its own limit but **the system as a whole is behind schedule** (other jobs used less
+than planned, e.g. few live matches), it may borrow that spare capacity. Unused requests are shared
+out during the day instead of expiring at 02:00 CAT. The day's total can never exceed 75,000, using
+API-Football's own `x-ratelimit-requests-remaining` counter as the final check. After a restart the
+worker reloads today's usage from the `sync_runs` table.
 
 The admin dashboard shows requests used today per job, each job's share, last success and the
 time of the next reset, with a "Sync now" button per job.

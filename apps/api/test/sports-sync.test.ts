@@ -139,9 +139,9 @@ describe('sync into the database', () => {
     expect(String(fetchMock.mock.calls[1]![0])).toContain('ids=1001');
   });
 
-  it('stops calling the API when the daily quota is nearly used up', async () => {
-    fetchMock.mockImplementation(async () => json(page([oddsItem()], 5), '10'));
-    fetchMock.mockResolvedValueOnce(json(page([fixture()]), '10'));
+  it('stops calling the API when the daily quota is used up', async () => {
+    fetchMock.mockImplementation(async () => json(page([oddsItem()], 5), '0'));
+    fetchMock.mockResolvedValueOnce(json(page([fixture()]), '0'));
     await sync.syncFixtures();
     const res = await sync.syncOddsNear();
     expect(res).toMatchObject({ budgetPaused: true });
