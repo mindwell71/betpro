@@ -43,8 +43,9 @@ export class AgentController {
   @Get()
   async me(@CurrentPlayer() p: PlayerIdentity) {
     const a = await this.agents.requireAgent(p.id);
+    // Caps apply silently: agents get the plain description only, never the maximum amounts.
     const plan = { firstDepositRateBp: a.firstDepositRateBp, firstDepositCapCents: a.firstDepositCapCents, ticketStakeRateBp: a.ticketStakeRateBp, ticketCapCents: a.ticketCapCents };
-    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, plan, planText: describePlan(plan) };
+    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, planText: describePlan(plan) };
   }
 
   @Get('stats')

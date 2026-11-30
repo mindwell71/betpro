@@ -37,8 +37,17 @@ export function formatUsd(cents: number): string {
 
 const pct = (bp: number) => `${(bp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 
-/** Plain-English description of a plan, for agents and staff. */
-export function describePlan(p: CommissionPlan): { firstDeposit: string; tickets: string } {
+/**
+ * Plain-English description of a plan. Agents see it without the maximums (the caps still
+ * apply silently); staff see it with them.
+ */
+export function describePlan(p: CommissionPlan, opts: { showCaps?: boolean } = {}): { firstDeposit: string; tickets: string } {
+  if (!opts.showCaps) {
+    return {
+      firstDeposit: `${pct(p.firstDepositRateBp)} of each customer’s first deposit`,
+      tickets: `${pct(p.ticketStakeRateBp)} of the stake on every ticket`,
+    };
+  }
   return {
     firstDeposit: `${pct(p.firstDepositRateBp)} of each customer’s first deposit (max ${formatUsd(p.firstDepositCapCents)})`,
     tickets: `${pct(p.ticketStakeRateBp)} of the stake on every ticket (max ${formatUsd(p.ticketCapCents)} per ticket)`,

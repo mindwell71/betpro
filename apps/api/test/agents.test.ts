@@ -249,11 +249,14 @@ describe('commission engine: 25% of first deposit (max $3) + 30% of each ticket 
     expect(await engine.onTicketPlaced({ customerId, ticketId: 't10', stakeCents: 5000 })).toMatchObject({ amountCents: 150 });
   });
 
-  it('shows the plan to the agent in plain words', async () => {
+  it('shows the plan to the agent in plain words, without revealing the maximums', async () => {
     const { token } = await setup();
-    expect((await req('GET', '/api/v1/agent', { token })).json().planText).toEqual({
-      firstDeposit: '25% of each customer’s first deposit (max $3.00)',
-      tickets: '30% of the stake on every ticket (max $3.00 per ticket)',
+    const res = (await req('GET', '/api/v1/agent', { token })).json();
+    expect(res.planText).toEqual({
+      firstDeposit: '25% of each customer’s first deposit',
+      tickets: '30% of the stake on every ticket',
     });
+    expect(res).not.toHaveProperty("plan");
+    expect(JSON.stringify(res)).not.toMatch(/max|Cap|300/); // case-sensitive: random codes are upper-case
   });
 });

@@ -63,8 +63,10 @@ test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=http[^ ]*%2Fr%2F${code}$`));
   await expect(page.getByTestId('stat-Clicks')).toHaveText('0');
   await expect(page.getByTestId('stat-Balance')).toHaveText('$0.00');
-  await expect(page.getByText('25% of each customer’s first deposit (max $3.00)')).toBeVisible();
-  await expect(page.getByText('30% of the stake on every ticket (max $3.00 per ticket)')).toBeVisible();
+  await expect(page.getByText('25% of each customer’s first deposit', { exact: false })).toBeVisible();
+  await expect(page.getByText('30% of the stake on every ticket', { exact: false })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('max');
+  await expect(page.locator('main')).not.toContainText('$3');
   await expect(page.getByText('Starts when betting goes live').first()).toBeVisible();
 });
 

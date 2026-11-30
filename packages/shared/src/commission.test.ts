@@ -39,8 +39,14 @@ describe('display', () => {
     expect(formatUsd(0)).toBe('$0.00');
     expect(formatUsd(123456)).toBe('$1,234.56');
   });
-  it('describes the standard plan', () => {
+  it('describes the plan to agents without the maximums', () => {
     expect(describePlan(STANDARD_PLAN)).toEqual({
+      firstDeposit: '25% of each customer’s first deposit',
+      tickets: '30% of the stake on every ticket',
+    });
+  });
+  it('shows the maximums to staff when asked', () => {
+    expect(describePlan(STANDARD_PLAN, { showCaps: true })).toEqual({
       firstDeposit: '25% of each customer’s first deposit (max $3.00)',
       tickets: '30% of the stake on every ticket (max $3.00 per ticket)',
     });
