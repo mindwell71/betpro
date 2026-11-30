@@ -100,7 +100,7 @@ test('log in with phone + password, see the signed-in bet slip, and log out', as
 
   // Signed-in header: deposit, balance, notifications and account.
   await expect(page.getByRole('link', { name: 'Deposit' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Balance 0.00' })).toHaveText('0.00');
+  await expect(page.getByRole('link', { name: 'Balance $0.00' })).toHaveText('$0.00');
   await expect(page.getByRole('link', { name: 'Notifications' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();

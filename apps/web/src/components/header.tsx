@@ -27,10 +27,10 @@ export function Header({ sports, phone, isAgent = false }: { sports: Sport[]; ph
             {/* Wallets arrive with payments; until then every balance is genuinely zero. */}
             <Link
               href="/account"
-              aria-label="Balance 0.00"
+              aria-label="Balance $0.00"
               className="rounded-lg bg-go-600 px-2.5 py-1.5 text-sm font-bold tabular-nums text-white shadow-sm shadow-go-600/30 hover:bg-go-700"
             >
-              0.00
+              $0.00
             </Link>
             <Link href="/notifications" aria-label="Notifications" className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
               <Mail className="size-6" aria-hidden />

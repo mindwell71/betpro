@@ -59,8 +59,6 @@ export async function createAgentAction(_prev: AgentFormState, form: FormData): 
   const body = {
     phone: String(form.get('phone') ?? '').slice(0, 40),
     displayName: String(form.get('displayName') ?? '').slice(0, 80),
-    commissionBasis: form.get('commissionBasis') === 'deposits' ? 'deposits' : 'net_revenue',
-    commissionRate: Number(form.get('commissionRate')),
   };
   try {
     const row = await apiRequest<{ code: string }>('/agents', { method: 'POST', body });
@@ -87,10 +85,16 @@ export async function newAgentLink(agentId: number) {
   revalidatePath('/agents');
 }
 
-export async function setAgentRate(agentId: number, form: FormData) {
-  const commissionRate = Number(form.get('commissionRate'));
-  if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) return;
-  await apiRequest(`/agents/${id(agentId)}`, { method: 'PATCH', body: { commissionRate: Math.round(commissionRate * 100) / 100 } });
+export async function setAgentPlan(agentId: number, form: FormData) {
+  const num = (k: string) => Math.round(Number(form.get(k)) * 100) / 100;
+  const body = {
+    firstDepositPercent: num('firstDepositPercent'),
+    firstDepositCapUsd: num('firstDepositCapUsd'),
+    ticketStakePercent: num('ticketStakePercent'),
+    ticketCapUsd: num('ticketCapUsd'),
+  };
+  if (Object.values(body).some((v) => !Number.isFinite(v) || v < 0)) return;
+  await apiRequest(`/agents/${id(agentId)}`, { method: 'PATCH', body });
   revalidatePath('/agents');
 }
 

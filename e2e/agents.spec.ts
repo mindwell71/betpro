@@ -44,7 +44,6 @@ test('staff turn a player into an agent', async ({ page }) => {
   await page.goto(`${ADMIN}/agents`);
   await page.getByLabel('Player phone').fill(AGENT_PHONE);
   await page.getByLabel('Agent name').fill('Tendai Agent');
-  await page.getByLabel('Commission rate %').fill('30');
   await page.getByRole('button', { name: 'Create agent' }).click();
   await expect(page.getByRole('status')).toContainText('link code is');
   const [row] = await withDb((h) => h.sql`select code from agents`);
@@ -63,7 +62,9 @@ test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await expect(page.getByText(new RegExp(`/r/${code}$`))).toBeVisible();
   await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=http[^ ]*%2Fr%2F${code}$`));
   await expect(page.getByTestId('stat-Clicks')).toHaveText('0');
-  await expect(page.getByTestId('stat-Balance')).toHaveText('0.00');
+  await expect(page.getByTestId('stat-Balance')).toHaveText('$0.00');
+  await expect(page.getByText('25% of each customer’s first deposit (max $3.00)')).toBeVisible();
+  await expect(page.getByText('30% of the stake on every ticket (max $3.00 per ticket)')).toBeVisible();
   await expect(page.getByText('Starts when betting goes live').first()).toBeVisible();
 });
 

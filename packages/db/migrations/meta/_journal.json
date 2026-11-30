@@ -29,6 +29,20 @@
       "when": 1796057146541,
       "tag": "0003_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796060642569,
+      "tag": "0004_commission_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796060643267,
+      "tag": "0005_drop_single_rate",
+      "breakpoints": true
     }
   ]
 }

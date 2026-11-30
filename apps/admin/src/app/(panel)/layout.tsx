@@ -25,7 +25,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             </form>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 lg:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">{children}</main>
       </div>
     </div>
   );

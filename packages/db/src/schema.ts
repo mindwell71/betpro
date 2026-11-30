@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -276,8 +277,6 @@ export const phoneCodes = pgTable(
 /* ------------------------------------------------------------------ */
 
 export const agentStatus = pgEnum('agent_status', ['active', 'suspended']);
-/** net_revenue: % of (stakes − winnings) of referred players · deposits: % of their deposits */
-export const commissionBasis = pgEnum('commission_basis', ['net_revenue', 'deposits']);
 
 /** An agent is a verified player account with an agent profile, created by staff. */
 export const agents = pgTable('agents', {
@@ -290,11 +289,17 @@ export const agents = pgTable('agents', {
   code: varchar('code', { length: 20 }).notNull().unique(),
   displayName: varchar('display_name', { length: 80 }).notNull(),
   status: agentStatus('status').notNull().default('active'),
-  commissionBasis: commissionBasis('commission_basis').notNull(),
-  /** Basis points: 2500 = 25.00% */
-  commissionRateBp: integer('commission_rate_bp').notNull(),
+  /* Commission plan (amounts in US cents, rates in basis points). Defaults = the standard plan. */
+  /** % of a referred customer's first deposit only. */
+  firstDepositRateBp: integer('first_deposit_rate_bp').notNull().default(2500),
+  firstDepositCapCents: integer('first_deposit_cap_cents').notNull().default(300),
+  /** % of the stake of every ticket a referred customer plays. */
+  ticketStakeRateBp: integer('ticket_stake_rate_bp').notNull().default(3000),
+  ticketCapCents: integer('ticket_cap_cents').notNull().default(300),
   ...timestamps,
-}, (t) => [check('agents_rate_range', sql`${t.commissionRateBp} between 0 and 10000`)]);
+}, (t) => [
+  check('agents_plan_range', sql`${t.firstDepositRateBp} between 0 and 10000 and ${t.ticketStakeRateBp} between 0 and 10000 and ${t.firstDepositCapCents} >= 0 and ${t.ticketCapCents} >= 0`),
+]);
 
 export const referralClicks = pgTable(
   'referral_clicks',
@@ -308,4 +313,41 @@ export const referralClicks = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('referral_clicks_agent_idx').on(t.agentId, t.createdAt)],
+);
+
+export const commissionKind = pgEnum('commission_kind', ['first_deposit', 'ticket_stake']);
+export const commissionStatus = pgEnum('commission_status', ['earned', 'reversed']);
+
+/**
+ * Every commission an agent earns, one row per source event. (kind, source_ref) is unique so
+ * the same deposit or ticket can never pay twice; a customer can only ever produce one
+ * first-deposit commission.
+ */
+export const agentCommissions = pgTable(
+  'agent_commissions',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    kind: commissionKind('kind').notNull(),
+    /** The deposit or ticket id this commission comes from. */
+    sourceRef: varchar('source_ref', { length: 64 }).notNull(),
+    baseAmountCents: bigint('base_amount_cents', { mode: 'number' }).notNull(),
+    rateBp: integer('rate_bp').notNull(),
+    capCents: integer('cap_cents').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    status: commissionStatus('status').notNull().default('earned'),
+    reversedAt: timestamp('reversed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('agent_commissions_source_uq').on(t.kind, t.sourceRef),
+    uniqueIndex('agent_commissions_first_deposit_uq').on(t.customerId).where(sql`${t.kind} = 'first_deposit'`),
+    index('agent_commissions_agent_idx').on(t.agentId, t.createdAt),
+    check('agent_commissions_amount_nonneg', sql`${t.amountCents} >= 0 and ${t.baseAmountCents} >= 0`),
+  ],
 );

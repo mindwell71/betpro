@@ -2,11 +2,11 @@ import 'server-only';
 import { PERIOD_PRESETS, type PeriodPreset } from '@betpro/shared';
 
 export interface Metric { value: number; available: boolean }
-export interface AgentProfile { id: number; code: string; displayName: string; status: 'active' | 'suspended'; commissionBasis: 'net_revenue' | 'deposits'; commissionRate: number }
+export interface AgentProfile { id: number; code: string; displayName: string; status: 'active' | 'suspended'; planText: { firstDeposit: string; tickets: string } }
 export interface AgentStats {
   period: { preset: PeriodPreset; fromDate: string | null; toDate: string | null; timeZone: string };
   clicks: Metric; uniqueVisitors: Metric; signups: Metric; unverifiedSignups: Metric; totalCustomers: Metric;
-  deposited: Metric; commission: Metric; balance: Metric; ticketsPlayed: Metric; ticketsWon: Metric;
+  deposited: Metric; commission: Metric; commissionFirstDeposit: Metric; commissionTickets: Metric; balance: Metric; ticketsPlayed: Metric; ticketsWon: Metric;
 }
 export interface AgentCustomer {
   id: number; name: string | null; maskedPhone: string; countryCode: string; verified: boolean; status: string; joinedAt: string;

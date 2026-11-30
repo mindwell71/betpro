@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Banknote, ChevronRight, MousePointerClick, Percent, Ticket, Trophy, UserPlus, Wallet } from 'lucide-react';
-import { PERIOD_LABELS } from '@betpro/shared';
+import { formatUsd, PERIOD_LABELS } from '@betpro/shared';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { periodQuery, readPeriod, type AgentProfile, type AgentStats, type CustomersPage, type Metric } from '@/lib/agent';
 import { PeriodPicker } from '@/components/agent/period-picker';
@@ -10,7 +10,8 @@ import { CopyLink } from '@/components/agent/copy-link';
 
 export const metadata = { title: 'Agent dashboard' };
 
-const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** API money values are US cents. */
+const money = (cents: number) => formatUsd(cents);
 const whole = (n: number) => n.toLocaleString('en-US');
 
 function StatCard({ label, metric, icon: Icon, tone, format = whole, note }: { label: string; metric: Metric; icon: typeof Wallet; tone: string; format?: (n: number) => string; note?: string }) {
@@ -52,18 +53,24 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
   const link = `${origin}/r/${profile.data.code}`;
   const s = stats?.ok ? stats.data : null;
   const rangeLabel = s?.period.fromDate ? (s.period.fromDate === s.period.toDate ? s.period.fromDate : `${s.period.fromDate} → ${s.period.toDate}`) : 'Since you joined';
-  const basis = profile.data.commissionBasis === 'net_revenue' ? 'of net revenue' : 'of deposits';
 
   return (
     <div className="space-y-4 px-4 pt-4 lg:px-0 lg:pt-0">
       <section className="rounded-3xl bg-navy-900 p-4 text-white">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-xl font-bold">Agent dashboard</h1>
-          <span className="text-sm text-white/70">{profile.data.displayName} · {profile.data.commissionRate}% {basis}</span>
+          <span className="text-sm text-white/70">{profile.data.displayName}</span>
         </div>
         {profile.data.status === 'suspended' && (
           <p className="mt-2 rounded-lg bg-red-500/20 px-3 py-2 text-sm">Your agent account is suspended, so your link is not counting new visitors. Please contact support.</p>
         )}
+        <div className="mt-3 rounded-xl bg-white/5 p-3 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-white/60">You earn</p>
+          <ul className="mt-1 space-y-0.5">
+            <li>💵 {profile.data.planText.firstDeposit}</li>
+            <li>🎟️ {profile.data.planText.tickets}</li>
+          </ul>
+        </div>
         <p className="mb-1.5 mt-3 text-xs font-semibold uppercase tracking-wide text-white/60">Your referral link</p>
         <CopyLink url={link} />
       </section>
@@ -87,6 +94,11 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
             <StatCard label="Tickets won" metric={s.ticketsWon} icon={Trophy} tone="bg-pink-50 text-pink-700" note="Starts when betting goes live" />
             <StatCard label="All customers" metric={s.totalCustomers} icon={UserPlus} tone="bg-violet-50 text-violet-700" note="" />
           </div>
+          {s.commission.available && (
+            <p className="text-xs text-muted">
+              Commission: {money(s.commissionFirstDeposit.value)} from first deposits · {money(s.commissionTickets.value)} from tickets
+            </p>
+          )}
           {s.unverifiedSignups.value > 0 && (
             <p className="text-xs text-muted">+{s.unverifiedSignups.value} more started signing up but haven&apos;t verified their phone yet.</p>
           )}

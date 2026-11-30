@@ -1,5 +1,6 @@
 import { apiRequest, canWrite, type AdminAgent, type Me } from '@/lib/api';
-import { newAgentLink, setAgentRate, setAgentStatus } from '../../actions';
+import { formatUsd } from '@/lib/money';
+import { newAgentLink, setAgentPlan, setAgentStatus } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -24,12 +25,12 @@ export default async function AgentsPage() {
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">Commission</th><th className="px-4 py-2.5">Since</th><th className="px-4 py-2.5 text-right">Status</th></tr>
+              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">Plan</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5 text-right">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {data.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-4 py-2.5"><span className="block font-semibold">{a.displayName}</span><span className="text-xs tabular-nums text-muted">{a.phone}</span></td>
+                  <td className="px-4 py-2.5"><span className="block font-semibold">{a.displayName}</span><span className="block text-xs tabular-nums text-muted">{a.phone}</span><span className="block text-xs text-muted">Since <LocalTime iso={a.createdAt} /></span></td>
                   <td className="px-4 py-2.5">
                     <form action={newAgentLink.bind(null, a.id)} className="flex items-center gap-2">
                       <span className="font-mono text-xs">/r/{a.code}</span>
@@ -39,13 +40,21 @@ export default async function AgentsPage() {
                   <td className="px-4 py-2.5 tabular-nums">{a.clicks}</td>
                   <td className="px-4 py-2.5 tabular-nums">{a.signups}</td>
                   <td className="px-4 py-2.5">
-                    <form action={setAgentRate.bind(null, a.id)} className="flex items-center gap-1.5">
-                      <input name="commissionRate" type="number" min={0} max={100} step={0.01} defaultValue={a.commissionRateBp / 100} disabled={!writable} aria-label={`Commission for ${a.displayName}`} className="w-16 rounded-md border border-line px-2 py-1 text-sm" />
-                      <span className="text-xs text-muted">% {a.commissionBasis === 'net_revenue' ? 'net rev.' : 'deposits'}</span>
-                      <ActionButton disabled={!writable}>Save</ActionButton>
+                    <form action={setAgentPlan.bind(null, a.id)} className="grid grid-cols-[auto_auto] items-center gap-x-1.5 gap-y-1 whitespace-nowrap text-xs">
+                      <span className="text-muted">1st deposit</span>
+                      <span className="flex items-center gap-1">
+                        <input name="firstDepositPercent" type="number" min={0} max={100} step={0.01} defaultValue={a.firstDepositRateBp / 100} disabled={!writable} aria-label={`First deposit % for ${a.displayName}`} className="w-12 rounded border border-line px-1 py-0.5" />% max $
+                        <input name="firstDepositCapUsd" type="number" min={0} step={0.01} defaultValue={a.firstDepositCapCents / 100} disabled={!writable} aria-label={`First deposit cap for ${a.displayName}`} className="w-12 rounded border border-line px-1 py-0.5" />
+                      </span>
+                      <span className="text-muted">Each ticket</span>
+                      <span className="flex items-center gap-1">
+                        <input name="ticketStakePercent" type="number" min={0} max={100} step={0.01} defaultValue={a.ticketStakeRateBp / 100} disabled={!writable} aria-label={`Ticket stake % for ${a.displayName}`} className="w-12 rounded border border-line px-1 py-0.5" />% max $
+                        <input name="ticketCapUsd" type="number" min={0} step={0.01} defaultValue={a.ticketCapCents / 100} disabled={!writable} aria-label={`Ticket cap for ${a.displayName}`} className="w-12 rounded border border-line px-1 py-0.5" />
+                        <ActionButton disabled={!writable}>Save</ActionButton>
+                      </span>
                     </form>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5"><LocalTime iso={a.createdAt} /></td>
+                  <td className="px-4 py-2.5 font-semibold tabular-nums">{formatUsd(a.commissionCents)}</td>
                   <td className="px-4 py-2.5 text-right">
                     <form action={setAgentStatus.bind(null, a.id, a.status === 'active' ? 'suspended' : 'active')} className="inline-flex items-center gap-2">
                       <span className={`text-xs font-semibold ${a.status === 'active' ? 'text-green-700' : 'text-red-600'}`}>{a.status === 'active' ? 'Active' : 'Suspended'}</span>

@@ -5,6 +5,7 @@ import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { MemorySender, SMS_SENDER } from '../src/sms/sms';
 import { hashPassword } from '../src/common/password';
+import { CommissionService } from '../src/agents/commission.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
@@ -32,7 +33,7 @@ async function player(phone: string, referralCode?: string) {
 
 async function makeAgent(phone: string, name: string) {
   const token = await player(phone);
-  const res = await req('POST', '/api/admin/agents', { token: adminToken, body: { phone, displayName: name, commissionBasis: 'net_revenue', commissionRate: 30 } });
+  const res = await req('POST', '/api/admin/agents', { token: adminToken, body: { phone, displayName: name } });
   expect(res.statusCode).toBe(201);
   const agent = res.json();
   return { token, agent, code: agent.code as string };
@@ -53,7 +54,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await handle.sql`truncate referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
+  await handle.sql`truncate agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
   sms.outbox.length = 0;
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
@@ -64,7 +65,7 @@ describe('admin creates agents', () => {
     const { agent } = await makeAgent('+263771000001', 'Tendai Moyo');
     expect(agent.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
     expect(agent.code).not.toMatch(/TENDAI|MOYO|BET/);
-    expect(agent.commissionRateBp).toBe(3000);
+    expect(agent).toMatchObject({ firstDepositRateBp: 2500, firstDepositCapCents: 300, ticketStakeRateBp: 3000, ticketCapCents: 300 });
     const list = (await req('GET', '/api/admin/agents', { token: adminToken })).json().data;
     expect(list[0]).toMatchObject({ displayName: 'Tendai Moyo', phone: '+263771000001', clicks: 0, signups: 0 });
     const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data;
@@ -72,9 +73,9 @@ describe('admin creates agents', () => {
   });
 
   it('refuses unknown numbers and duplicate agents', async () => {
-    expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771999999', displayName: 'X Y', commissionBasis: 'deposits', commissionRate: 5 } })).json().reason).toBe('no_player');
+    expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771999999', displayName: 'X Y' } })).json().reason).toBe('no_player');
     await makeAgent('+263771000001', 'Agent One');
-    expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771000001', displayName: 'Again', commissionBasis: 'deposits', commissionRate: 5 } })).json().reason).toBe('already_agent');
+    expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771000001', displayName: 'Again' } })).json().reason).toBe('already_agent');
   });
 
   it('can give an agent a new link; the old one stops working', async () => {
@@ -184,5 +185,75 @@ describe('agent dashboard periods and privacy', () => {
     const c = (await req('GET', '/api/v1/agent/customers?period=all_time', { token: a.token })).json().data[0];
     expect(c.name).toBe('Rudo Chikwanha');
     expect((await req('GET', '/api/v1/me', { token: a.token })).json()).toMatchObject({ isAgent: true, fullName: 'Test Player' });
+  });
+});
+
+describe('commission engine: 25% of first deposit (max $3) + 30% of each ticket stake (max $3)', () => {
+  async function setup() {
+    const a = await makeAgent('+263771000001', 'Agent A');
+    await player('+263771000010', a.code);
+    const [c] = await handle.sql`select id from users where phone = '+263771000010'`;
+    return { ...a, customerId: c!.id as number, engine: app.get(CommissionService) };
+  }
+
+  it('pays 25% of the first deposit, capped at $3, and never for later deposits', async () => {
+    const { engine, customerId, token } = await setup();
+    expect(await engine.onDeposit({ customerId, depositId: 'd1', amountCents: 1000, isFirstDeposit: true })).toMatchObject({ paid: true, amountCents: 250 });
+    expect(await engine.onDeposit({ customerId, depositId: 'd2', amountCents: 5000, isFirstDeposit: false })).toMatchObject({ paid: false, reason: 'not_first_deposit' });
+    // Even if the caller wrongly flags another deposit as first, the database refuses a second one.
+    expect(await engine.onDeposit({ customerId, depositId: 'd3', amountCents: 5000, isFirstDeposit: true })).toMatchObject({ paid: false, reason: 'already_recorded' });
+    const stats = (await req('GET', '/api/v1/agent/stats?period=all_time', { token })).json();
+    expect(stats.commission.value).toBe(250);
+    expect(stats.commissionFirstDeposit.value).toBe(250);
+    expect(stats.balance.value).toBe(250);
+  });
+
+  it('caps the first-deposit commission at $3', async () => {
+    const { engine, customerId } = await setup();
+    expect(await engine.onDeposit({ customerId, depositId: 'big', amountCents: 100_000, isFirstDeposit: true })).toMatchObject({ amountCents: 300 });
+  });
+
+  it('pays 30% of every ticket stake, capped at $3 per ticket, once per ticket', async () => {
+    const { engine, customerId, token } = await setup();
+    expect(await engine.onTicketPlaced({ customerId, ticketId: 't1', stakeCents: 500 })).toMatchObject({ amountCents: 150 }); // $5 → $1.50
+    expect(await engine.onTicketPlaced({ customerId, ticketId: 't2', stakeCents: 2000 })).toMatchObject({ amountCents: 300 }); // $20 → $3 cap
+    expect(await engine.onTicketPlaced({ customerId, ticketId: 't2', stakeCents: 2000 })).toMatchObject({ reason: 'already_recorded' });
+    const stats = (await req('GET', '/api/v1/agent/stats?period=today', { token })).json();
+    expect(stats.commissionTickets.value).toBe(450);
+  });
+
+  it('reverses the commission of a voided ticket', async () => {
+    const { engine, customerId, token } = await setup();
+    await engine.onTicketPlaced({ customerId, ticketId: 't1', stakeCents: 500 });
+    await engine.onTicketPlaced({ customerId, ticketId: 't2', stakeCents: 500 });
+    expect(await engine.onTicketVoided('t1')).toBe(true);
+    expect(await engine.onTicketVoided('t1')).toBe(false);
+    expect((await req('GET', '/api/v1/agent/stats?period=all_time', { token })).json().commission.value).toBe(150);
+  });
+
+  it('pays nothing for players without an agent, or while the agent is suspended', async () => {
+    const { engine, agent } = await setup();
+    await player('+263771000020');
+    const [solo] = await handle.sql`select id from users where phone = '+263771000020'`;
+    expect(await engine.onTicketPlaced({ customerId: solo!.id as number, ticketId: 'x', stakeCents: 500 })).toMatchObject({ reason: 'not_referred' });
+    await req('PATCH', `/api/admin/agents/${agent.id}`, { token: adminToken, body: { status: 'suspended' } });
+    const [c] = await handle.sql`select id from users where phone = '+263771000010'`;
+    expect(await engine.onTicketPlaced({ customerId: c!.id as number, ticketId: 'y', stakeCents: 500 })).toMatchObject({ reason: 'agent_inactive' });
+  });
+
+  it('uses each agent’s own plan when staff change it', async () => {
+    const { engine, customerId, agent } = await setup();
+    const res = await req('PATCH', `/api/admin/agents/${agent.id}`, { token: adminToken, body: { ticketStakePercent: 10, ticketCapUsd: 1.5 } });
+    expect(res.json()).toMatchObject({ ticketStakeRateBp: 1000, ticketCapCents: 150 });
+    expect(await engine.onTicketPlaced({ customerId, ticketId: 't9', stakeCents: 500 })).toMatchObject({ amountCents: 50 });
+    expect(await engine.onTicketPlaced({ customerId, ticketId: 't10', stakeCents: 5000 })).toMatchObject({ amountCents: 150 });
+  });
+
+  it('shows the plan to the agent in plain words', async () => {
+    const { token } = await setup();
+    expect((await req('GET', '/api/v1/agent', { token })).json().planText).toEqual({
+      firstDeposit: '25% of each customer’s first deposit (max $3.00)',
+      tickets: '30% of the stake on every ticket (max $3.00 per ticket)',
+    });
   });
 });

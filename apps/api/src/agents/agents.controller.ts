@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
+import { describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
@@ -43,7 +43,8 @@ export class AgentController {
   @Get()
   async me(@CurrentPlayer() p: PlayerIdentity) {
     const a = await this.agents.requireAgent(p.id);
-    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, commissionBasis: a.commissionBasis, commissionRate: a.commissionRateBp / 100 };
+    const plan = { firstDepositRateBp: a.firstDepositRateBp, firstDepositCapCents: a.firstDepositCapCents, ticketStakeRateBp: a.ticketStakeRateBp, ticketCapCents: a.ticketCapCents };
+    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, plan, planText: describePlan(plan) };
   }
 
   @Get('stats')
@@ -67,17 +68,26 @@ export class AgentController {
   }
 }
 
-const rate = z.number().min(0).max(100).multipleOf(0.01);
+/** Percent with up to 2 decimals (25 = 25%) and US dollars with cents (3 = $3.00). */
+const percent = z.number().min(0).max(100).multipleOf(0.01);
+const dollars = z.number().min(0).max(10_000).multipleOf(0.01);
 const createSchema = z.object({
   phone: z.string().trim().min(4).max(40),
   displayName: z.string().trim().min(2).max(80),
-  commissionBasis: z.enum(['net_revenue', 'deposits']),
-  commissionRate: rate,
 });
 const updateSchema = z
-  .object({ status: z.enum(['active', 'suspended']), displayName: z.string().trim().min(2).max(80), commissionBasis: z.enum(['net_revenue', 'deposits']), commissionRate: rate })
+  .object({
+    status: z.enum(['active', 'suspended']),
+    displayName: z.string().trim().min(2).max(80),
+    firstDepositPercent: percent,
+    firstDepositCapUsd: dollars,
+    ticketStakePercent: percent,
+    ticketCapUsd: dollars,
+  })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+const toBp = (pct: number) => Math.round(pct * 100);
+const toCents = (usd: number) => Math.round(usd * 100);
 
 @Controller('admin/agents')
 @UseGuards(AdminGuard)
@@ -98,8 +108,8 @@ export class AdminAgentsController {
     const v = parse(createSchema, body);
     const phone = normalizePhone(v.phone, 'ZW');
     if (!phone) throw new NotFoundException({ message: 'Enter the agent’s phone number in international format, e.g. +263 77 123 4567', reason: 'invalid_phone' });
-    const row = await this.agents.create({ phone: phone.e164, displayName: v.displayName, commissionBasis: v.commissionBasis, commissionRateBp: Math.round(v.commissionRate * 100) });
-    await this.audit.record({ adminId: admin.id, action: 'agent.create', entity: 'agent', entityId: row.id, details: { code: row.code, basis: row.commissionBasis, rateBp: row.commissionRateBp }, ip });
+    const row = await this.agents.create({ phone: phone.e164, displayName: v.displayName });
+    await this.audit.record({ adminId: admin.id, action: 'agent.create', entity: 'agent', entityId: row.id, details: { code: row.code }, ip });
     return row;
   }
 
@@ -115,8 +125,14 @@ export class AdminAgentsController {
   @Roles('owner', 'admin')
   async update(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     const v = parse(updateSchema, body);
-    const { commissionRate, ...rest } = v;
-    const row = await this.agents.update(id, { ...rest, ...(commissionRate !== undefined && { commissionRateBp: Math.round(commissionRate * 100) }) });
+    const row = await this.agents.update(id, {
+      status: v.status,
+      displayName: v.displayName,
+      ...(v.firstDepositPercent !== undefined && { firstDepositRateBp: toBp(v.firstDepositPercent) }),
+      ...(v.firstDepositCapUsd !== undefined && { firstDepositCapCents: toCents(v.firstDepositCapUsd) }),
+      ...(v.ticketStakePercent !== undefined && { ticketStakeRateBp: toBp(v.ticketStakePercent) }),
+      ...(v.ticketCapUsd !== undefined && { ticketCapCents: toCents(v.ticketCapUsd) }),
+    });
     await this.audit.record({ adminId: admin.id, action: 'agent.update', entity: 'agent', entityId: id, details: v, ip });
     return row;
   }

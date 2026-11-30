@@ -4,6 +4,10 @@ import { agents, and, count, desc, eq, gt, gte, lt, referralClicks, sql, users, 
 import { maskPhone, PeriodError, resolvePeriod, type PeriodPreset, type ResolvedPeriod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
+import { CommissionService } from './commission.service';
+
+/** Deposits (Phase 8) and betting (Phase 6) are not live yet; flip these when they are. */
+export const FEATURES = { deposits: false, betting: false };
 
 /** Repeat clicks from the same visitor within this window count once. */
 const CLICK_DEDUP_MINUTES = 30;
@@ -19,6 +23,7 @@ export class AgentsService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CommissionService) private readonly commission: CommissionService,
   ) {}
 
   private get db() {
@@ -93,8 +98,10 @@ export class AgentsService {
         .where(and(eq(users.referredByAgentId, agentId), this.inPeriod(users.createdAt, p))),
       this.db.select({ n: count() }).from(users).where(and(eq(users.referredByAgentId, agentId), sql`${users.phoneVerifiedAt} is not null`)),
     ]);
-    // Deposits, commission and tickets come from the wallet, payments and betting phases.
-    // Until those exist these are genuinely zero, flagged so the dashboard can say so.
+    // Commission is read from the commission ledger. Deposits and tickets come from phases that
+    // aren't live yet; until then those numbers are genuinely zero and flagged as such.
+    const [inPeriod, allTime] = await Promise.all([this.commission.totals(agentId, p.from, p.to), this.commission.totals(agentId, null, null)]);
+    const moneyLive = FEATURES.deposits || FEATURES.betting;
     const pending: Metric = { value: 0, available: false };
     return {
       period: { preset: p.preset, fromDate: p.fromDate, toDate: p.toDate, timeZone: this.config.REPORTS_TIMEZONE },
@@ -104,8 +111,11 @@ export class AgentsService {
       unverifiedSignups: { value: Number(signups!.total) - Number(signups!.verified), available: true },
       totalCustomers: { value: Number(customers!.n), available: true },
       deposited: pending,
-      commission: pending,
-      balance: pending,
+      commission: { value: inPeriod.total, available: moneyLive },
+      commissionFirstDeposit: { value: inPeriod.firstDeposit, available: FEATURES.deposits },
+      commissionTickets: { value: inPeriod.tickets, available: FEATURES.betting },
+      // Payouts arrive with the wallet; until then the balance is all commission earned so far.
+      balance: { value: allTime.total, available: moneyLive },
       ticketsPlayed: pending,
       ticketsWon: pending,
     };
@@ -173,17 +183,20 @@ export class AgentsService {
         code: agents.code,
         displayName: agents.displayName,
         status: agents.status,
-        commissionBasis: agents.commissionBasis,
-        commissionRateBp: agents.commissionRateBp,
+        firstDepositRateBp: agents.firstDepositRateBp,
+        firstDepositCapCents: agents.firstDepositCapCents,
+        ticketStakeRateBp: agents.ticketStakeRateBp,
+        ticketCapCents: agents.ticketCapCents,
         createdAt: agents.createdAt,
         phone: users.phone,
         clicks: sql<number>`(select count(*)::int from referral_clicks rc where rc.agent_id = "agents"."id")`,
         signups: sql<number>`(select count(*)::int from users u where u.referred_by_agent_id = "agents"."id" and u.phone_verified_at is not null)`,
+        commissionCents: sql<number>`(select coalesce(sum(c.amount_cents), 0)::bigint from agent_commissions c where c.agent_id = "agents"."id" and c.status = 'earned')`,
       })
       .from(agents)
       .innerJoin(users, eq(users.id, agents.userId))
       .orderBy(desc(agents.id));
-    return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+    return rows.map((r) => ({ ...r, commissionCents: Number(r.commissionCents), createdAt: r.createdAt.toISOString() }));
   }
 
   /**
@@ -208,7 +221,8 @@ export class AgentsService {
     return row;
   }
 
-  async create(input: { phone: string; displayName: string; commissionBasis: 'net_revenue' | 'deposits'; commissionRateBp: number }) {
+  /** New agents get the standard commission plan (database defaults). */
+  async create(input: { phone: string; displayName: string }) {
     const [user] = await this.db.select({ id: users.id, status: users.status }).from(users).where(eq(users.phone, input.phone)).limit(1);
     if (!user) throw new NotFoundException({ message: 'No player has registered with this phone number yet', reason: 'no_player' });
     if (user.status !== 'active') throw new BadRequestException({ message: 'The player must have a verified, active account', reason: 'player_not_active' });
@@ -216,12 +230,12 @@ export class AgentsService {
     const code = await this.uniqueCode();
     const [row] = await this.db
       .insert(agents)
-      .values({ userId: user.id, code, displayName: input.displayName, commissionBasis: input.commissionBasis, commissionRateBp: input.commissionRateBp })
+      .values({ userId: user.id, code, displayName: input.displayName })
       .returning();
     return row!;
   }
 
-  async update(id: number, patch: Partial<{ status: 'active' | 'suspended'; displayName: string; commissionBasis: 'net_revenue' | 'deposits'; commissionRateBp: number }>) {
+  async update(id: number, patch: Partial<{ status: 'active' | 'suspended'; displayName: string; firstDepositRateBp: number; firstDepositCapCents: number; ticketStakeRateBp: number; ticketCapCents: number }>) {
     const [row] = await this.db.update(agents).set(patch).where(eq(agents.id, id)).returning();
     if (!row) throw new NotFoundException('Agent not found');
     return row;

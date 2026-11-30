@@ -95,6 +95,7 @@ export interface AdminPlayer {
 }
 export interface PlayersPage extends Paged<AdminPlayer> { counts: Partial<Record<AdminPlayer['status'], number>> }
 export interface AdminAgent {
-  id: number; code: string; displayName: string; status: 'active' | 'suspended'; commissionBasis: 'net_revenue' | 'deposits';
-  commissionRateBp: number; createdAt: string; phone: string; clicks: number; signups: number;
+  id: number; code: string; displayName: string; status: 'active' | 'suspended';
+  firstDepositRateBp: number; firstDepositCapCents: number; ticketStakeRateBp: number; ticketCapCents: number;
+  createdAt: string; phone: string; clicks: number; signups: number; commissionCents: number;
 }
