@@ -24,6 +24,19 @@ export const DEFAULT_SHARES: Record<BudgetJob, number> = {
 };
 // Total 75,000 = the whole daily quota; nothing is held back (leftovers would expire at 02:00 CAT).
 
+/** Requests each job uses per day at its normal interval (docs/SPORTS_DATA.md). */
+export const EXPECTED_DAILY: Record<BudgetJob, number> = {
+  live_odds: 28_800,
+  live_scores: 17_280,
+  results: 3_500,
+  odds_near: 14_400,
+  odds_far: 6_912,
+  fixtures: 1_152,
+};
+
+/** Where spare requests go when the day is running under budget. */
+const SPARE_SPLIT: Partial<Record<BudgetJob, number>> = { live_odds: 0.6, live_scores: 0.4 };
+
 const DAY_MS = 86_400_000;
 
 export class RequestBudget {
@@ -105,6 +118,23 @@ export class RequestBudget {
     this.rollOver();
     this.used[job] += requests;
     if (apiRemaining !== undefined && apiRemaining !== null) this.apiRemaining = apiRemaining;
+  }
+
+  /**
+   * Interval for a job right now. If the day is heading to finish with requests unused (they
+   * expire at the reset), the spare is spent on faster live odds (60%) and live scores (40%).
+   * Never faster than once per `minSeconds`; never slower than the normal interval.
+   */
+  boostedInterval(job: BudgetJob, baseSeconds: number, minSeconds = 1): number {
+    const share = SPARE_SPLIT[job];
+    if (!share) return baseSeconds;
+    this.rollOver();
+    const secondsLeft = Math.max(60, (this.dayStart + DAY_MS - this.now()) / 1000);
+    const plannedRest = Object.values(EXPECTED_DAILY).reduce((a, b) => a + b, 0) * (1 - this.elapsed());
+    const spare = this.remainingToday() - this.opts.reserve - plannedRest;
+    if (spare <= 0) return baseSeconds;
+    const rate = 1 / baseSeconds + (spare * share) / secondsLeft;
+    return Math.max(minSeconds, Math.min(baseSeconds, 1 / rate));
   }
 
   snapshot() {

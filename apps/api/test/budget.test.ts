@@ -63,6 +63,45 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
     expect(b.allow('live_odds')).toBe(false);
   });
 
+  it('speeds up live polling when requests would otherwise expire unused', () => {
+    // Quiet day: at 14:00 CAT (half the quota day) only 20,000 used → ~19,000 spare by the reset.
+    const { b } = make('2026-12-01T12:00:00Z', 0);
+    b.record('live_odds', 20_000);
+    const faster = b.boostedInterval('live_odds', 3);
+    expect(faster).toBeLessThan(3);
+    expect(faster).toBeGreaterThanOrEqual(1);
+    expect(b.boostedInterval('live_scores', 5)).toBeLessThan(5);
+    expect(b.boostedInterval('odds_near', 480)).toBe(480); // spare goes to live betting only
+  });
+
+  it('keeps the normal speed when the day is on (or over) budget', () => {
+    const { b } = make('2026-12-01T12:00:00Z', 0);
+    b.record('live_odds', 40_000); // half the day gone, more than half the quota used
+    expect(b.boostedInterval('live_odds', 3)).toBe(3);
+  });
+
+  it('a whole quiet day still ends up using (almost) all 75,000', () => {
+    // Simulate a day where only the live jobs run (no pre-match pages at all) with boosting.
+    let t = new Date('2026-12-01T00:00:00Z').getTime();
+    const b = new RequestBudget({ dailyLimit: 75_000, reserve: 0, resetUtcHour: 0 }, () => t);
+    let nextOdds = 0;
+    let nextScores = 0;
+    let used = 0;
+    for (let s = 0; s < 86_400; s++, t += 1000) {
+      used = b.snapshot().usedToday; // read before the clock passes the 02:00 CAT reset
+      if (s >= nextOdds) {
+        if (b.allow('live_odds')) b.record('live_odds');
+        nextOdds = s + b.boostedInterval('live_odds', 3);
+      }
+      if (s >= nextScores) {
+        if (b.allow('live_scores')) b.record('live_scores');
+        nextScores = s + b.boostedInterval('live_scores', 5);
+      }
+    }
+    expect(used).toBeLessThanOrEqual(75_000);
+    expect(used).toBeGreaterThan(70_000); // vs 46,080 without boosting
+  });
+
   it('starts fresh after the 02:00 CAT reset', () => {
     const { b, set } = make('2026-12-01T23:59:00Z');
     b.record('live_odds', 18_000, 100);

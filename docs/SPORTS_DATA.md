@@ -37,9 +37,18 @@ Every job uses API-Football's bulk endpoints; nothing is fetched match-by-match.
 | Fixtures (8 days) | every **10 min** | 8 | 8 × 144 = **1,152** | 2,000 |
 | **Total** | | | **≈ 71,400–72,500** | **75,000** |
 
-The shares add up to exactly 75,000. The small gap between the expected use (≈ 72,000) and 75,000
-is not wasted: on busy days (more odds pages, more live matches) jobs grow into it, and on quiet days
-the leftovers are shared out (see below).
+The shares add up to exactly 75,000. The gap between the normal schedule (≈ 72,000) and 75,000 is
+**not left to expire**: every minute the worker compares the requests left before 02:00 CAT with what
+the normal schedule will still use, and spends any spare on **faster live odds (60%) and live scores
+(40%)**, down to one request per second. Simulated results:
+
+| Day | Requests used | Without boosting |
+|---|---|---|
+| Normal day (all jobs) | **74,904 of 75,000** | ≈ 72,000 |
+| Very quiet day (no pre-match odds at all) | **≈ 71,800** | ≈ 46,000 |
+
+On busy days (more odds pages, more live matches) there is no spare, the normal intervals apply,
+and the daily shares keep the total under 75,000.
 
 ## How the budget is enforced
 

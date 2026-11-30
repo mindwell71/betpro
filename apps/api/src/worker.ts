@@ -61,7 +61,9 @@ async function main() {
       } catch (err) {
         logger.error(`${job.name} failed: ${err instanceof Error ? err.message : err}`);
       }
-      if (!stopping) timers.push(setTimeout(tick, job.seconds * 1000));
+      // Live jobs speed up when requests would otherwise expire unused at 02:00 CAT.
+      const seconds = job.name === 'live_odds' || job.name === 'live_scores' ? sync.budget.boostedInterval(job.name, job.seconds) : job.seconds;
+      if (!stopping) timers.push(setTimeout(tick, seconds * 1000));
     };
     // Stagger start-up so fixtures land before odds are applied.
     timers.push(setTimeout(tick, job.firstAfter * 1000));
