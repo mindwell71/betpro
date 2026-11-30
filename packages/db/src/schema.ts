@@ -1,9 +1,11 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigserial,
   boolean,
   check,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -145,4 +147,56 @@ export const selections = pgTable(
     ...timestamps,
   },
   (t) => [index("selections_market_idx").on(t.marketId), check("selections_odds_min", sql`${t.odds} >= 1`)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Back office                                                         */
+/* ------------------------------------------------------------------ */
+
+/** owner: everything incl. managing admins · admin: day-to-day changes · viewer: read-only */
+export const adminRole = pgEnum('admin_role', ['owner', 'admin', 'viewer']);
+
+export const adminUsers = pgTable('admin_users', {
+  id: serial('id').primaryKey(),
+  /** Always stored lower-case. */
+  email: varchar('email', { length: 254 }).notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  role: adminRole('role').notNull().default('viewer'),
+  active: boolean('active').notNull().default(true),
+  failedLogins: smallint('failed_logins').notNull().default(0),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  ...timestamps,
+});
+
+export const adminSessions = pgTable(
+  'admin_sessions',
+  {
+    id: serial('id').primaryKey(),
+    adminId: integer('admin_id')
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: 'cascade' }),
+    /** SHA-256 of the session token; the token itself is never stored. */
+    tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    ip: varchar('ip', { length: 64 }),
+    userAgent: varchar('user_agent', { length: 300 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('admin_sessions_admin_idx').on(t.adminId)],
+);
+
+export const adminAuditLog = pgTable(
+  'admin_audit_log',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    action: varchar('action', { length: 60 }).notNull(),
+    entity: varchar('entity', { length: 40 }),
+    entityId: varchar('entity_id', { length: 40 }),
+    details: jsonb('details'),
+    ip: varchar('ip', { length: 64 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('admin_audit_created_idx').on(t.createdAt)],
 );

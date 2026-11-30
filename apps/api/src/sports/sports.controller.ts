@@ -1,20 +1,10 @@
-import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
+import { Controller, Get, Inject, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { matchListQuerySchema } from '@betpro/shared';
+import { parse } from '../common/validation';
 import { SportsService } from './sports.service';
 
 const competitionQuerySchema = z.object({ sport: z.string().regex(/^[a-z0-9-]{1,40}$/).optional() });
-
-function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
-  const result = schema.safeParse(input);
-  if (!result.success) {
-    throw new BadRequestException({
-      message: 'Invalid query parameters',
-      issues: result.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-    });
-  }
-  return result.data;
-}
 
 @Controller({ version: '1' })
 export class SportsController {

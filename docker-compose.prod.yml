@@ -58,6 +58,18 @@ services:
       - "127.0.0.1:3000:3000"
     networks: [internal]
 
+  admin:
+    build: { context: ., target: admin }
+    image: betpro-admin:latest
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks: [internal]
+
 volumes:
   pgdata:
 

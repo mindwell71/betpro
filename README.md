@@ -6,6 +6,7 @@ A modern, mobile-first international sports betting platform.
 | --- | --- |
 | `apps/web` | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | `apps/api` | NestJS 11 on Fastify, TypeScript, Zod validation |
+| `apps/admin` | Back office (Next.js) on its own address, e.g. admin.yourdomain.com |
 | `packages/db` | PostgreSQL 16 + Drizzle ORM (schema, migrations, seed) |
 | `packages/shared` | Zod contracts and odds maths shared by web and API |
 | Tooling | pnpm workspaces, Turborepo, Vitest, Playwright, Docker, Nginx |
@@ -20,8 +21,11 @@ Done:
 - Security basics: Helmet headers, rate limiting, CORS allow-list, validated env and query params, non-root containers
 - Tests: unit, API integration (real PostgreSQL) and browser end-to-end (mobile + desktop)
 - Docker production stack and Nginx config for the VPS
+- **Back office** (`apps/admin`): secure sign-in (scrypt-hashed passwords, expiring sessions, lockout after 5 wrong
+  passwords, httpOnly cookies), roles (owner / admin / viewer), dashboard, matches (choose Top matches, suspend
+  markets), sports and leagues (show/hide, order), audit log of every action, change password
 
-Not yet built (later phases): accounts/login, wallet, real sports-data feed, placing bets, deposits/withdrawals, admin, bonuses, casino.
+Not yet built (later phases): player accounts/login, wallet, real sports-data feed, placing bets, deposits/withdrawals, admin, bonuses, casino.
 **No fixtures or odds are invented.** Until the sports-data provider is connected the site shows clear "no matches yet" states.
 
 ## Run locally (Windows, macOS or Linux)
@@ -35,7 +39,8 @@ docker compose up -d db         # PostgreSQL on localhost:5432 (creates betpro_d
 pnpm build                      # builds shared packages, API and web
 pnpm db:migrate                 # needs DATABASE_URL from .env in your shell (see note)
 pnpm db:seed                    # inserts the list of sports
-pnpm dev                        # web on http://localhost:3000, API on http://localhost:4000
+pnpm dev                        # web :3000, admin :3001, API :4000
+pnpm admin:create you@example.com owner   # prints a temporary admin password (needs DATABASE_URL)
 ```
 
 Note: `pnpm dev` reads `.env` automatically for the API. For `db:migrate` / `db:seed`, export the variables first

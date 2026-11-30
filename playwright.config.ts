@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 const API_PORT = 4100;
 const WEB_PORT = 3100;
+export const ADMIN_PORT = 3101;
 
 export default defineConfig({
   testDir: './e2e',
@@ -23,12 +24,18 @@ export default defineConfig({
     {
       command: 'node apps/api/dist/main.js',
       url: `http://localhost:${API_PORT}/api/health`,
-      env: { NODE_ENV: 'production', DATABASE_URL: TEST_DB, API_PORT: String(API_PORT), RATE_LIMIT_PER_MINUTE: '10000' },
+      env: { NODE_ENV: 'production', DATABASE_URL: TEST_DB, API_PORT: String(API_PORT), RATE_LIMIT_PER_MINUTE: '10000', ADMIN_MAX_FAILED_LOGINS_PER_IP: '1000' },
       reuseExistingServer: false,
     },
     {
       command: `pnpm --filter @betpro/web exec next start -p ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/casino`,
+      env: { NODE_ENV: 'production', API_INTERNAL_URL: `http://localhost:${API_PORT}` },
+      reuseExistingServer: false,
+    },
+    {
+      command: `pnpm --filter @betpro/admin exec next start -p ${ADMIN_PORT}`,
+      url: `http://localhost:${ADMIN_PORT}/login`,
       env: { NODE_ENV: 'production', API_INTERNAL_URL: `http://localhost:${API_PORT}` },
       reuseExistingServer: false,
     },

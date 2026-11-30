@@ -4,8 +4,9 @@ The production stack runs in Docker (`db`, a one-shot `migrate` job, `api`, `web
 Nginx on the host handles HTTPS and forwards traffic to the containers, which only listen on `127.0.0.1`.
 
 ```
-Internet ──443──▶ Nginx (host, Let's Encrypt) ──▶ web  127.0.0.1:3000 (Next.js)
-                                             └─▶ api  127.0.0.1:4000 (/api/…)
+Internet ──443──▶ Nginx (host, Let's Encrypt) ──▶ web    127.0.0.1:3000 (Next.js, yourdomain.com)
+                                             ├─▶ api    127.0.0.1:4000 (/api/…, admin routes blocked)
+                                             └─▶ admin  127.0.0.1:3001 (admin.yourdomain.com)
                                                   └─▶ PostgreSQL (Docker network only, never exposed)
 ```
 
@@ -56,7 +57,7 @@ chmod 600 .env.production
 
 ## 5. Point your domain at the server
 
-At your domain registrar, create `A` records for `yourdomain.com` and `www.yourdomain.com` → your VPS IP.
+At your domain registrar, create `A` records for `yourdomain.com`, `www.yourdomain.com` and `admin.yourdomain.com` → your VPS IP.
 
 ## 6. Start the stack
 
@@ -76,10 +77,23 @@ sudo sed -i 's/betpro.example.com/yourdomain.com/g' /etc/nginx/sites-available/b
 sudo ln -s /etc/nginx/sites-available/betpro /etc/nginx/sites-enabled/betpro
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com --redirect
+sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com -d admin.yourdomain.com --redirect
 ```
 
 Certbot renews automatically. Once HTTPS works, uncomment the `Strict-Transport-Security` line and reload Nginx.
+
+## 8. Create your admin account
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec api node dist/cli/create-admin.js you@example.com owner
+```
+
+It prints a temporary password once. Open `https://admin.yourdomain.com`, sign in, and change it under **My account**.
+Run the same command again to reset a forgotten password; it also unlocks the account.
+Roles: `owner` (everything), `admin` (day-to-day changes), `viewer` (read-only).
+
+For extra safety, restrict the admin site to your own IP address: edit the `allow` / `deny` lines in the
+admin block of `/etc/nginx/sites-available/betpro`, then `sudo nginx -t && sudo systemctl reload nginx`.
 
 ## Updating to a new version
 

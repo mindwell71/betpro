@@ -1,0 +1,83 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { Logo } from './logo';
+
+const MAIN = [
+  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/matches', label: 'Matches', icon: CalendarDays },
+  { href: '/sports', label: 'Sports', icon: Trophy },
+  { href: '/competitions', label: 'Leagues', icon: BarChart3 },
+  { href: '/audit', label: 'Audit log', icon: History },
+];
+const LATER = [
+  { href: '/users', label: 'Players', icon: Users },
+  { href: '/bets', label: 'Bets', icon: ReceiptText },
+  { href: '/payments', label: 'Payments', icon: CreditCard },
+];
+
+function Links({ pathname }: { pathname: string }) {
+  const item = (l: (typeof MAIN)[number], soon = false) => {
+    const active = l.href === '/' ? pathname === '/' : pathname.startsWith(l.href);
+    const Icon = l.icon;
+    return (
+      <Link
+        key={l.href}
+        href={l.href}
+        aria-current={active ? 'page' : undefined}
+        className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${active ? 'bg-white/10 text-white' : 'text-white/70 hover:bg-white/5 hover:text-white'}`}
+      >
+        <Icon className="size-4.5" aria-hidden />
+        {l.label}
+        {soon && <span className="ml-auto rounded bg-white/10 px-1.5 text-[10px] uppercase tracking-wide text-white/60">soon</span>}
+      </Link>
+    );
+  };
+  return (
+    <>
+      <div className="space-y-0.5">{MAIN.map((l) => item(l))}</div>
+      <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">Coming in later phases</p>
+      <div className="space-y-0.5">{LATER.map((l) => item(l, true))}</div>
+      <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">You</p>
+      {item({ href: '/account', label: 'My account', icon: UserCog })}
+    </>
+  );
+}
+
+export function Sidebar() {
+  const pathname = usePathname();
+  return (
+    <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 p-4 lg:flex">
+      <div className="px-3 py-2"><Logo light /></div>
+      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} /></nav>
+    </aside>
+  );
+}
+
+export function MobileNav() {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  return (
+    <>
+      <button onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-lg hover:bg-surface lg:hidden" aria-label="Open menu">
+        <Menu className="size-5" />
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Admin menu">
+          <button className="absolute inset-0 bg-black/50" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-64 overflow-y-auto bg-navy-900 p-4">
+            <div className="flex items-center justify-between px-3 py-2">
+              <Logo light />
+              <button onClick={() => setOpen(false)} className="text-white/70" aria-label="Close menu"><X className="size-5" /></button>
+            </div>
+            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} /></nav>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

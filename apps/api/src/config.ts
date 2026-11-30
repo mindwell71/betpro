@@ -11,6 +11,8 @@ const envSchema = z.object({
     .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   /** Set to "true" when running behind Nginx/Docker so client IPs come from X-Forwarded-For. */
+  ADMIN_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(12),
+  ADMIN_MAX_FAILED_LOGINS_PER_IP: z.coerce.number().int().min(1).default(20),
   TRUST_PROXY: z
     .enum(['true', 'false'])
     .default('false')

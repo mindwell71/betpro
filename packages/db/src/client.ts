@@ -12,7 +12,7 @@ export interface DbHandle {
 }
 
 export function createDb(url: string, opts: { max?: number } = {}): DbHandle {
-  const sql = postgres(url, { max: opts.max ?? 10, idle_timeout: 30, connect_timeout: 10 });
+  const sql = postgres(url, { max: opts.max ?? 10, idle_timeout: 30, connect_timeout: 10, onnotice: () => {} });
   const db = drizzle(sql, { schema, casing: 'snake_case' });
   return { db, sql, close: () => sql.end({ timeout: 5 }) };
 }

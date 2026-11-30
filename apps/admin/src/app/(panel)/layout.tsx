@@ -1,0 +1,32 @@
+import { LogOut } from 'lucide-react';
+import { apiRequest, type Me } from '@/lib/api';
+import { logoutAction } from '../actions';
+import { MobileNav, Sidebar } from '@/components/nav';
+import { Logo } from '@/components/logo';
+
+export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  const me = await apiRequest<Me>('/me');
+  return (
+    <div className="flex min-h-dvh">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white px-4 lg:px-6">
+          <MobileNav />
+          <span className="lg:hidden"><Logo /></span>
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <span className="hidden text-right sm:block">
+              <span className="block font-semibold">{me.email}</span>
+              <span className="block text-xs capitalize text-muted">{me.role}</span>
+            </span>
+            <form action={logoutAction}>
+              <button className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 font-medium hover:bg-surface">
+                <LogOut className="size-4" aria-hidden /> Sign out
+              </button>
+            </form>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 lg:p-6">{children}</main>
+      </div>
+    </div>
+  );
+}

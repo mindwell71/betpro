@@ -1,0 +1,89 @@
+import 'server-only';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { getToken } from './session';
+
+/**
+ * Server-side client for the admin API. The browser never sees the session token or
+ * talks to the API: this Next.js server adds the token from the httpOnly cookie.
+ */
+const API_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public body?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+async function forwardHeaders(): Promise<Record<string, string>> {
+  const h = await headers();
+  const out: Record<string, string> = { accept: 'application/json' };
+  const xff = h.get('x-forwarded-for');
+  if (xff) out['x-forwarded-for'] = xff;
+  const ua = h.get('user-agent');
+  if (ua) out['user-agent'] = ua.slice(0, 300);
+  return out;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  init: { method?: string; body?: unknown; auth?: boolean } = {},
+): Promise<T> {
+  const hdrs = await forwardHeaders();
+  if (init.auth !== false) {
+    const token = await getToken();
+    if (!token) redirect('/login');
+    hdrs.authorization = `Bearer ${token}`;
+  }
+  if (init.body !== undefined) hdrs['content-type'] = 'application/json';
+
+  const res = await fetch(`${API_URL}/api/admin${path}`, {
+    method: init.method ?? 'GET',
+    headers: hdrs,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (res.status === 401 && init.auth !== false) redirect('/login?expired=1');
+  if (res.status === 204) return undefined as T;
+  const body = (await res.json().catch(() => null)) as { message?: unknown } | null;
+  if (!res.ok) {
+    const message = typeof body?.message === 'string' ? body.message : `Request failed (${res.status})`;
+    throw new ApiError(res.status, message, body);
+  }
+  return body as T;
+}
+
+/* ---------- response types ---------- */
+
+export type Role = 'owner' | 'admin' | 'viewer';
+export interface Me { id: number; email: string; role: Role }
+export interface Stats {
+  events: Record<'scheduled' | 'live' | 'finished' | 'postponed' | 'cancelled', number>;
+  featuredEvents: number;
+  activeSports: number;
+  activeCompetitions: number;
+  openMarkets: number;
+  activeAdmins: number;
+}
+export interface AdminSport { id: number; slug: string; name: string; icon: string; sortOrder: number; active: boolean; eventCount: number }
+export interface AdminCompetition { id: number; name: string; countryName: string | null; sportName: string; active: boolean; provider: string | null; eventCount: number }
+export interface AdminEventRow {
+  id: number; startsAt: string; status: string; featured: boolean; homeScore: number | null; awayScore: number | null;
+  provider: string | null; sportName: string; competitionName: string; homeName: string; awayName: string;
+  openMarkets: number; totalMarkets: number;
+}
+export interface Paged<T> { data: T[]; total: number; page: number; pageSize: number }
+export interface AdminEventDetail extends Omit<AdminEventRow, 'openMarkets' | 'totalMarkets'> {
+  externalId: string | null;
+  countryName: string | null;
+  markets: { id: number; key: string; name: string; isMain: boolean; open: boolean; selections: { id: number; label: string; name: string; odds: number; open: boolean }[] }[];
+}
+export interface AuditRow { id: number; createdAt: string; action: string; entity: string | null; entityId: string | null; details: unknown; ip: string | null; adminEmail: string | null }
+
+export const canWrite = (role: Role) => role === 'owner' || role === 'admin';

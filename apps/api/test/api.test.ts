@@ -160,7 +160,7 @@ describe('GET /api/v1/matches', () => {
   it('rejects invalid query parameters with 400', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/matches?limit=5000' });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toBe('Invalid query parameters');
+    expect(res.json().message).toBe('Invalid request');
   });
 });
 
