@@ -37,6 +37,14 @@ async function fillPhone(page: Page, phone: string) {
   await page.getByLabel('Phone number').fill(phone);
 }
 
+test('Zimbabwe is the first and pre-selected country; every country is available', async ({ page }) => {
+  await page.goto('/register');
+  const select = page.getByLabel('Country');
+  await expect(select).toHaveValue('ZW');
+  await expect(select.locator('option').first()).toHaveText(/Zimbabwe \(\+263\)/);
+  expect(await select.locator('option').count()).toBeGreaterThan(200);
+});
+
 test('register with phone + password, then verify the SMS code', async ({ page }) => {
   await page.goto('/register');
   await fillPhone(page, local);

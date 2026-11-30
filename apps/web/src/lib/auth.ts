@@ -132,6 +132,16 @@ export const getPhoneCountries = cache(async (): Promise<{ countries: CountryOpt
     .filter((c) => (getCountries() as string[]).includes(c))
     .map((code) => ({ code, name: names.of(code) ?? code, dial: `+${getCountryCallingCode(code as never)}`, flag: flag(code) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const defaultCountry = (cfg.ok && cfg.data.defaultCountry) || countries[0]?.code || 'KE';
+  // The operator's default country (Zimbabwe) is pre-selected and listed first; the rest follow A–Z.
+  // Only if no default is configured do we guess from the browser language (e.g. "en-ZW" → ZW).
+  const codes = new Set(countries.map((c) => c.code));
+  const configured = cfg.ok && cfg.data.defaultCountry && codes.has(cfg.data.defaultCountry) ? cfg.data.defaultCountry : undefined;
+  const fromBrowser = ((await headers()).get('accept-language') ?? '')
+    .split(',')
+    .map((part) => /^[a-z]{2,3}-([A-Za-z]{2})\b/.exec(part.trim())?.[1]?.toUpperCase())
+    .find((code): code is string => Boolean(code && codes.has(code)));
+  const defaultCountry = configured ?? fromBrowser ?? (codes.has('ZW') ? 'ZW' : countries[0]?.code) ?? 'ZW';
+  const first = countries.find((c) => c.code === defaultCountry);
+  if (first) countries.splice(countries.indexOf(first), 1), countries.unshift(first);
   return { countries, defaultCountry };
 });

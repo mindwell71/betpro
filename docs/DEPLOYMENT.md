@@ -65,8 +65,11 @@ in production without a real SMS provider. Choose one and put its keys in `.env.
   Request an approved sender ID if you want messages to show "BetPro" and set `AT_SENDER_ID`.
 - **Twilio** (worldwide): set `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`.
 
-Set `ALLOWED_PHONE_COUNTRIES` to the countries you are licensed for (e.g. `KE`). This also protects you from SMS
-fraud (bots requesting codes to expensive foreign numbers). Never commit `.env.production`.
+`ALLOWED_PHONE_COUNTRIES` is empty, so players from every country can register. The API limits codes per number
+(5/hour) and per network, but bots can still try to trigger SMS to expensive foreign numbers ("SMS pumping"):
+set a monthly spending cap and turn on your provider's fraud/geo protection (Twilio: *Messaging → Settings → Geo
+permissions*; Africa's Talking: keep a modest prepaid balance). To restrict countries later, list them, e.g.
+`ALLOWED_PHONE_COUNTRIES=KE,UG,TZ`. Never commit `.env.production`.
 
 ## 5. Point your domain at the server
 

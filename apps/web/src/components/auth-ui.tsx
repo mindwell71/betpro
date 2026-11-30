@@ -44,8 +44,9 @@ export function PhoneField({ countries, defaultCountry, values }: { countries: C
         <span className="relative flex w-28 shrink-0 items-center justify-between rounded-xl border border-line bg-white px-3 text-base focus-within:border-brand-500">
           <span aria-hidden>{selected ? `${selected.flag} ${selected.dial}` : 'Country'}</span>
           <ChevronDown className="size-4 text-muted" aria-hidden />
+          {/* The submitted value lives in a hidden input so React's post-submit form reset can't
+              silently switch the country back to the default. */}
           <select
-            name="country"
             value={country}
             onChange={(e) => setCountry(e.target.value)}
             aria-label="Country"
@@ -58,6 +59,7 @@ export function PhoneField({ countries, defaultCountry, values }: { countries: C
             ))}
           </select>
         </span>
+        <input type="hidden" name="country" value={country} />
         <input
           name="phone"
           type="tel"

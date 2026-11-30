@@ -5,6 +5,7 @@ describe('normalizePhone', () => {
   it('turns local numbers into E.164 using the chosen country', () => {
     expect(normalizePhone('0712 345 678', 'KE')).toEqual({ e164: '+254712345678', country: 'KE' });
     expect(normalizePhone('0803 123 4567', 'NG')).toEqual({ e164: '+2348031234567', country: 'NG' });
+    expect(normalizePhone('077 123 4567', 'ZW')).toEqual({ e164: '+263771234567', country: 'ZW' });
   });
   it('accepts international format regardless of chosen country', () => {
     expect(normalizePhone('+44 7400 123456', 'KE')).toEqual({ e164: '+447400123456', country: 'GB' });
