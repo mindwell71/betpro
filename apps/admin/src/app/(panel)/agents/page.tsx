@@ -1,5 +1,5 @@
 import { apiRequest, canWrite, type AdminAgent, type Me } from '@/lib/api';
-import { setAgentRate, setAgentStatus } from '../../actions';
+import { newAgentLink, setAgentRate, setAgentStatus } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -12,7 +12,7 @@ export default async function AgentsPage() {
   const writable = canWrite(me.role);
   return (
     <>
-      <PageHeader title="Agents" subtitle="Agents share a personal link. Players who sign up through it become their customers." />
+      <PageHeader title="Agents" subtitle="Agents share a personal link with a random code (no names, nothing about betting). Players who sign up through it become their customers." />
       <Card className="mb-4 p-4">
         <h2 className="mb-1 font-bold">Add an agent</h2>
         <p className="mb-3 text-sm text-muted">The person must first register and verify a normal player account. They then see “Agent dashboard” in their account.</p>
@@ -30,7 +30,12 @@ export default async function AgentsPage() {
               {data.map((a) => (
                 <tr key={a.id}>
                   <td className="px-4 py-2.5"><span className="block font-semibold">{a.displayName}</span><span className="text-xs tabular-nums text-muted">{a.phone}</span></td>
-                  <td className="px-4 py-2.5 font-mono text-xs">/r/{a.code}</td>
+                  <td className="px-4 py-2.5">
+                    <form action={newAgentLink.bind(null, a.id)} className="flex items-center gap-2">
+                      <span className="font-mono text-xs">/r/{a.code}</span>
+                      <ActionButton disabled={!writable} title="Give this agent a new random link. The old link stops working.">New link</ActionButton>
+                    </form>
+                  </td>
                   <td className="px-4 py-2.5 tabular-nums">{a.clicks}</td>
                   <td className="px-4 py-2.5 tabular-nums">{a.signups}</td>
                   <td className="px-4 py-2.5">

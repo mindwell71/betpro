@@ -111,6 +111,21 @@ Roles: `owner` (everything), `admin` (day-to-day changes), `viewer` (read-only).
 For extra safety, restrict the admin site to your own IP address: edit the `allow` / `deny` lines in the
 admin block of `/etc/nginx/sites-available/betpro`, then `sudo nginx -t && sudo systemctl reload nginx`.
 
+### Optional: a neutral domain for agent links
+
+Agent links use a random code (`/r/K7QM2XP9`) with no agent name. By default they start with your main domain.
+To keep the link itself free of anything betting-related, register a neutral domain (e.g. `join-now.co`), point
+its DNS `A` record at the VPS, set `REFERRAL_LINK_BASE=https://join-now.co` in `.env.production`, uncomment the
+link-domain block at the end of `/etc/nginx/sites-available/betpro`, then:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d join-now.co
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+```
+
+That domain only answers `/r/...` links and forwards visitors to the main site.
+
 ## Updating to a new version
 
 ```bash

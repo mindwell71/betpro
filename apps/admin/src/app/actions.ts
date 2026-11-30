@@ -59,14 +59,13 @@ export async function createAgentAction(_prev: AgentFormState, form: FormData): 
   const body = {
     phone: String(form.get('phone') ?? '').slice(0, 40),
     displayName: String(form.get('displayName') ?? '').slice(0, 80),
-    code: String(form.get('code') ?? '').slice(0, 20),
     commissionBasis: form.get('commissionBasis') === 'deposits' ? 'deposits' : 'net_revenue',
     commissionRate: Number(form.get('commissionRate')),
   };
   try {
     const row = await apiRequest<{ code: string }>('/agents', { method: 'POST', body });
     revalidatePath('/agents');
-    return { ok: `Agent created. Their referral code is ${row.code}.` };
+    return { ok: `Agent created. Their link code is ${row.code}.` };
   } catch (err) {
     unstable_rethrow(err);
     if (err instanceof ApiError) {
@@ -80,6 +79,11 @@ export async function createAgentAction(_prev: AgentFormState, form: FormData): 
 export async function setAgentStatus(agentId: number, status: 'active' | 'suspended') {
   if (status !== 'active' && status !== 'suspended') throw new Error('Invalid status');
   await apiRequest(`/agents/${id(agentId)}`, { method: 'PATCH', body: { status } });
+  revalidatePath('/agents');
+}
+
+export async function newAgentLink(agentId: number) {
+  await apiRequest(`/agents/${id(agentId)}/new-link`, { method: 'POST' });
   revalidatePath('/agents');
 }
 

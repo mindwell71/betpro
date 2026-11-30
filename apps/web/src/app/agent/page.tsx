@@ -44,8 +44,11 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
   if (!profile.ok) redirect('/account');
 
   const h = await headers();
-  // PUBLIC_SITE_URL (e.g. https://betpro.co.zw) is used in production; the request host is a dev fallback.
-  const origin = process.env.PUBLIC_SITE_URL?.replace(/\/$/, '') ?? `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
+  // REFERRAL_LINK_BASE is an optional neutral domain for agent links (e.g. https://join-now.co).
+  // Otherwise PUBLIC_SITE_URL is used; the request host is only a development fallback.
+  const origin =
+    (process.env.REFERRAL_LINK_BASE ?? process.env.PUBLIC_SITE_URL)?.replace(/\/$/, '') ??
+    `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
   const link = `${origin}/r/${profile.data.code}`;
   const s = stats?.ok ? stats.data : null;
   const rangeLabel = s?.period.fromDate ? (s.period.fromDate === s.period.toDate ? s.period.fromDate : `${s.period.fromDate} → ${s.period.toDate}`) : 'Since you joined';

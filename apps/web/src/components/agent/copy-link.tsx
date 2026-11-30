@@ -14,7 +14,8 @@ export function CopyLink({ url }: { url: string }) {
       /* clipboard blocked: the link is still visible to copy by hand */
     }
   };
-  const whatsapp = `https://wa.me/?text=${encodeURIComponent(`Join me on BetPro: ${url}`)}`;
+  // Only the link: no brand name or betting wording in the shared message.
+  const whatsapp = `https://wa.me/?text=${encodeURIComponent(url)}`;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <code className="min-w-0 flex-1 truncate rounded-lg bg-white/10 px-3 py-2 text-sm">{url}</code>

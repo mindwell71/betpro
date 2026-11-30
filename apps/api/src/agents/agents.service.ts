@@ -186,24 +186,34 @@ export class AgentsService {
     return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
   }
 
-  private async uniqueCode(name: string): Promise<string> {
-    const base = name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'AGENT';
+  /**
+   * Random, meaningless referral code (e.g. K7QM2XP9): no agent name, nothing betting-related.
+   * Ambiguous characters (0/O, 1/I/L) are left out so codes are easy to read aloud.
+   */
+  private async uniqueCode(): Promise<string> {
+    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     for (let i = 0; i < 20; i++) {
-      const code = `${base}${randomInt(10, 1000)}`;
+      const code = Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join('');
       const [taken] = await this.db.select({ id: agents.id }).from(agents).where(eq(agents.code, code)).limit(1);
       if (!taken) return code;
     }
-    throw new ConflictException('Could not generate a unique code; please choose one');
+    throw new ConflictException('Could not generate a unique code, please try again');
   }
 
-  async create(input: { phone: string; displayName: string; code?: string; commissionBasis: 'net_revenue' | 'deposits'; commissionRateBp: number }) {
+  /** Gives an agent a fresh random link; the old link stops working. */
+  async newCode(id: number) {
+    const code = await this.uniqueCode();
+    const [row] = await this.db.update(agents).set({ code }).where(eq(agents.id, id)).returning();
+    if (!row) throw new NotFoundException('Agent not found');
+    return row;
+  }
+
+  async create(input: { phone: string; displayName: string; commissionBasis: 'net_revenue' | 'deposits'; commissionRateBp: number }) {
     const [user] = await this.db.select({ id: users.id, status: users.status }).from(users).where(eq(users.phone, input.phone)).limit(1);
     if (!user) throw new NotFoundException({ message: 'No player has registered with this phone number yet', reason: 'no_player' });
     if (user.status !== 'active') throw new BadRequestException({ message: 'The player must have a verified, active account', reason: 'player_not_active' });
     if (await this.forUser(user.id)) throw new ConflictException({ message: 'This player is already an agent', reason: 'already_agent' });
-    const code = input.code ? input.code.toUpperCase() : await this.uniqueCode(input.displayName);
-    const [taken] = await this.db.select({ id: agents.id }).from(agents).where(eq(agents.code, code)).limit(1);
-    if (taken) throw new ConflictException({ message: 'This referral code is already used', reason: 'code_taken' });
+    const code = await this.uniqueCode();
     const [row] = await this.db
       .insert(agents)
       .values({ userId: user.id, code, displayName: input.displayName, commissionBasis: input.commissionBasis, commissionRateBp: input.commissionRateBp })

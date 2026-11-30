@@ -12,6 +12,7 @@ const CUSTOMER_LOCAL = '0771234501';
 const CUSTOMER_E164 = '+263771234501';
 
 test.describe.configure({ mode: 'serial' });
+let code = '';
 test.skip(({ isMobile }) => isMobile, 'Agent journey covered on desktop; mobile layout checked in home tests');
 
 test.beforeAll(async () => {
@@ -43,11 +44,15 @@ test('staff turn a player into an agent', async ({ page }) => {
   await page.goto(`${ADMIN}/agents`);
   await page.getByLabel('Player phone').fill(AGENT_PHONE);
   await page.getByLabel('Agent name').fill('Tendai Agent');
-  await page.getByLabel(/Referral code/).fill('TENDAI');
   await page.getByLabel('Commission rate %').fill('30');
   await page.getByRole('button', { name: 'Create agent' }).click();
-  await expect(page.getByRole('status')).toContainText('TENDAI');
-  await expect(page.getByRole('row', { name: /Tendai Agent/ })).toContainText('/r/TENDAI');
+  await expect(page.getByRole('status')).toContainText('link code is');
+  const [row] = await withDb((h) => h.sql`select code from agents`);
+  code = row!.code as string;
+  // Random code: nothing about the agent's name or betting.
+  expect(code).toMatch(/^[A-Z2-9]{8}$/);
+  expect(code).not.toMatch(/TENDAI|BET/);
+  await expect(page.getByRole('row', { name: /Tendai Agent/ })).toContainText(`/r/${code}`);
 });
 
 test('the agent sees an empty dashboard with their link', async ({ page }) => {
@@ -55,16 +60,26 @@ test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await page.goto('/account');
   await page.getByRole('link', { name: /Agent dashboard/ }).click();
   await expect(page.getByRole('heading', { name: 'Agent dashboard' })).toBeVisible();
-  await expect(page.getByText(/\/r\/TENDAI$/)).toBeVisible();
+  await expect(page.getByText(new RegExp(`/r/${code}$`))).toBeVisible();
+  await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=http[^ ]*%2Fr%2F${code}$`));
   await expect(page.getByTestId('stat-Clicks')).toHaveText('0');
   await expect(page.getByTestId('stat-Balance')).toHaveText('0.00');
   await expect(page.getByText('Starts when betting goes live').first()).toBeVisible();
 });
 
+test('agent links use the neutral link domain, which forwards to the site', async ({ page, request }) => {
+  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
+  await page.goto('/agent');
+  await expect(page.getByText(`http://links.example/r/${code}`)).toBeVisible();
+  const res = await request.get(`/r/${code}`, { headers: { 'x-forwarded-host': 'links.example' }, maxRedirects: 0 });
+  expect(res.status()).toBe(302);
+  expect(res.headers().location).toBe(`http://localhost:3100/r/${code}`);
+});
+
 test('a visitor opens the link and signs up', async ({ browser }) => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await page.goto('/r/tendai');
+  await page.goto(`/r/${code.toLowerCase()}`);
   await expect(page).toHaveURL(/\/register$/);
   await page.getByLabel('Full name').fill('Rudo Chikwanha');
   await page.getByLabel('Phone number').fill(CUSTOMER_LOCAL);

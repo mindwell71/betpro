@@ -30,11 +30,12 @@ async function player(phone: string, referralCode?: string) {
   return res.json().token as string;
 }
 
-async function makeAgent(phone: string, name: string, code?: string) {
+async function makeAgent(phone: string, name: string) {
   const token = await player(phone);
-  const res = await req('POST', '/api/admin/agents', { token: adminToken, body: { phone, displayName: name, code, commissionBasis: 'net_revenue', commissionRate: 30 } });
+  const res = await req('POST', '/api/admin/agents', { token: adminToken, body: { phone, displayName: name, commissionBasis: 'net_revenue', commissionRate: 30 } });
   expect(res.statusCode).toBe(201);
-  return { token, agent: res.json() };
+  const agent = res.json();
+  return { token, agent, code: agent.code as string };
 }
 
 beforeAll(async () => {
@@ -59,9 +60,10 @@ beforeEach(async () => {
 });
 
 describe('admin creates agents', () => {
-  it('promotes a verified player, generating a referral code, and audits it', async () => {
+  it('promotes a verified player with a random code that reveals nothing, and audits it', async () => {
     const { agent } = await makeAgent('+263771000001', 'Tendai Moyo');
-    expect(agent.code).toMatch(/^TENDAIMO\d{2,3}$/);
+    expect(agent.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
+    expect(agent.code).not.toMatch(/TENDAI|MOYO|BET/);
     expect(agent.commissionRateBp).toBe(3000);
     const list = (await req('GET', '/api/admin/agents', { token: adminToken })).json().data;
     expect(list[0]).toMatchObject({ displayName: 'Tendai Moyo', phone: '+263771000001', clicks: 0, signups: 0 });
@@ -69,21 +71,27 @@ describe('admin creates agents', () => {
     expect(audit[0].action).toBe('agent.create');
   });
 
-  it('refuses unknown numbers, duplicate agents and taken codes', async () => {
+  it('refuses unknown numbers and duplicate agents', async () => {
     expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771999999', displayName: 'X Y', commissionBasis: 'deposits', commissionRate: 5 } })).json().reason).toBe('no_player');
-    await makeAgent('+263771000001', 'Agent One', 'ONE');
+    await makeAgent('+263771000001', 'Agent One');
     expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771000001', displayName: 'Again', commissionBasis: 'deposits', commissionRate: 5 } })).json().reason).toBe('already_agent');
-    await player('+263771000002');
-    expect((await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771000002', displayName: 'Two', code: 'one', commissionBasis: 'deposits', commissionRate: 5 } })).json().reason).toBe('code_taken');
+  });
+
+  it('can give an agent a new link; the old one stops working', async () => {
+    const { agent, code } = await makeAgent('+263771000001', 'Agent One');
+    const fresh = (await req('POST', `/api/admin/agents/${agent.id}/new-link`, { token: adminToken })).json();
+    expect(fresh.code).not.toBe(code);
+    expect((await req('POST', '/api/v1/referrals/click', { body: { code } })).statusCode).toBe(404);
+    expect((await req('POST', '/api/v1/referrals/click', { body: { code: fresh.code } })).statusCode).toBe(200);
   });
 });
 
 describe('referral links', () => {
   it('counts clicks, ignoring quick repeats from the same visitor', async () => {
-    const { token } = await makeAgent('+263771000001', 'Agent One', 'ONE');
-    await req('POST', '/api/v1/referrals/click', { body: { code: 'one' }, ip: '10.0.0.1' });
-    await req('POST', '/api/v1/referrals/click', { body: { code: 'ONE' }, ip: '10.0.0.1' }); // refresh: ignored
-    await req('POST', '/api/v1/referrals/click', { body: { code: 'ONE' }, ip: '10.0.0.2' });
+    const { token, code: ONE } = await makeAgent('+263771000001', 'Agent One');
+    await req('POST', '/api/v1/referrals/click', { body: { code: ONE.toLowerCase() }, ip: '10.0.0.1' });
+    await req('POST', '/api/v1/referrals/click', { body: { code: ONE }, ip: '10.0.0.1' }); // refresh: ignored
+    await req('POST', '/api/v1/referrals/click', { body: { code: ONE }, ip: '10.0.0.2' });
     expect((await req('POST', '/api/v1/referrals/click', { body: { code: 'NOPE' } })).statusCode).toBe(404);
     const stats = (await req('GET', '/api/v1/agent/stats?period=today', { token })).json();
     expect(stats.clicks).toEqual({ value: 2, available: true });
@@ -91,11 +99,11 @@ describe('referral links', () => {
   });
 
   it('players who sign up through the link become the agent’s customers', async () => {
-    const { token } = await makeAgent('+263771000001', 'Agent One', 'ONE');
-    await player('+263771000010', 'one');
-    await player('+263771000011', 'ONE');
+    const { token, code: ONE } = await makeAgent('+263771000001', 'Agent One');
+    await player('+263771000010', ONE.toLowerCase());
+    await player('+263771000011', ONE);
     await player('+263771000012'); // no link
-    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000013', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: 'ONE' } }); // never verified
+    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000013', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: ONE } }); // never verified
     await player('+263771000014', 'bad code!'); // malformed codes never block sign-up
 
     const stats = (await req('GET', '/api/v1/agent/stats?period=all_time', { token })).json();
@@ -111,32 +119,34 @@ describe('referral links', () => {
   });
 
   it('a player can never be moved to another agent later', async () => {
-    const a = await makeAgent('+263771000001', 'Agent A', 'AAA');
-    const b = await makeAgent('+263771000002', 'Agent B', 'BBB');
-    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000010', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: 'AAA' } });
+    const a = await makeAgent('+263771000001', 'Agent A');
+    const AAA = a.code;
+    const b = await makeAgent('+263771000002', 'Agent B');
+    const BBB = b.code;
+    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000010', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: AAA } });
     await handle.sql`update phone_codes set created_at = created_at - interval '2 minutes'`;
-    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000010', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: 'BBB' } });
+    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000010', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: BBB } });
     expect((await req('GET', '/api/v1/agent/customers?period=all_time', { token: a.token })).json().total).toBe(1);
     expect((await req('GET', '/api/v1/agent/customers?period=all_time', { token: b.token })).json().total).toBe(0);
   });
 
   it('suspended agents’ links stop working', async () => {
-    const { agent } = await makeAgent('+263771000001', 'Agent One', 'ONE');
+    const { agent, code: ONE } = await makeAgent('+263771000001', 'Agent One');
     await req('PATCH', `/api/admin/agents/${agent.id}`, { token: adminToken, body: { status: 'suspended' } });
-    expect((await req('POST', '/api/v1/referrals/click', { body: { code: 'ONE' } })).statusCode).toBe(404);
+    expect((await req('POST', '/api/v1/referrals/click', { body: { code: ONE } })).statusCode).toBe(404);
   });
 });
 
 describe('agent dashboard periods and privacy', () => {
   it('filters by period', async () => {
-    const { token, agent } = await makeAgent('+263771000001', 'Agent One', 'ONE');
-    await player('+263771000010', 'ONE');
-    await player('+263771000011', 'ONE');
+    const { token, agent, code: ONE } = await makeAgent('+263771000001', 'Agent One');
+    await player('+263771000010', ONE);
+    await player('+263771000011', ONE);
     // Move one customer and one click back to last year.
     await handle.sql`update users set created_at = created_at - interval '400 days' where phone = '+263771000011'`;
-    await req('POST', '/api/v1/referrals/click', { body: { code: 'ONE' }, ip: '10.0.0.9' });
+    await req('POST', '/api/v1/referrals/click', { body: { code: ONE }, ip: '10.0.0.9' });
     await handle.sql`update referral_clicks set created_at = created_at - interval '400 days'`;
-    await req('POST', '/api/v1/referrals/click', { body: { code: 'ONE' }, ip: '10.0.0.8' });
+    await req('POST', '/api/v1/referrals/click', { body: { code: ONE }, ip: '10.0.0.8' });
 
     const today = (await req('GET', '/api/v1/agent/stats?period=today', { token })).json();
     expect([today.signups.value, today.clicks.value]).toEqual([1, 1]);
@@ -153,9 +163,11 @@ describe('agent dashboard periods and privacy', () => {
   });
 
   it('agents can only open their own customers; players who are not agents get 403', async () => {
-    const a = await makeAgent('+263771000001', 'Agent A', 'AAA');
-    const b = await makeAgent('+263771000002', 'Agent B', 'BBB');
-    await player('+263771000010', 'AAA');
+    const a = await makeAgent('+263771000001', 'Agent A');
+    const AAA = a.code;
+    const b = await makeAgent('+263771000002', 'Agent B');
+    const BBB = b.code;
+    await player('+263771000010', AAA);
     const id = (await req('GET', '/api/v1/agent/customers?period=all_time', { token: a.token })).json().data[0].id;
     const mine = await req('GET', `/api/v1/agent/customers/${id}`, { token: a.token });
     expect(mine.json()).toMatchObject({ id, tickets: [], ticketsAvailable: false });
@@ -166,8 +178,9 @@ describe('agent dashboard periods and privacy', () => {
   });
 
   it('customers’ names (entered at registration) show on the agent dashboard', async () => {
-    const a = await makeAgent('+263771000001', 'Agent A', 'AAA');
-    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000010', password: 'goodpass123', acceptTerms: true, fullName: 'Rudo Chikwanha', referralCode: 'AAA' } });
+    const a = await makeAgent('+263771000001', 'Agent A');
+    const AAA = a.code;
+    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000010', password: 'goodpass123', acceptTerms: true, fullName: 'Rudo Chikwanha', referralCode: AAA } });
     const c = (await req('GET', '/api/v1/agent/customers?period=all_time', { token: a.token })).json().data[0];
     expect(c.name).toBe('Rudo Chikwanha');
     expect((await req('GET', '/api/v1/me', { token: a.token })).json()).toMatchObject({ isAgent: true, fullName: 'Test Player' });

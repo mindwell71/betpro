@@ -71,7 +71,6 @@ const rate = z.number().min(0).max(100).multipleOf(0.01);
 const createSchema = z.object({
   phone: z.string().trim().min(4).max(40),
   displayName: z.string().trim().min(2).max(80),
-  code: referralCode.optional().or(z.literal('').transform(() => undefined)),
   commissionBasis: z.enum(['net_revenue', 'deposits']),
   commissionRate: rate,
 });
@@ -99,8 +98,16 @@ export class AdminAgentsController {
     const v = parse(createSchema, body);
     const phone = normalizePhone(v.phone, 'ZW');
     if (!phone) throw new NotFoundException({ message: 'Enter the agent’s phone number in international format, e.g. +263 77 123 4567', reason: 'invalid_phone' });
-    const row = await this.agents.create({ phone: phone.e164, displayName: v.displayName, code: v.code, commissionBasis: v.commissionBasis, commissionRateBp: Math.round(v.commissionRate * 100) });
+    const row = await this.agents.create({ phone: phone.e164, displayName: v.displayName, commissionBasis: v.commissionBasis, commissionRateBp: Math.round(v.commissionRate * 100) });
     await this.audit.record({ adminId: admin.id, action: 'agent.create', entity: 'agent', entityId: row.id, details: { code: row.code, basis: row.commissionBasis, rateBp: row.commissionRateBp }, ip });
+    return row;
+  }
+
+  @Post(':id/new-link')
+  @Roles('owner', 'admin')
+  async newLink(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const row = await this.agents.newCode(id);
+    await this.audit.record({ adminId: admin.id, action: 'agent.new_link', entity: 'agent', entityId: id, ip });
     return row;
   }
 

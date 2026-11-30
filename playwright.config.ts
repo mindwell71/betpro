@@ -43,7 +43,13 @@ export default defineConfig({
     {
       command: `pnpm --filter @betpro/web exec next start -p ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/casino`,
-      env: { NODE_ENV: 'production', API_INTERNAL_URL: `http://localhost:${API_PORT}`, WEB_COOKIE_SECURE: 'true' },
+      env: {
+        NODE_ENV: 'production',
+        API_INTERNAL_URL: `http://localhost:${API_PORT}`,
+        WEB_COOKIE_SECURE: 'true',
+        PUBLIC_SITE_URL: `http://localhost:${WEB_PORT}`,
+        REFERRAL_LINK_BASE: 'http://links.example',
+      },
       reuseExistingServer: false,
     },
     {
