@@ -14,6 +14,13 @@ export const bettingSettingsSchema = z
     postponedVoidHours: z.number().min(0.25).max(240),
     liveBetDelaySeconds: z.number().min(0).max(30),
     liveOddsMaxAgeSeconds: z.number().int().min(5).max(600),
+    /** Live prices lock for this long after a goal. */
+    liveGoalLockSeconds: z.number().int().min(0).max(600),
+    /** Live betting (and cash out) closes at this minute of play. */
+    liveCutoffMinute: z.number().int().min(1).max(130),
+    cashoutEnabled: z.boolean(),
+    /** Taken off the cash-out value, on top of the margin already in the odds (basis points). */
+    cashoutMarginBp: z.number().int().min(0).max(5000),
   })
   .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
   .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] });
@@ -30,6 +37,10 @@ export const BETTING_SETTING_KEYS = [
   'postponedVoidHours',
   'liveBetDelaySeconds',
   'liveOddsMaxAgeSeconds',
+  'liveGoalLockSeconds',
+  'liveCutoffMinute',
+  'cashoutEnabled',
+  'cashoutMarginBp',
 ] as const satisfies readonly (keyof BettingSettings)[];
 
 export const RULES_MAX_LENGTH = 20_000;
@@ -46,6 +57,9 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     customerShare: pct(10_000 - s.houseCommissionBp),
     postponedHours: String(s.postponedVoidHours),
     liveDelay: String(s.liveBetDelaySeconds),
+    goalLock: String(s.liveGoalLockSeconds),
+    liveCutoff: String(s.liveCutoffMinute),
+    cashoutDeduction: pct(s.cashoutMarginBp),
   };
 }
 
@@ -79,14 +93,22 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 6. Live betting
 - Live bets are accepted only while odds are current. After you tap Place bet there is a {liveDelay}-second check; if the odds changed or the market was suspended in that time, the bet is not accepted.
+- A padlock means a price is locked for a moment (for example just after a goal, for {goalLock} seconds, or while prices update). It unlocks by itself.
+- Markets already decided by the score disappear (for example Over/Under 2.5 once three goals are scored).
+- Live betting on a match closes at the {liveCutoff}th minute, and during extra time, penalties or if the match is interrupted.
 
-7. Free bets and promotions
+7. Cash out
+- On open tickets you may be offered a cash out: an amount paid now instead of waiting for the result. It is based on the current odds, less {cashoutDeduction}.
+- Cash out is not available on free-bet tickets, or while any selection is locked, suspended or has lost.
+- The amount is checked again when you accept. If it went down or a price locked, you will be shown the new offer or asked to try later. A cash out cannot be undone.
+
+8. Free bets and promotions
 - A free bet must be used in full on one ticket and meet its minimum odds before it expires.
 - A winning free bet pays the net winnings (less BetProStar's {commission}); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
 
-8. Errors
+9. Errors
 - Bets placed on obviously wrong prices, or after the result was known, may be voided and the stake refunded.
 
-9. Responsible gambling
+10. Responsible gambling
 - Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;

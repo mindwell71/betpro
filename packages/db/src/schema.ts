@@ -111,6 +111,8 @@ export const events = pgTable(
     elapsedMinutes: smallint('elapsed_minutes'),
     /** When live odds were last refreshed; live bets are only accepted on fresh prices. */
     liveOddsUpdatedAt: timestamp('live_odds_updated_at', { withTimezone: true }),
+    /** When the live score last changed (live prices lock for a short time after a goal). */
+    scoreChangedAt: timestamp('score_changed_at', { withTimezone: true }),
     featured: boolean('featured').notNull().default(false),
     provider: varchar('provider', { length: 40 }),
     externalId: varchar('external_id', { length: 80 }),
@@ -402,7 +404,7 @@ export const walletAccounts = pgTable(
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -446,7 +448,7 @@ export const ledgerEntries = pgTable(
 /* Betting                                                             */
 /* ------------------------------------------------------------------ */
 
-export const ticketStatus = pgEnum('ticket_status', ['open', 'won', 'lost', 'void']);
+export const ticketStatus = pgEnum('ticket_status', ['open', 'won', 'lost', 'void', 'cashed_out']);
 export const selectionResult = pgEnum('selection_result', ['pending', 'won', 'lost', 'void']);
 
 export const tickets = pgTable(

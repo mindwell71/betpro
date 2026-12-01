@@ -80,3 +80,16 @@ describe('company commission: 40% of net winnings', () => {
     expect(potentialPayoutAfterCommission(500, [2000, 1800])).toMatchObject({ grossCents: 1800, commissionCents: 520, payoutCents: 1280 });
   });
 });
+
+describe('decidedByScore (live markets that must disappear)', () => {
+  it('hides Over/Under 2.5 once 3 goals are in, and both-teams-to-score once both have scored', async () => {
+    const { decidedByScore } = await import('./betting');
+    expect(decidedByScore('over_under_2_5', 1, 1)).toBe(false);
+    expect(decidedByScore('over_under_2_5', 2, 1)).toBe(true);
+    expect(decidedByScore('over_under_2_5', 3, 0)).toBe(true);
+    expect(decidedByScore('btts', 2, 0)).toBe(false);
+    expect(decidedByScore('btts', 1, 1)).toBe(true);
+    expect(decidedByScore('1x2', 5, 0)).toBe(false); // only decided at full time
+    expect(decidedByScore('btts', null, null)).toBe(false);
+  });
+});

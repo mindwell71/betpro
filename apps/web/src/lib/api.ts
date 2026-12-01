@@ -8,8 +8,7 @@ import {
   sportSchema,
   type Competition,
   type MatchSummary,
-  type Sport,
-} from '@betpro/shared';
+  type Sport, matchDetailSchema, type MatchDetail } from '@betpro/shared';
 
 /**
  * Server-side API client. The browser never talks to the API directly for these reads:
@@ -65,4 +64,17 @@ export async function getMatches(params: {
 }): Promise<ApiResult<MatchSummary[]>> {
   const r = await get(`/v1/matches${qs(params)}`, listResponse(matchSummarySchema));
   return r.ok ? { ok: true, data: r.data.data } : r;
+}
+
+export async function getMatch(id: number): Promise<ApiResult<MatchDetail> & { notFound?: boolean }> {
+  try {
+    const res = await fetch(`${API_URL}/api/v1/matches/${id}`, { cache: 'no-store', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+    if (res.status === 404) return { ok: false, error: 'Match not found', notFound: true };
+    if (!res.ok) return { ok: false, error: `API responded ${res.status}` };
+    const parsed = matchDetailSchema.safeParse(await res.json());
+    return parsed.success ? { ok: true, data: parsed.data } : { ok: false, error: 'Unexpected API response' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { ok: false, error: 'API unavailable' };
+  }
 }

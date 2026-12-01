@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Query } from '@nestjs/common';
+import { Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { matchListQuerySchema } from '@betpro/shared';
 import { parse } from '../common/validation';
@@ -19,6 +19,13 @@ export class SportsController {
   async listCompetitions(@Query() query: Record<string, unknown>) {
     const q = parse(competitionQuerySchema, query);
     return { data: await this.sports.listCompetitions(q.sport) };
+  }
+
+  @Get('matches/:id')
+  async match(@Param('id', ParseIntPipe) id: number) {
+    const m = await this.sports.getMatch(id);
+    if (!m) throw new NotFoundException('Match not found');
+    return m;
   }
 
   @Get('matches')

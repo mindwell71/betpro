@@ -56,6 +56,8 @@ export async function insertSampleFixtures() {
           awayTeamId: a!.id,
           startsAt: new Date(Date.now() + o.inMinutes * 60_000),
           status: o.status ?? 'scheduled',
+          // Live sample: prices count as current for the whole test run (no real feed in tests).
+          ...(o.status === 'live' ? { providerStatus: '1H', elapsedMinutes: 30, liveOddsUpdatedAt: new Date(Date.now() + 3_600_000) } : {}),
           homeScore: o.status === 'live' ? 1 : null,
           awayScore: o.status === 'live' ? 0 : null,
           featured: o.featured ?? false,
@@ -73,7 +75,17 @@ export async function insertSampleFixtures() {
             { marketId: m!.id, label: '2', name: 'Away', odds: o.odds[1], sortOrder: 1 },
           ];
       await db.insert(selections).values(sels);
-      for (let i = 0; i < (o.extra ?? 0); i++) await db.insert(markets).values({ eventId: ev!.id, key: `x${i}`, name: `Extra ${i}` });
+      // Extra markets with real prices: Over/Under 2.5 and both teams to score first, then others.
+      for (let i = 0; i < (o.extra ?? 0); i++) {
+        const spec =
+          i === 0
+            ? { key: 'over_under_2_5', name: 'Total goals 2.5', sel: [['Over', 'Over 2.5', '1.900'], ['Under', 'Under 2.5', '1.900']] }
+            : i === 1
+              ? { key: 'btts', name: 'Both teams to score', sel: [['Yes', 'Yes', '1.800'], ['No', 'No', '2.000']] }
+              : { key: `x${i}`, name: `Extra ${i}`, sel: [['A', 'Option A', '1.950'], ['B', 'Option B', '1.850']] };
+        const [xm] = await db.insert(markets).values({ eventId: ev!.id, key: spec.key, name: spec.name }).returning();
+        await db.insert(selections).values(spec.sel.map(([label, name, odds], j) => ({ marketId: xm!.id, label: label!, name: name!, odds: odds!, sortOrder: j })));
+      }
     };
 
     await fixture({ sportId: football!.id, competitionId: league!.id, home: 'Sample United', away: 'Demo City', inMinutes: 60 * 26, featured: true, odds: ['2.300', '3.400', '2.900'], extra: 12 });

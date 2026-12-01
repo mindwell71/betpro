@@ -205,7 +205,7 @@ describe('placing tickets', () => {
 
 describe('live betting', () => {
   const goLive = (eventId: number, freshSecondsAgo = 2) =>
-    handle.sql`update events set status = 'live', starts_at = now() - interval '30 minutes', live_odds_updated_at = now() - (${freshSecondsAgo} || ' seconds')::interval where id = ${eventId}`;
+    handle.sql`update events set status = 'live', provider_status = '1H', elapsed_minutes = 30, home_score = 0, away_score = 0, starts_at = now() - interval '30 minutes', live_odds_updated_at = now() - (${freshSecondsAgo} || ' seconds')::interval where id = ${eventId}`;
 
   it('accepts bets on live matches with fresh prices, after the bet delay', async () => {
     const p = await player('+263771100001');
@@ -224,9 +224,9 @@ describe('live betting', () => {
     await deposit(p.id, 10);
     await goLive(m.eventId, 60);
     expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
-    // …and the public match list shows no prices for it.
+    // …and the public match list shows its prices with a padlock.
     const pub = (await req('GET', '/api/v1/matches?status=live')).json().data[0];
-    expect(pub.mainMarket).toBeNull();
+    expect(pub.mainMarket.selections.every((s: { locked: boolean }) => s.locked)).toBe(true);
   });
 
   it('refuses a live bet if the price moves during the bet delay', async () => {
@@ -249,6 +249,63 @@ describe('live betting', () => {
     await goLive(m.eventId);
     await handle.sql`update selections set open = false where id = ${m.home.id}`;
     expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
+  });
+});
+
+describe('live safety: locks and decided markets', () => {
+  const goLive = (eventId: number, extra: { minute?: number; status?: string; home?: number; away?: number; goalSecondsAgo?: number | null } = {}) =>
+    handle.sql`update events set status = 'live', provider_status = ${extra.status ?? '2H'}, elapsed_minutes = ${extra.minute ?? 60},
+      home_score = ${extra.home ?? 0}, away_score = ${extra.away ?? 0}, starts_at = now() - interval '60 minutes', live_odds_updated_at = now(),
+      score_changed_at = ${extra.goalSecondsAgo == null ? null : new Date(Date.now() - extra.goalSecondsAgo * 1000).toISOString()} where id = ${eventId}`;
+  const over = async (eventId: number) => (await handle.sql`select s.id from selections s join markets m on m.id = s.market_id where m.event_id = ${eventId} and s.label = 'Over'`)[0]!.id as number;
+
+  it('locks prices for a minute after a goal, then unlocks them by itself', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await goLive(m.eventId, { home: 1, goalSecondsAgo: 10 });
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
+    let detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    expect(detail.locked).toBe(true);
+    expect(detail.markets[0].selections.every((s: { locked: boolean }) => s.locked)).toBe(true);
+    await goLive(m.eventId, { home: 1, goalSecondsAgo: 90 });
+    detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    expect(detail.locked).toBe(false);
+    expect(detail.markets[0].selections.some((s: { locked: boolean }) => s.locked)).toBe(false);
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).statusCode).toBe(201);
+  });
+
+  it('closes live betting late in the match and during extra time or penalties', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await goLive(m.eventId, { minute: 86 });
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
+    await goLive(m.eventId, { minute: 95, status: 'ET' });
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
+    expect((await req('GET', `/api/v1/matches/${m.eventId}`)).json().locked).toBe(true);
+  });
+
+  it('decided markets disappear and cannot be bet on', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await goLive(m.eventId, { home: 2, away: 1, goalSecondsAgo: 300 });
+    const overId = await over(m.eventId);
+    const detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    expect(detail.markets.map((x: { key: string }) => x.key)).toEqual(['1x2']); // Over/Under 2.5 is decided at 3 goals
+    expect((await place(p.token, [{ selectionId: overId, odds: 1.8 }], 5)).json().reason).toBe('odds_changed');
+    // The match result is not decided until full time.
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).statusCode).toBe(201);
+  });
+
+  it('before kick-off the match page shows every open market, without padlocks', async () => {
+    const m = await match();
+    const detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    expect(detail).toMatchObject({ status: 'scheduled', locked: false });
+    expect(detail.markets.map((x: { key: string }) => x.key)).toEqual(['1x2', 'over_under_2_5']);
+    expect(detail.markets[0].selections[0].locked).toBeUndefined();
+    expect((await req('GET', '/api/v1/matches/999999')).statusCode).toBe(404);
   });
 });
 

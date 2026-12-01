@@ -1,5 +1,6 @@
 'use client';
 
+import { Lock } from 'lucide-react';
 import { formatOdds } from '@betpro/shared';
 import { useBetSlip, type SlipSelection } from './bet-slip/context';
 
@@ -8,10 +9,25 @@ const SIZES = {
   md: { box: 'h-11 rounded-xl px-3', label: 'text-sm', odds: 'text-base' },
 } as const;
 
-export function OddsButton({ selection, size = 'md' }: { selection: SlipSelection; size?: keyof typeof SIZES }) {
+/** One price. Locked live prices show a padlock and can't be tapped until they unlock. */
+export function OddsButton({ selection, size = 'md', locked = false }: { selection: SlipSelection; size?: keyof typeof SIZES; locked?: boolean }) {
   const sz = SIZES[size];
   const { isSelected, toggle } = useBetSlip();
   const active = isSelected(selection.selectionId);
+  if (locked) {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label={`${selection.selectionName} locked`}
+        title="Locked for a moment"
+        className={`flex w-full cursor-not-allowed items-center justify-between bg-surface text-muted ${sz.box}`}
+      >
+        <span className={`font-semibold ${sz.label}`}>{selection.label}</span>
+        <Lock className="size-4" aria-hidden />
+      </button>
+    );
+  }
   return (
     <button
       type="button"

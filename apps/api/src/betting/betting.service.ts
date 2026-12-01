@@ -20,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -99,6 +99,11 @@ export class BettingService {
         status: events.status,
         startsAt: events.startsAt,
         liveOddsUpdatedAt: events.liveOddsUpdatedAt,
+        providerStatus: events.providerStatus,
+        elapsedMinutes: events.elapsedMinutes,
+        scoreChangedAt: events.scoreChangedAt,
+        homeScore: events.homeScore,
+        awayScore: events.awayScore,
         sportActive: sports.active,
         competitionActive: competitions.active,
         homeName: home.name,
@@ -122,8 +127,9 @@ export class BettingService {
     for (const s of input.selections) {
       const r = byId.get(s.selectionId);
       const preMatch = r?.status === 'scheduled' && r.startsAt.getTime() > now;
-      const liveOk =
-        r?.status === 'live' && this.settings.betting.liveBettingEnabled && r.liveOddsUpdatedAt !== null && now - r.liveOddsUpdatedAt.getTime() <= this.settings.betting.liveOddsMaxAgeSeconds * 1000;
+      // Live: refused while prices are locked (goal just scored, late in the match, extra time,
+      // feed paused...) and for markets the score has already decided.
+      const liveOk = r?.status === 'live' && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
       const bettable = r && r.selectionOpen && r.marketOpen && (preMatch || liveOk) && r.sportActive && r.competitionActive;
       if (!r || !bettable) {
         changes.push({ selectionId: s.selectionId, odds: null }); // no longer available

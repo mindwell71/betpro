@@ -54,6 +54,10 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       postponedVoidHours: c.POSTPONED_VOID_HOURS,
       liveBetDelaySeconds: c.LIVE_BET_DELAY_SECONDS,
       liveOddsMaxAgeSeconds: c.LIVE_ODDS_MAX_AGE_SECONDS,
+      liveGoalLockSeconds: 60,
+      liveCutoffMinute: 85,
+      cashoutEnabled: true,
+      cashoutMarginBp: 1000,
     };
   }
 
@@ -141,6 +145,10 @@ const bettingPatch = z
     postponedVoidHours: z.number(),
     liveBetDelaySeconds: z.number(),
     liveOddsMaxAgeSeconds: z.number().int(),
+    liveGoalLockSeconds: z.number().int(),
+    liveCutoffMinute: z.number().int(),
+    cashoutEnabled: z.boolean(),
+    cashoutPercent: z.number().min(0).max(50).multipleOf(0.01),
     reset: z.array(z.enum(BETTING_SETTING_KEYS)).max(BETTING_SETTING_KEYS.length),
   })
   .partial()
@@ -177,6 +185,10 @@ export class AdminSettingsController {
     if (v.postponedVoidHours !== undefined) changes.postponedVoidHours = v.postponedVoidHours;
     if (v.liveBetDelaySeconds !== undefined) changes.liveBetDelaySeconds = v.liveBetDelaySeconds;
     if (v.liveOddsMaxAgeSeconds !== undefined) changes.liveOddsMaxAgeSeconds = v.liveOddsMaxAgeSeconds;
+    if (v.liveGoalLockSeconds !== undefined) changes.liveGoalLockSeconds = v.liveGoalLockSeconds;
+    if (v.liveCutoffMinute !== undefined) changes.liveCutoffMinute = v.liveCutoffMinute;
+    if (v.cashoutEnabled !== undefined) changes.cashoutEnabled = v.cashoutEnabled;
+    if (v.cashoutPercent !== undefined) changes.cashoutMarginBp = Math.round(v.cashoutPercent * 100);
     if (v.reset?.length) await this.settings.resetBetting(v.reset);
     const after = await this.settings.updateBetting(changes, admin.id);
     const diff = Object.fromEntries(

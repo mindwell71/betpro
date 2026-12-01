@@ -4,6 +4,7 @@ import { bettingSettingsSchema, DEFAULT_BETTING_RULES, renderRules, type Betting
 const S: BettingSettings = {
   bettingEnabled: true, liveBettingEnabled: true, minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000,
   maxSelections: 30, houseCommissionBp: 4000, postponedVoidHours: 2, liveBetDelaySeconds: 5, liveOddsMaxAgeSeconds: 20,
+  liveGoalLockSeconds: 60, liveCutoffMinute: 85, cashoutEnabled: true, cashoutMarginBp: 1000,
 };
 
 describe('betting settings', () => {

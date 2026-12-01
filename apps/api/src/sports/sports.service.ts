@@ -17,7 +17,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import type { Competition, MatchListQuery, MatchSummary, Market, Sport } from '@betpro/shared';
+import { decidedByScore, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -83,27 +83,21 @@ export class SportsService {
     return rows;
   }
 
-  async listMatches(q: MatchListQuery): Promise<MatchSummary[]> {
+  private matchRows() {
     const home = alias(teams, 'home');
     const away = alias(teams, 'away');
-
-    const statusFilter =
-      q.status === 'live'
-        ? eq(events.status, 'live')
-        : q.status === 'upcoming'
-          ? this.upcomingFilter()
-          : this.openEventFilter();
-
-    const rows = await this.db
+    return this.db
       .select({
         id: events.id,
         startsAt: events.startsAt,
         status: events.status,
+        providerStatus: events.providerStatus,
         homeScore: events.homeScore,
         awayScore: events.awayScore,
         featured: events.featured,
         elapsedMinutes: events.elapsedMinutes,
         liveOddsUpdatedAt: events.liveOddsUpdatedAt,
+        scoreChangedAt: events.scoreChangedAt,
         sportSlug: sports.slug,
         sportName: sports.name,
         sportIcon: sports.icon,
@@ -119,7 +113,83 @@ export class SportsService {
       .innerJoin(sports, eq(sports.id, events.sportId))
       .innerJoin(competitions, eq(competitions.id, events.competitionId))
       .innerJoin(home, eq(home.id, events.homeTeamId))
-      .innerJoin(away, eq(away.id, events.awayTeamId))
+      .innerJoin(away, eq(away.id, events.awayTeamId));
+  }
+
+  /** Markets with their selections for some events (open and closed; filtered per event below). */
+  private async marketRows(eventIds: number[], mainOnly: boolean) {
+    return this.db
+      .select({
+        marketId: markets.id,
+        eventId: markets.eventId,
+        key: markets.key,
+        marketName: markets.name,
+        isMain: markets.isMain,
+        marketOpen: markets.open,
+        selectionId: selections.id,
+        label: selections.label,
+        selectionName: selections.name,
+        odds: selections.odds,
+        selectionOpen: selections.open,
+      })
+      .from(markets)
+      .innerJoin(selections, eq(selections.marketId, markets.id))
+      .where(and(inArray(markets.eventId, eventIds), mainOnly ? eq(markets.isMain, true) : undefined))
+      .orderBy(sql`${markets.isMain} desc`, asc(markets.id), asc(selections.sortOrder), asc(selections.id));
+  }
+
+  /**
+   * What a player may see for one event:
+   * - before kick-off: open markets and selections only;
+   * - live: markets already decided by the score disappear; the rest are shown, with a padlock
+   *   (locked) when the market is suspended or live prices can't be used right now.
+   */
+  private buildMarkets(
+    ev: { status: string; providerStatus: string | null; elapsedMinutes: number | null; liveOddsUpdatedAt: Date | null; scoreChangedAt: Date | null; homeScore: number | null; awayScore: number | null },
+    rows: Awaited<ReturnType<SportsService['marketRows']>>,
+  ): { markets: Market[]; locked: boolean } {
+    const live = ev.status === 'live';
+    const lock = liveLock(ev, this.settings.betting);
+    const byMarket = new Map<number, Market>();
+    for (const r of rows) {
+      if (live ? decidedByScore(r.key, ev.homeScore, ev.awayScore) : !r.marketOpen || !r.selectionOpen) continue;
+      let m = byMarket.get(r.marketId);
+      if (!m) byMarket.set(r.marketId, (m = { id: r.marketId, key: r.key, name: r.marketName, selections: [] }));
+      m.selections.push({
+        id: r.selectionId,
+        label: r.label,
+        name: r.selectionName,
+        odds: Number(r.odds),
+        ...(live ? { locked: Boolean(lock) || !r.marketOpen || !r.selectionOpen } : {}),
+      });
+    }
+    return { markets: [...byMarket.values()].filter((m) => m.selections.length > 0), locked: live && Boolean(lock) };
+  }
+
+  private summary(r: Awaited<ReturnType<SportsService['matchRows']>>[number]) {
+    return {
+      id: r.id,
+      sport: { slug: r.sportSlug, name: r.sportName, icon: r.sportIcon },
+      competition: { id: r.competitionId, name: r.competitionName, countryName: r.countryName },
+      home: { name: r.homeName, logoUrl: r.homeLogo },
+      away: { name: r.awayName, logoUrl: r.awayLogo },
+      startsAt: r.startsAt.toISOString(),
+      status: r.status,
+      score: r.homeScore !== null && r.awayScore !== null ? { home: r.homeScore, away: r.awayScore } : null,
+      featured: r.featured,
+      minute: r.status === 'live' ? r.elapsedMinutes : null,
+    };
+  }
+
+  async listMatches(q: MatchListQuery): Promise<MatchSummary[]> {
+    const statusFilter =
+      q.status === 'live'
+        ? eq(events.status, 'live')
+        : q.status === 'upcoming'
+          ? this.upcomingFilter()
+          : this.openEventFilter();
+
+    const rows = await this.matchRows()
       .where(
         and(
           statusFilter,
@@ -134,64 +204,27 @@ export class SportsService {
       .limit(q.limit);
 
     if (rows.length === 0) return [];
-    const eventIds = rows.map((r) => r.id);
-
-    const [mainRows, countRows] = await Promise.all([
-      this.db
-        .select({
-          marketId: markets.id,
-          eventId: markets.eventId,
-          key: markets.key,
-          marketName: markets.name,
-          selectionId: selections.id,
-          label: selections.label,
-          selectionName: selections.name,
-          odds: selections.odds,
-        })
-        .from(markets)
-        .innerJoin(selections, and(eq(selections.marketId, markets.id), eq(selections.open, true)))
-        .where(and(inArray(markets.eventId, eventIds), eq(markets.isMain, true), eq(markets.open, true)))
-        .orderBy(asc(markets.id), asc(selections.sortOrder), asc(selections.id)),
-      this.db
-        .select({ eventId: markets.eventId, n: count() })
-        .from(markets)
-        .where(and(inArray(markets.eventId, eventIds), eq(markets.open, true)))
-        .groupBy(markets.eventId),
-    ]);
-
-    const mainByEvent = new Map<number, Market>();
-    for (const r of mainRows) {
-      let m = mainByEvent.get(r.eventId);
-      if (!m) {
-        m = { id: r.marketId, key: r.key, name: r.marketName, selections: [] };
-        mainByEvent.set(r.eventId, m);
-      }
-      if (m.id === r.marketId) {
-        m.selections.push({ id: r.selectionId, label: r.label, name: r.selectionName, odds: Number(r.odds) });
-      }
+    const all = await this.marketRows(rows.map((r) => r.id), false);
+    const byEvent = new Map<number, typeof all>();
+    for (const m of all) {
+      const list = byEvent.get(m.eventId) ?? [];
+      list.push(m);
+      byEvent.set(m.eventId, list);
     }
-    const marketCount = new Map(countRows.map((r) => [r.eventId, Number(r.n)]));
-
-    const maxAge = this.settings.betting.liveOddsMaxAgeSeconds * 1000;
     return rows.map((r) => {
-      // Live matches only show prices that are fresh and actually bettable; otherwise "suspended".
-      const liveFresh = r.status !== 'live' || (this.settings.betting.liveBettingEnabled && r.liveOddsUpdatedAt !== null && Date.now() - r.liveOddsUpdatedAt.getTime() <= maxAge);
-      const main = liveFresh ? (mainByEvent.get(r.id) ?? null) : null;
-      const total = marketCount.get(r.id) ?? 0;
-      return {
-        id: r.id,
-        sport: { slug: r.sportSlug, name: r.sportName, icon: r.sportIcon },
-        competition: { id: r.competitionId, name: r.competitionName, countryName: r.countryName },
-        home: { name: r.homeName, logoUrl: r.homeLogo },
-        away: { name: r.awayName, logoUrl: r.awayLogo },
-        startsAt: r.startsAt.toISOString(),
-        status: r.status,
-        score: r.homeScore !== null && r.awayScore !== null ? { home: r.homeScore, away: r.awayScore } : null,
-        featured: r.featured,
-        minute: r.status === 'live' ? r.elapsedMinutes : null,
-        mainMarket: main,
-        extraMarkets: Math.max(0, total - (main ? 1 : 0)),
-      };
+      const { markets: ms } = this.buildMarkets(r, byEvent.get(r.id) ?? []);
+      const mainRow = (byEvent.get(r.id) ?? []).find((m) => m.isMain);
+      const main = mainRow ? (ms.find((m) => m.id === mainRow.marketId) ?? null) : null;
+      return { ...this.summary(r), mainMarket: main, extraMarkets: ms.length - (main ? 1 : 0) };
     });
+  }
+
+  /** One match with every market players may see (for the match page). */
+  async getMatch(id: number): Promise<MatchDetail | null> {
+    const [r] = await this.matchRows().where(and(eq(events.id, id), eq(sports.active, true), eq(competitions.active, true)));
+    if (!r) return null;
+    const open = r.status === 'live' || (r.status === 'scheduled' && r.startsAt.getTime() > Date.now() - UPCOMING_GRACE_MS);
+    const built = open ? this.buildMarkets(r, await this.marketRows([r.id], false)) : { markets: [], locked: false };
+    return { ...this.summary(r), ...built };
   }
 }

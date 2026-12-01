@@ -32,6 +32,8 @@ export const selectionSchema = z.object({
   name: z.string(),
   /** Decimal odds, e.g. 2.3 */
   odds: z.number().positive(),
+  /** Live only: shown with a padlock and can't be bet on until it unlocks (suspended or prices not current). */
+  locked: z.boolean().optional(),
 });
 export type Selection = z.infer<typeof selectionSchema>;
 
@@ -66,6 +68,14 @@ export const matchSummarySchema = z.object({
   extraMarkets: z.number().int().nonnegative(),
 });
 export type MatchSummary = z.infer<typeof matchSummarySchema>;
+
+/** One match with every market that can still be bet on (decided live markets are left out). */
+export const matchDetailSchema = matchSummarySchema.omit({ mainMarket: true, extraMarkets: true }).extend({
+  markets: z.array(marketSchema),
+  /** Live: every price is locked right now (feed paused, or live betting switched off). */
+  locked: z.boolean(),
+});
+export type MatchDetail = z.infer<typeof matchDetailSchema>;
 
 export const matchListQuerySchema = z.object({
   sport: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),

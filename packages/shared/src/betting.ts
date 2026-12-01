@@ -42,6 +42,23 @@ export const MARKETS = {
 export type MarketKey = keyof typeof MARKETS;
 
 /**
+ * Whether the live score has already decided a market, so it must disappear from the site.
+ * Goals can only go up, so: Over/Under 2.5 is decided once 3 goals are scored, and "both teams
+ * to score" once both teams have scored. The match result is only decided at full time.
+ */
+export function decidedByScore(marketKey: string, home: number | null, away: number | null): boolean {
+  if (home === null || away === null) return false;
+  switch (marketKey) {
+    case 'over_under_2_5':
+      return home + away >= 3;
+    case 'btts':
+      return home > 0 && away > 0;
+    default:
+      return false;
+  }
+}
+
+/**
  * Result of one selection from the score after regular time (90 minutes + stoppage).
  * Extra time and penalties do not count, as is standard for these markets.
  */

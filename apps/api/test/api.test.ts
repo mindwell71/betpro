@@ -57,7 +57,12 @@ async function insertMatch(opts: {
     { marketId: main!.id, label: '2', name: 'Away', odds: '2.900', sortOrder: 2 },
   ]);
   for (let i = 0; i < (opts.extraMarkets ?? 0); i++) {
-    await handle.db.insert(markets).values({ eventId: ev!.id, key: `extra_${i}`, name: `Extra ${i}` });
+    // Markets only count when they have prices players can bet on.
+    const [xm] = await handle.db.insert(markets).values({ eventId: ev!.id, key: `extra_${i}`, name: `Extra ${i}` }).returning();
+    await handle.db.insert(selections).values([
+      { marketId: xm!.id, label: 'A', name: 'A', odds: '1.900' },
+      { marketId: xm!.id, label: 'B', name: 'B', odds: '1.900' },
+    ]);
   }
   return ev!;
 }

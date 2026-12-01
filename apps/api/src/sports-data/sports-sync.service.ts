@@ -139,7 +139,14 @@ export class SportsSyncService {
     const [ev] = await db
       .insert(events)
       .values({ ...values, provider: PROVIDER, externalId: String(f.fixture.id) })
-      .onConflictDoUpdate({ target: [events.provider, events.externalId], set: values })
+      .onConflictDoUpdate({
+        target: [events.provider, events.externalId],
+        set: {
+          ...values,
+          // Remember when the score changes: live prices lock for a short time after a goal.
+          scoreChangedAt: sql`case when ${events.homeScore} is distinct from ${f.goals.home}::int or ${events.awayScore} is distinct from ${f.goals.away}::int then now() else ${events.scoreChangedAt} end`,
+        },
+      })
       .returning({ id: events.id });
     if (status !== 'scheduled' && status !== 'live') {
       // Over, cancelled or postponed: nothing more can be bet on.
@@ -219,7 +226,13 @@ export class SportsSyncService {
       .set({
         liveOddsUpdatedAt: new Date(),
         ...(ev.status === 'scheduled' ? { status: 'live' as const } : {}),
-        ...(typeof homeGoals === 'number' && typeof awayGoals === 'number' ? { homeScore: homeGoals, awayScore: awayGoals } : {}),
+        ...(typeof homeGoals === 'number' && typeof awayGoals === 'number'
+          ? {
+              homeScore: homeGoals,
+              awayScore: awayGoals,
+              scoreChangedAt: sql`case when ${events.homeScore} is distinct from ${homeGoals}::int or ${events.awayScore} is distinct from ${awayGoals}::int then now() else ${events.scoreChangedAt} end`,
+            }
+          : {}),
         ...(typeof item.fixture.status?.elapsed === 'number' ? { elapsedMinutes: item.fixture.status.elapsed } : {}),
       })
       .where(eq(events.id, ev.id));
