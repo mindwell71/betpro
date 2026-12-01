@@ -12,31 +12,32 @@ const badge = (n: number) =>
     </span>
   ) : null;
 
-/** Header icon: group chat and private messages. */
-export function ChatHeaderIcon() {
+/** Header icon: support chat with the BetProStar team. */
+export function SupportHeaderIcon() {
   const { unread } = useChat();
-  const n = unread.group + unread.direct;
+  const n = unread.support;
   return (
-    <Link href="/chat" aria-label={n > 0 ? `Chat, ${n} unread` : 'Chat'} className="relative grid size-8 place-items-center rounded-lg text-navy-900 hover:bg-surface sm:size-9">
-      <MessageCircle className="size-5 sm:size-6" aria-hidden />
+    <Link href="/chat/support" aria-label={n > 0 ? `Support, ${n} unread` : 'Support'} className="relative grid size-8 place-items-center rounded-lg text-navy-900 hover:bg-surface sm:size-9">
+      <Headset className="size-5 sm:size-6" aria-hidden />
       {badge(n)}
     </Link>
   );
 }
 
-/** Floating support button, on every page except the chat pages themselves. */
-export function SupportButton() {
+/** Floating group chat button (group and private messages), on every page except the chat pages. */
+export function ChatButton() {
   const { unread } = useChat();
   const pathname = usePathname();
   if (pathname.startsWith('/chat')) return null;
+  const n = unread.group + unread.direct;
   return (
     <Link
-      href="/chat/support"
-      aria-label={unread.support > 0 ? `Support, ${unread.support} unread` : 'Support'}
+      href="/chat"
+      aria-label={n > 0 ? `Chat, ${n} unread` : 'Chat'}
       className="fixed bottom-36 right-3 z-30 grid size-12 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 lg:bottom-6 lg:right-6"
     >
-      <Headset className="size-6" aria-hidden />
-      {badge(unread.support)}
+      <MessageCircle className="size-6" aria-hidden />
+      {badge(n)}
     </Link>
   );
 }

@@ -12,7 +12,7 @@ import type { BetLimits } from '@/components/bet-slip/context';
 import { PwaProvider } from '@/components/app/pwa';
 import { AppBanner } from '@/components/app/app-banner';
 import { ChatProvider } from '@/components/chat/chat-provider';
-import { SupportButton } from '@/components/chat/chat-icons';
+import { ChatButton } from '@/components/chat/chat-icons';
 import type { ChatSummary } from '@/components/chat/types';
 
 // Every page shows live sports data from the API, so render on each request.
@@ -68,7 +68,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           <BottomNav sports={sportList} signedIn={Boolean(player)} isAgent={player?.isAgent ?? false} />
           <BetSlipSheet />
-          {player && <SupportButton />}
+          {player && <ChatButton />}
         </BetSlipProvider>
         </ChatProvider>
         </PwaProvider>

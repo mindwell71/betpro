@@ -24,7 +24,14 @@ test('on a phone the header fits, chat fits the screen and the support button is
   await expect(page.getByRole('link', { name: 'My account' }).first()).toBeVisible();
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(await overflow()).toBeLessThanOrEqual(0);
-  await expect(page.getByRole('link', { name: 'Chat' }).first()).toBeVisible();
+  // Group chat is the round floating button (bottom-right); support is the headset in the header.
+  const chat = page.getByRole('link', { name: 'Chat', exact: true });
+  await expect(chat).toBeVisible();
+  const box = (await chat.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.x + box.width).toBeGreaterThan(vp.width - 40);
+  expect(box.y).toBeGreaterThan(vp.height / 2);
+  await expect(page.locator('header').first().getByRole('link', { name: 'Support', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Support' }).last().click();
   await expect(page).toHaveURL(/\/chat\/support$/);
   await expect(page.getByLabel('Message', { exact: true })).toBeInViewport();
@@ -51,7 +58,7 @@ test('the signed-in header fits common phone widths, even with a large balance',
   for (const width of [360, 375, 412]) {
     await page.setViewportSize({ width, height: 800 });
     const header = page.locator('header').first();
-    for (const name of ['BetProStar home', 'Deposit', 'Balance $12,345.67', 'Chat', 'Notifications', 'My account']) {
+    for (const name of ['BetProStar home', 'Deposit', 'Balance $12,345.67', 'Support', 'Notifications', 'My account']) {
       const el = header.getByRole('link', { name, exact: true }).first();
       const box = (await el.boundingBox())!;
       expect(box, `${name} at ${width}px`).not.toBeNull();
