@@ -20,6 +20,7 @@ const placeSchema = z.object({
   stake: z.number().positive().max(1_000_000).multipleOf(0.01),
   acceptHigherOdds: z.boolean().default(true),
   clientRequestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  freeBetId: z.number().int().positive().optional(),
 });
 
 const listSchema = z.object({
@@ -52,6 +53,7 @@ export class TicketsController {
       stakeCents: Math.round(v.stake * 100),
       acceptHigherOdds: v.acceptHigherOdds,
       clientRequestId: v.clientRequestId,
+      freeBetId: v.freeBetId,
     });
   }
 

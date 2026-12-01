@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, HttpException, HttpStatus, Inje
 import {
   alias,
   and,
+  freeBets,
   lt,
   or,
   competitions,
@@ -19,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { combinedOddsMilli, evaluateTicket, formatUsd, potentialPayoutAfterCommission, settleSelection, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -31,6 +32,8 @@ export interface PlaceTicketInput {
   /** Accept automatically if a price has gone UP since the player added it. */
   acceptHigherOdds: boolean;
   clientRequestId: string;
+  /** Use this free bet as the stake (stakeCents must equal its amount). */
+  freeBetId?: number;
 }
 
 class OddsChanged extends HttpException {
@@ -141,8 +144,8 @@ export class BettingService {
     if (ids.length === 0) throw new BadRequestException({ message: 'Add at least one selection', reason: 'empty_slip' });
     if (ids.length > L.maxSelections) throw new BadRequestException({ message: `At most ${L.maxSelections} selections per ticket`, reason: 'too_many_selections' });
     if (new Set(ids).size !== ids.length) throw new BadRequestException({ message: 'The same selection appears twice', reason: 'duplicate_selection' });
-    if (input.stakeCents < L.minStakeCents) throw new BadRequestException({ message: `The minimum stake is ${formatUsd(L.minStakeCents)}`, reason: 'stake_too_low' });
-    if (input.stakeCents > L.maxStakeCents) throw new BadRequestException({ message: `The maximum stake is ${formatUsd(L.maxStakeCents)}`, reason: 'stake_too_high' });
+    if (!input.freeBetId && input.stakeCents < L.minStakeCents) throw new BadRequestException({ message: `The minimum stake is ${formatUsd(L.minStakeCents)}`, reason: 'stake_too_low' });
+    if (!input.freeBetId && input.stakeCents > L.maxStakeCents) throw new BadRequestException({ message: `The maximum stake is ${formatUsd(L.maxStakeCents)}`, reason: 'stake_too_high' });
 
     // Same request sent twice (double tap / retry): return the ticket that was already placed.
     const [existing] = await this.db
@@ -161,7 +164,10 @@ export class BettingService {
     }
     const oddsList = legs.map((l) => l.oddsMilli);
     // What the customer would receive: stake + 60% of net winnings (BetPro keeps 40%).
-    const split = potentialPayoutAfterCommission(input.stakeCents, oddsList, this.config.HOUSE_COMMISSION_BP);
+    // Free bets: the stake isn't returned, so only 60% of the net winnings.
+    const split = input.freeBetId
+      ? splitFreeBetWinnings(input.stakeCents, payoutCents(input.stakeCents, oddsList), this.config.HOUSE_COMMISSION_BP)
+      : potentialPayoutAfterCommission(input.stakeCents, oddsList, this.config.HOUSE_COMMISSION_BP);
     const potential = split.payoutCents;
     if (potential > L.maxPayoutCents) {
       throw new BadRequestException({
@@ -172,6 +178,21 @@ export class BettingService {
     }
 
     const ticketId = await this.db.transaction(async (tx) => {
+      // Free bet: lock it and check it is this player's, unused, unexpired, the right amount and
+      // that the ticket meets its minimum odds. It is consumed in the same transaction.
+      if (input.freeBetId) {
+        const [fb] = await tx.select().from(freeBets).where(eq(freeBets.id, input.freeBetId)).for('update');
+        const problem = !fb || fb.userId !== userId
+          ? 'This free bet is not available'
+          : fb.status !== 'available' || fb.expiresAt <= new Date()
+            ? 'This free bet has already been used or has expired'
+            : fb.amountCents !== input.stakeCents
+              ? `This free bet must be used in full (${formatUsd(fb.amountCents)})`
+              : combinedOddsMilli(oddsList) < fb.minOddsMilli
+                ? `This free bet needs total odds of at least ${(fb.minOddsMilli / 1000).toFixed(2)}`
+                : null;
+        if (problem) throw new BadRequestException({ message: problem, reason: 'free_bet_invalid' });
+      }
       const [t] = await tx
         .insert(tickets)
         .values({
@@ -181,6 +202,7 @@ export class BettingService {
           potentialPayoutCents: potential,
           potentialGrossCents: split.grossCents,
           clientRequestId: input.clientRequestId,
+          freeBetId: input.freeBetId ?? null,
         })
         .returning({ id: tickets.id });
       await tx.insert(ticketSelections).values(
@@ -195,6 +217,10 @@ export class BettingService {
           selectionName: l.row.label === '1' ? l.row.homeName : l.row.label === '2' ? l.row.awayName : l.row.selectionName,
         })),
       );
+      if (input.freeBetId) {
+        await tx.update(freeBets).set({ status: 'used', usedTicketId: t!.id, usedAt: new Date() }).where(eq(freeBets.id, input.freeBetId));
+        return t!.id; // no money leaves the wallet
+      }
       // Stake leaves the player's wallet in the same database transaction: no ticket without payment.
       const playerAcc = await this.wallet.playerAccountId(userId, tx);
       const house = await this.wallet.systemAccountId('house', tx);
@@ -210,7 +236,8 @@ export class BettingService {
       return t!.id;
     });
 
-    await this.commission.onTicketPlaced({ customerId: userId, ticketId: String(ticketId), stakeCents: input.stakeCents });
+    // Agent commission is paid on real-money stakes only, not on free bets.
+    if (!input.freeBetId) await this.commission.onTicketPlaced({ customerId: userId, ticketId: String(ticketId), stakeCents: input.stakeCents });
     this.logger.log(`Ticket #${ticketId} placed by user ${userId}: ${input.stakeCents}c on ${legs.length} selection(s)`);
     return this.ticket(userId, ticketId);
   }
@@ -292,7 +319,9 @@ export class BettingService {
         // A leg was voided (e.g. postponed) but others are still running: drop it from the
         // accumulator and recalculate the remaining odds and potential payout.
         const live = legs.filter((l) => l.result !== 'void').map((l) => l.oddsMilli);
-        const split = potentialPayoutAfterCommission(t.stakeCents, live, this.config.HOUSE_COMMISSION_BP);
+        const split = t.freeBetId
+          ? splitFreeBetWinnings(t.stakeCents, payoutCents(t.stakeCents, live), this.config.HOUSE_COMMISSION_BP)
+          : potentialPayoutAfterCommission(t.stakeCents, live, this.config.HOUSE_COMMISSION_BP);
         await tx
           .update(tickets)
           .set({ totalOddsMilli: combinedOddsMilli(live), potentialPayoutCents: split.payoutCents, potentialGrossCents: split.grossCents })
@@ -302,8 +331,17 @@ export class BettingService {
 
       // Winning tickets: BetPro keeps 40% of NET winnings; the stake is never touched.
       // Lost and void tickets pay no commission.
-      const split = outcome.status === 'won' ? splitWinnings(t.stakeCents, outcome.payoutCents, this.config.HOUSE_COMMISSION_BP) : null;
-      const paid = split ? split.payoutCents : outcome.payoutCents;
+      const isFree = t.freeBetId !== null;
+      const split =
+        outcome.status === 'won'
+          ? isFree
+            ? splitFreeBetWinnings(t.stakeCents, outcome.payoutCents, this.config.HOUSE_COMMISSION_BP)
+            : splitWinnings(t.stakeCents, outcome.payoutCents, this.config.HOUSE_COMMISSION_BP)
+          : null;
+      // Void free-bet ticket: nothing is paid; the free bet is given back instead (below).
+      const paid = split ? split.payoutCents : isFree ? 0 : outcome.payoutCents;
+      // Money credited before the commission entry: gross for cash tickets, net winnings for free bets.
+      const credited = split ? (isFree ? split.netWinningsCents : split.grossCents) : paid;
       const wonLegs = legs.filter((l) => l.result === 'won').map((l) => l.oddsMilli);
 
       await tx
@@ -321,17 +359,25 @@ export class BettingService {
       if (opts.forceVoid) {
         await tx.update(ticketSelections).set({ result: 'void', settledAt: new Date() }).where(and(eq(ticketSelections.ticketId, ticketId), eq(ticketSelections.result, 'pending')));
       }
-      if (outcome.payoutCents > 0) {
+      if (isFree && outcome.status === 'void' && t.freeBetId) {
+        // Free bet returned if it hasn't expired in the meantime.
+        const [fb] = await tx.select({ expiresAt: freeBets.expiresAt }).from(freeBets).where(eq(freeBets.id, t.freeBetId));
+        await tx
+          .update(freeBets)
+          .set({ status: fb && fb.expiresAt > new Date() ? 'available' : 'expired', usedTicketId: null, usedAt: null })
+          .where(eq(freeBets.id, t.freeBetId));
+      }
+      if (credited > 0) {
         const playerAcc = await this.wallet.playerAccountId(t.userId, tx);
         const house = await this.wallet.systemAccountId('house', tx);
         // Each movement has a unique reference per ticket, so it can never be posted twice.
         await this.wallet.post(tx, {
           kind: outcome.status === 'void' ? 'refund' : 'payout',
           reference: `${outcome.status === 'void' ? 'refund' : 'payout'}:ticket:${ticketId}`,
-          description: outcome.status === 'void' ? `Refund for void ticket #${ticketId}` : `Winnings from ticket #${ticketId}`,
+          description: outcome.status === 'void' ? `Refund for void ticket #${ticketId}` : `Winnings from ${isFree ? 'free bet ' : ''}ticket #${ticketId}`,
           legs: [
-            { accountId: house, amountCents: -outcome.payoutCents },
-            { accountId: playerAcc, amountCents: outcome.payoutCents },
+            { accountId: house, amountCents: -credited },
+            { accountId: playerAcc, amountCents: credited },
           ],
         });
         if (split && split.commissionCents > 0) {
@@ -450,6 +496,7 @@ export class BettingService {
     totalOddsMilli: tickets.totalOddsMilli,
     potentialPayoutCents: tickets.potentialPayoutCents,
     potentialGrossCents: tickets.potentialGrossCents,
+    freeBetId: tickets.freeBetId,
     status: tickets.status,
     payoutCents: tickets.payoutCents,
     grossPayoutCents: tickets.grossPayoutCents,

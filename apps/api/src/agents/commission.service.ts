@@ -97,6 +97,7 @@ export class CommissionService {
         total: sql<number>`coalesce(sum(${agentCommissions.amountCents}), 0)::bigint`,
         firstDeposit: sql<number>`coalesce(sum(${agentCommissions.amountCents}) filter (where ${agentCommissions.kind} = 'first_deposit'), 0)::bigint`,
         tickets: sql<number>`coalesce(sum(${agentCommissions.amountCents}) filter (where ${agentCommissions.kind} = 'ticket_stake'), 0)::bigint`,
+        competitions: sql<number>`coalesce(sum(${agentCommissions.amountCents}) filter (where ${agentCommissions.kind} = 'competition_bonus'), 0)::bigint`,
       })
       .from(agentCommissions)
       .where(
@@ -107,6 +108,6 @@ export class CommissionService {
           to ? sql`${agentCommissions.createdAt} < ${to.toISOString()}` : undefined,
         ),
       );
-    return { total: Number(row!.total), firstDeposit: Number(row!.firstDeposit), tickets: Number(row!.tickets) };
+    return { total: Number(row!.total), firstDeposit: Number(row!.firstDeposit), tickets: Number(row!.tickets), competitions: Number(row!.competitions) };
   }
 }

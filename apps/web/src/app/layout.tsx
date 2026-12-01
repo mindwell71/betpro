@@ -4,7 +4,7 @@ import { Header } from '@/components/header';
 import { BottomNav } from '@/components/bottom-nav';
 import { DesktopSidebar } from '@/components/desktop-sidebar';
 import { Footer } from '@/components/footer';
-import { BetSlipProvider } from '@/components/bet-slip/context';
+import { BetSlipProvider, type FreeBet } from '@/components/bet-slip/context';
 import { BetSlipPanel, BetSlipSheet } from '@/components/bet-slip/bet-slip';
 import { getSports } from '@/lib/api';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
@@ -32,12 +32,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const token = player ? await getToken() : undefined;
   const wallet = token ? await apiCall<{ balanceCents: number }>('/wallet', { token }) : null;
   const balanceCents = wallet?.ok ? wallet.data.balanceCents : null;
+  const freeBets = token ? await apiCall<{ data: FreeBet[] }>('/free-bets', { token }) : null;
   const sportList = sports.ok ? sports.data : [];
 
   return (
     <html lang="en">
       <body>
-        <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined}>
+        <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
           <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
             <DesktopSidebar sports={sportList} />

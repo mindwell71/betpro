@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bigFridayReward,
+  bigFridayRulesSchema,
+  cashbackAmount,
+  cashbackRulesSchema,
+  competitionTiersSchema,
+  depositBonus,
+  depositRulesSchema,
+  describePromotion,
+  reachedTiers,
+  splitFreeBetWinnings,
+} from './promotions';
+
+const deposit = depositRulesSchema.parse({ reward: 'cash', firstDepositOnly: true, percentBp: 10_000, maxBonusCents: 2000, minDepositCents: 500 });
+const cashback = cashbackRulesSchema.parse({ reward: 'free_bet', period: 'weekly', percentBp: 1000, minLossCents: 1000, maxCashbackCents: 5000 });
+const friday = bigFridayRulesSchema.parse({ reward: 'free_bet', minStakeCents: 2000, mode: 'fixed', amountCents: 500, maxRewardCents: 500 });
+
+describe('deposit bonus', () => {
+  it('100% up to $20 on the first deposit (min $5)', () => {
+    expect(depositBonus(deposit, 1000, true)).toBe(1000);
+    expect(depositBonus(deposit, 5000, true)).toBe(2000); // capped
+    expect(depositBonus(deposit, 400, true)).toBe(0); // below minimum
+    expect(depositBonus(deposit, 1000, false)).toBe(0); // not the first deposit
+  });
+});
+
+describe('cashback', () => {
+  it('10% of net losses, min loss $10, max $50', () => {
+    expect(cashbackAmount(cashback, 2500)).toBe(250);
+    expect(cashbackAmount(cashback, 900)).toBe(0);
+    expect(cashbackAmount(cashback, 100_000)).toBe(5000);
+    expect(cashbackAmount(cashback, -500)).toBe(0); // player won overall
+  });
+});
+
+describe('Big Friday', () => {
+  it('fixed reward when the Friday stakes reach the minimum', () => {
+    expect(bigFridayReward(friday, 2000)).toBe(500);
+    expect(bigFridayReward(friday, 1999)).toBe(0);
+  });
+  it('percent mode is capped', () => {
+    const p = bigFridayRulesSchema.parse({ reward: 'cash', minStakeCents: 1000, mode: 'percent', percentBp: 500, maxRewardCents: 300 });
+    expect(bigFridayReward(p, 4000)).toBe(200);
+    expect(bigFridayReward(p, 100_000)).toBe(300);
+  });
+});
+
+describe('free bets', () => {
+  it('a winning free bet pays net winnings minus 40% commission; the stake is not returned', () => {
+    // $5 free bet @ 3.00 → gross $15, net $10, commission $4 → $6 paid
+    expect(splitFreeBetWinnings(500, 1500, 4000)).toEqual({ grossCents: 1500, netWinningsCents: 1000, commissionCents: 400, payoutCents: 600 });
+  });
+});
+
+describe('descriptions', () => {
+  it('explains each promotion in plain words', () => {
+    expect(describePromotion('deposit', deposit)).toBe('100% bonus on your first deposit up to $20.00 (min deposit $5.00), paid to your balance.');
+    expect(describePromotion('cashback', cashback)).toBe('10% of your weekly net losses back, up to $50.00 (min loss $10.00), as a free bet, valid 7 days.');
+    expect(describePromotion('big_friday', friday)).toBe('Stake $20.00 or more on Friday and get $5.00, as a free bet, valid 7 days.');
+  });
+});
+
+describe('agent competition tiers', () => {
+  const tiers = competitionTiersSchema.parse([
+    { target: 10, rewardCents: 1000 },
+    { target: 25, rewardCents: 3000 },
+  ]);
+  it('lists the levels reached', () => {
+    expect(reachedTiers(tiers, 9)).toEqual([]);
+    expect(reachedTiers(tiers, 30).map((t) => t.level)).toEqual([1, 2]);
+  });
+  it('requires increasing targets', () => {
+    expect(competitionTiersSchema.safeParse([{ target: 10, rewardCents: 1 }, { target: 5, rewardCents: 1 }]).success).toBe(false);
+  });
+});

@@ -328,7 +328,7 @@ export const referralClicks = pgTable(
   (t) => [index('referral_clicks_agent_idx').on(t.agentId, t.createdAt)],
 );
 
-export const commissionKind = pgEnum('commission_kind', ['first_deposit', 'ticket_stake']);
+export const commissionKind = pgEnum('commission_kind', ['first_deposit', 'ticket_stake', 'competition_bonus']);
 export const commissionStatus = pgEnum('commission_status', ['earned', 'reversed']);
 
 /**
@@ -343,9 +343,8 @@ export const agentCommissions = pgTable(
     agentId: integer('agent_id')
       .notNull()
       .references(() => agents.id, { onDelete: 'restrict' }),
-    customerId: integer('customer_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'restrict' }),
+    /** The referred customer (null for competition bonuses, which aren't tied to one customer). */
+    customerId: integer('customer_id').references(() => users.id, { onDelete: 'restrict' }),
     kind: commissionKind('kind').notNull(),
     /** The deposit or ticket id this commission comes from. */
     sourceRef: varchar('source_ref', { length: 64 }).notNull(),
@@ -375,7 +374,7 @@ export const agentCommissions = pgTable(
  * cash_in: where staff-recorded deposits come from (and future payment-provider deposits).
  * adjustments: corrections made by staff.
  */
-export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments']);
+export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions']);
 
 export const walletAccounts = pgTable(
   'wallet_accounts',
@@ -396,7 +395,7 @@ export const walletAccounts = pgTable(
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -469,6 +468,8 @@ export const tickets = pgTable(
     voidReason: varchar('void_reason', { length: 200 }),
     /** Random id sent by the bet slip so a double-tap can never place the same ticket twice. */
     clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
+    /** Set when the stake came from a free bet (no money left the wallet; the stake is not returned on a win). */
+    freeBetId: integer('free_bet_id'),
   },
   (t) => [
     uniqueIndex('tickets_client_request_uq').on(t.userId, t.clientRequestId),
@@ -530,3 +531,91 @@ export const syncRuns = pgTable(
   },
   (t) => [index('sync_runs_job_idx').on(t.job, t.startedAt)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Promotions & free bets                                              */
+/* ------------------------------------------------------------------ */
+
+export const promotionType = pgEnum('promotion_type', ['deposit', 'cashback', 'big_friday']);
+
+/** A promotion configured by staff. `rules` is validated per type by the API. */
+export const promotions = pgTable('promotions', {
+  id: serial('id').primaryKey(),
+  type: promotionType('type').notNull(),
+  name: varchar('name', { length: 80 }).notNull(),
+  description: varchar('description', { length: 300 }),
+  active: boolean('active').notNull().default(false),
+  rules: jsonb('rules').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  ...timestamps,
+});
+
+export const freeBetStatus = pgEnum('free_bet_status', ['available', 'used', 'expired', 'cancelled']);
+
+export const freeBets = pgTable(
+  'free_bets',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** Minimum combined odds of the ticket it can be used on, × 1000. */
+    minOddsMilli: integer('min_odds_milli').notNull().default(1000),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    status: freeBetStatus('status').notNull().default('available'),
+    /** e.g. "Big Friday", "Cashback", "Given by staff: welcome gift". */
+    source: varchar('source', { length: 120 }).notNull(),
+    usedTicketId: bigint('used_ticket_id', { mode: 'number' }),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [index('free_bets_user_idx').on(t.userId, t.status), check('free_bets_amount_pos', sql`${t.amountCents} > 0`)],
+);
+
+/**
+ * Every reward a promotion paid. `reference` is unique, so the same deposit, cashback period or
+ * Friday can never reward a player twice.
+ */
+export const promotionGrants = pgTable(
+  'promotion_grants',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    promotionId: integer('promotion_id').references(() => promotions.id, { onDelete: 'restrict' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    reference: varchar('reference', { length: 120 }).notNull().unique(),
+    rewardType: varchar('reward_type', { length: 10 }).notNull(), // 'cash' | 'free_bet'
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** What the reward was calculated from (deposit, net loss, Friday stakes), in cents. */
+    baseAmountCents: bigint('base_amount_cents', { mode: 'number' }).notNull(),
+    freeBetId: integer('free_bet_id').references(() => freeBets.id, { onDelete: 'set null' }),
+    note: varchar('note', { length: 200 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('promotion_grants_promo_idx').on(t.promotionId, t.createdAt), index('promotion_grants_user_idx').on(t.userId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Agent competitions                                                  */
+/* ------------------------------------------------------------------ */
+
+export const competitionMetric = pgEnum('competition_metric', ['signups', 'first_deposits', 'deposit_volume', 'stake_volume']);
+
+export const agentCompetitions = pgTable('agent_competitions', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 80 }).notNull(),
+  description: varchar('description', { length: 300 }),
+  metric: competitionMetric('metric').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  active: boolean('active').notNull().default(true),
+  /** [{ target, rewardCents }] sorted by target. Counts for signups/first_deposits, cents for volumes. */
+  tiers: jsonb('tiers').notNull(),
+  createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  ...timestamps,
+});

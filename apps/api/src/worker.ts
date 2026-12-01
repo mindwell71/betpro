@@ -14,6 +14,8 @@ import { AppModule } from './app.module';
 import { loadConfig } from './config';
 import { BettingService } from './betting/betting.service';
 import { SportsSyncService, type SyncJob } from './sports-data/sports-sync.service';
+import { PromotionsService } from './promotions/promotions.service';
+import { CompetitionsService } from './agents/competitions.service';
 
 const LOCK_KEY = 728_431_901; // arbitrary constant identifying the BetPro sync worker
 
@@ -25,6 +27,8 @@ async function main() {
   const db = app.get<DbHandle>(DB);
   const sync = app.get(SportsSyncService);
   const betting = app.get(BettingService);
+  const promos = app.get(PromotionsService);
+  const comps = app.get(CompetitionsService);
 
   const reserved = await db.sql.reserve();
   const [row] = await reserved<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
@@ -38,7 +42,10 @@ async function main() {
 
   // Intervals come from the 75,000-requests/day budget (docs/SPORTS_DATA.md); the budget planner
   // additionally pauses any job that gets ahead of its share before the 02:00 CAT reset.
-  const jobs: { name: SyncJob | 'settle'; seconds: number; firstAfter: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions'; seconds: number; firstAfter: number; run: () => Promise<unknown> }[] = [
+    // Cashback, Big Friday, free-bet expiry, and agent competition levels.
+    { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },
+    { name: 'competitions', seconds: 600, firstAfter: 120, run: () => comps.evaluateAll() },
     { name: 'fixtures', seconds: config.SYNC_FIXTURES_MINUTES * 60, firstAfter: 0, run: () => sync.syncFixtures() },
     { name: 'odds_near', seconds: config.SYNC_ODDS_NEAR_MINUTES * 60, firstAfter: 20, run: () => sync.syncOddsNear() },
     { name: 'odds_far', seconds: config.SYNC_ODDS_FAR_MINUTES * 60, firstAfter: 60, run: () => sync.syncOddsFar() },

@@ -171,3 +171,138 @@ export async function changePasswordAction(_prev: PasswordState, form: FormData)
     return { error: 'Could not change the password' };
   }
 }
+
+/* ---------------- promotions, free bets, agent competitions ---------------- */
+
+const cents = (form: FormData, k: string) => Math.round(Number(form.get(k) ?? 0) * 100);
+const bp = (form: FormData, k: string) => Math.round(Number(form.get(k) ?? 0) * 100);
+const isoOrNull = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+export async function createPromotionAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const type = String(form.get('type'));
+  if (!['deposit', 'cashback', 'big_friday'].includes(type)) return { error: 'Choose a promotion type' };
+  const reward = form.get('reward') === 'free_bet' ? 'free_bet' : 'cash';
+  const base = {
+    reward,
+    freeBetMinOddsMilli: Math.max(1000, Math.round(Number(form.get('freeBetMinOdds') || 1) * 1000)),
+    freeBetExpiryDays: Math.max(1, Math.round(Number(form.get('freeBetExpiryDays') || 7))),
+  };
+  const rules =
+    type === 'deposit'
+      ? { ...base, firstDepositOnly: form.get('firstDepositOnly') === 'on', percentBp: bp(form, 'percent'), maxBonusCents: cents(form, 'maxUsd'), minDepositCents: cents(form, 'minUsd') }
+      : type === 'cashback'
+        ? { ...base, period: form.get('period') === 'daily' ? 'daily' : 'weekly', percentBp: bp(form, 'percent'), minLossCents: cents(form, 'minUsd'), maxCashbackCents: cents(form, 'maxUsd') }
+        : {
+            ...base,
+            minStakeCents: cents(form, 'minUsd'),
+            mode: form.get('mode') === 'percent' ? 'percent' : 'fixed',
+            amountCents: cents(form, 'amountUsd'),
+            percentBp: bp(form, 'percent'),
+            maxRewardCents: form.get('mode') === 'percent' ? cents(form, 'maxUsd') : cents(form, 'amountUsd'),
+          };
+  try {
+    await apiRequest('/promotions', {
+      method: 'POST',
+      body: {
+        type,
+        name: String(form.get('name') ?? '').slice(0, 80),
+        description: String(form.get('description') ?? '').slice(0, 300) || undefined,
+        rules,
+        active: form.get('active') === 'on',
+        startsAt: isoOrNull(form.get('startsAt')),
+        endsAt: isoOrNull(form.get('endsAt')),
+      },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not create the promotion') };
+  }
+  revalidatePath('/promotions');
+  return { ok: 'Promotion saved.' };
+}
+
+export async function setPromotionActive(promotionId: number, active: boolean) {
+  await apiRequest(`/promotions/${id(promotionId)}`, { method: 'PATCH', body: { active: Boolean(active) } });
+  revalidatePath('/promotions');
+}
+
+export async function runPromotionsAction(): Promise<void> {
+  try {
+    await apiRequest('/promotions/run', { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/promotions');
+}
+
+export async function grantFreeBetAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    const r = await apiRequest<{ granted: boolean }>('/free-bets', {
+      method: 'POST',
+      body: {
+        phone: String(form.get('phone') ?? '').slice(0, 40),
+        amountUsd: Math.round(Number(form.get('amountUsd')) * 100) / 100,
+        minOdds: Number(form.get('minOdds') || 1),
+        expiryDays: Math.round(Number(form.get('expiryDays') || 7)),
+        note: String(form.get('note') ?? '').slice(0, 150),
+        requestId: String(form.get('requestId') ?? '').slice(0, 64),
+      },
+    });
+    revalidatePath('/free-bets');
+    return { ok: r.granted ? 'Free bet given.' : 'Already given.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not give the free bet') };
+  }
+}
+
+export async function cancelFreeBet(freeBetId: number) {
+  await apiRequest(`/free-bets/${id(freeBetId)}/cancel`, { method: 'POST' });
+  revalidatePath('/free-bets');
+}
+
+export async function createCompetitionAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const metric = String(form.get('metric'));
+  const money = metric === 'deposit_volume' || metric === 'stake_volume';
+  const tiers = [];
+  for (let i = 1; i <= 5; i++) {
+    const t = String(form.get(`target${i}`) ?? '').trim();
+    const r = String(form.get(`reward${i}`) ?? '').trim();
+    if (!t && !r) continue;
+    tiers.push({ target: money ? Math.round(Number(t) * 100) : Math.round(Number(t)), rewardCents: Math.round(Number(r) * 100) });
+  }
+  if (tiers.length === 0) return { error: 'Add at least one target level' };
+  const startsAt = isoOrNull(form.get('startsAt'));
+  const endsAt = isoOrNull(form.get('endsAt'));
+  if (!startsAt || !endsAt) return { error: 'Choose the start and end' };
+  try {
+    await apiRequest('/agent-competitions', {
+      method: 'POST',
+      body: { name: String(form.get('name') ?? '').slice(0, 80), description: String(form.get('description') ?? '').slice(0, 300) || undefined, metric, startsAt, endsAt, tiers },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not create the competition') };
+  }
+  revalidatePath('/agent-competitions');
+  return { ok: 'Competition created.' };
+}
+
+export async function setCompetitionRunning(competitionId: number, active: boolean) {
+  await apiRequest(`/agent-competitions/${id(competitionId)}`, { method: 'PATCH', body: { active: Boolean(active) } });
+  revalidatePath('/agent-competitions');
+}
+
+export async function evaluateCompetitionsAction(): Promise<void> {
+  try {
+    await apiRequest('/agent-competitions/evaluate', { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/agent-competitions', 'layout');
+}

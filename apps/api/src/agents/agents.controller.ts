@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
+import { COMPETITION_METRICS, describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
@@ -8,6 +8,7 @@ import { AuditService } from '../admin/audit.service';
 import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
 import type { PlayerIdentity } from '../auth/players.service';
 import { AgentsService } from './agents.service';
+import { CompetitionsService } from './competitions.service';
 
 export const referralCode = z.string().trim().regex(/^[A-Za-z0-9]{3,20}$/, 'Codes use 3–20 letters and numbers');
 
@@ -136,5 +137,78 @@ export class AdminAgentsController {
     });
     await this.audit.record({ adminId: admin.id, action: 'agent.update', entity: 'agent', entityId: id, details: v, ip });
     return row;
+  }
+}
+
+/* ---------------- agent competitions ---------------- */
+
+@Controller({ path: 'agent/competitions', version: '1' })
+@UseGuards(PlayerGuard)
+export class AgentCompetitionsController {
+  constructor(
+    @Inject(AgentsService) private readonly agents: AgentsService,
+    @Inject(CompetitionsService) private readonly comps: CompetitionsService,
+  ) {}
+
+  @Get()
+  async mine(@CurrentPlayer() p: PlayerIdentity) {
+    const a = await this.agents.requireAgent(p.id);
+    return { data: await this.comps.forAgent(a.id) };
+  }
+}
+
+const competitionSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).optional(),
+  metric: z.enum(COMPETITION_METRICS),
+  startsAt: z.string().datetime({ offset: true }).transform((v) => new Date(v)),
+  endsAt: z.string().datetime({ offset: true }).transform((v) => new Date(v)),
+  tiers: z.array(z.object({ target: z.number(), rewardCents: z.number() })),
+});
+
+@Controller('admin/agent-competitions')
+@UseGuards(AdminGuard)
+export class AdminCompetitionsController {
+  constructor(
+    @Inject(CompetitionsService) private readonly comps: CompetitionsService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  @Get()
+  async list() {
+    return { data: await this.comps.list() };
+  }
+
+  @Get(':id')
+  leaderboard(@Param('id', ParseIntPipe) id: number) {
+    return this.comps.leaderboard(id);
+  }
+
+  @Post()
+  @Roles('owner', 'admin')
+  async create(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(competitionSchema, body);
+    const row = await this.comps.create(v, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'competition.create', entity: 'competition', entityId: row.id, details: { name: row.name, metric: row.metric, tiers: row.tiers }, ip });
+    return row;
+  }
+
+  @Patch(':id')
+  @Roles('owner', 'admin')
+  async update(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const { active } = parse(z.object({ active: z.boolean() }), body);
+    const row = await this.comps.setActive(id, active);
+    await this.audit.record({ adminId: admin.id, action: 'competition.update', entity: 'competition', entityId: id, details: { active }, ip });
+    return row;
+  }
+
+  /** Check progress and pay reached levels now (the worker also does this every 10 minutes). */
+  @Post('evaluate')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async evaluate(@CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.comps.evaluateAll();
+    await this.audit.record({ adminId: admin.id, action: 'competition.evaluate', details: r, ip });
+    return r;
   }
 }

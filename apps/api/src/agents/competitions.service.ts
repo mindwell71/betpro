@@ -1,0 +1,186 @@
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { agentCommissions, agentCompetitions, agents, and, desc, eq, sql, type DbHandle } from '@betpro/db';
+import { competitionTiersSchema, reachedTiers, type CompetitionMetric, type CompetitionTier } from '@betpro/shared';
+import { DB } from '../db/db.module';
+
+/**
+ * Agent competitions: within a date range, agents are measured on one metric; reaching a target
+ * level adds that level's bonus to the agent's commission (once per level, enforced by the
+ * unique (kind, source_ref) index on agent_commissions).
+ */
+@Injectable()
+export class CompetitionsService {
+  private readonly logger = new Logger('Competitions');
+
+  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+
+  private get db() {
+    return this.handle.db;
+  }
+
+  parseTiers(tiers: unknown): CompetitionTier[] {
+    const r = competitionTiersSchema.safeParse(tiers);
+    if (!r.success) throw new BadRequestException({ message: r.error.issues[0]?.message ?? 'Invalid target levels', reason: 'invalid_tiers' });
+    return r.data;
+  }
+
+  async create(input: { name: string; description?: string; metric: CompetitionMetric; startsAt: Date; endsAt: Date; tiers: unknown }, adminId: number) {
+    if (input.endsAt <= input.startsAt) throw new BadRequestException({ message: 'The end must be after the start', reason: 'invalid_dates' });
+    const [row] = await this.db
+      .insert(agentCompetitions)
+      .values({ name: input.name, description: input.description ?? null, metric: input.metric, startsAt: input.startsAt, endsAt: input.endsAt, tiers: this.parseTiers(input.tiers), createdByAdminId: adminId })
+      .returning();
+    return row!;
+  }
+
+  async setActive(id: number, active: boolean) {
+    const [row] = await this.db.update(agentCompetitions).set({ active }).where(eq(agentCompetitions.id, id)).returning();
+    if (!row) throw new NotFoundException('Competition not found');
+    return row;
+  }
+
+  async list() {
+    const rows = await this.db
+      .select({
+        id: agentCompetitions.id,
+        name: agentCompetitions.name,
+        description: agentCompetitions.description,
+        metric: agentCompetitions.metric,
+        startsAt: agentCompetitions.startsAt,
+        endsAt: agentCompetitions.endsAt,
+        active: agentCompetitions.active,
+        tiers: agentCompetitions.tiers,
+        bonusesPaid: sql<number>`(select count(*)::int from agent_commissions c where c.kind = 'competition_bonus' and c.source_ref like 'competition:' || "agent_competitions"."id" || ':%')`,
+        bonusCents: sql<number>`(select coalesce(sum(c.amount_cents), 0)::bigint from agent_commissions c where c.kind = 'competition_bonus' and c.status = 'earned' and c.source_ref like 'competition:' || "agent_competitions"."id" || ':%')`,
+      })
+      .from(agentCompetitions)
+      .orderBy(desc(agentCompetitions.startsAt));
+    return rows.map((r) => ({ ...r, bonusCents: Number(r.bonusCents), startsAt: r.startsAt.toISOString(), endsAt: r.endsAt.toISOString() }));
+  }
+
+  /** Progress of every active agent in a competition, best first. */
+  async progress(competitionId: number): Promise<{ agentId: number; displayName: string; progress: number }[]> {
+    const [c] = await this.db.select().from(agentCompetitions).where(eq(agentCompetitions.id, competitionId));
+    if (!c) throw new NotFoundException('Competition not found');
+    const from = c.startsAt.toISOString();
+    const to = new Date(Math.min(c.endsAt.getTime(), Date.now())).toISOString();
+    const metricSql = {
+      // Customers referred by the agent who verified their phone during the competition.
+      signups: sql`(select count(*) from users u where u.referred_by_agent_id = a.id and u.phone_verified_at >= ${from} and u.phone_verified_at < ${to})`,
+      // Referred customers whose very first deposit fell inside the competition.
+      first_deposits: sql`(select count(*) from users u where u.referred_by_agent_id = a.id and (
+          select min(t.created_at) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = u.id and t.kind = 'deposit' and e.amount_cents > 0
+        ) >= ${from} and (
+          select min(t.created_at) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = u.id and t.kind = 'deposit' and e.amount_cents > 0
+        ) < ${to})`,
+      deposit_volume: sql`(select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id join users u on u.id = w.user_id
+          where u.referred_by_agent_id = a.id and t.kind = 'deposit' and e.amount_cents > 0 and t.created_at >= ${from} and t.created_at < ${to})`,
+      // Real-money stakes only (no free bets), excluding voided tickets.
+      stake_volume: sql`(select coalesce(sum(k.stake_cents), 0) from tickets k join users u on u.id = k.user_id
+          where u.referred_by_agent_id = a.id and k.free_bet_id is null and k.status <> 'void' and k.placed_at >= ${from} and k.placed_at < ${to})`,
+    }[c.metric];
+    const rows = await this.db.execute<{ id: number; display_name: string; progress: string }>(
+      sql`select a.id, a.display_name, ${metricSql} as progress from agents a where a.status = 'active' order by progress desc, a.id`,
+    );
+    return rows.map((r) => ({ agentId: Number(r.id), displayName: r.display_name, progress: Number(r.progress) }));
+  }
+
+  /** Pays every level reached in running competitions (and finishes ones that just ended). */
+  async evaluateAll(now: Date = new Date()) {
+    const comps = await this.db
+      .select()
+      .from(agentCompetitions)
+      .where(and(eq(agentCompetitions.active, true), sql`${agentCompetitions.startsAt} <= ${now.toISOString()}`, sql`${agentCompetitions.endsAt} > ${new Date(now.getTime() - 86_400_000).toISOString()}`));
+    let paid = 0;
+    for (const c of comps) {
+      const tiers = c.tiers as CompetitionTier[];
+      for (const p of await this.progress(c.id)) {
+        for (const t of reachedTiers(tiers, p.progress)) {
+          const rows = await this.db
+            .insert(agentCommissions)
+            .values({
+              agentId: p.agentId,
+              customerId: null,
+              kind: 'competition_bonus',
+              sourceRef: `competition:${c.id}:agent:${p.agentId}:level:${t.level}`,
+              baseAmountCents: p.progress,
+              rateBp: 0,
+              capCents: 0,
+              amountCents: t.rewardCents,
+            })
+            .onConflictDoNothing()
+            .returning({ id: agentCommissions.id });
+          if (rows.length) {
+            paid++;
+            this.logger.log(`Agent ${p.agentId} reached level ${t.level} in competition ${c.id}: +${t.rewardCents}c`);
+          }
+        }
+      }
+    }
+    return { competitions: comps.length, bonusesPaid: paid };
+  }
+
+  /** Competitions shown to an agent: running and recently ended, with their own standing. */
+  async forAgent(agentId: number) {
+    const comps = await this.db
+      .select()
+      .from(agentCompetitions)
+      .where(and(eq(agentCompetitions.active, true), sql`${agentCompetitions.endsAt} > now() - interval '14 days'`))
+      .orderBy(agentCompetitions.endsAt);
+    const out = [];
+    for (const c of comps) {
+      const tiers = c.tiers as CompetitionTier[];
+      const board = c.startsAt <= new Date() ? await this.progress(c.id) : [];
+      const meIdx = board.findIndex((b) => b.agentId === agentId);
+      const mine = meIdx >= 0 ? board[meIdx]!.progress : 0;
+      const earned = await this.db
+        .select({ amount: agentCommissions.amountCents, ref: agentCommissions.sourceRef })
+        .from(agentCommissions)
+        .where(and(eq(agentCommissions.agentId, agentId), eq(agentCommissions.kind, 'competition_bonus'), sql`${agentCommissions.sourceRef} like ${`competition:${c.id}:%`}`));
+      out.push({
+        id: c.id,
+        name: c.name,
+        description: c.description,
+        metric: c.metric,
+        startsAt: c.startsAt.toISOString(),
+        endsAt: c.endsAt.toISOString(),
+        status: c.startsAt > new Date() ? 'upcoming' : c.endsAt <= new Date() ? 'ended' : 'running',
+        tiers: tiers.map((t, i) => ({ ...t, level: i + 1, reached: mine >= t.target })),
+        myProgress: mine,
+        myRank: meIdx >= 0 ? meIdx + 1 : null,
+        agents: board.length,
+        earnedCents: earned.reduce((a, e) => a + Number(e.amount), 0),
+        // Other agents stay anonymous: only positions and their numbers are shown.
+        leaderboard: board.slice(0, 10).map((b, i) => ({ rank: i + 1, progress: b.progress, isMe: b.agentId === agentId })),
+      });
+    }
+    return out;
+  }
+
+  async leaderboard(competitionId: number) {
+    const [c] = await this.db.select().from(agentCompetitions).where(eq(agentCompetitions.id, competitionId));
+    if (!c) throw new NotFoundException('Competition not found');
+    const board = await this.progress(competitionId);
+    const earned = await this.db
+      .select({ agentId: agentCommissions.agentId, amount: sql<number>`sum(${agentCommissions.amountCents})::bigint`, levels: sql<number>`count(*)::int` })
+      .from(agentCommissions)
+      .where(and(eq(agentCommissions.kind, 'competition_bonus'), sql`${agentCommissions.sourceRef} like ${`competition:${competitionId}:%`}`))
+      .groupBy(agentCommissions.agentId);
+    const byAgent = new Map(earned.map((e) => [e.agentId, e]));
+    const agentRows = await this.db.select({ id: agents.id, code: agents.code }).from(agents);
+    const codes = new Map(agentRows.map((a) => [a.id, a.code]));
+    return {
+      competition: { ...c, startsAt: c.startsAt.toISOString(), endsAt: c.endsAt.toISOString() },
+      data: board.map((b, i) => ({
+        rank: i + 1,
+        ...b,
+        code: codes.get(b.agentId),
+        levelsReached: byAgent.get(b.agentId)?.levels ?? 0,
+        bonusCents: Number(byAgent.get(b.agentId)?.amount ?? 0),
+      })),
+    };
+  }
+}

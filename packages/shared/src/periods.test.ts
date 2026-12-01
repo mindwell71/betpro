@@ -47,3 +47,23 @@ describe('zonedMidnight handles daylight saving time', () => {
   it('London in summer is UTC+1', () => expect(zonedMidnight(2026, 7, 1, 'Europe/London').toISOString()).toBe('2026-06-30T23:00:00.000Z'));
   it('London in winter is UTC+0', () => expect(zonedMidnight(2026, 1, 15, 'Europe/London').toISOString()).toBe('2026-01-15T00:00:00.000Z'));
 });
+
+import { lastCompletedDay, lastCompletedFriday, lastCompletedWeek } from './periods';
+
+describe('completed periods (Africa/Harare)', () => {
+  // Tuesday 1 Dec 2026, 10:00 CAT
+  const now = new Date('2026-12-01T08:00:00Z');
+  it('yesterday', () => expect(lastCompletedDay('Africa/Harare', now)).toMatchObject({ key: '2026-11-30', from: new Date('2026-11-29T22:00:00Z') }));
+  it('last full Monday–Sunday week', () => {
+    const w = lastCompletedWeek('Africa/Harare', now);
+    expect(w.key).toBe('2026-11-23');
+    expect(w.to.toISOString()).toBe('2026-11-29T22:00:00.000Z'); // Monday 30 Nov 00:00 CAT
+  });
+  it('last finished Friday', () => {
+    expect(lastCompletedFriday('Africa/Harare', now).key).toBe('2026-11-27');
+    // On a Friday, the previous Friday (today isn't over yet)
+    expect(lastCompletedFriday('Africa/Harare', new Date('2026-12-04T12:00:00Z')).key).toBe('2026-11-27');
+    // Just after midnight Saturday CAT, Friday is complete
+    expect(lastCompletedFriday('Africa/Harare', new Date('2026-12-04T22:30:00Z')).key).toBe('2026-12-04');
+  });
+});

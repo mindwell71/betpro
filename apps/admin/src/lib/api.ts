@@ -99,3 +99,28 @@ export interface AdminAgent {
   firstDepositRateBp: number; firstDepositCapCents: number; ticketStakeRateBp: number; ticketCapCents: number;
   createdAt: string; phone: string; clicks: number; signups: number; commissionCents: number;
 }
+
+export type PromotionType = 'deposit' | 'cashback' | 'big_friday';
+export interface AdminPromotion {
+  id: number; type: PromotionType; name: string; description: string | null; active: boolean; rules: Record<string, unknown>;
+  startsAt: string | null; endsAt: string | null; createdAt: string; grants: number; grantedCents: number; summary: string;
+}
+export interface PromotionGrant {
+  id: number; promotionId: number | null; promotionName: string | null; userId: number; playerName: string | null; phone: string;
+  rewardType: 'cash' | 'free_bet'; amountCents: number; baseAmountCents: number | null; reference: string; note: string | null; createdAt: string;
+}
+export type FreeBetStatus = 'available' | 'used' | 'expired' | 'cancelled';
+export interface AdminFreeBet {
+  id: number; userId: number; playerName: string | null; phone: string; amountCents: number; minOdds: number;
+  expiresAt: string; status: FreeBetStatus; source: string; usedTicketId: number | null; createdAt: string;
+}
+export interface FreeBetsPage extends Paged<AdminFreeBet> { summary: Partial<Record<FreeBetStatus, { count: number; amountCents: number }>> }
+export type CompetitionMetric = 'signups' | 'first_deposits' | 'deposit_volume' | 'stake_volume';
+export interface AgentCompetition {
+  id: number; name: string; description: string | null; metric: CompetitionMetric; startsAt: string; endsAt: string; active: boolean;
+  tiers: { target: number; rewardCents: number }[]; bonusesPaid: number; bonusCents: number;
+}
+export interface CompetitionBoard {
+  competition: AgentCompetition;
+  data: { rank: number; agentId: number; displayName: string; progress: number; code: string; levelsReached: number; bonusCents: number }[];
+}

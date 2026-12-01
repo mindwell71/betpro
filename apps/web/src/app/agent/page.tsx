@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Banknote, ChevronRight, MousePointerClick, Percent, Ticket, Trophy, UserPlus, Wallet } from 'lucide-react';
 import { formatUsd, PERIOD_LABELS } from '@betpro/shared';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { AgentCompetitions, type AgentCompetitionView } from '@/components/agent/competitions';
 import { periodQuery, readPeriod, type AgentProfile, type AgentStats, type CustomersPage, type Metric } from '@/lib/agent';
 import { PeriodPicker } from '@/components/agent/period-picker';
 import { CopyLink } from '@/components/agent/copy-link';
@@ -37,10 +38,11 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
   const page = Math.max(1, Number(sp.page) || 1);
 
   const needsDates = period.period === 'custom' && (!period.from || !period.to);
-  const [profile, stats, customers] = await Promise.all([
+  const [profile, stats, customers, comps] = await Promise.all([
     apiCall<AgentProfile>('/agent', { token }),
     needsDates ? null : apiCall<AgentStats>(`/agent/stats?${periodQuery(period)}`, { token }),
     needsDates ? null : apiCall<CustomersPage>(`/agent/customers?${periodQuery(period, { page: String(page), pageSize: '20' })}`, { token }),
+    apiCall<{ data: AgentCompetitionView[] }>('/agent/competitions', { token }),
   ]);
   if (!profile.ok) redirect('/account');
 
@@ -97,6 +99,7 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
           {s.commission.available && (
             <p className="text-xs text-muted">
               Commission: {money(s.commissionFirstDeposit.value)} from first deposits · {money(s.commissionTickets.value)} from tickets
+              {s.commissionCompetitions.value > 0 && <> · {money(s.commissionCompetitions.value)} from competitions</>}
             </p>
           )}
           {s.unverifiedSignups.value > 0 && (
@@ -104,6 +107,8 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
           )}
         </>
       )}
+
+      {comps.ok && <AgentCompetitions items={comps.data.data} />}
 
       {customers?.ok && (
         <section className="overflow-hidden rounded-2xl border border-line bg-white">

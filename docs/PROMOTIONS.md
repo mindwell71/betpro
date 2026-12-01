@@ -1,0 +1,32 @@
+# Promotions, free bets and agent competitions
+
+All three are managed in the admin panel. Every reward is paid **once**: the database refuses a
+second payment for the same deposit, period or level, so re-running a job never pays twice.
+
+## Promotions (admin → Promotions)
+
+| Type | When it pays | Rules |
+| --- | --- | --- |
+| Deposit bonus | Immediately when staff record a deposit | % of the deposit, maximum bonus, minimum deposit, first deposit only (optional) |
+| Cashback | Daily (next day) or weekly (Monday, for Mon–Sun) | % of **net losses** (real-money stakes − what was paid back), minimum loss, maximum |
+| Big Friday | Saturday, for the Friday that just ended | Minimum Friday stakes; fixed amount, or % of Friday stakes up to a maximum |
+
+- Every promotion pays either **cash** (to the balance, from the `promotions` system account) or a **free bet**.
+- Days and weeks follow `REPORTS_TIMEZONE` (Africa/Harare).
+- The worker runs cashback, Big Friday and free-bet expiry every 10 minutes. **Run now** does the same immediately.
+- Free-bet stakes never count towards cashback or Big Friday.
+
+## Free bets (admin → Free bets)
+
+- A free bet is a stake paid by BetPro. It must be used in full on one ticket, with total odds at or above its minimum, before it expires.
+- **If it wins**, the player receives the net winnings (gross − stake) less the 40% company commission. The stake is not paid.
+- **If the ticket is voided**, the free bet becomes available again, or expired if its date has passed.
+- Free-bet tickets earn agents no commission.
+- Staff can give one to any player by phone number, and cancel an unused one.
+
+## Agent competitions (admin → Agent competitions)
+
+- Each competition measures agents on one of four metrics between a start and an end: new sign-ups, customers making a first deposit, customer deposits ($) or customer stakes ($, real money only).
+- Up to 5 levels, each with a target and a bonus.
+- When an agent reaches a level, the bonus is added to their commission as a `competition_bonus` (checked every 10 minutes, or with **Check now**).
+- Agents see their progress, the next target and an anonymous leaderboard on their dashboard. Staff see names on the standings page.

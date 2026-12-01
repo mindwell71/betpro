@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { z } from 'zod';
 import { eq, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
@@ -54,6 +55,7 @@ export class AdminWalletController {
     @Inject(CommissionService) private readonly commission: CommissionService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(DB) private readonly handle: DbHandle,
+    @Inject(ModuleRef) private readonly moduleRef: ModuleRef,
   ) {}
 
   private async requirePlayer(id: number) {
@@ -103,6 +105,9 @@ export class AdminWalletController {
     if (!duplicate) {
       if (v.type === 'deposit') {
         await this.commission.onDeposit({ customerId: id, depositId: reference, amountCents, isFirstDeposit: firstDeposit });
+        // Deposit promotions (resolved lazily: the promotions module depends on the wallet module).
+        const { PromotionsService } = await import('../promotions/promotions.service');
+        await this.moduleRef.get(PromotionsService, { strict: false }).onDeposit({ userId: id, depositRef: reference, amountCents, isFirstDeposit: firstDeposit });
       }
       await this.audit.record({ adminId: admin.id, action: `wallet.${v.type}`, entity: 'player', entityId: id, details: { amountCents, note: v.note }, ip });
     }

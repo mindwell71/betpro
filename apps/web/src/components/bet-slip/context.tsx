@@ -62,7 +62,16 @@ interface BetSlipValue {
   signedIn: boolean;
   balanceCents: number | null;
   limits: BetLimits;
+  freeBets: FreeBet[];
   updateOdds: (changes: { selectionId: number; odds: number | null }[]) => void;
+}
+
+export interface FreeBet {
+  id: number;
+  amountCents: number;
+  minOdds: number;
+  expiresAt: string;
+  source: string;
 }
 
 export interface BetLimits {
@@ -97,11 +106,13 @@ export function BetSlipProvider({
   signedIn = false,
   balanceCents = null,
   limits = DEFAULT_LIMITS,
+  freeBets = [],
 }: {
   children: React.ReactNode;
   signedIn?: boolean;
   balanceCents?: number | null;
   limits?: BetLimits;
+  freeBets?: FreeBet[];
 }) {
   const [selections, dispatch] = useReducer(slipReducer, []);
   const [open, setOpen] = useState(false);
@@ -145,9 +156,10 @@ export function BetSlipProvider({
       signedIn,
       balanceCents,
       limits,
+      freeBets,
       updateOdds,
     }),
-    [selections, toggle, remove, clear, open, signedIn, balanceCents, limits, updateOdds],
+    [selections, toggle, remove, clear, open, signedIn, balanceCents, limits, freeBets, updateOdds],
   );
 
   return <BetSlipContext.Provider value={value}>{children}</BetSlipContext.Provider>;

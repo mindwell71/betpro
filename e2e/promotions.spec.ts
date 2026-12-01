@@ -1,0 +1,100 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers, users } from '@betpro/db';
+import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
+import { clearFixtures, insertSampleFixtures, withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+const PHONE = '+263771239500';
+const LOCAL = '0771239500';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Promotions flow covered on desktop');
+
+const cleanPromos = () =>
+  withDb(async (h) => {
+    await h.sql`truncate promotion_grants, promotions, agent_competitions restart identity cascade`;
+    await h.sql`delete from free_bets`;
+  });
+
+test.beforeAll(async () => {
+  await clearFixtures();
+  await insertSampleFixtures();
+  await cleanPromos();
+  await withDb(async (h) => {
+    await h.sql`delete from users where phone = ${PHONE}`;
+    await h.sql`delete from admin_users where email = 'promo@betpro.test'`;
+    await h.db.insert(users).values({ phone: PHONE, countryCode: 'ZW', fullName: 'Tendai Promo', passwordHash: await hashPassword('promopass1', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() });
+    await h.db.insert(adminUsers).values({ email: 'promo@betpro.test', passwordHash: await hashPassword('promo-pass-123'), role: 'admin' });
+  });
+});
+// Leave no active promotion behind for the other test files.
+test.afterAll(cleanPromos);
+
+async function adminLogin(page: Page) {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('promo@betpro.test');
+  await page.getByLabel('Password').fill('promo-pass-123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+test('staff create a deposit bonus and give a free bet', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Promotions' }).first().click();
+  await page.getByLabel('Name (players see it)').fill('Welcome bonus');
+  await page.getByRole('button', { name: 'Create promotion' }).click();
+  await expect(page.getByRole('status')).toContainText('Promotion saved');
+  const row = page.getByRole('row', { name: /Welcome bonus/ });
+  await expect(row).toContainText('100% bonus on your first deposit up to $20.00');
+  await expect(row).toContainText('Active');
+
+  await page.getByRole('link', { name: 'Free bets' }).first().click();
+  await page.getByLabel('Player phone').fill(LOCAL);
+  await page.getByLabel('Amount $').fill('5');
+  await page.getByLabel('Reason').fill('Welcome gift');
+  await page.getByRole('button', { name: 'Give free bet' }).click();
+  await expect(page.getByRole('status')).toContainText('Free bet given');
+  await expect(page.getByRole('row', { name: /Tendai Promo/ })).toContainText('$5.00');
+});
+
+test('the player sees promotions and bets with the free bet without paying', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill(LOCAL);
+  await page.getByLabel('Password', { exact: true }).fill('promopass1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible();
+
+  await page.goto('/promotions');
+  await expect(page.getByRole('heading', { name: 'Welcome bonus' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Your free bets' })).toContainText('$5.00');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByRole('combobox').selectOption({ label: '$5.00 (odds 1.50+)' });
+  await expect(slip).toContainText('$3.90'); // gross 11.50 − stake 5 = 6.50 winnings, minus 40% → 3.90
+  await slip.getByRole('button', { name: 'Place free bet $5.00' }).click();
+  await expect(slip.getByRole('status')).toContainText('Bet placed!');
+  await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible();
+
+  await page.goto('/promotions');
+  await expect(page.getByRole('region', { name: 'Your free bets' })).toHaveCount(0);
+});
+
+test('staff create an agent competition and see its standings', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Agent competitions' }).click();
+  await page.getByLabel('Name (agents see it)').fill('December push');
+  await page.getByLabel('Starts').fill('2026-12-01T00:00');
+  await page.getByLabel('Ends').fill('2026-12-31T23:59');
+  for (const [i, [t, r]] of [['5', '10'], ['10', '25'], ['20', '60']].entries()) {
+    await page.locator(`input[name="target${i + 1}"]`).fill(t!);
+    await page.locator(`input[name="reward${i + 1}"]`).fill(r!);
+  }
+  await page.getByRole('button', { name: 'Create competition' }).click();
+  await expect(page.getByRole('status')).toContainText('Competition created');
+  const row = page.getByRole('row', { name: /December push/ });
+  await expect(row).toContainText('L3: 20 → $60.00');
+  await row.getByRole('link', { name: 'December push' }).click();
+  await expect(page.getByRole('heading', { name: 'December push' })).toBeVisible();
+});

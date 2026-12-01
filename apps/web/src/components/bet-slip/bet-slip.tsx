@@ -3,15 +3,17 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
-import { CheckCircle2, ReceiptText, Trash2, X } from 'lucide-react';
-import { accumulatorOdds, formatOdds, formatUsd, potentialPayoutAfterCommission, toOddsMilli } from '@betpro/shared';
+import { CheckCircle2, Gift, ReceiptText, Trash2, X } from 'lucide-react';
+import { accumulatorOdds, formatOdds, formatUsd, payoutCents, potentialPayoutAfterCommission, splitFreeBetWinnings, toOddsMilli } from '@betpro/shared';
 import { placeBetAction } from '@/app/bets/actions';
 import { useBetSlip } from './context';
 
 const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 function SlipBody({ onClose }: { onClose?: () => void }) {
-  const { selections, remove, clear, signedIn, balanceCents, limits, updateOdds } = useBetSlip();
+  const { selections, remove, clear, signedIn, balanceCents, limits, freeBets, updateOdds } = useBetSlip();
+  const [freeBetId, setFreeBetId] = useState<number | null>(null);
+  const freeBet = freeBets.find((f) => f.id === freeBetId) ?? null;
   const router = useRouter();
   const [stake, setStake] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -21,25 +23,34 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const [requestId, setRequestId] = useState(newRequestId);
 
   const totalOdds = accumulatorOdds(selections.map((s) => s.odds));
-  const stakeCents = Math.round(Number(stake) * 100);
+  // A free bet's stake is the free bet itself, used in full.
+  const stakeCents = freeBet ? freeBet.amountCents : Math.round(Number(stake) * 100);
   const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
   // Stake + 60% of net winnings: BetPro keeps 40% of net winnings on winning tickets.
-  const returns = validStake && selections.length ? potentialPayoutAfterCommission(stakeCents, selections.map((s) => toOddsMilli(s.odds)), limits.houseCommissionBp).payoutCents : 0;
+  const legsMilli = selections.map((s) => toOddsMilli(s.odds));
+  // A free bet pays its winnings only (not the stake), less the same commission.
+  const returns = !validStake || !selections.length
+    ? 0
+    : freeBet
+      ? splitFreeBetWinnings(stakeCents, payoutCents(stakeCents, legsMilli), limits.houseCommissionBp).payoutCents
+      : potentialPayoutAfterCommission(stakeCents, legsMilli, limits.houseCommissionBp).payoutCents;
 
   let problem: string | null = null;
   if (validStake && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
   else if (stakeCents > limits.maxStakeCents) problem = `Maximum stake is ${formatUsd(limits.maxStakeCents)}`;
   else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
-  else if (balanceCents !== null && validStake && stakeCents > balanceCents) problem = 'Your balance is too low for this stake';
+  else if (freeBet && totalOdds < freeBet.minOdds) problem = `This free bet needs total odds of at least ${formatOdds(freeBet.minOdds)}`;
+  else if (!freeBet && balanceCents !== null && validStake && stakeCents > balanceCents) problem = 'Your balance is too low for this stake';
 
   const placeBet = () => {
     setError(null);
     start(async () => {
-      const r = await placeBetAction({ selections: selections.map((s) => ({ selectionId: s.selectionId, odds: s.odds })), stake: stakeCents / 100, clientRequestId: requestId });
+      const r = await placeBetAction({ selections: selections.map((s) => ({ selectionId: s.selectionId, odds: s.odds })), stake: stakeCents / 100, clientRequestId: requestId, freeBetId: freeBet?.id });
       if (r.ok) {
         setPlaced({ ticketId: r.ticketId, stakeCents: r.stakeCents, potentialPayoutCents: r.potentialPayoutCents });
         clear();
         setStake('');
+        setFreeBetId(null);
         setRequestId(newRequestId());
         router.refresh(); // updates the balance in the header
         return;
@@ -116,6 +127,25 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
               <span className="text-muted">{selections.length > 1 ? `Multiple (${selections.length} legs)` : 'Single'} · Total odds</span>
               <span className="font-bold tabular-nums">{formatOdds(totalOdds)}</span>
             </div>
+            {signedIn && freeBets.length > 0 && (
+              <label className="flex items-center gap-2 rounded-xl border border-go-600/30 bg-go-600/5 px-3 py-2 text-sm">
+                <Gift className="size-4 shrink-0 text-go-700" aria-hidden />
+                <span className="font-semibold">Free bet</span>
+                <select
+                  value={freeBetId ?? ''}
+                  onChange={(e) => setFreeBetId(e.target.value ? Number(e.target.value) : null)}
+                  className="ml-auto min-w-0 rounded-lg border border-line bg-white px-2 py-1 text-sm"
+                >
+                  <option value="">Don’t use</option>
+                  {freeBets.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {formatUsd(f.amountCents)}{f.minOdds > 1 ? ` (odds ${formatOdds(f.minOdds)}+)` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!freeBet && (
             <label className="block">
               <span className="flex justify-between text-sm font-semibold">
                 Stake ($)
@@ -129,11 +159,16 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-lg font-semibold tabular-nums outline-none focus:border-brand-500"
               />
             </label>
+            )}
             <div className="flex justify-between">
               <span className="text-muted">Potential win</span>
               <span className="text-lg font-bold tabular-nums">{formatUsd(returns)}</span>
             </div>
-            <p className="-mt-2 text-[11px] text-muted">Includes your stake. BetPro keeps {limits.houseCommissionBp / 100}% of net winnings on winning tickets.</p>
+            <p className="-mt-2 text-[11px] text-muted">
+              {freeBet
+                ? `Free bet stake ${formatUsd(freeBet.amountCents)} is not paid back; you win the winnings. BetPro keeps ${limits.houseCommissionBp / 100}% of net winnings.`
+                : `Includes your stake. BetPro keeps ${limits.houseCommissionBp / 100}% of net winnings on winning tickets.`}
+            </p>
             {problem && <p className="text-sm text-amber-700">{problem}</p>}
             {signedIn ? (
               <button
@@ -141,7 +176,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 disabled={pending || !validStake || problem !== null}
                 className="block w-full rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {pending ? 'Placing…' : validStake ? `Place bet ${formatUsd(stakeCents)}` : 'Place bet'}
+                {pending ? 'Placing…' : freeBet ? `Place free bet ${formatUsd(stakeCents)}` : validStake ? `Place bet ${formatUsd(stakeCents)}` : 'Place bet'}
               </button>
             ) : (
               <Link href="/login" onClick={onClose} className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700">

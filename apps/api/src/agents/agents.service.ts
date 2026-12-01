@@ -129,6 +129,7 @@ export class AgentsService {
       commission: { value: inPeriod.total, available: moneyLive },
       commissionFirstDeposit: { value: inPeriod.firstDeposit, available: FEATURES.deposits },
       commissionTickets: { value: inPeriod.tickets, available: FEATURES.betting },
+      commissionCompetitions: { value: inPeriod.competitions, available: true },
       // Payouts arrive with the wallet; until then the balance is all commission earned so far.
       balance: { value: allTime.total, available: moneyLive },
       ticketsPlayed: { value: Number(money!.played), available: FEATURES.betting },

@@ -1,0 +1,243 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { lastCompletedFriday } from '@betpro/shared';
+import { createApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { MemorySender, SMS_SENDER } from '../src/sms/sms';
+import { hashPassword } from '../src/common/password';
+import { BettingService } from '../src/betting/betting.service';
+import { WalletService } from '../src/wallet/wallet.service';
+import { PromotionsService } from '../src/promotions/promotions.service';
+import { CompetitionsService } from '../src/agents/competitions.service';
+
+const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
+let app: NestFastifyApplication;
+let handle: DbHandle;
+let sms: MemorySender;
+let adminToken: string;
+let betting: BettingService;
+let wallet: WalletService;
+let promos: PromotionsService;
+let comps: CompetitionsService;
+let seq = 0;
+
+const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: string; body?: unknown } = {}) =>
+  app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
+const rid = () => `req-${Date.now()}-${++seq}`;
+
+async function player(phone: string, referralCode?: string) {
+  await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } });
+  const code = /(\d{6})/.exec(sms.outbox.at(-1)!.text)![1];
+  const token = (await req('POST', '/api/v1/auth/verify-phone', { body: { phone, code } })).json().token as string;
+  return { token, id: (await req('GET', '/api/v1/me', { token })).json().id as number };
+}
+const deposit = (userId: number, usd: number) =>
+  req('POST', `/api/admin/players/${userId}/wallet`, { token: adminToken, body: { type: 'deposit', amountUsd: usd, note: 'cash', requestId: rid() } });
+const promo = (body: unknown) => req('POST', '/api/admin/promotions', { token: adminToken, body });
+
+async function match(name = 'A', odds = '3.000') {
+  const db = handle.db;
+  let [sport] = await db.select().from(sports);
+  if (!sport) [sport] = await db.insert(sports).values({ slug: 'football', name: 'Football', icon: 'football' }).returning();
+  const [c] = await db.insert(competitions).values({ sportId: sport!.id, name: 'League' }).returning();
+  const [h, a] = await db.insert(teams).values([{ sportId: sport!.id, name: `${name} H` }, { sportId: sport!.id, name: `${name} A` }]).returning();
+  const [e] = await db.insert(events).values({ sportId: sport!.id, competitionId: c!.id, homeTeamId: h!.id, awayTeamId: a!.id, startsAt: new Date(Date.now() + 86_400_000) }).returning();
+  const [m] = await db.insert(markets).values({ eventId: e!.id, key: '1x2', name: 'Match result', isMain: true }).returning();
+  const [home] = await db.insert(selections).values({ marketId: m!.id, label: '1', name: 'Home', odds }).returning();
+  return { eventId: e!.id, home: home! };
+}
+const finish = async (eventId: number, h: number, a: number) => {
+  await handle.sql`update events set status = 'finished', regulation_home_score = ${h}, regulation_away_score = ${a} where id = ${eventId}`;
+  await betting.settlePending();
+};
+
+beforeAll(async () => {
+  handle = createDb(TEST_DB, { max: 3 });
+  await runMigrations(handle.db);
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', SMS_PROVIDER: 'memory', SMS_MAX_PER_IP_PER_HOUR: '100000' }));
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  sms = app.get(SMS_SENDER);
+  betting = app.get(BettingService);
+  wallet = app.get(WalletService);
+  promos = app.get(PromotionsService);
+  comps = app.get(CompetitionsService);
+});
+afterAll(async () => {
+  await app?.close();
+  await handle?.close();
+});
+beforeEach(async () => {
+  await handle.sql`truncate agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts,
+    agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
+    selections, markets, events, teams, competitions, sports restart identity cascade`;
+  sms.outbox.length = 0;
+  await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
+  adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
+});
+
+describe('deposit bonus', () => {
+  it('pays 100% up to $20 in cash on the first deposit only, once', async () => {
+    const res = await promo({ type: 'deposit', name: 'Welcome', active: true, rules: { reward: 'cash', firstDepositOnly: true, percentBp: 10000, maxBonusCents: 2000, minDepositCents: 500 } });
+    expect(res.statusCode).toBe(201);
+    const p = await player('+263771200001');
+    await deposit(p.id, 15); // +$15 bonus
+    await deposit(p.id, 15); // not first → nothing
+    expect(await wallet.balanceCents(p.id)).toBe(4500);
+    const list = (await req('GET', '/api/admin/promotions', { token: adminToken })).json().data[0];
+    expect(list).toMatchObject({ grants: 1, grantedCents: 1500, summary: '100% bonus on your first deposit up to $20.00 (min deposit $5.00), paid to your balance.' });
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('can pay as a free bet; inactive promotions pay nothing', async () => {
+    await promo({ type: 'deposit', name: 'Reload', active: true, rules: { reward: 'free_bet', firstDepositOnly: false, percentBp: 5000, maxBonusCents: 1000, freeBetMinOddsMilli: 1500, freeBetExpiryDays: 3 } });
+    await promo({ type: 'deposit', name: 'Off', active: false, rules: { reward: 'cash', firstDepositOnly: false, percentBp: 10000, maxBonusCents: 99999 } });
+    const p = await player('+263771200001');
+    await deposit(p.id, 10);
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    const fbs = (await req('GET', '/api/v1/free-bets', { token: p.token })).json().data;
+    expect(fbs).toEqual([expect.objectContaining({ amountCents: 500, minOdds: 1.5 })]);
+  });
+
+  it('rejects invalid settings', async () => {
+    expect((await promo({ type: 'deposit', name: 'Bad', rules: { reward: 'cash', percentBp: 0, maxBonusCents: 1 } })).statusCode).toBe(400);
+  });
+});
+
+describe('free bets', () => {
+  async function withFreeBet(amountUsd = 5, minOdds = 1) {
+    const p = await player('+263771200001');
+    const g = await req('POST', '/api/admin/free-bets', { token: adminToken, body: { phone: '+263771200001', amountUsd, minOdds, expiryDays: 7, note: 'welcome gift', requestId: rid() } });
+    expect(g.json()).toMatchObject({ granted: true });
+    return { ...p, freeBetId: g.json().freeBetId as number };
+  }
+
+  it('staff grant a free bet; the player bets with it without touching the balance; a win pays net winnings minus 40%', async () => {
+    const p = await withFreeBet(5);
+    const m = await match();
+    const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId: p.freeBetId, clientRequestId: rid() } });
+    expect(t.statusCode).toBe(201);
+    expect(t.json()).toMatchObject({ freeBetId: p.freeBetId, potentialPayoutCents: 600 }); // gross 15, net 10, 40% → 6
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+    expect((await req('GET', '/api/v1/free-bets', { token: p.token })).json().data).toEqual([]);
+    await finish(m.eventId, 1, 0);
+    expect(await wallet.balanceCents(p.id)).toBe(600);
+    expect((await req('GET', `/api/v1/tickets/${t.json().id}`, { token: p.token })).json()).toMatchObject({ status: 'won', grossPayoutCents: 1500, commissionCents: 400, payoutCents: 600 });
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('a voided free-bet ticket gives the free bet back (no cash refund)', async () => {
+    const p = await withFreeBet(5);
+    const m = await match();
+    const t = (await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId: p.freeBetId, clientRequestId: rid() } })).json();
+    await req('POST', `/api/admin/tickets/${t.id}/void`, { token: adminToken, body: { reason: 'test' } });
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+    expect((await req('GET', '/api/v1/free-bets', { token: p.token })).json().data).toHaveLength(1);
+  });
+
+  it('enforces amount, minimum odds, single use, owner and expiry', async () => {
+    const p = await withFreeBet(5, 4);
+    const m = await match('A', '3.000');
+    const bet = (stake: number, freeBetId = p.freeBetId, token = p.token) =>
+      req('POST', '/api/v1/tickets', { token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake, freeBetId, clientRequestId: rid() } });
+    expect((await bet(3)).json().message).toMatch(/used in full/);
+    expect((await bet(5)).json().message).toMatch(/at least 4.00/);
+    const other = await player('+263771200002');
+    expect((await bet(5, p.freeBetId, other.token)).json().message).toMatch(/not available/);
+    await handle.sql`update free_bets set expires_at = now() - interval '1 minute'`;
+    expect((await promos.runScheduled()).expiredFreeBets).toBe(1);
+  });
+
+  it('free bets do not earn agent commission', async () => {
+    const agentP = await player('+263771200009');
+    const agent = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200009', displayName: 'Agent' } })).json();
+    const c = await player('+263771200001', agent.code);
+    const g = (await req('POST', '/api/admin/free-bets', { token: adminToken, body: { phone: '+263771200001', amountUsd: 5, note: 'gift', requestId: rid() } })).json();
+    const m = await match();
+    await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId: g.freeBetId, clientRequestId: rid() } });
+    expect((await req('GET', '/api/v1/agent/stats?period=today', { token: agentP.token })).json().commissionTickets.value).toBe(0);
+  });
+});
+
+describe('cashback and Big Friday', () => {
+  it('pays weekly cashback on net losses once per week', async () => {
+    await promo({ type: 'cashback', name: 'Weekly cashback', active: true, rules: { reward: 'cash', period: 'weekly', percentBp: 1000, minLossCents: 500, maxCashbackCents: 5000 } });
+    const p = await player('+263771200001');
+    await deposit(p.id, 30);
+    const [a, b] = [await match('A'), await match('B')];
+    await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: a.home.id, odds: 3 }], stake: 20, clientRequestId: rid() } });
+    await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: b.home.id, odds: 3 }], stake: 5, clientRequestId: rid() } });
+    await finish(a.eventId, 0, 1); // lost $20
+    await finish(b.eventId, 2, 0); // won: gross 15, commission 4, paid 11
+    // Move the tickets into last week (Wednesday of the previous Monday–Sunday week).
+    await handle.sql`update tickets set placed_at = date_trunc('week', now() at time zone 'Africa/Harare') at time zone 'Africa/Harare' - interval '5 days'`;
+    const before = await wallet.balanceCents(p.id);
+    expect((await promos.runScheduled()).cashback).toBe(1);
+    expect((await promos.runScheduled()).cashback).toBe(0); // never twice
+    // net loss = 25 staked − 11 paid back = $14 → 10% = $1.40
+    expect((await wallet.balanceCents(p.id)) - before).toBe(140);
+  });
+
+  it('Big Friday rewards players who staked enough on the last Friday', async () => {
+    await promo({ type: 'big_friday', name: 'Big Friday', active: true, rules: { reward: 'free_bet', minStakeCents: 1000, mode: 'fixed', amountCents: 300, maxRewardCents: 300 } });
+    const p = await player('+263771200001');
+    const q = await player('+263771200002');
+    await deposit(p.id, 20);
+    await deposit(q.id, 20);
+    const m = await match();
+    await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 10, clientRequestId: rid() } });
+    await req('POST', '/api/v1/tickets', { token: q.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, clientRequestId: rid() } });
+    // Put both tickets on the most recent finished Friday (noon Harare).
+    const noon = new Date(lastCompletedFriday('Africa/Harare').from.getTime() + 12 * 3_600_000).toISOString();
+    await handle.sql`update tickets set placed_at = ${noon}`;
+    expect((await promos.runScheduled()).bigFriday).toBe(1);
+    expect((await req('GET', '/api/v1/free-bets', { token: p.token })).json().data).toEqual([expect.objectContaining({ amountCents: 300 })]);
+    expect((await req('GET', '/api/v1/free-bets', { token: q.token })).json().data).toEqual([]);
+  });
+});
+
+describe('agent competitions', () => {
+  it('pays each target level once when an agent reaches it, and shows standings', async () => {
+    const aP = await player('+263771200009');
+    const bP = await player('+263771200008');
+    const a = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200009', displayName: 'Agent A' } })).json();
+    await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200008', displayName: 'Agent B' } });
+    const res = await req('POST', '/api/admin/agent-competitions', {
+      token: adminToken,
+      body: {
+        name: 'December sign-ups',
+        metric: 'signups',
+        startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+        endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        tiers: [{ target: 1, rewardCents: 500 }, { target: 2, rewardCents: 1500 }],
+      },
+    });
+    expect(res.statusCode).toBe(201);
+    await player('+263771200001', a.code);
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 1 }); // level 1
+    await player('+263771200002', a.code);
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 1 }); // level 2
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 0 }); // never twice
+
+    const mine = (await req('GET', '/api/v1/agent/competitions', { token: aP.token })).json().data[0];
+    expect(mine).toMatchObject({ myProgress: 2, myRank: 1, earnedCents: 2000, status: 'running' });
+    expect(mine.leaderboard[0]).toEqual({ rank: 1, progress: 2, isMe: true });
+    const stats = (await req('GET', '/api/v1/agent/stats?period=today', { token: aP.token })).json();
+    expect(stats.commissionCompetitions.value).toBe(2000);
+    expect(stats.balance.value).toBe(2000);
+    const other = (await req('GET', '/api/v1/agent/competitions', { token: bP.token })).json().data[0];
+    expect(other).toMatchObject({ myProgress: 0, earnedCents: 0 });
+    expect(JSON.stringify(other)).not.toContain('Agent A'); // other agents stay anonymous
+    const board = (await req('GET', `/api/admin/agent-competitions/${res.json().id}`, { token: adminToken })).json();
+    expect(board.data[0]).toMatchObject({ displayName: 'Agent A', progress: 2, levelsReached: 2, bonusCents: 2000 });
+  });
+
+  it('validates increasing targets', async () => {
+    const r = await req('POST', '/api/admin/agent-competitions', {
+      token: adminToken,
+      body: { name: 'Bad', metric: 'signups', startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 1000).toISOString(), tiers: [{ target: 5, rewardCents: 1 }, { target: 2, rewardCents: 1 }] },
+    });
+    expect(r.statusCode).toBe(400);
+  });
+});

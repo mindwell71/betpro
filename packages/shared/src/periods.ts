@@ -129,3 +129,43 @@ export function resolvePeriod(
     }
   }
 }
+
+/* ---------------- completed periods (for promotions run after a period ends) ---------------- */
+
+export interface CompletedPeriod {
+  from: Date;
+  to: Date;
+  /** Stable id of the period, e.g. "2026-11-30" (day), "2026-11-23" (week starting Monday). */
+  key: string;
+}
+
+function localToday(now: Date, timeZone: string) {
+  const p = zonedParts(now, timeZone);
+  const weekday = new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay(); // 0 = Sunday
+  return { y: p.y, m: p.m, d: p.d, weekday };
+}
+
+function dayRange(day: { y: number; m: number; d: number }, days: number, timeZone: string): CompletedPeriod {
+  const end = addDays(day.y, day.m, day.d, days);
+  return { from: zonedMidnight(day.y, day.m, day.d, timeZone), to: zonedMidnight(end.y, end.m, end.d, timeZone), key: ymd(day.y, day.m, day.d) };
+}
+
+/** Yesterday (local time). */
+export function lastCompletedDay(timeZone: string, now: Date = new Date()): CompletedPeriod {
+  const t = localToday(now, timeZone);
+  return dayRange(addDays(t.y, t.m, t.d, -1), 1, timeZone);
+}
+
+/** The most recent full Monday–Sunday week (local time). */
+export function lastCompletedWeek(timeZone: string, now: Date = new Date()): CompletedPeriod {
+  const t = localToday(now, timeZone);
+  const thisMonday = addDays(t.y, t.m, t.d, -((t.weekday + 6) % 7));
+  return dayRange(addDays(thisMonday.y, thisMonday.m, thisMonday.d, -7), 7, timeZone);
+}
+
+/** The most recent Friday that has fully ended (local time). */
+export function lastCompletedFriday(timeZone: string, now: Date = new Date()): CompletedPeriod {
+  const t = localToday(now, timeZone);
+  const back = (t.weekday - 5 + 7) % 7 || 7;
+  return dayRange(addDays(t.y, t.m, t.d, -back), 1, timeZone);
+}

@@ -1,0 +1,53 @@
+'use client';
+
+import { useActionState, useState } from 'react';
+import { createCompetitionAction, type SimpleState } from '../../actions';
+import { DateTimeField, FormMessages, inputCls } from '@/components/form-bits';
+
+const METRICS = {
+  signups: { label: 'New sign-ups', unit: 'sign-ups' },
+  first_deposits: { label: 'Customers making a first deposit', unit: 'customers' },
+  deposit_volume: { label: 'Customer deposits ($)', unit: '$' },
+  stake_volume: { label: 'Customer stakes ($)', unit: '$' },
+} as const;
+
+export function CompetitionForm({ disabled }: { disabled: boolean }) {
+  const [state, action, pending] = useActionState<SimpleState, FormData>(createCompetitionAction, {});
+  const [metric, setMetric] = useState<keyof typeof METRICS>('signups');
+  const [levels, setLevels] = useState(3);
+  const money = metric === 'deposit_volume' || metric === 'stake_volume';
+  return (
+    <form action={action} key={state.ok ?? 'comp'} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <FormMessages state={state} />
+      <label className="text-sm font-semibold sm:col-span-2">Name (agents see it)<input name="name" required minLength={2} maxLength={80} className={inputCls} /></label>
+      <label className="text-sm font-semibold sm:col-span-2">
+        Agents are measured on
+        <select name="metric" value={metric} onChange={(e) => setMetric(e.target.value as keyof typeof METRICS)} className={inputCls}>
+          {Object.entries(METRICS).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
+        </select>
+      </label>
+      <DateTimeField name="startsAt" label="Starts" required />
+      <DateTimeField name="endsAt" label="Ends" required />
+      <label className="text-sm font-semibold sm:col-span-2">Description (optional)<input name="description" maxLength={300} className={inputCls} /></label>
+      <fieldset className="col-span-full rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm font-semibold">Targets and bonuses (each level is paid once, when reached)</legend>
+        <div className="grid gap-2">
+          {Array.from({ length: levels }, (_, i) => (
+            <div key={i} className="grid grid-cols-[auto_1fr_1fr] items-end gap-2">
+              <span className="pb-2 text-sm font-bold">Level {i + 1}</span>
+              <label className="text-xs font-semibold">Target ({money ? '$' : METRICS[metric].unit})<input name={`target${i + 1}`} type="number" min={money ? 0.01 : 1} step={money ? 0.01 : 1} required className={inputCls} /></label>
+              <label className="text-xs font-semibold">Bonus $<input name={`reward${i + 1}`} type="number" min={0.01} step={0.01} required className={inputCls} /></label>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex gap-2">
+          {levels < 5 && <button type="button" onClick={() => setLevels(levels + 1)} className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold">Add level</button>}
+          {levels > 1 && <button type="button" onClick={() => setLevels(levels - 1)} className="rounded-lg border border-line px-2.5 py-1 text-xs font-semibold">Remove level</button>}
+        </div>
+      </fieldset>
+      <div className="flex items-end lg:col-start-4">
+        <button disabled={disabled || pending} className="w-full rounded-lg bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50">{pending ? 'Creating…' : 'Create competition'}</button>
+      </div>
+    </form>
+  );
+}
