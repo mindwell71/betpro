@@ -80,7 +80,7 @@ export class CodesService {
       .returning({ id: phoneCodes.id });
     this.perIp.add(ip);
 
-    const brand = this.secrets.get('SMS_BRAND') ?? 'BetPro';
+    const brand = this.secrets.get('SMS_BRAND') ?? 'BetProStar';
     const text =
       purpose === 'verify_phone'
         ? `${code} is your ${brand} verification code. It expires in ${CODE_TTL_MINUTES} minutes. Never share it with anyone.`

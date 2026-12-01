@@ -55,7 +55,7 @@ export const renderRules = (text: string, s: BettingSettings) => {
 };
 
 export const DEFAULT_BETTING_RULES = `1. General
-- You must be 18 or older to bet on BetPro.
+- You must be 18 or older to bet on BetProStar.
 - One account per person. Bets are accepted only from verified accounts.
 - A bet is accepted once you see "Bet placed" and it appears in My bets.
 
@@ -66,7 +66,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 3. How winning tickets are paid
 - On a winning ticket you receive your stake back plus {customerShare} of the net winnings (winnings minus stake).
-- BetPro keeps {commission} of the net winnings. Nothing is ever taken from losing tickets or from your stake.
+- BetProStar keeps {commission} of the net winnings. Nothing is ever taken from losing tickets or from your stake.
 - Example: $10 at odds 3.00 returns $30, net winnings $20. You receive $10 + {customerShare} of $20.
 
 4. Settlement
@@ -82,7 +82,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 7. Free bets and promotions
 - A free bet must be used in full on one ticket and meet its minimum odds before it expires.
-- A winning free bet pays the net winnings (less BetPro's {commission}); the free bet stake is not returned.
+- A winning free bet pays the net winnings (less BetProStar's {commission}); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
 
 8. Errors

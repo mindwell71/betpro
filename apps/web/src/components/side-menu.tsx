@@ -42,7 +42,7 @@ export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="-ml-2 grid size-10 place-items-center rounded-lg text-ink hover:bg-surface lg:hidden"
+        className="-ml-1.5 grid size-9 shrink-0 place-items-center rounded-lg text-ink hover:bg-surface sm:-ml-2 sm:size-10 lg:hidden"
         aria-label="Open menu"
         aria-expanded={open}
       >

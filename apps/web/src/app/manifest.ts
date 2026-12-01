@@ -1,11 +1,11 @@
 import type { MetadataRoute } from 'next';
 
-/** Lets players install BetPro on their home screen as an app. */
+/** Lets players install BetProStar on their home screen as an app. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'BetPro',
-    short_name: 'BetPro',
+    name: 'BetProStar',
+    short_name: 'BetProStar',
     description: 'Sports betting, live odds, group chat and support.',
     start_url: '/',
     scope: '/',

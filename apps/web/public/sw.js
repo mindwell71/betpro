@@ -1,4 +1,4 @@
-/* BetPro service worker: shows push notifications and opens the right page when tapped.
+/* BetProStar service worker: shows push notifications and opens the right page when tapped.
    It deliberately does not cache pages, so odds and balances are never stale. */
 'use strict';
 
@@ -14,7 +14,7 @@ self.addEventListener('push', (event) => {
   } catch (e) {
     data = { body: event.data ? event.data.text() : '' };
   }
-  const title = typeof data.title === 'string' && data.title ? data.title.slice(0, 80) : 'BetPro';
+  const title = typeof data.title === 'string' && data.title ? data.title.slice(0, 80) : 'BetProStar';
   const options = {
     body: typeof data.body === 'string' ? data.body.slice(0, 300) : '',
     icon: '/icons/icon-192.png',

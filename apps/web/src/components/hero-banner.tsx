@@ -20,7 +20,7 @@ export function HeroBanner() {
         href="/register"
         className="relative mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-sm font-black italic text-brand-700 shadow-lg hover:bg-brand-50"
       >
-        JOIN BETPRO <ChevronsRight className="size-4" aria-hidden />
+        JOIN BETPROSTAR <ChevronsRight className="size-4" aria-hidden />
       </Link>
     </section>
   );

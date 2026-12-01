@@ -57,7 +57,7 @@ describe('registration with phone + password', () => {
     expect(res.json()).toMatchObject({ phone: E164, maskedPhone: '+254 ••• ••• 678', resendAfter: 60 });
     expect(sms.outbox).toHaveLength(1);
     expect(sms.outbox[0]!.to).toBe(E164);
-    expect(sms.outbox[0]!.text).toMatch(/^\d{6} is your BetPro verification code/);
+    expect(sms.outbox[0]!.text).toMatch(/^\d{6} is your BetProStar verification code/);
     const [u] = await handle.sql`select status, password_hash from users`;
     expect(u!.status).toBe('pending');
     expect(u!.password_hash).toMatch(/^scrypt\$32768\$/);

@@ -91,7 +91,7 @@ export function usePush(onSubscribe: (sub: PushSubscriptionJSON) => Promise<{ ok
   useEffect(() => {
     if (!pushPublicKey) return setState('unavailable');
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-      // iPhones only support web push once BetPro is added to the home screen.
+      // iPhones only support web push once BetProStar is added to the home screen.
       return setState(ios && !standalone ? 'needs-install' : 'unsupported');
     }
     if (Notification.permission === 'denied') return setState('blocked');

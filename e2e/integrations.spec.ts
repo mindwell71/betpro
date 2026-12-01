@@ -77,8 +77,8 @@ test('generating push keys turns on notifications for players straight away', as
   await player.goto('/account');
   // Headless Chrome always reports notification permission as "denied", so the page shows the
   // "blocked" hint instead of the button; either way it no longer says notifications aren't available.
-  const app = player.getByRole('region', { name: 'BetPro app' });
-  await expect(app.getByRole('button', { name: 'Turn on notifications' }).or(app.getByText('Notifications are blocked for BetPro'))).toBeVisible();
+  const app = player.getByRole('region', { name: 'BetProStar app' });
+  await expect(app.getByRole('button', { name: 'Turn on notifications' }).or(app.getByText('Notifications are blocked for BetProStar'))).toBeVisible();
   await expect(app).not.toContainText('available soon');
   expect((await (await player.request.get(`${API}/v1/push/config`)).json()).enabled).toBe(true);
 });

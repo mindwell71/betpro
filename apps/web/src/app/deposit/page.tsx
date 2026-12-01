@@ -9,7 +9,7 @@ export default async function DepositPage() {
   return (
     <InfoPage icon="💳" title="Online deposits are coming soon" cta={{ href: '/wallet', label: 'View my wallet' }}>
       <p>Mobile money and card deposits will be available here once payments are connected.</p>
-      <p>Until then, deposits are recorded for you by BetPro staff.</p>
+      <p>Until then, deposits are recorded for you by BetProStar staff.</p>
     </InfoPage>
   );
 }

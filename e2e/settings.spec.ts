@@ -45,13 +45,13 @@ test('staff change the limits and the rules; players see both right away', async
   await page.goto('/rules');
   await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeVisible();
   await expect(page.locator('article')).toContainText('Minimum stake per ticket: $2.00');
-  await expect(page.locator('article')).toContainText('BetPro keeps 35% of the net winnings');
+  await expect(page.locator('article')).toContainText('BetProStar keeps 35% of the net winnings');
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
   await expect(slip.getByPlaceholder('Min $2.00')).toBeVisible();
-  await expect(slip).toContainText('BetPro keeps 35%');
+  await expect(slip).toContainText('BetProStar keeps 35%');
 });
 
 test('pausing betting shows players a clear message', async ({ page }) => {

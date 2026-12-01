@@ -354,7 +354,7 @@ export class PromotionsService {
       amountCents: input.amountCents,
       baseAmountCents: input.amountCents,
       spec: { reward: 'free_bet', freeBetMinOddsMilli: input.minOddsMilli, freeBetExpiryDays: input.expiryDays },
-      source: `Free bet from BetPro: ${input.note}`,
+      source: `Free bet from BetProStar: ${input.note}`,
       note: input.note,
       adminId,
     });

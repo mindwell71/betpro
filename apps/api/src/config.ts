@@ -67,7 +67,7 @@ const envSchema = z
   LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(20),
 
   /* Betting rules. */
-  /** BetPro's commission on NET winnings of winning tickets, in basis points (4000 = 40%). */
+  /** BetProStar's commission on NET winnings of winning tickets, in basis points (4000 = 40%). */
   HOUSE_COMMISSION_BP: z.coerce.number().int().min(0).max(10_000).default(4000),
   /** A selection whose match hasn't started this many hours after kick-off is voided. */
   POSTPONED_VOID_HOURS: z.coerce.number().min(0.25).max(240).default(2),
@@ -81,7 +81,7 @@ const envSchema = z
   /** log = print codes to the server log (development only); memory = tests only. */
   /** Optional: normally chosen in the admin panel. log = print codes to the server log (development only); memory = tests only. */
   SMS_PROVIDER: z.enum(['africastalking', 'twilio', 'log', 'memory']).optional(),
-  SMS_BRAND: z.string().min(1).max(20).default('BetPro'),
+  SMS_BRAND: z.string().min(1).max(20).default('BetProStar'),
   SMS_MAX_PER_IP_PER_HOUR: z.coerce.number().int().min(1).default(15),
   AT_USERNAME: z.string().optional(),
   AT_API_KEY: z.string().optional(),

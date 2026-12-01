@@ -133,7 +133,7 @@ describe('betting rules', () => {
   it('players read the rules with current values; staff can edit and reset them', async () => {
     let rules = (await req('GET', '/api/v1/rules')).json();
     expect(rules.text).toContain('Minimum stake per ticket: $0.50');
-    expect(rules.text).toContain('BetPro keeps 40%');
+    expect(rules.text).toContain('BetProStar keeps 40%');
     await patch({ minStakeUsd: 2 });
     expect((await req('GET', '/api/v1/rules')).json().text).toContain('Minimum stake per ticket: $2.00');
 

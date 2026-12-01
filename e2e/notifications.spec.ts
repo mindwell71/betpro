@@ -30,7 +30,7 @@ async function playerLogin(page: Page) {
 
 test('the site can be installed as an app', async ({ request }) => {
   const manifest = await (await request.get('/manifest.webmanifest')).json();
-  expect(manifest).toMatchObject({ name: 'BetPro', short_name: 'BetPro', display: 'standalone', start_url: '/' });
+  expect(manifest).toMatchObject({ name: 'BetProStar', short_name: 'BetProStar', display: 'standalone', start_url: '/' });
   expect(manifest.icons.map((i: { sizes: string }) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
   for (const icon of manifest.icons) expect((await request.get(icon.src)).headers()['content-type']).toBe('image/png');
   const sw = await request.get('/sw.js');
@@ -65,7 +65,7 @@ test('players see the unread badge, read the message, and the badge clears', asy
   const list = page.getByRole('list', { name: 'Notifications' });
   await expect(list).toContainText('Weekend special');
   await expect(list).toContainText('Double cashback on all football this weekend.');
-  await expect(page.getByRole('region', { name: 'BetPro app' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'BetProStar app' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible(); // marked read
   await list.getByRole('link', { name: /Weekend special/ }).click();
   await expect(page).toHaveURL(/\/promotions$/);
@@ -73,8 +73,8 @@ test('players see the unread badge, read the message, and the badge clears', asy
 
 test('signed-in players are invited to set up the app; the invitation can be dismissed', async ({ page }) => {
   await playerLogin(page);
-  await expect(page.getByText('Get the BetPro app and notifications')).toBeVisible();
+  await expect(page.getByText('Get the BetProStar app and notifications')).toBeVisible();
   await page.getByRole('button', { name: 'Dismiss' }).click();
   await page.reload();
-  await expect(page.getByText('Get the BetPro app and notifications')).toHaveCount(0);
+  await expect(page.getByText('Get the BetProStar app and notifications')).toHaveCount(0);
 });

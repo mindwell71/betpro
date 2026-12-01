@@ -134,7 +134,7 @@ describe('placing tickets', () => {
     await deposit(p.id, 20);
     const res = await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
     expect(res.statusCode).toBe(201);
-    // $10 @ 2.00 → gross $20, net $10, BetPro 40% = $4 → customer would receive $16
+    // $10 @ 2.00 → gross $20, net $10, BetProStar 40% = $4 → customer would receive $16
     expect(res.json()).toMatchObject({ status: 'open', stakeCents: 1000, totalOdds: 2, potentialGrossCents: 2000, potentialPayoutCents: 1600 });
     expect(res.json().selections[0]).toMatchObject({ eventName: 'A Home vs A Away', selectionName: 'A Home', odds: 2, result: 'pending' });
     expect(await wallet.balanceCents(p.id)).toBe(1000);
@@ -260,7 +260,7 @@ describe('settlement', () => {
     await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 10);
     expect(await finish(m.eventId, 2, 1)).toEqual({ selections: 1, tickets: 1, postponedVoids: 0 });
     const t = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data[0];
-    // gross $20, net winnings $10, BetPro commission $4, customer gets $16 (stake $10 + $6)
+    // gross $20, net winnings $10, BetProStar commission $4, customer gets $16 (stake $10 + $6)
     expect(t).toMatchObject({ status: 'won', grossPayoutCents: 2000, commissionCents: 400, payoutCents: 1600 });
     expect(await wallet.balanceCents(p.id)).toBe(1600);
     // Running settlement again changes nothing.

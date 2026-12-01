@@ -79,7 +79,7 @@ export interface BetLimits {
   maxStakeCents: number;
   maxPayoutCents: number;
   maxSelections: number;
-  /** BetPro's share of net winnings, in basis points (4000 = 40%). */
+  /** BetProStar's share of net winnings, in basis points (4000 = 40%). */
   houseCommissionBp: number;
   /** False while staff have paused betting. */
   bettingEnabled?: boolean;

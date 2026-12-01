@@ -11,13 +11,13 @@ export function AppControls({ signedIn }: { signedIn: boolean }) {
   const btn = 'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold';
   return (
     <section className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-line" aria-labelledby="app-title">
-      <h2 id="app-title" className="font-bold">BetPro app</h2>
+      <h2 id="app-title" className="font-bold">BetProStar app</h2>
       <div>
         {standalone ? (
-          <p className="text-sm text-green-700">✓ You are using the installed BetPro app.</p>
+          <p className="text-sm text-green-700">✓ You are using the installed BetProStar app.</p>
         ) : canInstall ? (
           <button onClick={() => void install()} className={`${btn} bg-brand-600 text-white`}>
-            <Download className="size-4" aria-hidden /> Install BetPro app
+            <Download className="size-4" aria-hidden /> Install BetProStar app
           </button>
         ) : ios ? (
           <p className="text-sm">
@@ -41,16 +41,16 @@ export function AppControls({ signedIn }: { signedIn: boolean }) {
               <BellRing className="size-4" aria-hidden /> Turn on notifications
             </button>
           ) : push.state === 'blocked' ? (
-            <p className="text-sm text-amber-700">Notifications are blocked for BetPro. Allow them in your browser or phone settings, then come back.</p>
+            <p className="text-sm text-amber-700">Notifications are blocked for BetProStar. Allow them in your browser or phone settings, then come back.</p>
           ) : push.state === 'needs-install' ? (
-            <p className="text-sm">On iPhone, add BetPro to your Home Screen first (see above), open it from there, then turn on notifications.</p>
+            <p className="text-sm">On iPhone, add BetProStar to your Home Screen first (see above), open it from there, then turn on notifications.</p>
           ) : push.state === 'unsupported' ? (
             <p className="text-sm text-muted">This browser can’t show notifications. Try Chrome, Edge, Firefox or Safari.</p>
           ) : push.state === 'unavailable' ? (
             <p className="text-sm text-muted">Notifications will be available soon.</p>
           ) : null}
           {push.error && <p role="alert" className="mt-2 text-sm text-red-700">{push.error}</p>}
-          <p className="mt-2 text-xs text-muted">We notify you about wins, deposits, bonuses, messages and news from BetPro.</p>
+          <p className="mt-2 text-xs text-muted">We notify you about wins, deposits, bonuses, messages and news from BetProStar.</p>
         </div>
       )}
     </section>

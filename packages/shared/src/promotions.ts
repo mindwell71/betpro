@@ -100,7 +100,7 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
 
 /**
  * Winning free-bet ticket: the stake was never the player's money, so it is not returned.
- * The player receives the net winnings (gross − stake) minus BetPro's commission on them.
+ * The player receives the net winnings (gross − stake) minus BetProStar's commission on them.
  */
 export function splitFreeBetWinnings(stakeCents: number, grossCents: number, commissionBp: number) {
   const net = Math.max(0, grossCents - stakeCents);

@@ -1,6 +1,6 @@
 # Sports data: API-Football request plan (75,000 requests/day)
 
-BetPro imports fixtures, pre-match odds, live odds, live scores and results from
+BetProStar imports fixtures, pre-match odds, live odds, live scores and results from
 [API-Football v3](https://www.api-football.com/documentation-v3). A separate **worker** process
 (`node dist/worker.js`, compose service `worker`) does all calls; the website never calls
 API-Football directly.

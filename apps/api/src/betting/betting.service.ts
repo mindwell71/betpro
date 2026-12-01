@@ -173,7 +173,7 @@ export class BettingService {
     const oddsList = legs.map((l) => l.oddsMilli);
     // The commission rate is fixed on the ticket now; later changes in the admin panel don't affect it.
     const commissionBp = this.settings.betting.houseCommissionBp;
-    // What the customer would receive: stake + 60% of net winnings (BetPro keeps 40%).
+    // What the customer would receive: stake + 60% of net winnings (BetProStar keeps 40%).
     // Free bets: the stake isn't returned, so only 60% of the net winnings.
     const split = input.freeBetId
       ? splitFreeBetWinnings(input.stakeCents, payoutCents(input.stakeCents, oddsList), commissionBp)
@@ -340,7 +340,7 @@ export class BettingService {
         return null;
       }
 
-      // Winning tickets: BetPro keeps 40% of NET winnings; the stake is never touched.
+      // Winning tickets: BetProStar keeps 40% of NET winnings; the stake is never touched.
       // Lost and void tickets pay no commission.
       const isFree = t.freeBetId !== null;
       const split =
@@ -395,7 +395,7 @@ export class BettingService {
           await this.wallet.post(tx, {
             kind: 'commission',
             reference: `commission:ticket:${ticketId}`,
-            description: `BetPro commission (${t.commissionBp / 100}% of net winnings ${formatUsd(split.netWinningsCents)}) on ticket #${ticketId}`,
+            description: `BetProStar commission (${t.commissionBp / 100}% of net winnings ${formatUsd(split.netWinningsCents)}) on ticket #${ticketId}`,
             legs: [
               { accountId: playerAcc, amountCents: -split.commissionCents },
               { accountId: house, amountCents: split.commissionCents },
@@ -430,7 +430,7 @@ export class BettingService {
     await this.settleTicket(ticketId, { forceVoid: true, voidReason: reason });
   }
 
-  /** BetPro's commission on winning tickets, for the admin "Company commission" page. */
+  /** BetProStar's commission on winning tickets, for the admin "Company commission" page. */
   async houseCommission(from: Date | null, to: Date | null, page: number, pageSize: number) {
     const where = and(
       eq(tickets.status, 'won'),

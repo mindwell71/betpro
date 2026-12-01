@@ -123,7 +123,7 @@ test('support: player sends a question, staff reply from the inbox, the player s
   await admin.getByRole('button', { name: 'Send' }).click();
   await expect(admin.getByRole('log', { name: 'Conversation' })).toContainText('We are checking it now');
   await expect(log(a)).toContainText('We are checking it now. Please send a screenshot.');
-  await expect(log(a)).toContainText('BetPro Support');
+  await expect(log(a)).toContainText('BetProStar Support');
 });
 
 test('moderation: a reported group message is removed for everyone, live', async ({ browser }) => {
@@ -142,6 +142,6 @@ test('moderation: a reported group message is removed for everyone, live', async
   const row = admin.getByRole('row', { name: /Buy my sure-win tips/ });
   await row.getByRole('button', { name: 'Remove message' }).click();
   await expect(admin.getByText('No open reports.')).toBeVisible();
-  await expect(log(a)).toContainText('Message removed by BetPro');
+  await expect(log(a)).toContainText('Message removed by BetProStar');
   await expect(log(a)).not.toContainText('Buy my sure-win tips');
 });

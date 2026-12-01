@@ -63,7 +63,7 @@ export class PlayersService {
     if (!parsed) throw new BadRequestException({ message: 'Enter a valid mobile number', reason: 'invalid_phone' });
     const allowed = this.config.ALLOWED_PHONE_COUNTRIES;
     if (allowed.length > 0 && !allowed.includes(parsed.country)) {
-      throw new BadRequestException({ message: 'BetPro is not available for phone numbers from this country yet', reason: 'country_not_allowed' });
+      throw new BadRequestException({ message: 'BetProStar is not available for phone numbers from this country yet', reason: 'country_not_allowed' });
     }
     return parsed;
   }

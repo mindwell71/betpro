@@ -23,7 +23,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
       {!r.ok ? (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-700">{r.message}</p>
       ) : r.data.data.length === 0 ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No notifications yet. Wins, deposits, bonuses and news from BetPro will appear here.</p>
+        <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No notifications yet. Wins, deposits, bonuses and news from BetProStar will appear here.</p>
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-white ring-1 ring-line" aria-label="Notifications">
           {r.data.data.map((n) => {

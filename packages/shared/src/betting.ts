@@ -90,7 +90,7 @@ export function evaluateTicket(stakeCents: number, legs: readonly { result: 'pen
 
 /* ---------------- company commission on winnings ---------------- */
 
-/** BetPro keeps this share of NET winnings (winnings minus the stake) on winning tickets: 4000 = 40%. */
+/** BetProStar keeps this share of NET winnings (winnings minus the stake) on winning tickets: 4000 = 40%. */
 export const HOUSE_COMMISSION_BP = 4000;
 
 export interface WinningsSplit {
@@ -98,7 +98,7 @@ export interface WinningsSplit {
   grossCents: number;
   /** gross − stake */
   netWinningsCents: number;
-  /** BetPro's share of the net winnings (rounded down, in the customer's favour) */
+  /** BetProStar's share of the net winnings (rounded down, in the customer's favour) */
   commissionCents: number;
   /** What the customer receives: stake + the rest of the net winnings */
   payoutCents: number;

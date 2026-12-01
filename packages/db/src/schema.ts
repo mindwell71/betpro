@@ -459,14 +459,14 @@ export const tickets = pgTable(
     stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
     /** Combined odds × 1000 at placement (e.g. 2.300 × 3.400 = 7820). */
     totalOddsMilli: bigint('total_odds_milli', { mode: 'number' }).notNull(),
-    /** What the customer would receive if it wins, after BetPro's commission on net winnings. */
+    /** What the customer would receive if it wins, after BetProStar's commission on net winnings. */
     potentialPayoutCents: bigint('potential_payout_cents', { mode: 'number' }).notNull(),
     /** Stake × odds before commission. */
     potentialGrossCents: bigint('potential_gross_cents', { mode: 'number' }),
     status: ticketStatus('status').notNull().default('open'),
     /** Amount actually paid to the customer (winnings after commission, or the refund). */
     payoutCents: bigint('payout_cents', { mode: 'number' }),
-    /** For won tickets: gross return and BetPro's commission (40% of net winnings). */
+    /** For won tickets: gross return and BetProStar's commission (40% of net winnings). */
     grossPayoutCents: bigint('gross_payout_cents', { mode: 'number' }),
     commissionCents: bigint('commission_cents', { mode: 'number' }),
     placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
@@ -477,7 +477,7 @@ export const tickets = pgTable(
     clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
     /** Set when the stake came from a free bet (no money left the wallet; the stake is not returned on a win). */
     freeBetId: integer('free_bet_id'),
-    /** BetPro's share of net winnings for THIS ticket, fixed when it was placed (basis points). */
+    /** BetProStar's share of net winnings for THIS ticket, fixed when it was placed (basis points). */
     commissionBp: integer('commission_bp').notNull().default(4000),
   },
   (t) => [
@@ -686,7 +686,7 @@ export const chatKind = pgEnum('chat_kind', ['group', 'direct', 'support']);
 
 /**
  * A chat: the single group room, a private chat between two players (user_a_id < user_b_id),
- * or a player's support conversation with BetPro staff.
+ * or a player's support conversation with BetProStar staff.
  */
 export const chatConversations = pgTable(
   'chat_conversations',

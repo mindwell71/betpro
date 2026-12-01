@@ -39,7 +39,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Company commission" subtitle={`BetPro keeps ${r?.ratePercent ?? 40}% of net winnings on winning tickets. Never on losing bets or stakes. Calculated automatically at settlement.`} />
+      <PageHeader title="Company commission" subtitle={`BetProStar keeps ${r?.ratePercent ?? 40}% of net winnings on winning tickets. Never on losing bets or stakes. Calculated automatically at settlement.`} />
       <nav className="mb-3 flex flex-wrap gap-1.5" aria-label="Period">
         {PERIODS.map(([p, label]) => (
           <Link key={p} href={`/commission?period=${p}`} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${p === period ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-line'}`}>

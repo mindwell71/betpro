@@ -85,7 +85,7 @@ export function TicketCard({ t }: { t: TicketView }) {
       </footer>
       {t.status === 'won' && t.grossPayoutCents != null && t.commissionCents != null && (
         <p className="border-t border-line px-4 py-2 text-xs text-muted">
-          Winnings {formatUsd(t.grossPayoutCents)} − BetPro commission {formatUsd(t.commissionCents)} (40% of net winnings {formatUsd(t.grossPayoutCents - t.stakeCents)}) = {formatUsd(t.payoutCents ?? 0)} paid
+          Winnings {formatUsd(t.grossPayoutCents)} − BetProStar commission {formatUsd(t.commissionCents)} (40% of net winnings {formatUsd(t.grossPayoutCents - t.stakeCents)}) = {formatUsd(t.payoutCents ?? 0)} paid
         </p>
       )}
       {t.voidReason && <p className="border-t border-line px-4 py-2 text-xs text-muted">Voided: {t.voidReason}</p>}

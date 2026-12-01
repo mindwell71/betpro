@@ -136,7 +136,7 @@ describe('group chat', () => {
     await say(a.token, g.conversationId, { body: 'Another one' });
     online.stop();
     expect(push.sent.map((s) => s.endpoint)).toEqual([FCM('b')]);
-    expect(push.sent[0]!.payload).toMatchObject({ title: 'BetPro group chat', body: 'Tendai M.: Goal!', url: '/chat' });
+    expect(push.sent[0]!.payload).toMatchObject({ title: 'BetProStar group chat', body: 'Tendai M.: Goal!', url: '/chat' });
   });
 
   it('blocking hides a player’s group messages and stops private messages both ways', async () => {
@@ -247,9 +247,9 @@ describe('support chat', () => {
     expect(img.statusCode).toBe(201);
     const replyRes = await req('POST', `/api/admin/chat/support/${s.conversationId}/messages`, { token: adminToken, body: { body: 'Tap here (see the arrow)', imageId: img.json().imageId } });
     expect(replyRes.statusCode).toBe(201);
-    expect(push.sent).toEqual([expect.objectContaining({ endpoint: FCM('a'), payload: expect.objectContaining({ title: 'BetPro Support', url: '/chat/support' }) })]);
+    expect(push.sent).toEqual([expect.objectContaining({ endpoint: FCM('a'), payload: expect.objectContaining({ title: 'BetProStar Support', url: '/chat/support' }) })]);
     const mine = (await req('GET', '/api/v1/chat/support', { token: a.token })).json();
-    expect(mine.data[1]).toMatchObject({ sender: { kind: 'staff', displayName: 'BetPro Support' }, body: 'Tap here (see the arrow)', image: { id: img.json().imageId } });
+    expect(mine.data[1]).toMatchObject({ sender: { kind: 'staff', displayName: 'BetProStar Support' }, body: 'Tap here (see the arrow)', image: { id: img.json().imageId } });
     expect((await req('GET', `/api/v1/chat/images/${img.json().imageId}`, { token: a.token })).statusCode).toBe(200);
     await req('POST', `/api/admin/chat/support/${s.conversationId}/status`, { token: adminToken, body: { status: 'closed' } });
     expect((await req('GET', '/api/admin/chat/support?status=closed', { token: adminToken })).json().data).toHaveLength(1);

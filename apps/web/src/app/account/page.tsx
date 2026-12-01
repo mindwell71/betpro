@@ -15,7 +15,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const since = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(player.createdAt));
   return (
     <div className="space-y-4 px-4 pt-5 lg:px-0 lg:pt-0">
-      {sp.welcome && <p role="status" className="flex items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800"><CheckCircle2 className="size-5" /> Your phone is verified. Welcome to BetPro!</p>}
+      {sp.welcome && <p role="status" className="flex items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800"><CheckCircle2 className="size-5" /> Your phone is verified. Welcome to BetProStar!</p>}
       {sp.reset && <p role="status" className="flex items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800"><CheckCircle2 className="size-5" /> Your password was changed. Other devices were signed out.</p>}
       <div className="rounded-3xl border border-line bg-white p-5">
         <h1 className="text-2xl font-bold">My account</h1>

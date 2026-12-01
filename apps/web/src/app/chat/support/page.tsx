@@ -10,7 +10,7 @@ export default async function SupportChatPage() {
   const problem = summary.data.me.writeProblem?.startsWith('Only verified') ? summary.data.me.writeProblem : null;
   return (
     <>
-      <p className="px-1 text-xs text-muted">Chat with the BetPro team. You can send a picture or screenshot and draw arrows on it to show us exactly what you mean.</p>
+      <p className="px-1 text-xs text-muted">Chat with the BetProStar team. You can send a picture or screenshot and draw arrows on it to show us exactly what you mean.</p>
       <ChatRoom
         source="support"
         conversationId={room.data.conversationId}
@@ -20,7 +20,7 @@ export default async function SupportChatPage() {
         writeProblem={problem}
         unreadHere={summary.data.support.unread}
         emptyText="How can we help? Send us a message."
-        placeholder="Message BetPro Support"
+        placeholder="Message BetProStar Support"
       />
     </>
   );

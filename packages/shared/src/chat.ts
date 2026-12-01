@@ -4,7 +4,7 @@ export const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const CHAT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 /** Pictures are stored at most this many pixels on the longest side. */
 export const CHAT_IMAGE_MAX_SIDE = 1600;
-export const STAFF_DISPLAY_NAME = 'BetPro Support';
+export const STAFF_DISPLAY_NAME = 'BetProStar Support';
 
 /**
  * The name other players see: first name and last initial ("Tendai M."), never a phone number.

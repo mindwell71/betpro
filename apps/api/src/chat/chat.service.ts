@@ -159,7 +159,7 @@ export class ChatService {
       .leftJoin(chatImages, eq(chatImages.id, chatMessages.imageId));
   }
 
-  /** What players see. Staff show as "BetPro Support"; removed messages lose their content. */
+  /** What players see. Staff show as "BetProStar Support"; removed messages lose their content. */
   serialize(m: MessageRow, viewerUserId: number | null) {
     const removed = m.deletedAt !== null;
     return {
@@ -308,7 +308,7 @@ export class ChatService {
         and exists (select 1 from push_subscriptions s where s.user_id = users.id)
       returning id`);
     const ids = rows.map((r) => Number(r.id));
-    if (ids.length) await this.notifications.pushToUsers(ids, { title: 'BetPro group chat', body: text, url: '/chat', tag: 'group-chat' });
+    if (ids.length) await this.notifications.pushToUsers(ids, { title: 'BetProStar group chat', body: text, url: '/chat', tag: 'group-chat' });
   }
 
   async markRead(conversationId: number, userId: number, messageId: number) {

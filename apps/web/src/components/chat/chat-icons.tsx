@@ -17,8 +17,8 @@ export function ChatHeaderIcon() {
   const { unread } = useChat();
   const n = unread.group + unread.direct;
   return (
-    <Link href="/chat" aria-label={n > 0 ? `Chat, ${n} unread` : 'Chat'} className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
-      <MessageCircle className="size-6" aria-hidden />
+    <Link href="/chat" aria-label={n > 0 ? `Chat, ${n} unread` : 'Chat'} className="relative grid size-8 place-items-center rounded-lg text-navy-900 hover:bg-surface sm:size-9">
+      <MessageCircle className="size-5 sm:size-6" aria-hidden />
       {badge(n)}
     </Link>
   );

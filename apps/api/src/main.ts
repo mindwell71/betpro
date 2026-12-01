@@ -5,7 +5,7 @@ async function bootstrap() {
   const config = loadConfig();
   const app = await createApp(config);
   await app.listen({ port: config.API_PORT, host: config.API_HOST });
-  console.log(`BetPro API listening on http://${config.API_HOST}:${config.API_PORT}/api`);
+  console.log(`BetProStar API listening on http://${config.API_HOST}:${config.API_PORT}/api`);
 }
 
 bootstrap().catch((err) => {

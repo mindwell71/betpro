@@ -31,7 +31,7 @@ export default async function FreeBetsPageView({ searchParams }: { searchParams:
   );
   return (
     <>
-      <PageHeader title="Free bets" subtitle="A free bet is a stake paid by BetPro. If it wins, the player gets the winnings (less company commission), not the stake. If the ticket is voided, the free bet comes back." />
+      <PageHeader title="Free bets" subtitle="A free bet is a stake paid by BetProStar. If it wins, the player gets the winnings (less company commission), not the stake. If the ticket is voided, the free bet comes back." />
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         {STATUSES.map((s) => (
           <Card key={s} className="p-4">

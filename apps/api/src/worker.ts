@@ -17,7 +17,7 @@ import { SportsSyncService, type SyncJob } from './sports-data/sports-sync.servi
 import { PromotionsService } from './promotions/promotions.service';
 import { CompetitionsService } from './agents/competitions.service';
 
-const LOCK_KEY = 728_431_901; // arbitrary constant identifying the BetPro sync worker
+const LOCK_KEY = 728_431_901; // arbitrary constant identifying the BetProStar sync worker
 
 async function main() {
   const config = loadConfig();

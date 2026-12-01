@@ -18,7 +18,7 @@ import type { ChatSummary } from '@/components/chat/types';
 // Every page shows live sports data from the API, so render on each request.
 export const dynamic = 'force-dynamic';
 
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? 'BetPro';
+const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? 'BetProStar';
 
 export const metadata: Metadata = {
   title: { default: `${SITE_NAME} — Sports Betting`, template: `%s · ${SITE_NAME}` },

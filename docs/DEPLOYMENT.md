@@ -1,4 +1,4 @@
-# Deploying BetPro to a Contabo VPS (Ubuntu 24.04)
+# Deploying BetProStar to a Contabo VPS (Ubuntu 24.04)
 
 The production stack runs in Docker (`db`, a one-shot `migrate` job, `api`, `web`).
 Nginx on the host handles HTTPS and forwards traffic to the containers, which only listen on `127.0.0.1`.
@@ -113,9 +113,9 @@ Sign in with your **owner** account and open **Keys & integrations**:
    It shows your plan and today's request count. Matches appear within a few minutes.
 2. **SMS** (needed before players can register): choose **Africa's Talking** (good coverage in Africa: create an
    account, top up SMS credit, *Settings → API Key*) or **Twilio**, fill in its fields, **Save**, then send a test SMS
-   to your own phone. Request an approved sender ID if you want messages to show "BetPro".
+   to your own phone. Request an approved sender ID if you want messages to show "BetProStar".
 3. **Push notifications**: enter a contact (`mailto:you@yourdomain.com`), press **Generate keys**, then **Save**.
-   Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add BetPro to the Home Screen.
+   Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add BetProStar to the Home Screen.
 
 Keys are stored encrypted and never shown again (only their last 4 characters). Changes apply within 15 seconds,
 with no restart. Only the owner can change them; every change is in the audit log (without the key itself).

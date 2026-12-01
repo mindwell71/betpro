@@ -26,7 +26,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   // A free bet's stake is the free bet itself, used in full.
   const stakeCents = freeBet ? freeBet.amountCents : Math.round(Number(stake) * 100);
   const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
-  // Stake + 60% of net winnings: BetPro keeps 40% of net winnings on winning tickets.
+  // Stake + 60% of net winnings: BetProStar keeps 40% of net winnings on winning tickets.
   const legsMilli = selections.map((s) => toOddsMilli(s.odds));
   // A free bet pays its winnings only (not the stake), less the same commission.
   const returns = !validStake || !selections.length
@@ -167,8 +167,8 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             </div>
             <p className="-mt-2 text-[11px] text-muted">
               {freeBet
-                ? `Free bet stake ${formatUsd(freeBet.amountCents)} is not paid back; you win the winnings. BetPro keeps ${limits.houseCommissionBp / 100}% of net winnings.`
-                : `Includes your stake. BetPro keeps ${limits.houseCommissionBp / 100}% of net winnings on winning tickets.`}
+                ? `Free bet stake ${formatUsd(freeBet.amountCents)} is not paid back; you win the winnings. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings.`
+                : `Includes your stake. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings on winning tickets.`}
             </p>
             {problem && <p className="text-sm text-amber-700">{problem}</p>}
             {signedIn ? (

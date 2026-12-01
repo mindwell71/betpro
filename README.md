@@ -1,4 +1,4 @@
-# BetPro
+# BetProStar
 
 A modern, mobile-first international sports betting platform.
 

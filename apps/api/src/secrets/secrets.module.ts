@@ -106,7 +106,7 @@ export class AdminIntegrationsController {
     if (!phone) throw new BadRequestException({ message: 'Enter a valid phone number', reason: 'invalid_phone' });
     await this.audit.record({ adminId: admin.id, action: 'integrations.test_sms', details: { to: `${phone.e164.slice(0, 6)}…` }, ip });
     try {
-      await this.sms().send(phone.e164, `${this.secrets.get('SMS_BRAND') ?? 'BetPro'}: this is a test message from your admin panel. SMS is working.`);
+      await this.sms().send(phone.e164, `${this.secrets.get('SMS_BRAND') ?? 'BetProStar'}: this is a test message from your admin panel. SMS is working.`);
       return { ok: true, provider: this.sms().name };
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : 'The SMS could not be sent' };
@@ -124,7 +124,7 @@ export class AdminIntegrationsController {
     const { NotificationsService } = await import('../notifications/notifications.service');
     const n = this.moduleRef.get(NotificationsService, { strict: false });
     if (!n.pushEnabled) return { ok: false, message: 'Generate the push keys first.' };
-    const r = await n.pushToUsers([u.id], { title: 'BetPro test', body: 'Notifications are working on this device.', url: '/notifications', tag: 'test' });
+    const r = await n.pushToUsers([u.id], { title: 'BetProStar test', body: 'Notifications are working on this device.', url: '/notifications', tag: 'test' });
     return r.sent > 0 ? { ok: true, devices: r.sent } : { ok: false, message: r.failed ? 'The device did not accept the notification.' : 'This player has not turned on notifications on any device yet.' };
   }
 }

@@ -63,7 +63,7 @@ export function SupportThread({ conversationId, messages, writable }: { conversa
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.fromStaff ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[75%] rounded-2xl px-3 py-2 ${m.fromStaff ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md bg-surface'}`}>
-              <p className={`mb-0.5 text-xs font-bold ${m.fromStaff ? 'text-white/80' : 'text-brand-700'}`}>{m.fromStaff ? 'BetPro Support' : (m.player?.fullName ?? m.player?.displayName)}</p>
+              <p className={`mb-0.5 text-xs font-bold ${m.fromStaff ? 'text-white/80' : 'text-brand-700'}`}>{m.fromStaff ? 'BetProStar Support' : (m.player?.fullName ?? m.player?.displayName)}</p>
               {m.removed ? (
                 <p className="text-sm italic opacity-70">Removed</p>
               ) : (
@@ -123,7 +123,7 @@ export function SupportThread({ conversationId, messages, writable }: { conversa
               }
             }}
             rows={2}
-            placeholder="Reply as BetPro Support"
+            placeholder="Reply as BetProStar Support"
             aria-label="Reply"
             className="flex-1 resize-none rounded-lg border border-line px-3 py-2 text-sm outline-none focus:border-brand-500"
           />

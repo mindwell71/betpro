@@ -7,11 +7,11 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 describe("Africa's Talking", () => {
   it('sends the documented request and accepts status 101', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(201, { SMSMessageData: { Recipients: [{ status: 'Success', statusCode: 101 }] } }));
-    await new AfricasTalkingSender({ username: 'betpro', apiKey: 'k', senderId: 'BETPRO', sandbox: false }, fetchMock).send('+254712345678', 'hi');
+    await new AfricasTalkingSender({ username: 'betpro', apiKey: 'k', senderId: 'BETPROSTAR', sandbox: false }, fetchMock).send('+254712345678', 'hi');
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('https://api.africastalking.com/version1/messaging');
     expect(init.headers.apiKey).toBe('k');
-    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({ username: 'betpro', to: '+254712345678', message: 'hi', from: 'BETPRO' });
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({ username: 'betpro', to: '+254712345678', message: 'hi', from: 'BETPROSTAR' });
   });
   it('uses the sandbox URL when asked', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(201, { SMSMessageData: { Recipients: [{ statusCode: 102 }] } }));

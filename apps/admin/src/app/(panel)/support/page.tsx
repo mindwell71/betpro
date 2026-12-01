@@ -15,7 +15,7 @@ export default async function SupportInbox({ searchParams }: { searchParams: Pro
   return (
     <>
       <AutoRefresh seconds={10} />
-      <PageHeader title="Support inbox" subtitle="Players write to BetPro Support from the headset button on the site. Reply with text or a picture you can draw arrows on." />
+      <PageHeader title="Support inbox" subtitle="Players write to BetProStar Support from the headset button on the site. Reply with text or a picture you can draw arrows on." />
       <nav className="mb-3 flex gap-1.5" aria-label="Status">
         {TABS.map(([s, label]) => (
           <Link key={s} href={`/support?status=${s}`} aria-current={s === status ? 'page' : undefined} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${s === status ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-line'}`}>{label}</Link>

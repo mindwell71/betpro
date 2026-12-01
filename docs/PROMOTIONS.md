@@ -18,7 +18,7 @@ second payment for the same deposit, period or level, so re-running a job never 
 
 ## Free bets (admin → Free bets)
 
-- A free bet is a stake paid by BetPro. It must be used in full on one ticket, with total odds at or above its minimum, before it expires.
+- A free bet is a stake paid by BetProStar. It must be used in full on one ticket, with total odds at or above its minimum, before it expires.
 - **If it wins**, the player receives the net winnings (gross − stake) less the 40% company commission. The stake is not paid.
 - **If the ticket is voided**, the free bet becomes available again, or expired if its date has passed.
 - Free-bet tickets earn agents no commission.

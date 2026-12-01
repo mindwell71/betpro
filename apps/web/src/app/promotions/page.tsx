@@ -52,7 +52,7 @@ export default async function PromotionsPage() {
         </ul>
       )}
       {!token && (
-        <Link href="/register" className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white">Join BetPro</Link>
+        <Link href="/register" className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white">Join BetProStar</Link>
       )}
     </div>
   );

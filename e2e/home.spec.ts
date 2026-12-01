@@ -8,7 +8,7 @@ test.describe('with no fixtures from the data feed', () => {
 
   test('home shows the shell and an honest empty state', async ({ page, isMobile }) => {
     await page.goto('/');
-    await expect(page.getByRole('link', { name: 'BetPro home' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'BetProStar home' }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Register' }).first()).toBeVisible();
     await expect(page.getByText('No upcoming matches yet')).toBeVisible();
@@ -76,7 +76,7 @@ test.describe('with fixtures', () => {
     await expect(slip).toContainText('Multiple (2 legs)');
     await expect(slip).toContainText('11.89');
     await slip.getByPlaceholder(/Min/).fill('10');
-    // gross $118.90; net $108.90; BetPro 40% = $43.56 → $75.34 potential win
+    // gross $118.90; net $108.90; BetProStar 40% = $43.56 → $75.34 potential win
     await expect(slip).toContainText('$75.34');
     await expect(slip.getByRole('link', { name: 'Log in to place bet' })).toBeVisible();
 

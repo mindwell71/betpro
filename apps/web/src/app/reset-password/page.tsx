@@ -11,7 +11,7 @@ export default async function ResetPage() {
   return (
     <AuthCard
       title="Set a new password"
-      subtitle={<>If <span className="font-semibold text-ink">{pending.maskedPhone}</span> has a BetPro account, we sent it a 6-digit code.</>}
+      subtitle={<>If <span className="font-semibold text-ink">{pending.maskedPhone}</span> has a BetProStar account, we sent it a 6-digit code.</>}
       footer={<>Wrong number? <TextLink href="/forgot-password">Start again</TextLink></>}
     >
       <ResetForm resendAt={pending.resendAt} />

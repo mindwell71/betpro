@@ -183,7 +183,7 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
                     </p>
                   )}
                   {m.removed ? (
-                    <p className="text-sm italic opacity-70">Message removed by BetPro</p>
+                    <p className="text-sm italic opacity-70">Message removed by BetProStar</p>
                   ) : (
                     <>
                       {m.image && (

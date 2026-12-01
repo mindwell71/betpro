@@ -13,7 +13,7 @@ export function Footer() {
         <span className="grid size-7 place-items-center rounded-full border-2 border-red-500 text-[10px] font-black text-red-600">18+</span>
         Gambling can be addictive. Play responsibly. Only adults aged 18 or over may bet.
       </p>
-      <p className="mt-2">© {new Date().getFullYear()} BetPro</p>
+      <p className="mt-2">© {new Date().getFullYear()} BetProStar</p>
     </footer>
   );
 }

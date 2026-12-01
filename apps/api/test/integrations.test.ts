@@ -159,7 +159,7 @@ describe('SMS keys from the admin panel', () => {
     try {
       const sms = real.get(SMS_SENDER);
       expect(sms.name).toBe('log'); // development fallback while nothing is set
-      await put({ SMS_PROVIDER: 'africastalking', AT_USERNAME: 'betpro', AT_API_KEY: 'atsk' + 'a'.repeat(40), SMS_BRAND: 'BetPro' });
+      await put({ SMS_PROVIDER: 'africastalking', AT_USERNAME: 'betpro', AT_API_KEY: 'atsk' + 'a'.repeat(40), SMS_BRAND: 'BetProStar' });
       await real.get(SecretsService).refresh(); // the other app reads within 15 s; force it here
       const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
         expect((init.headers as Record<string, string>).apiKey).toBe('atsk' + 'a'.repeat(40));
@@ -171,7 +171,7 @@ describe('SMS keys from the admin panel', () => {
       expect(reg.statusCode).toBeLessThan(300);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const sent = new URLSearchParams(String(fetchMock.mock.calls[0]![1].body));
-      expect(sent.get('message')).toMatch(/^\d{6} is your BetPro verification code/);
+      expect(sent.get('message')).toMatch(/^\d{6} is your BetProStar verification code/);
 
       const test = await real.inject({ method: 'POST', url: '/api/admin/integrations/test/sms', payload: { phone: '0771200006' }, headers: { authorization: `Bearer ${adminToken}` } });
       expect(test.json()).toEqual({ ok: true, provider: 'africastalking' });

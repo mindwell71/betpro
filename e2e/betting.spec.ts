@@ -101,7 +101,7 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await expect(page.getByRole('article', { name: /Ticket \d+/ }).first()).toContainText('Won');
   await page.goto('/wallet');
   await expect(page.getByText('Winnings').first()).toBeVisible();
-  await expect(page.getByText('BetPro commission').first()).toBeVisible();
+  await expect(page.getByText('BetProStar commission').first()).toBeVisible();
 });
 
 test('staff see the ticket on the Bets page and the commission report', async ({ page }) => {

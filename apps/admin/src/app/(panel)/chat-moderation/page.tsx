@@ -87,7 +87,7 @@ export default async function ChatModeration() {
                 <tr key={m.id} className={m.removed ? 'opacity-50' : ''}>
                   <td className="whitespace-nowrap px-4 py-2 text-xs text-muted"><LocalTime iso={m.createdAt} /></td>
                   <td className="px-4 py-2">
-                    {m.player ? <Link href={`/users/${m.player.userId}`} className="font-semibold hover:underline">{m.player.fullName ?? m.player.displayName}</Link> : <b>BetPro Support</b>}
+                    {m.player ? <Link href={`/users/${m.player.userId}`} className="font-semibold hover:underline">{m.player.fullName ?? m.player.displayName}</Link> : <b>BetProStar Support</b>}
                     {m.player && <span className="ml-1 text-xs tabular-nums text-muted">{m.player.phone}</span>}
                   </td>
                   <td className="max-w-md px-4 py-2">

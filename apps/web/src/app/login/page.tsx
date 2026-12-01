@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { next } = await searchParams;
   const { countries, defaultCountry } = await getPhoneCountries();
   return (
-    <AuthCard title="Log in" subtitle="Use your phone number and password." footer={<>New to BetPro? <TextLink href="/register">Create an account</TextLink></>}>
+    <AuthCard title="Log in" subtitle="Use your phone number and password." footer={<>New to BetProStar? <TextLink href="/register">Create an account</TextLink></>}>
       <LoginForm countries={countries} defaultCountry={defaultCountry} next={next ?? '/'} />
     </AuthCard>
   );
