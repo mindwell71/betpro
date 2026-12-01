@@ -118,3 +118,19 @@ html.splash-done .splash {
     animation-duration: 1.6s;
   }
 }
+
+/* ---------- Home banner slides (components/hero-banner.tsx) ---------- */
+.banner-slide {
+  animation: banner-in 0.45s ease;
+}
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-slide {
+    animation: none;
+  }
+}

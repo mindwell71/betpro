@@ -2,7 +2,8 @@ import type { MatchSummary } from '@betpro/shared';
 import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
 import { parseHomeTab, type HomeTab } from '@/lib/sports';
 import { SportChips } from '@/components/sport-chips';
-import { HeroBanner } from '@/components/hero-banner';
+import { HeroBanner, type BannerPromotion } from '@/components/hero-banner';
+import { apiCall, getPlayer } from '@/lib/auth';
 import { TopMatchCard, MatchList } from '@/components/match-card';
 import { HomeTabs } from '@/components/home-tabs';
 import { EmptyState } from '@/components/empty-state';
@@ -28,7 +29,13 @@ function MatchesOrEmpty({ result, tab }: { result: ApiResult<MatchSummary[]>; ta
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const tab = parseHomeTab((await searchParams).tab);
 
-  const [sports, featured] = await Promise.all([getSports(), getMatches({ featured: true, limit: 10 })]);
+  const [sports, featured, promos, player] = await Promise.all([
+    getSports(),
+    getMatches({ featured: true, limit: 10 }),
+    // Active promotions become live banners automatically.
+    apiCall<{ data: BannerPromotion[] }>('/promotions'),
+    getPlayer(),
+  ]);
   const featuredMatches = featured.ok ? featured.data : [];
 
   let tabContent: React.ReactNode;
@@ -56,7 +63,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {/* Live tab: scores and odds update every few seconds; elsewhere prices refresh each minute. */}
       <AutoRefresh seconds={tab === 'live' ? 8 : 60} />
       <SportChips sports={sports.ok ? sports.data : []} />
-      <HeroBanner />
+      <HeroBanner promotions={promos.ok ? promos.data.data.slice(0, 6) : []} signedIn={Boolean(player)} />
 
       {featuredMatches.length > 0 && (
         <section aria-labelledby="top-matches">
