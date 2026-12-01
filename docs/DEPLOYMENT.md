@@ -1,5 +1,8 @@
 # Deploying BetProStar to a Contabo VPS (Ubuntu 24.04)
 
+> **Beginners: use [INSTALL.md](INSTALL.md)**, a 4-stage guide where one script (`scripts/install.sh`) does all of
+> the steps below for you. This page explains what happens underneath, for reference.
+
 The production stack runs in Docker (`db`, a one-shot `migrate` job, `api`, `web`).
 Nginx on the host handles HTTPS and forwards traffic to the containers, which only listen on `127.0.0.1`.
 

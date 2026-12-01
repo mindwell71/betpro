@@ -1,0 +1,114 @@
+# Install BetProStar: the simple guide
+
+No experience needed. You will copy and paste a few lines and answer 2 questions.
+It takes about **30 minutes**, most of it waiting.
+
+**You need:**
+- your Contabo VPS (Ubuntu 24.04): its **IP address** and **root password** (in the Contabo email or customer panel);
+- your **domain** (for example `betprostar.com`) and access to the company where you bought it;
+- **Termius** on your phone or computer.
+
+---
+
+## Stage 1 — Point your domain at the server (5 minutes, then wait)
+
+1. Log in to the company where you bought your domain (Namecheap, GoDaddy, etc.).
+2. Open **DNS settings** for your domain.
+3. Add these **3 records** (type **A**, value = your VPS IP address):
+
+   | Type | Name / Host | Value |
+   | --- | --- | --- |
+   | A | `@` | your VPS IP |
+   | A | `www` | your VPS IP |
+   | A | `admin` | your VPS IP |
+
+4. Save. It can take **10–60 minutes** to start working. Carry on with Stage 2 meanwhile.
+
+---
+
+## Stage 2 — Connect to the server with Termius (2 minutes)
+
+1. In Termius tap **New Host**.
+2. **Address:** your VPS IP. **Username:** `root`. **Password:** your root password.
+3. Save and tap the host to connect. You now see a black screen with a blinking cursor. That is where you paste commands.
+
+> Tip: to paste in Termius, long-press (phone) or right-click (computer). Press **Enter** after each command.
+
+---
+
+## Stage 3 — Install BetProStar (one command, then wait 15–25 minutes)
+
+Paste this whole line and press Enter:
+
+```bash
+apt-get update && apt-get install -y git && git clone https://github.com/mindwell71/betpro.git /opt/betprostar && sudo bash /opt/betprostar/scripts/install.sh
+```
+
+It asks you **2 questions**:
+
+1. **Your website domain** → type it without `www`, e.g. `betprostar.com`, then Enter.
+2. **Your email** → this becomes your admin login, then Enter.
+
+Then it does everything by itself: updates, firewall, Docker, the website, HTTPS (the padlock), your owner account and nightly backups. Lots of text scrolls past; that is normal.
+
+At the end you see a green **"BetProStar is installed!"** and a box like this:
+
+```
+Admin account ready: you@example.com (owner)
+Temporary password:  Kq7…
+```
+
+**Write the password down now.** It is shown only once.
+
+> If it says *"HTTPS is not on yet because your domain does not point to this server"*: your Stage 1 records
+> are not active yet. Wait 30 minutes, then run just this:
+> ```bash
+> sudo bash /opt/betprostar/scripts/install.sh
+> ```
+> (Same 2 questions; press Enter to keep your answers. Nothing is lost.)
+
+---
+
+## Stage 4 — Open your admin panel and add your keys (10 minutes)
+
+1. On your phone or computer open **https://admin.yourdomain.com** (use your domain).
+2. Sign in with your email and the temporary password. Go to **My account** and choose a new password.
+3. Open **Keys & integrations** and fill in:
+   - **API-Football**: paste your key (from dashboard.api-football.com) → **Save** → **Test connection**.
+     Matches appear on your site within a few minutes.
+   - **SMS**: choose **Africa's Talking** (or Twilio), fill in its username and API key → **Save** → send a
+     test SMS to your own phone. *Players cannot register until this works.*
+   - **Push notifications**: type `mailto:` followed by your email (e.g. `mailto:you@example.com`) →
+     **Generate keys**.
+4. Open **https://yourdomain.com** and register a player account with your own phone number to check
+   that everything works.
+
+🎉 **Done. BetProStar is live.**
+
+---
+
+## Later: updating to a new version
+
+When new features are ready, connect with Termius (Stage 2) and paste:
+
+```bash
+sudo bash /opt/betprostar/scripts/update.sh
+```
+
+It saves a backup first, downloads the new version and restarts. Your players, money and settings are kept.
+
+## If something goes wrong
+
+- **The installer stopped with red text:** copy the last 30 lines and send them to me.
+- **The site does not open:** check the 3 DNS records from Stage 1, wait 30 minutes, run the install command from
+  Stage 3's tip box again.
+- **Forgot your admin password:** in Termius paste
+  ```bash
+  cd /opt/betprostar && docker compose -f docker-compose.prod.yml --env-file .env.production exec api node dist/cli/create-admin.js you@example.com owner
+  ```
+  (use your email). It prints a new temporary password.
+
+**Never share** the file `/opt/betprostar/.env.production`: it holds your passwords. Backups are saved every night in
+`/root/betprostar-backups`.
+
+For technical details see [DEPLOYMENT.md](DEPLOYMENT.md).

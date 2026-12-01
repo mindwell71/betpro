@@ -15,3 +15,6 @@ test-results/
 # Chat pictures uploaded in development
 data/
 apps/api/data/
+
+# Created by scripts/install.sh on the server
+.owner-created

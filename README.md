@@ -1,5 +1,7 @@
 # BetProStar
 
+> **Installing on your server?** Follow [docs/INSTALL.md](docs/INSTALL.md): 4 simple stages, one install command.
+
 A modern, mobile-first international sports betting platform.
 
 | Part | Tech |
