@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Header } from '@/components/header';
+import { Splash } from '@/components/splash';
+import { PageLoader } from '@/components/page-loader';
+import { Suspense } from 'react';
 import { BottomNav } from '@/components/bottom-nav';
 import { DesktopSidebar } from '@/components/desktop-sidebar';
 import { Footer } from '@/components/footer';
@@ -51,8 +54,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const sportList = sports.ok ? sports.data : [];
 
   return (
-    <html lang="en">
+    // The splash script adds classes to <html> before React loads.
+    <html lang="en" suppressHydrationWarning>
       <body>
+        <Splash />
+        <Suspense fallback={null}>
+          <PageLoader />
+        </Suspense>
         <PwaProvider pushPublicKey={pushConfig.ok && pushConfig.data.enabled ? pushConfig.data.publicKey : null}>
         <ChatProvider signedIn={Boolean(player)} initialUnread={chat?.ok ? chat.data.unread : null}>
         <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
