@@ -353,7 +353,7 @@ export class SportsSyncService {
   async status() {
     await this.loadBudget();
     const dayStart = new Date(this.budget.currentDayStart());
-    const [rows, usage] = await Promise.all([
+    const [rows, usage, [cleanup]] = await Promise.all([
       this.db
         .select({ job: syncRuns.job, startedAt: syncRuns.startedAt, finishedAt: syncRuns.finishedAt, ok: syncRuns.ok, requests: syncRuns.requests, summary: syncRuns.summary, error: syncRuns.error })
         .from(syncRuns)
@@ -364,6 +364,12 @@ export class SportsSyncService {
         .from(syncRuns)
         .where(gte(syncRuns.startedAt, dayStart))
         .groupBy(syncRuns.job),
+      this.db
+        .select({ finishedAt: syncRuns.finishedAt, ok: syncRuns.ok, summary: syncRuns.summary, error: syncRuns.error })
+        .from(syncRuns)
+        .where(eq(syncRuns.job, 'cleanup'))
+        .orderBy(desc(syncRuns.id))
+        .limit(1),
     ]);
     const snap = this.budget.snapshot();
     const byJob = new Map(usage.map((u) => [u.job, u]));
@@ -377,6 +383,7 @@ export class SportsSyncService {
       nextResetAt: snap.nextResetAt,
       jobs: snap.jobs.map((j) => ({ job: j.job, share: j.share, usedToday: Number(byJob.get(j.job)?.requests ?? 0), lastOkAt: byJob.get(j.job)?.lastOkAt ?? null })),
       runs: rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
+      cleanup: cleanup ? { finishedAt: cleanup.finishedAt?.toISOString() ?? null, ok: cleanup.ok, summary: cleanup.summary, error: cleanup.error } : null,
     };
   }
 }

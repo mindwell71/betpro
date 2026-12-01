@@ -21,7 +21,7 @@ export interface LiveRules {
 export type LiveLock = { code: 'live_off' | 'match_stopped' | 'no_clock' | 'closed_late' | 'prices_updating' | 'goal'; message: string };
 
 /** Statuses where 90-minute markets are over or the match isn't being played normally. */
-const STOPPED = new Set(['ET', 'BT', 'P', 'PEN', 'AET', 'FT', 'SUSP', 'INT', 'ABD', 'AWD', 'WO', 'CANC', 'PST']);
+const STOPPED = new Set(['ET', 'BT', 'P', 'PEN', 'AET', 'FT', 'SUSP', 'INT', 'ABD', 'AWD', 'WO', 'CANC', 'PST', 'FROZEN']);
 
 /** null = prices may be used now; otherwise why they are locked. Matches not yet live are never locked here. */
 export function liveLock(e: LiveState, r: LiveRules, now: Date = new Date()): LiveLock | null {

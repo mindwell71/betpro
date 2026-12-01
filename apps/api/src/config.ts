@@ -92,6 +92,15 @@ const envSchema = z
   /** A Twilio phone number (+1...) or a Messaging Service SID (MG...). */
   TWILIO_FROM: z.string().optional(),
 
+  /** Database queries taking longer than this are cancelled (the worker uses 60 s). */
+  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(20_000),
+
+  /* Housekeeping. */
+  /** Finished matches older than this (with no tickets) are deleted. */
+  OLD_MATCH_DAYS: z.coerce.number().int().min(3).max(3650).default(30),
+  /** A selection with no official result this long after kick-off is voided (tickets never hang). */
+  NO_RESULT_VOID_HOURS: z.coerce.number().int().min(24).max(24 * 30).default(72),
+
   /* Chat. */
   /** Where chat pictures are stored (a Docker volume in production). */
   CHAT_UPLOAD_DIR: z.string().min(1).default('./data/chat-images'),

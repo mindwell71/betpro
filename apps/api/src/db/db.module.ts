@@ -10,7 +10,7 @@ export const DB = Symbol('DB');
     {
       provide: DB,
       inject: [APP_CONFIG],
-      useFactory: (config: AppConfig): DbHandle => createDb(config.DATABASE_URL),
+      useFactory: (config: AppConfig): DbHandle => createDb(config.DATABASE_URL, { statementTimeoutMs: config.DB_STATEMENT_TIMEOUT_MS }),
     },
   ],
   exports: [DB],

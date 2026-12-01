@@ -141,7 +141,7 @@ export async function recordMoneyAction(playerId: number, _prev: SimpleState, fo
   }
 }
 
-const SYNC_JOBS = ['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results'] as const;
+const SYNC_JOBS = ['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results', 'cleanup'] as const;
 
 export async function runSyncAction(job: (typeof SYNC_JOBS)[number]): Promise<void> {
   if (!SYNC_JOBS.includes(job)) return;
@@ -322,6 +322,10 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     postponedVoidHours: num('postponedVoidHours'),
     liveBetDelaySeconds: num('liveBetDelaySeconds'),
     liveOddsMaxAgeSeconds: Math.round(num('liveOddsMaxAgeSeconds')),
+    liveGoalLockSeconds: Math.round(num('liveGoalLockSeconds')),
+    liveCutoffMinute: Math.round(num('liveCutoffMinute')),
+    cashoutEnabled: form.get('cashoutEnabled') === 'on',
+    cashoutPercent: Math.round(num('cashoutPercent') * 100) / 100,
   };
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body });
@@ -334,7 +338,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {

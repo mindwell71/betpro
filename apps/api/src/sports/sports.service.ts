@@ -37,9 +37,14 @@ export class SportsService {
     return this.handle.db;
   }
 
-  /** Live events, plus scheduled events that have not (or only just) kicked off. */
+  /** Live events (not frozen), plus scheduled events that have not (or only just) kicked off. */
   private openEventFilter() {
-    return or(eq(events.status, 'live'), this.upcomingFilter());
+    return or(this.liveFilter(), this.upcomingFilter());
+  }
+
+  /** Live matches, except ones frozen by the clean-up job (no data for hours). */
+  private liveFilter() {
+    return and(eq(events.status, 'live'), sql`${events.providerStatus} is distinct from 'FROZEN'`);
   }
 
   private upcomingFilter() {
@@ -184,7 +189,7 @@ export class SportsService {
   async listMatches(q: MatchListQuery): Promise<MatchSummary[]> {
     const statusFilter =
       q.status === 'live'
-        ? eq(events.status, 'live')
+        ? this.liveFilter()
         : q.status === 'upcoming'
           ? this.upcomingFilter()
           : this.openEventFilter();

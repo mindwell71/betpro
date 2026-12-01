@@ -268,6 +268,7 @@ export class BettingService {
    */
   async settlePending(): Promise<{ selections: number; tickets: number; postponedVoids: number }> {
     const notStartedCutoff = new Date(Date.now() - this.settings.betting.postponedVoidHours * 3_600_000);
+    const noResultCutoff = new Date(Date.now() - this.config.NO_RESULT_VOID_HOURS * 3_600_000);
     const pending = await this.db
       .select({
         id: ticketSelections.id,
@@ -290,6 +291,8 @@ export class BettingService {
             inArray(events.status, ['finished', 'cancelled']),
             // Postponed (or simply never kicked off): not started 2 h after the bet's kick-off time.
             and(inArray(events.status, ['scheduled', 'postponed']), lt(ticketSelections.eventStartsAt, notStartedCutoff)),
+            // Started but still no official result days later (frozen feed): void so tickets never hang.
+            and(eq(events.status, 'live'), lt(ticketSelections.eventStartsAt, noResultCutoff)),
           ),
         ),
       );
@@ -307,6 +310,9 @@ export class BettingService {
         result = 'void';
         voidReason = `Match not started within ${this.settings.betting.postponedVoidHours} hours (postponed)`;
         postponedVoids++;
+      } else if ((p.home === null || p.away === null) && p.betKickoff < noResultCutoff) {
+        result = 'void';
+        voidReason = 'No official result received';
       } else if (p.home === null || p.away === null) continue; // finished but no final score yet: wait
       else result = settleSelection(p.marketKey, p.label, p.home, p.away);
       const updated = await this.db

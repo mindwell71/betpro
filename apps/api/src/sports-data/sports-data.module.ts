@@ -10,6 +10,7 @@ import { parse } from '../common/validation';
 import { ApiFootballClient } from './api-football.client';
 import { API_FOOTBALL_CLIENT, SportsSyncService, type ApiFootballSource } from './sports-sync.service';
 import { SecretsService } from '../secrets/secrets.service';
+import { MaintenanceService } from './maintenance.service';
 
 @Controller('admin/sync')
 @UseGuards(AdminGuard)
@@ -17,6 +18,7 @@ export class AdminSyncController {
   constructor(
     @Inject(SportsSyncService) private readonly sync: SportsSyncService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(MaintenanceService) private readonly maintenance: MaintenanceService,
   ) {}
 
   @Get()
@@ -29,7 +31,7 @@ export class AdminSyncController {
   @HttpCode(200)
   @Roles('owner', 'admin')
   async run(@Param('job') jobParam: string, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const job = parse(z.enum(['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results']), jobParam);
+    const job = parse(z.enum(['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results', 'cleanup']), jobParam);
     const runners = {
       fixtures: () => this.sync.syncFixtures(),
       odds_near: () => this.sync.syncOddsNear(),
@@ -37,6 +39,7 @@ export class AdminSyncController {
       live_scores: () => this.sync.syncLiveScores(),
       live_odds: () => this.sync.syncLiveOdds(),
       results: () => this.sync.syncResults(),
+      cleanup: () => this.maintenance.run(),
     };
     const result = await runners[job]();
     await this.audit.record({ adminId: admin.id, action: 'sync.run', details: { job }, ip });
@@ -65,7 +68,8 @@ export class AdminSyncController {
       },
     },
     SportsSyncService,
+    MaintenanceService,
   ],
-  exports: [SportsSyncService, API_FOOTBALL_CLIENT],
+  exports: [SportsSyncService, API_FOOTBALL_CLIENT, MaintenanceService],
 })
 export class SportsDataModule {}

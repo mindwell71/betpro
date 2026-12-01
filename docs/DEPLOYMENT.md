@@ -139,6 +139,39 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 
 That domain only answers `/r/...` links and forwards visitors to the main site.
 
+## Scheduled jobs (built in, no crontab needed)
+
+The `worker` container runs every background job on its own timer, 24/7, like cron jobs:
+
+| Job | How often | What it does |
+| --- | --- | --- |
+| Live odds | every 3 s (faster when requests are spare) | In-play prices from API-Football |
+| Live scores | every 5 s | Scores, minute, match status |
+| Results & settlement | every 30 s | Final scores, then settles tickets |
+| Ticket settlement | every 5 min | Settles anything due (also voids postponed and no-result selections) |
+| Odds today + tomorrow | every 8 min | Pre-match odds |
+| Fixtures | every 10 min | Upcoming matches |
+| Odds later days | every 50 min | Pre-match odds further ahead |
+| Promotions | every 10 min | Cashback, Big Friday, free-bet expiry |
+| Agent competitions | every 10 min | Pays reached target levels |
+| Clean-up | every 15 min | Stale and frozen matches, old matches, old logs, expired sessions |
+
+The clean-up job:
+- marks a match still "not started" 6 hours after kick-off as postponed (its selections are then voided);
+- freezes a match still "live" 4 hours after kick-off: it is taken off the site and its markets close, and it comes
+  back by itself if real data arrives;
+- deletes finished matches older than `OLD_MATCH_DAYS` (30) that no ticket refers to.
+
+So that nothing hangs:
+- every job has a time limit, and a job never starts again while its last run is still going;
+- database queries are cancelled after 20 s in the API and 60 s in the worker;
+- if no job finishes for 10 minutes, the worker exits and Docker restarts it;
+- a selection with no official result 72 hours after kick-off is voided ("No official result received"), so tickets
+  never stay open forever.
+
+Each job's last run is on the admin dashboard, with **Sync now** / **Run now** buttons. To watch the worker:
+`docker compose -f docker-compose.prod.yml --env-file .env.production logs -f worker`.
+
 ## Updating to a new version
 
 ```bash

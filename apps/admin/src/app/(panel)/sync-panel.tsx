@@ -11,7 +11,11 @@ export interface SyncStatus {
   nextResetAt: string;
   jobs: { job: string; share: number; usedToday: number; lastOkAt: string | null }[];
   runs: { job: string; startedAt: string; ok: boolean | null; requests: number; error: string | null }[];
+  cleanup: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
 }
+
+const CLEANUP_TEXT = (s: Record<string, number>) =>
+  `${s.staleMatches ?? 0} stale, ${s.frozenMatches ?? 0} frozen, ${s.deletedMatches ?? 0} old matches removed`;
 
 const LABELS: Record<string, string> = {
   live_odds: 'Live odds',
@@ -65,7 +69,27 @@ export function SyncPanel({ s, writable }: { s: SyncStatus; writable: boolean })
         </tbody>
       </table>
       {lastError && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Last error ({LABELS[lastError.job] ?? lastError.job}): {lastError.error}</p>}
-      {!s.configured && <p className="mt-2 text-xs text-muted">Add API_FOOTBALL_KEY to .env.production on the server to start importing real matches and odds.</p>}
+      {!s.configured && <p className="mt-2 text-xs text-muted">Add the API-Football key under Keys &amp; integrations to start importing real matches and odds.</p>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-sm">
+        <span>
+          <span className="font-semibold">Clean-up</span>{' '}
+          <span className="text-xs text-muted">
+            (every 15 min: stale, frozen and old matches, old logs) ·{' '}
+            {s.cleanup?.finishedAt ? (
+              <>
+                last run <LocalTime iso={s.cleanup.finishedAt} />
+                {s.cleanup.ok === false ? <span className="text-red-600"> failed: {s.cleanup.error}</span> : null}
+                {s.cleanup.summary && s.cleanup.ok ? ` · ${CLEANUP_TEXT(s.cleanup.summary)}` : null}
+              </>
+            ) : (
+              'not run yet'
+            )}
+          </span>
+        </span>
+        <form action={runSyncAction.bind(null, 'cleanup')}>
+          <ActionButton disabled={!writable}>Run now</ActionButton>
+        </form>
+      </div>
     </Card>
   );
 }
