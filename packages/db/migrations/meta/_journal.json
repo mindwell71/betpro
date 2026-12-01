@@ -78,6 +78,13 @@
       "when": 1796095973429,
       "tag": "0010_promotions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796100627387,
+      "tag": "0011_settings",
+      "breakpoints": true
     }
   ]
 }

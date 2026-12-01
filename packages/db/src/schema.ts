@@ -470,6 +470,8 @@ export const tickets = pgTable(
     clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
     /** Set when the stake came from a free bet (no money left the wallet; the stake is not returned on a win). */
     freeBetId: integer('free_bet_id'),
+    /** BetPro's share of net winnings for THIS ticket, fixed when it was placed (basis points). */
+    commissionBp: integer('commission_bp').notNull().default(4000),
   },
   (t) => [
     uniqueIndex('tickets_client_request_uq').on(t.userId, t.clientRequestId),
@@ -618,4 +620,15 @@ export const agentCompetitions = pgTable('agent_competitions', {
   tiers: jsonb('tiers').notNull(),
   createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
   ...timestamps,
+});
+
+/**
+ * Settings staff change in the admin panel (betting limits, live betting, rules text).
+ * One row per key; a missing key falls back to the server's environment default.
+ */
+export const appSettings = pgTable('app_settings', {
+  key: varchar('key', { length: 60 }).primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedByAdminId: integer('updated_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });

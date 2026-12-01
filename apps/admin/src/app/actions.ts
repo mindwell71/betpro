@@ -306,3 +306,51 @@ export async function evaluateCompetitionsAction(): Promise<void> {
   }
   revalidatePath('/agent-competitions', 'layout');
 }
+
+/* ---------------- betting settings & rules ---------------- */
+
+export async function saveBettingSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const num = (k: string) => Number(form.get(k));
+  const body = {
+    bettingEnabled: form.get('bettingEnabled') === 'on',
+    liveBettingEnabled: form.get('liveBettingEnabled') === 'on',
+    minStakeUsd: Math.round(num('minStakeUsd') * 100) / 100,
+    maxStakeUsd: Math.round(num('maxStakeUsd') * 100) / 100,
+    maxPayoutUsd: Math.round(num('maxPayoutUsd') * 100) / 100,
+    maxSelections: Math.round(num('maxSelections')),
+    houseCommissionPercent: Math.round(num('houseCommissionPercent') * 100) / 100,
+    postponedVoidHours: num('postponedVoidHours'),
+    liveBetDelaySeconds: num('liveBetDelaySeconds'),
+    liveOddsMaxAgeSeconds: Math.round(num('liveOddsMaxAgeSeconds')),
+  };
+  try {
+    await apiRequest('/settings/betting', { method: 'PATCH', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the settings') };
+  }
+  revalidatePath('/settings');
+  return { ok: 'Settings saved. The website uses them within 15 seconds.' };
+}
+
+export async function resetBettingSettingsAction(): Promise<void> {
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds'];
+  try {
+    await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/settings');
+}
+
+export async function saveRulesAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const reset = form.get('intent') === 'reset';
+  try {
+    await apiRequest('/settings/rules', { method: 'PUT', body: { text: reset ? null : String(form.get('text') ?? '').slice(0, 20_000) } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the rules') };
+  }
+  revalidatePath('/settings');
+  return { ok: reset ? 'Rules reset to the standard text.' : 'Rules saved. Players see them on the Betting rules page.' };
+}

@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers } from '@betpro/db';
+import { hashPassword } from '../apps/api/src/common/password';
+import { clearFixtures, insertSampleFixtures, withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Settings flow covered on desktop');
+
+const resetSettings = () => withDb((h) => h.sql`truncate app_settings`);
+
+test.beforeAll(async () => {
+  await clearFixtures();
+  await insertSampleFixtures();
+  await resetSettings();
+  await withDb(async (h) => {
+    await h.sql`delete from admin_users where email = 'settings@betpro.test'`;
+    await h.db.insert(adminUsers).values({ email: 'settings@betpro.test', passwordHash: await hashPassword('settings-pass-1'), role: 'admin' });
+  });
+});
+// The API re-reads settings every 15 s; truncating here restores defaults for later test files.
+test.afterAll(async ({ request }) => {
+  await resetSettings();
+  const token = (await (await request.post('http://localhost:4100/api/admin/auth/login', { data: { email: 'settings@betpro.test', password: 'settings-pass-1' } })).json()).token;
+  await request.get('http://localhost:4100/api/admin/settings', { headers: { authorization: `Bearer ${token}` } }); // forces a refresh
+});
+
+async function adminLogin(page: Page) {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('settings@betpro.test');
+  await page.getByLabel('Password').fill('settings-pass-1');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+test('staff change the limits and the rules; players see both right away', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Betting settings' }).click();
+  await page.getByLabel('Minimum stake ($)').fill('2');
+  await page.getByLabel('Company commission (% of net winnings)').fill('35');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Settings saved');
+
+  await page.goto('/rules');
+  await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeVisible();
+  await expect(page.locator('article')).toContainText('Minimum stake per ticket: $2.00');
+  await expect(page.locator('article')).toContainText('BetPro keeps 35% of the net winnings');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await expect(slip.getByPlaceholder('Min $2.00')).toBeVisible();
+  await expect(slip).toContainText('BetPro keeps 35%');
+});
+
+test('pausing betting shows players a clear message', async ({ page }) => {
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/settings`);
+  await page.getByLabel('Accept bets').uncheck();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Betting is paused' })).toBeVisible();
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByPlaceholder(/Min/).fill('5');
+  await expect(slip).toContainText('Betting is paused');
+
+  await page.goto(`${ADMIN}/settings`);
+  await page.getByRole('button', { name: 'Reset all to defaults' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Betting is paused' })).toHaveCount(0);
+});
+
+test('staff edit the rules text with placeholders, then reset it', async ({ page }) => {
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/settings`);
+  await page.getByLabel(/Betting rules/).fill('Our house rules. Smallest stake is {minStake} and we keep {commission} of net winnings.');
+  await page.getByRole('button', { name: 'Save rules' }).click();
+  await expect(page.getByRole('status')).toContainText('Rules saved');
+  await page.goto('/rules');
+  await expect(page.locator('article')).toContainText('Smallest stake is $0.50 and we keep 40% of net winnings.');
+  await page.goto(`${ADMIN}/settings`);
+  await page.getByRole('button', { name: 'Reset to standard text' }).click();
+  await expect(page.getByRole('status')).toContainText('Rules reset');
+});

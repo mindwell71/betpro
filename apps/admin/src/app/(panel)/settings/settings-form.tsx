@@ -1,0 +1,44 @@
+'use client';
+
+import { useActionState } from 'react';
+import type { BettingSettings } from '@/lib/api';
+import { saveBettingSettingsAction, type SimpleState } from '../../actions';
+import { FormMessages, inputCls } from '@/components/form-bits';
+
+export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: BettingSettings; disabled: boolean }) {
+  const [state, action, pending] = useActionState<SimpleState, FormData>(saveBettingSettingsAction, {});
+  const num = (name: string, label: string, value: number, def: number, props: React.InputHTMLAttributes<HTMLInputElement>, note?: string) => (
+    <label className="text-sm font-semibold">
+      {label}
+      <input name={name} type="number" required defaultValue={value} disabled={disabled} className={inputCls} {...props} />
+      <span className="mt-0.5 block text-xs font-normal text-muted">{note ? `${note} · ` : ''}Default {def}</span>
+    </label>
+  );
+  const usd = (c: number) => c / 100;
+  return (
+    <form action={action} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <FormMessages state={state} />
+      <fieldset className="col-span-full flex flex-wrap gap-6 rounded-lg border border-line p-3">
+        <legend className="px-1 text-sm font-semibold">Switches</legend>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="bettingEnabled" defaultChecked={s.bettingEnabled} disabled={disabled} className="size-4" /> Accept bets
+          <span className="font-normal text-muted">(untick to pause all betting)</span>
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="liveBettingEnabled" defaultChecked={s.liveBettingEnabled} disabled={disabled} className="size-4" /> Live betting
+        </label>
+      </fieldset>
+      {num('minStakeUsd', 'Minimum stake ($)', usd(s.minStakeCents), usd(d.minStakeCents), { min: 0.01, step: 0.01 })}
+      {num('maxStakeUsd', 'Maximum stake ($)', usd(s.maxStakeCents), usd(d.maxStakeCents), { min: 0.01, step: 0.01 })}
+      {num('maxPayoutUsd', 'Maximum win per ticket ($)', usd(s.maxPayoutCents), usd(d.maxPayoutCents), { min: 0.01, step: 0.01 })}
+      {num('maxSelections', 'Most selections per ticket', s.maxSelections, d.maxSelections, { min: 1, max: 50, step: 1 })}
+      {num('houseCommissionPercent', 'Company commission (% of net winnings)', s.houseCommissionBp / 100, d.houseCommissionBp / 100, { min: 0, max: 100, step: 0.01 }, 'New tickets only')}
+      {num('postponedVoidHours', 'Void a selection if not started after (hours)', s.postponedVoidHours, d.postponedVoidHours, { min: 0.25, max: 240, step: 0.25 })}
+      {num('liveBetDelaySeconds', 'Live bet delay (seconds)', s.liveBetDelaySeconds, d.liveBetDelaySeconds, { min: 0, max: 30, step: 1 })}
+      {num('liveOddsMaxAgeSeconds', 'Suspend live odds older than (seconds)', s.liveOddsMaxAgeSeconds, d.liveOddsMaxAgeSeconds, { min: 5, max: 600, step: 1 })}
+      <div className="flex items-end">
+        <button disabled={disabled || pending} className="w-full rounded-lg bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save settings'}</button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,92 @@
+import { z } from 'zod';
+import { formatUsd } from './commission';
+
+/** Betting settings staff can change in the admin panel. Missing values use the server defaults. */
+export const bettingSettingsSchema = z
+  .object({
+    bettingEnabled: z.boolean(),
+    liveBettingEnabled: z.boolean(),
+    minStakeCents: z.number().int().min(1).max(10_000_000),
+    maxStakeCents: z.number().int().min(1).max(100_000_000),
+    maxPayoutCents: z.number().int().min(1).max(1_000_000_000),
+    maxSelections: z.number().int().min(1).max(50),
+    houseCommissionBp: z.number().int().min(0).max(10_000),
+    postponedVoidHours: z.number().min(0.25).max(240),
+    liveBetDelaySeconds: z.number().min(0).max(30),
+    liveOddsMaxAgeSeconds: z.number().int().min(5).max(600),
+  })
+  .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
+  .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] });
+
+export type BettingSettings = z.infer<typeof bettingSettingsSchema>;
+export const BETTING_SETTING_KEYS = [
+  'bettingEnabled',
+  'liveBettingEnabled',
+  'minStakeCents',
+  'maxStakeCents',
+  'maxPayoutCents',
+  'maxSelections',
+  'houseCommissionBp',
+  'postponedVoidHours',
+  'liveBetDelaySeconds',
+  'liveOddsMaxAgeSeconds',
+] as const satisfies readonly (keyof BettingSettings)[];
+
+export const RULES_MAX_LENGTH = 20_000;
+
+/** Placeholders that rules text may use; they are replaced with the current settings. */
+export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
+  const pct = (bp: number) => `${(bp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  return {
+    minStake: formatUsd(s.minStakeCents),
+    maxStake: formatUsd(s.maxStakeCents),
+    maxWin: formatUsd(s.maxPayoutCents),
+    maxSelections: String(s.maxSelections),
+    commission: pct(s.houseCommissionBp),
+    customerShare: pct(10_000 - s.houseCommissionBp),
+    postponedHours: String(s.postponedVoidHours),
+    liveDelay: String(s.liveBetDelaySeconds),
+  };
+}
+
+export const renderRules = (text: string, s: BettingSettings) => {
+  const values = rulesPlaceholders(s);
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
+};
+
+export const DEFAULT_BETTING_RULES = `1. General
+- You must be 18 or older to bet on BetPro.
+- One account per person. Bets are accepted only from verified accounts.
+- A bet is accepted once you see "Bet placed" and it appears in My bets.
+
+2. Stakes and limits
+- Minimum stake per ticket: {minStake}. Maximum stake per ticket: {maxStake}.
+- Maximum win per ticket: {maxWin}.
+- Up to {maxSelections} selections per ticket. All selections on a multiple must win for the ticket to win.
+
+3. How winning tickets are paid
+- On a winning ticket you receive your stake back plus {customerShare} of the net winnings (winnings minus stake).
+- BetPro keeps {commission} of the net winnings. Nothing is ever taken from losing tickets or from your stake.
+- Example: $10 at odds 3.00 returns $30, net winnings $20. You receive $10 + {customerShare} of $20.
+
+4. Settlement
+- Football markets are settled on the result after 90 minutes plus stoppage time. Extra time and penalties do not count.
+- Results come from our official data provider.
+
+5. Postponed and abandoned matches
+- If a match has not started within {postponedHours} hours of its scheduled kick-off, that selection is void.
+- A void selection is removed from a multiple and the odds are recalculated. If every selection is void, the stake is refunded.
+
+6. Live betting
+- Live bets are accepted only while odds are current. After you tap Place bet there is a {liveDelay}-second check; if the odds changed or the market was suspended in that time, the bet is not accepted.
+
+7. Free bets and promotions
+- A free bet must be used in full on one ticket and meet its minimum odds before it expires.
+- A winning free bet pays the net winnings (less BetPro's {commission}); the free bet stake is not returned.
+- If a free-bet ticket is void, the free bet is given back.
+
+8. Errors
+- Bets placed on obviously wrong prices, or after the result was known, may be voided and the stake refunded.
+
+9. Responsible gambling
+- Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;

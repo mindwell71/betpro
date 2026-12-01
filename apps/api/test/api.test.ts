@@ -14,7 +14,7 @@ let app: NestFastifyApplication;
 let handle: DbHandle;
 
 async function resetDb() {
-  await handle.sql`truncate agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, selections, markets, events, teams, competitions, sports restart identity cascade`;
+  await handle.sql`truncate app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, selections, markets, events, teams, competitions, sports restart identity cascade`;
 }
 
 async function insertMatch(opts: {

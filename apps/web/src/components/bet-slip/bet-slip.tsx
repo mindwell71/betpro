@@ -36,7 +36,8 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
       : potentialPayoutAfterCommission(stakeCents, legsMilli, limits.houseCommissionBp).payoutCents;
 
   let problem: string | null = null;
-  if (validStake && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
+  if (limits.bettingEnabled === false) problem = 'Betting is paused for a short while. Please try again later.';
+  else if (validStake && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
   else if (stakeCents > limits.maxStakeCents) problem = `Maximum stake is ${formatUsd(limits.maxStakeCents)}`;
   else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
   else if (freeBet && totalOdds < freeBet.minOdds) problem = `This free bet needs total odds of at least ${formatOdds(freeBet.minOdds)}`;

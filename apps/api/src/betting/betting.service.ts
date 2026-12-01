@@ -25,6 +25,7 @@ import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
 import { CommissionService } from '../agents/commission.service';
+import { SettingsService } from '../settings/settings.module';
 
 export interface PlaceTicketInput {
   selections: { selectionId: number; odds: number }[];
@@ -54,6 +55,7 @@ export class BettingService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(CommissionService) private readonly commission: CommissionService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
   private get db() {
@@ -61,13 +63,16 @@ export class BettingService {
   }
 
   limits() {
+    const s = this.settings.betting;
     return {
-      minStakeCents: this.config.BET_MIN_STAKE_CENTS,
-      maxStakeCents: this.config.BET_MAX_STAKE_CENTS,
-      maxPayoutCents: this.config.BET_MAX_PAYOUT_CENTS,
-      houseCommissionBp: this.config.HOUSE_COMMISSION_BP,
-      postponedVoidHours: this.config.POSTPONED_VOID_HOURS,
-      maxSelections: this.config.BET_MAX_SELECTIONS,
+      minStakeCents: s.minStakeCents,
+      maxStakeCents: s.maxStakeCents,
+      maxPayoutCents: s.maxPayoutCents,
+      houseCommissionBp: s.houseCommissionBp,
+      postponedVoidHours: s.postponedVoidHours,
+      maxSelections: s.maxSelections,
+      bettingEnabled: s.bettingEnabled,
+      liveBettingEnabled: s.liveBettingEnabled,
     };
   }
 
@@ -116,7 +121,7 @@ export class BettingService {
       const r = byId.get(s.selectionId);
       const preMatch = r?.status === 'scheduled' && r.startsAt.getTime() > now;
       const liveOk =
-        r?.status === 'live' && this.config.LIVE_BETTING_ENABLED && r.liveOddsUpdatedAt !== null && now - r.liveOddsUpdatedAt.getTime() <= this.config.LIVE_ODDS_MAX_AGE_SECONDS * 1000;
+        r?.status === 'live' && this.settings.betting.liveBettingEnabled && r.liveOddsUpdatedAt !== null && now - r.liveOddsUpdatedAt.getTime() <= this.settings.betting.liveOddsMaxAgeSeconds * 1000;
       const bettable = r && r.selectionOpen && r.marketOpen && (preMatch || liveOk) && r.sportActive && r.competitionActive;
       if (!r || !bettable) {
         changes.push({ selectionId: s.selectionId, odds: null }); // no longer available
@@ -140,6 +145,7 @@ export class BettingService {
 
   async place(userId: number, input: PlaceTicketInput) {
     const L = this.limits();
+    if (!L.bettingEnabled) throw new BadRequestException({ message: 'Betting is paused for a short while. Please try again later.', reason: 'betting_paused' });
     const ids = input.selections.map((s) => s.selectionId);
     if (ids.length === 0) throw new BadRequestException({ message: 'Add at least one selection', reason: 'empty_slip' });
     if (ids.length > L.maxSelections) throw new BadRequestException({ message: `At most ${L.maxSelections} selections per ticket`, reason: 'too_many_selections' });
@@ -155,19 +161,21 @@ export class BettingService {
     if (existing) return this.ticket(userId, existing.id);
 
     let legs = await this.validateLegs(input);
-    if (legs.some((l) => l.row.status === 'live') && this.config.LIVE_BET_DELAY_SECONDS > 0) {
+    if (legs.some((l) => l.row.status === 'live') && this.settings.betting.liveBetDelaySeconds > 0) {
       // Live bet delay: wait, then re-check prices and suspensions before accepting, so nobody
       // can bet on something that already happened on the pitch.
-      await new Promise((r) => setTimeout(r, this.config.LIVE_BET_DELAY_SECONDS * 1000));
+      await new Promise((r) => setTimeout(r, this.settings.betting.liveBetDelaySeconds * 1000));
       const again = await this.validateLegs({ ...input, acceptHigherOdds: false, selections: legs.map((l) => ({ selectionId: l.row.selectionId, odds: l.oddsMilli / 1000 })) });
       legs = again;
     }
     const oddsList = legs.map((l) => l.oddsMilli);
+    // The commission rate is fixed on the ticket now; later changes in the admin panel don't affect it.
+    const commissionBp = this.settings.betting.houseCommissionBp;
     // What the customer would receive: stake + 60% of net winnings (BetPro keeps 40%).
     // Free bets: the stake isn't returned, so only 60% of the net winnings.
     const split = input.freeBetId
-      ? splitFreeBetWinnings(input.stakeCents, payoutCents(input.stakeCents, oddsList), this.config.HOUSE_COMMISSION_BP)
-      : potentialPayoutAfterCommission(input.stakeCents, oddsList, this.config.HOUSE_COMMISSION_BP);
+      ? splitFreeBetWinnings(input.stakeCents, payoutCents(input.stakeCents, oddsList), commissionBp)
+      : potentialPayoutAfterCommission(input.stakeCents, oddsList, commissionBp);
     const potential = split.payoutCents;
     if (potential > L.maxPayoutCents) {
       throw new BadRequestException({
@@ -203,6 +211,7 @@ export class BettingService {
           potentialGrossCents: split.grossCents,
           clientRequestId: input.clientRequestId,
           freeBetId: input.freeBetId ?? null,
+          commissionBp,
         })
         .returning({ id: tickets.id });
       await tx.insert(ticketSelections).values(
@@ -250,7 +259,7 @@ export class BettingService {
    * was placed, then re-evaluates every ticket touched. Safe to run repeatedly.
    */
   async settlePending(): Promise<{ selections: number; tickets: number; postponedVoids: number }> {
-    const notStartedCutoff = new Date(Date.now() - this.config.POSTPONED_VOID_HOURS * 3_600_000);
+    const notStartedCutoff = new Date(Date.now() - this.settings.betting.postponedVoidHours * 3_600_000);
     const pending = await this.db
       .select({
         id: ticketSelections.id,
@@ -288,7 +297,7 @@ export class BettingService {
         voidReason = 'Match cancelled';
       } else if (p.status === 'scheduled' || p.status === 'postponed') {
         result = 'void';
-        voidReason = `Match not started within ${this.config.POSTPONED_VOID_HOURS} hours (postponed)`;
+        voidReason = `Match not started within ${this.settings.betting.postponedVoidHours} hours (postponed)`;
         postponedVoids++;
       } else if (p.home === null || p.away === null) continue; // finished but no final score yet: wait
       else result = settleSelection(p.marketKey, p.label, p.home, p.away);
@@ -320,8 +329,8 @@ export class BettingService {
         // accumulator and recalculate the remaining odds and potential payout.
         const live = legs.filter((l) => l.result !== 'void').map((l) => l.oddsMilli);
         const split = t.freeBetId
-          ? splitFreeBetWinnings(t.stakeCents, payoutCents(t.stakeCents, live), this.config.HOUSE_COMMISSION_BP)
-          : potentialPayoutAfterCommission(t.stakeCents, live, this.config.HOUSE_COMMISSION_BP);
+          ? splitFreeBetWinnings(t.stakeCents, payoutCents(t.stakeCents, live), t.commissionBp)
+          : potentialPayoutAfterCommission(t.stakeCents, live, t.commissionBp);
         await tx
           .update(tickets)
           .set({ totalOddsMilli: combinedOddsMilli(live), potentialPayoutCents: split.payoutCents, potentialGrossCents: split.grossCents })
@@ -335,8 +344,8 @@ export class BettingService {
       const split =
         outcome.status === 'won'
           ? isFree
-            ? splitFreeBetWinnings(t.stakeCents, outcome.payoutCents, this.config.HOUSE_COMMISSION_BP)
-            : splitWinnings(t.stakeCents, outcome.payoutCents, this.config.HOUSE_COMMISSION_BP)
+            ? splitFreeBetWinnings(t.stakeCents, outcome.payoutCents, t.commissionBp)
+            : splitWinnings(t.stakeCents, outcome.payoutCents, t.commissionBp)
           : null;
       // Void free-bet ticket: nothing is paid; the free bet is given back instead (below).
       const paid = split ? split.payoutCents : isFree ? 0 : outcome.payoutCents;
@@ -384,7 +393,7 @@ export class BettingService {
           await this.wallet.post(tx, {
             kind: 'commission',
             reference: `commission:ticket:${ticketId}`,
-            description: `BetPro commission (${this.config.HOUSE_COMMISSION_BP / 100}% of net winnings ${formatUsd(split.netWinningsCents)}) on ticket #${ticketId}`,
+            description: `BetPro commission (${t.commissionBp / 100}% of net winnings ${formatUsd(split.netWinningsCents)}) on ticket #${ticketId}`,
             legs: [
               { accountId: playerAcc, amountCents: -split.commissionCents },
               { accountId: house, amountCents: split.commissionCents },
@@ -451,7 +460,7 @@ export class BettingService {
         commissionCents: Number(totals!.commission),
         paidCents: Number(totals!.paid),
       },
-      ratePercent: this.config.HOUSE_COMMISSION_BP / 100,
+      ratePercent: this.settings.betting.houseCommissionBp / 100,
       data: rows.map((r) => ({ ...r, netWinningsCents: (r.grossPayoutCents ?? 0) - r.stakeCents, settledAt: r.settledAt?.toISOString() ?? null })),
       total: Number(count_!.n),
       page,

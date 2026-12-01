@@ -62,7 +62,7 @@ afterAll(async () => {
   await handle?.close();
 });
 beforeEach(async () => {
-  await handle.sql`truncate agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts,
+  await handle.sql`truncate app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts,
     agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
     selections, markets, events, teams, competitions, sports restart identity cascade`;
   sms.outbox.length = 0;

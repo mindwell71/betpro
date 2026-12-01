@@ -124,3 +124,14 @@ export interface CompetitionBoard {
   competition: AgentCompetition;
   data: { rank: number; agentId: number; displayName: string; progress: number; code: string; levelsReached: number; bonusCents: number }[];
 }
+
+export interface BettingSettings {
+  bettingEnabled: boolean; liveBettingEnabled: boolean; minStakeCents: number; maxStakeCents: number; maxPayoutCents: number;
+  maxSelections: number; houseCommissionBp: number; postponedVoidHours: number; liveBetDelaySeconds: number; liveOddsMaxAgeSeconds: number;
+}
+export interface SettingsResponse {
+  betting: BettingSettings;
+  defaults: BettingSettings;
+  rules: { text: string; isDefault: boolean; updatedAt: string | null };
+  defaultRules: string;
+}

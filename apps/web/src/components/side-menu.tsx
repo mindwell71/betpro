@@ -15,6 +15,7 @@ const LINKS = [
   { href: '/casino', label: 'Casino' },
   { href: '/my-bets', label: 'My bets' },
   { href: '/promotions', label: 'Promotions' },
+  { href: '/rules', label: 'Betting rules' },
   { href: '/responsible-gambling', label: 'Responsible gambling' },
 ];
 

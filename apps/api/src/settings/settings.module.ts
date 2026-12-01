@@ -1,0 +1,206 @@
+import { BadRequestException, Body, Controller, Get, Global, Inject, Injectable, Logger, Module, Patch, Put, UseGuards, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+import { appSettings, inArray, sql, type DbHandle } from '@betpro/db';
+import { BETTING_SETTING_KEYS, bettingSettingsSchema, DEFAULT_BETTING_RULES, renderRules, RULES_MAX_LENGTH, type BettingSettings } from '@betpro/shared';
+import { DB } from '../db/db.module';
+import { APP_CONFIG, type AppConfig } from '../config';
+import { parse } from '../common/validation';
+import { AdminModule } from '../admin/admin.module';
+import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
+import type { AdminIdentity } from '../admin/admin-auth.service';
+import { AuditService } from '../admin/audit.service';
+
+const RULES_KEY = 'bettingRules';
+const REFRESH_MS = 15_000;
+
+/**
+ * Settings staff change in the admin panel. Values are cached in memory and re-read every
+ * 15 seconds, so the API and the worker (separate processes) pick up a change quickly without
+ * querying the database on every bet. Anything not set falls back to the environment defaults.
+ */
+@Injectable()
+export class SettingsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('Settings');
+  private overrides: Partial<BettingSettings> = {};
+  private rules: { text: string; updatedAt: string | null } = { text: DEFAULT_BETTING_RULES, updatedAt: null };
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  async onModuleInit() {
+    await this.refresh().catch((err) => this.logger.warn(`Could not load settings: ${err instanceof Error ? err.message : err}`));
+    this.timer = setInterval(() => void this.refresh().catch(() => undefined), REFRESH_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Server defaults from the environment. */
+  get defaults(): BettingSettings {
+    const c = this.config;
+    return {
+      bettingEnabled: true,
+      liveBettingEnabled: c.LIVE_BETTING_ENABLED,
+      minStakeCents: c.BET_MIN_STAKE_CENTS,
+      maxStakeCents: c.BET_MAX_STAKE_CENTS,
+      maxPayoutCents: c.BET_MAX_PAYOUT_CENTS,
+      maxSelections: c.BET_MAX_SELECTIONS,
+      houseCommissionBp: c.HOUSE_COMMISSION_BP,
+      postponedVoidHours: c.POSTPONED_VOID_HOURS,
+      liveBetDelaySeconds: c.LIVE_BET_DELAY_SECONDS,
+      liveOddsMaxAgeSeconds: c.LIVE_ODDS_MAX_AGE_SECONDS,
+    };
+  }
+
+  /** Current betting settings (always complete). */
+  get betting(): BettingSettings {
+    return { ...this.defaults, ...this.overrides };
+  }
+
+  async refresh() {
+    const rows = await this.handle.db.select().from(appSettings);
+    const next: Partial<BettingSettings> = {};
+    let rules: typeof this.rules = { text: DEFAULT_BETTING_RULES, updatedAt: null };
+    for (const r of rows) {
+      if (r.key === RULES_KEY && typeof r.value === 'string') rules = { text: r.value, updatedAt: r.updatedAt.toISOString() };
+      else if ((BETTING_SETTING_KEYS as readonly string[]).includes(r.key)) (next as Record<string, unknown>)[r.key] = r.value;
+    }
+    // Ignore a stored combination that is no longer valid (e.g. env defaults changed since).
+    this.overrides = bettingSettingsSchema.safeParse({ ...this.defaults, ...next }).success ? next : {};
+    this.rules = rules;
+  }
+
+  async updateBetting(changes: Partial<BettingSettings>, adminId: number): Promise<BettingSettings> {
+    const merged = { ...this.betting, ...changes };
+    const r = bettingSettingsSchema.safeParse(merged);
+    if (!r.success) throw new BadRequestException({ message: r.error.issues[0]?.message ?? 'Invalid settings', reason: 'invalid_settings' });
+    const entries = Object.entries(changes);
+    if (entries.length) {
+      await this.handle.db
+        .insert(appSettings)
+        .values(entries.map(([key, value]) => ({ key, value, updatedByAdminId: adminId })))
+        .onConflictDoUpdate({ target: appSettings.key, set: { value: sql`excluded.value`, updatedByAdminId: adminId, updatedAt: new Date() } });
+    }
+    await this.refresh();
+    return this.betting;
+  }
+
+  /** Back to the environment default for these keys. */
+  async resetBetting(keys: string[]) {
+    if (keys.length) await this.handle.db.delete(appSettings).where(inArray(appSettings.key, keys));
+    await this.refresh();
+    return this.betting;
+  }
+
+  rulesSource() {
+    return { text: this.rules.text, isDefault: this.rules.updatedAt === null, updatedAt: this.rules.updatedAt };
+  }
+
+  /** Rules as players read them, with placeholders filled in. */
+  renderedRules() {
+    return { text: renderRules(this.rules.text, this.betting), updatedAt: this.rules.updatedAt };
+  }
+
+  async setRules(text: string | null, adminId: number) {
+    if (text === null) await this.handle.db.delete(appSettings).where(inArray(appSettings.key, [RULES_KEY]));
+    else
+      await this.handle.db
+        .insert(appSettings)
+        .values({ key: RULES_KEY, value: text, updatedByAdminId: adminId })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value: text, updatedByAdminId: adminId, updatedAt: new Date() } });
+    await this.refresh();
+    return this.rulesSource();
+  }
+}
+
+@Controller({ path: 'rules', version: '1' })
+export class PublicRulesController {
+  constructor(@Inject(SettingsService) private readonly settings: SettingsService) {}
+
+  @Get()
+  rules() {
+    return this.settings.renderedRules();
+  }
+}
+
+const usd = z.number().positive().max(10_000_000).multipleOf(0.01);
+const bettingPatch = z
+  .object({
+    bettingEnabled: z.boolean(),
+    liveBettingEnabled: z.boolean(),
+    minStakeUsd: usd,
+    maxStakeUsd: usd,
+    maxPayoutUsd: usd,
+    maxSelections: z.number().int(),
+    houseCommissionPercent: z.number().min(0).max(100).multipleOf(0.01),
+    postponedVoidHours: z.number(),
+    liveBetDelaySeconds: z.number(),
+    liveOddsMaxAgeSeconds: z.number().int(),
+    reset: z.array(z.enum(BETTING_SETTING_KEYS)).max(BETTING_SETTING_KEYS.length),
+  })
+  .partial()
+  .strict();
+
+@Controller('admin/settings')
+@UseGuards(AdminGuard)
+export class AdminSettingsController {
+  constructor(
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  @Get()
+  async get() {
+    await this.settings.refresh();
+    return { betting: this.settings.betting, defaults: this.settings.defaults, rules: this.settings.rulesSource(), defaultRules: DEFAULT_BETTING_RULES };
+  }
+
+  @Patch('betting')
+  @Roles('owner', 'admin')
+  async update(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(bettingPatch, body);
+    const before = this.settings.betting;
+    const changes: Partial<BettingSettings> = {};
+    const cents = (n: number) => Math.round(n * 100);
+    if (v.bettingEnabled !== undefined) changes.bettingEnabled = v.bettingEnabled;
+    if (v.liveBettingEnabled !== undefined) changes.liveBettingEnabled = v.liveBettingEnabled;
+    if (v.minStakeUsd !== undefined) changes.minStakeCents = cents(v.minStakeUsd);
+    if (v.maxStakeUsd !== undefined) changes.maxStakeCents = cents(v.maxStakeUsd);
+    if (v.maxPayoutUsd !== undefined) changes.maxPayoutCents = cents(v.maxPayoutUsd);
+    if (v.maxSelections !== undefined) changes.maxSelections = v.maxSelections;
+    if (v.houseCommissionPercent !== undefined) changes.houseCommissionBp = Math.round(v.houseCommissionPercent * 100);
+    if (v.postponedVoidHours !== undefined) changes.postponedVoidHours = v.postponedVoidHours;
+    if (v.liveBetDelaySeconds !== undefined) changes.liveBetDelaySeconds = v.liveBetDelaySeconds;
+    if (v.liveOddsMaxAgeSeconds !== undefined) changes.liveOddsMaxAgeSeconds = v.liveOddsMaxAgeSeconds;
+    if (v.reset?.length) await this.settings.resetBetting(v.reset);
+    const after = await this.settings.updateBetting(changes, admin.id);
+    const diff = Object.fromEntries(
+      (Object.keys(after) as (keyof BettingSettings)[]).filter((k) => after[k] !== before[k]).map((k) => [k, { from: before[k], to: after[k] }]),
+    );
+    if (Object.keys(diff).length) await this.audit.record({ adminId: admin.id, action: 'settings.betting', details: diff, ip });
+    return { betting: after, defaults: this.settings.defaults };
+  }
+
+  @Put('rules')
+  @Roles('owner', 'admin')
+  async rules(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const { text } = parse(z.object({ text: z.string().trim().min(20, 'The rules are too short').max(RULES_MAX_LENGTH).nullable() }), body);
+    const r = await this.settings.setRules(text, admin.id);
+    await this.audit.record({ adminId: admin.id, action: text === null ? 'settings.rules_reset' : 'settings.rules', details: { length: text?.length ?? 0 }, ip });
+    return r;
+  }
+}
+
+@Global()
+@Module({
+  imports: [AdminModule],
+  controllers: [PublicRulesController, AdminSettingsController],
+  providers: [SettingsService],
+  exports: [SettingsService],
+})
+export class SettingsModule {}

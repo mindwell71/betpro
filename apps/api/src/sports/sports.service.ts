@@ -20,6 +20,7 @@ import {
 import type { Competition, MatchListQuery, MatchSummary, Market, Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
+import { SettingsService } from '../settings/settings.module';
 
 /** Events whose kickoff is older than this are no longer listed as "upcoming". */
 const UPCOMING_GRACE_MS = 5 * 60 * 1000;
@@ -29,6 +30,7 @@ export class SportsService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
   private get db() {
@@ -170,10 +172,10 @@ export class SportsService {
     }
     const marketCount = new Map(countRows.map((r) => [r.eventId, Number(r.n)]));
 
-    const maxAge = this.config.LIVE_ODDS_MAX_AGE_SECONDS * 1000;
+    const maxAge = this.settings.betting.liveOddsMaxAgeSeconds * 1000;
     return rows.map((r) => {
       // Live matches only show prices that are fresh and actually bettable; otherwise "suspended".
-      const liveFresh = r.status !== 'live' || (this.config.LIVE_BETTING_ENABLED && r.liveOddsUpdatedAt !== null && Date.now() - r.liveOddsUpdatedAt.getTime() <= maxAge);
+      const liveFresh = r.status !== 'live' || (this.settings.betting.liveBettingEnabled && r.liveOddsUpdatedAt !== null && Date.now() - r.liveOddsUpdatedAt.getTime() <= maxAge);
       const main = liveFresh ? (mainByEvent.get(r.id) ?? null) : null;
       const total = marketCount.get(r.id) ?? 0;
       return {

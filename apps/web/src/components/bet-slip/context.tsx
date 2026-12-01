@@ -81,6 +81,8 @@ export interface BetLimits {
   maxSelections: number;
   /** BetPro's share of net winnings, in basis points (4000 = 40%). */
   houseCommissionBp: number;
+  /** False while staff have paused betting. */
+  bettingEnabled?: boolean;
 }
 const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30, houseCommissionBp: 4000 };
 
