@@ -58,7 +58,7 @@ const shortWhen = (iso: string) => {
   return `${p.day} ${p.month}, ${p.hour}:${p.minute}`;
 };
 
-const MARKET_SHORT: Record<string, string> = { '1x2': '1X2', over_under_2_5: 'Total goals 2.5', btts: 'Both teams to score' };
+const MARKET_SHORT: Record<string, string> = { '1x2': '1X2', double_chance: 'Double chance', over_under_1_5: 'Total goals 1.5', over_under_2_5: 'Total goals 2.5', over_under_3_5: 'Total goals 3.5', over_under_4_5: 'Total goals 4.5', btts: 'Both teams to score' };
 const marketLabel = (l: Leg) => (l.marketKey && MARKET_SHORT[l.marketKey]) || l.marketName;
 /** "1 · Aston Villa"; "Over 2.5"; "Yes" */
 const pickText = (l: Leg) => (l.label && !l.selectionName.toLowerCase().includes(l.label.toLowerCase()) ? `${l.label} · ${l.selectionName}` : l.selectionName);

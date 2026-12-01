@@ -17,7 +17,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import { decidedByScore, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
+import { buildCombinedTables, decidedByScore, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -230,6 +230,11 @@ export class SportsService {
     if (!r) return null;
     const open = r.status === 'live' || (r.status === 'scheduled' && r.startsAt.getTime() > Date.now() - UPCOMING_GRACE_MS);
     const built = open ? this.buildMarkets(r, await this.marketRows([r.id], false)) : { markets: [], locked: false };
-    return { ...this.summary(r), ...built };
+    const summary = this.summary(r);
+    // Ready-made COMBINED tables, before kick-off only (priced again when the ticket is placed).
+    const b = this.settings.betting;
+    const combinedTables =
+      open && r.status === 'scheduled' && b.combinedEnabled && b.bettingEnabled ? buildCombinedTables(built.markets, b.combinedMarginBp, { home: summary.home.name, away: summary.away.name }) : [];
+    return { ...summary, ...built, combinedTables };
   }
 }

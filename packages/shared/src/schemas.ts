@@ -70,8 +70,22 @@ export const matchSummarySchema = z.object({
 export type MatchSummary = z.infer<typeof matchSummarySchema>;
 
 /** One match with every market that can still be bet on (decided live markets are left out). */
+const comboCellSchema = z.object({
+  label: z.string(),
+  odds: z.number(),
+  legs: z.array(z.object({ selectionId: z.number().int(), marketKey: z.string(), marketName: z.string(), label: z.string(), selectionName: z.string(), odds: z.number() })),
+});
+/** Ready-made COMBINED tables (before kick-off), e.g. "1X2 & Under/Over". */
+export const comboTableSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  lineColumn: z.boolean(),
+  rows: z.array(z.object({ line: z.string().nullable(), cells: z.array(comboCellSchema.nullable()) })),
+});
+
 export const matchDetailSchema = matchSummarySchema.omit({ mainMarket: true, extraMarkets: true }).extend({
   markets: z.array(marketSchema),
+  combinedTables: z.array(comboTableSchema).optional(),
   /** Live: every price is locked right now (feed paused, or live betting switched off). */
   locked: z.boolean(),
 });

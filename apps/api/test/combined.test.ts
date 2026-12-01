@@ -197,3 +197,51 @@ describe('COMBINED bets', () => {
     expect((await req('GET', `/api/v1/tickets/${t.id}/cashout`, { token: p.token })).json()).toEqual({ available: false, reason: 'Cash out is not available on COMBINED bets' });
   });
 });
+
+describe('ready-made COMBINED tables', () => {
+  async function tableMatch() {
+    const m = await fullMatch('Bayern');
+    const [dc] = await handle.sql`insert into markets (event_id, key, name) values (${m.eventId}, 'double_chance', 'Double chance') returning id`;
+    const dcs = await handle.sql`insert into selections (market_id, label, name, odds, sort_order) values (${dc!.id}, '1X', 'Home or draw', '1.120', 0), (${dc!.id}, '12', 'Home or away', '1.250', 1), (${dc!.id}, 'X2', 'Draw or away', '2.550', 2) returning id`;
+    const [ou] = await handle.sql`insert into markets (event_id, key, name) values (${m.eventId}, 'over_under_3_5', 'Total goals 3.5') returning id`;
+    await handle.sql`insert into selections (market_id, label, name, odds, sort_order) values (${ou!.id}, 'Over', 'Over 3.5', '2.750', 0), (${ou!.id}, 'Under', 'Under 3.5', '1.420', 1)`;
+    return { ...m, dc1X: dcs[0]!.id as number };
+  }
+  const detail = async (id: number) => (await req('GET', `/api/v1/matches/${id}`)).json();
+
+  it('the match page gets the groups, and a cell is placed and settled as ONE COMBINED selection', async () => {
+    const m = await tableMatch();
+    const d = await detail(m.eventId);
+    expect(d.combinedTables.map((t: { title: string }) => t.title)).toEqual(['1X2 & Under/Over', 'Double chance & Under/Over', '1X2 & GG/NG', 'Double chance & GG/NG', 'GG & U/O 2.5']);
+    const dcOu = d.combinedTables[1];
+    expect(dcOu.rows.map((r: { line: string }) => r.line)).toEqual(['2.5', '2.5', '3.5', '3.5']);
+    const cell = dcOu.rows[2].cells[0]; // 1X & Under 3.5
+    expect(cell).toMatchObject({ label: '1X & U' });
+    expect(cell.legs.map((l: { selectionName: string }) => l.selectionName)).toEqual(['Bayern Home or draw', 'Under 3.5']);
+    // The same price the bet slip would get.
+    expect((await quote(cell.legs.map((l: { selectionId: number }) => l.selectionId))).odds).toBe(cell.odds);
+
+    const p = await player('+263771300001');
+    await deposit(p.id, 20);
+    const r = await placeCombo(p.token, { combos: [{ selectionIds: cell.legs.map((l: { selectionId: number }) => l.selectionId), odds: cell.odds }], stake: 5 });
+    expect(r.statusCode).toBe(201);
+    await finish(m.eventId, 1, 1); // draw, 2 goals: home or draw ✓, under 3.5 ✓
+    const t = (await req('GET', `/api/v1/tickets/${r.json().id}`, { token: p.token })).json();
+    expect(t.status).toBe('won');
+    expect(t.selections.map((s: { marketKey: string; result: string }) => [s.marketKey, s.result])).toEqual([['double_chance', 'won'], ['over_under_3_5', 'won']]);
+  });
+
+  it('no tables once the match is live, or with COMBINED switched off', async () => {
+    const m = await tableMatch();
+    expect((await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { combinedEnabled: false } })).statusCode).toBe(200);
+    expect((await detail(m.eventId)).combinedTables).toEqual([]);
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { combinedEnabled: true } });
+    await handle.sql`update events set status = 'live', starts_at = now() - interval '10 minutes', provider_status = '1H', elapsed_minutes = 10, home_score = 0, away_score = 0, live_odds_updated_at = now() where id = ${m.eventId}`;
+    expect((await detail(m.eventId)).combinedTables).toEqual([]);
+  });
+
+  it('only one result pick and one goals pick per COMBINED', async () => {
+    const m = await tableMatch();
+    expect(await quote([m.home.id, m.dc1X])).toMatchObject({ ok: false, reason: 'combined_same_market' });
+  });
+});

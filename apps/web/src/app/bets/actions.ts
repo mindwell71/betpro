@@ -42,17 +42,7 @@ export async function cashoutAction(ticketId: number, amountCents: number): Prom
   return { ok: true, amountCents: r.data.amountCents };
 }
 
-export type ComboQuote = { ok: true; odds: number; selections: number } | { ok: false; message: string };
-
-/** COMBINED price while the player builds it (public: no login needed to see prices). */
-export async function quoteCombinedAction(selectionIds: number[]): Promise<ComboQuote> {
-  const ids = selectionIds.slice(0, 3).map((i) => Math.trunc(i));
-  const r = await apiCall<{ ok: boolean; odds?: number; selections?: number; message?: string }>('/betting/combined/quote', { method: 'POST', body: { selectionIds: ids } });
-  if (!r.ok) return { ok: false, message: r.message };
-  return r.data.ok && r.data.odds ? { ok: true, odds: r.data.odds, selections: r.data.selections ?? ids.length } : { ok: false, message: r.data.message ?? 'These picks cannot be combined' };
-}
-
-/** The match's markets for the COMBINED picker. */
+/** The match's markets and ready-made COMBINED tables (for the COMBINED button). */
 export async function matchMarketsAction(matchId: number) {
   const r = await apiCall<import('@betpro/shared').MatchDetail>(`/matches/${Math.trunc(matchId)}`);
   return r.ok ? r.data : null;

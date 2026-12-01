@@ -20,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -132,7 +132,7 @@ export class BettingService {
     return preMatch || liveOk;
   }
 
-  /** Margin-free inputs for COMBINED pricing: the match's complete result, total-goals and both-teams-to-score markets. */
+  /** Inputs for COMBINED pricing: the match's complete result, double chance, total-goals and both-teams-to-score markets. */
   private async eventMarketOdds(eventId: number): Promise<MatchMarketOdds> {
     const rows = await this.db
       .select({ key: markets.key, label: selections.label, odds: selections.odds })
@@ -141,11 +141,12 @@ export class BettingService {
       .where(and(eq(markets.eventId, eventId), eq(markets.open, true), inArray(markets.key, [...COMBINABLE_MARKETS])));
     const by: Record<string, Record<string, number>> = {};
     for (const r of rows) (by[r.key] ??= {})[r.label] = Number(r.odds);
-    const has = (k: string, labels: string[]) => by[k] && labels.every((l) => l in by[k]!);
+    // Only complete markets count (every outcome open).
     const out: MatchMarketOdds = {};
-    if (has('1x2', ['1', 'X', '2'])) out['1x2'] = by['1x2'] as MatchMarketOdds['1x2'];
-    if (has('over_under_2_5', ['Over', 'Under'])) out.over_under_2_5 = by.over_under_2_5 as MatchMarketOdds['over_under_2_5'];
-    if (has('btts', ['Yes', 'No'])) out.btts = by.btts as MatchMarketOdds['btts'];
+    for (const k of COMBINABLE_MARKETS) {
+      const labels = MARKETS[k].labels as readonly string[];
+      if (by[k] && labels.every((l) => l in by[k]!)) out[k] = by[k];
+    }
     return out;
   }
 

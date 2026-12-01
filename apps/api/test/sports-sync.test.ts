@@ -70,6 +70,15 @@ describe('mapping', () => {
     expect(parsed[1]!.selections.map((s) => s.label)).toEqual(['Over', 'Under']);
     expect(parseMarkets([{ id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '0.5' }, { value: 'Draw', odd: '3' }, { value: 'Away', odd: '3' }] }])).toEqual([]);
   });
+  it('takes double chance and the 1.5 to 4.5 goal lines (for the COMBINED tables)', () => {
+    const parsed = parseMarkets([
+      { id: 5, name: 'Goals Over/Under', values: ['0.5', '1.5', '2.5', '3.5', '4.5', '5.5'].flatMap((l) => [{ value: `Over ${l}`, odd: '1.80' }, { value: `Under ${l}`, odd: '2.00' }]) },
+      { id: 12, name: 'Double Chance', values: [{ value: 'Home/Draw', odd: '1.30' }, { value: 'Home/Away', odd: '1.25' }, { value: 'Draw/Away', odd: '2.10' }] },
+    ]);
+    expect(parsed.map((m) => m.key)).toEqual(['over_under_1_5', 'over_under_2_5', 'over_under_3_5', 'over_under_4_5', 'double_chance']);
+    expect(parsed[2]).toMatchObject({ name: 'Total goals 3.5', selections: [{ label: 'Over', name: 'Over 3.5', odds: 1.8 }, { label: 'Under', name: 'Under 3.5', odds: 2 }] });
+    expect(parsed[4]!.selections.map((s) => [s.label, s.name, s.odds])).toEqual([['1X', 'Home or draw', 1.3], ['12', 'Home or away', 1.25], ['X2', 'Draw or away', 2.1]]);
+  });
 });
 
 describe('sync into the database', () => {
@@ -175,9 +184,13 @@ describe('sync into the database', () => {
     expect((await handle.db.select().from(markets)).every((m) => !m.open)).toBe(true);
   });
 
-  it('parses only the 2.5 goals line from in-play over/under', () => {
-    const parsed = parseLiveMarkets([{ id: 36, name: 'Over/Under Line', values: [{ value: 'Over', odd: '1.5', handicap: '3.5' }, { value: 'Under', odd: '2.4', handicap: '3.5' }] }]);
-    expect(parsed).toEqual([]);
+  it('parses the 1.5 to 4.5 goal lines and double chance from in-play odds', () => {
+    const parsed = parseLiveMarkets([
+      { id: 36, name: 'Over/Under Line', values: [{ value: 'Over', odd: '1.5', handicap: '3.5' }, { value: 'Under', odd: '2.4', handicap: '3.5', suspended: true }, { value: 'Over', odd: '3', handicap: '5.5' }, { value: 'Under', odd: '1.3', handicap: '5.5' }] },
+      { id: 50, name: 'Double Chance', values: [{ value: 'Home/Draw', odd: '1.2' }, { value: 'Home/Away', odd: '1.3' }, { value: 'Draw/Away', odd: '2.6' }] },
+    ]);
+    expect(parsed.map((m) => m.key)).toEqual(['over_under_3_5', 'double_chance']);
+    expect(parsed[0]!.suspended).toEqual(['Under']);
   });
 
   it('records failed runs', async () => {

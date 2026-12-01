@@ -36,21 +36,34 @@ export type SelectionOutcome = 'won' | 'lost' | 'void';
 /** Market keys the platform offers. Selections are identified by their label within a market. */
 export const MARKETS = {
   '1x2': { name: 'Match result', labels: ['1', 'X', '2'] },
+  double_chance: { name: 'Double chance', labels: ['1X', '12', 'X2'] },
+  over_under_1_5: { name: 'Total goals 1.5', labels: ['Over', 'Under'] },
   over_under_2_5: { name: 'Total goals 2.5', labels: ['Over', 'Under'] },
+  over_under_3_5: { name: 'Total goals 3.5', labels: ['Over', 'Under'] },
+  over_under_4_5: { name: 'Total goals 4.5', labels: ['Over', 'Under'] },
   btts: { name: 'Both teams to score', labels: ['Yes', 'No'] },
 } as const;
 export type MarketKey = keyof typeof MARKETS;
 
+/** Total-goals lines we offer, and their market keys ("over_under_2_5" ↔ 2.5). */
+export const GOAL_LINES = [1.5, 2.5, 3.5, 4.5] as const;
+export const ouKey = (line: number) => `over_under_${Math.floor(line)}_5`;
+/** The goal line of an over/under market key, or null. */
+export function ouLine(marketKey: string): number | null {
+  const m = /^over_under_(\d)_5$/.exec(marketKey);
+  return m ? Number(m[1]) + 0.5 : null;
+}
+
 /**
  * Whether the live score has already decided a market, so it must disappear from the site.
- * Goals can only go up, so: Over/Under 2.5 is decided once 3 goals are scored, and "both teams
+ * Goals can only go up, so: Over/Under 2.5 is decided once 3 goals are scored (1.5 at 2, and so on), and "both teams
  * to score" once both teams have scored. The match result is only decided at full time.
  */
 export function decidedByScore(marketKey: string, home: number | null, away: number | null): boolean {
   if (home === null || away === null) return false;
+  const line = ouLine(marketKey);
+  if (line !== null) return home + away > line;
   switch (marketKey) {
-    case 'over_under_2_5':
-      return home + away >= 3;
     case 'btts':
       return home > 0 && away > 0;
     default:
@@ -63,16 +76,22 @@ export function decidedByScore(marketKey: string, home: number | null, away: num
  * Extra time and penalties do not count, as is standard for these markets.
  */
 export function settleSelection(marketKey: string, label: string, home: number, away: number): SelectionOutcome {
+  const line = ouLine(marketKey);
+  if (line !== null) {
+    const over = home + away > line;
+    if (label === 'Over') return over ? 'won' : 'lost';
+    if (label === 'Under') return over ? 'lost' : 'won';
+    return 'void';
+  }
   switch (marketKey) {
     case '1x2': {
       const result = home > away ? '1' : home < away ? '2' : 'X';
       return label === result ? 'won' : MARKETS['1x2'].labels.includes(label as '1') ? 'lost' : 'void';
     }
-    case 'over_under_2_5': {
-      const over = home + away > 2.5;
-      if (label === 'Over') return over ? 'won' : 'lost';
-      if (label === 'Under') return over ? 'lost' : 'won';
-      return 'void';
+    case 'double_chance': {
+      const result = home > away ? '1' : home < away ? '2' : 'X';
+      if (!(MARKETS.double_chance.labels as readonly string[]).includes(label)) return 'void';
+      return label.includes(result) ? 'won' : 'lost';
     }
     case 'btts': {
       const both = home > 0 && away > 0;

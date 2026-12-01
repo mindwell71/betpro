@@ -123,7 +123,8 @@ export const DEFAULT_BETTING_RULES = `1. General
 - Live betting on a match closes at the {liveCutoff}th minute, and during extra time, penalties or if the match is interrupted.
 
 7. COMBINED bets
-- Normally you can pick one option per match. With the COMBINED button you can pick 2 or 3 markets from the same match (for example the winner and Over 2.5 goals); they form ONE selection with one price.
+- Normally you can pick one option per match. COMBINED bets (marked CO) join two picks from the same match into ONE selection with one price, shown in groups such as 1X2 & Under/Over, Double chance & Under/Over and 1X2 & GG/NG.
+- How to read them: 1 = home win, X = draw, 2 = away win, 1X / X2 / 12 = double chance, U / O = under / over the goal line, GG or Y = both teams score, NG or N = not both. Example: "1&O" on the 2.5 line = home win AND over 2.5 goals.
 - The COMBINED price is calculated from how the picks go together (they are not simply multiplied), and is never better than placing them as separate bets.
 - Picks that can never all win together, or where one already includes another, are not accepted. COMBINED bets are offered before kick-off only.
 - All picks of a COMBINED selection must win. If the match is void, the whole COMBINED selection is void.

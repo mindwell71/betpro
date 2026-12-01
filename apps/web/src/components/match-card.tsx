@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import type { Market, MatchSummary } from '@betpro/shared';
+import { pickName, type Market, type MatchSummary } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { KickoffTime } from './kickoff-time';
 import { OddsButton } from './odds-button';
@@ -17,7 +17,7 @@ export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away'>, market
       eventName,
       marketName: market.name,
       label: s.label,
-      selectionName: s.label === '1' ? match.home.name : s.label === '2' ? match.away.name : s.name,
+      selectionName: s.label === '1' ? match.home.name : s.label === '2' ? match.away.name : pickName(market.key, s.label, s.name, match.home.name, match.away.name),
       odds: s.odds,
     },
     locked: Boolean(s.locked),

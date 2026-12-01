@@ -152,7 +152,8 @@ export function mapStatus(short: string): EventStatus {
 }
 
 export interface ParsedMarket {
-  key: '1x2' | 'over_under_2_5' | 'btts';
+  /** '1x2' | 'double_chance' | 'over_under_1_5' … 'over_under_4_5' | 'btts' */
+  key: string;
   name: string;
   isMain: boolean;
   selections: { label: string; name: string; odds: number; sortOrder: number }[];
@@ -161,6 +162,12 @@ export interface ParsedMarket {
 const MATCH_WINNER = 1;
 const GOALS_OVER_UNDER = 5;
 const BOTH_TEAMS_SCORE = 8;
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const DOUBLE_CHANCE = 12;
+/** Total-goals lines we take from the bookmaker. */
+const LINES = [1.5, 2.5, 3.5, 4.5];
+const DC_MAP: Record<string, [string, string, number]> = { homedraw: ['1X', 'Home or draw', 0], homeaway: ['12', 'Home or away', 1], drawaway: ['X2', 'Draw or away', 2], '1x': ['1X', 'Home or draw', 0], '12': ['12', 'Home or away', 1], x2: ['X2', 'Draw or away', 2] };
+const lineKey = (l: number) => `over_under_${Math.floor(l)}_5`;
 
 /** Picks the markets we offer from a bookmaker's bets. Odds below 1.01 are ignored. */
 export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): ParsedMarket[] {
@@ -179,14 +186,23 @@ export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): Pa
       });
       if (sel.length === 3) out.push({ key: '1x2', name: 'Match result', isMain: true, selections: sel });
     } else if (bet.id === GOALS_OVER_UNDER) {
+      for (const line of LINES) {
+        const sel = bet.values.flatMap((v) => {
+          const o = odd(v.odd);
+          if (!o) return [];
+          if (v.value === `Over ${line}`) return [{ label: 'Over', name: `Over ${line}`, odds: o, sortOrder: 0 }];
+          if (v.value === `Under ${line}`) return [{ label: 'Under', name: `Under ${line}`, odds: o, sortOrder: 1 }];
+          return [];
+        });
+        if (sel.length === 2) out.push({ key: lineKey(line), name: `Total goals ${line}`, isMain: false, selections: sel });
+      }
+    } else if (bet.id === DOUBLE_CHANCE) {
       const sel = bet.values.flatMap((v) => {
+        const m = DC_MAP[norm(v.value)];
         const o = odd(v.odd);
-        if (!o) return [];
-        if (v.value === 'Over 2.5') return [{ label: 'Over', name: 'Over 2.5', odds: o, sortOrder: 0 }];
-        if (v.value === 'Under 2.5') return [{ label: 'Under', name: 'Under 2.5', odds: o, sortOrder: 1 }];
-        return [];
+        return m && o ? [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }] : [];
       });
-      if (sel.length === 2) out.push({ key: 'over_under_2_5', name: 'Total goals 2.5', isMain: false, selections: sel });
+      if (sel.length === 3) out.push({ key: 'double_chance', name: 'Double chance', isMain: false, selections: sel });
     } else if (bet.id === BOTH_TEAMS_SCORE) {
       const sel = bet.values.flatMap((v) => {
         const o = odd(v.odd);
@@ -200,10 +216,10 @@ export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): Pa
 
 /* ---------------- live markets ---------------- */
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const LIVE_1X2 = new Set(['fulltimeresult', 'matchwinner', '1x2', 'matchresult']);
 const LIVE_OU = new Set(['overunderline', 'goalsoverunder', 'overunder', 'totalgoals']);
 const LIVE_BTTS = new Set(['bothteamstoscore', 'bothteamsscore']);
+const LIVE_DC = new Set(['doublechance']);
 
 export interface ParsedLiveMarket extends ParsedMarket {
   /** Labels the bookmaker currently has suspended (shown as closed). */
@@ -212,7 +228,7 @@ export interface ParsedLiveMarket extends ParsedMarket {
 
 /**
  * Picks our markets from in-play odds. Markets are matched by name (in-play bet ids differ from
- * pre-match ones); the over/under market is only taken for the 2.5 line.
+ * pre-match ones); over/under is taken for the 1.5–4.5 lines.
  */
 export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket[] {
   const out: ParsedLiveMarket[] = [];
@@ -234,16 +250,28 @@ export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket
       });
       if (sel.length === 3) out.push({ key: '1x2', name: 'Match result', isMain: true, selections: sel, suspended });
     } else if (LIVE_OU.has(name)) {
+      for (const want of LINES) {
+        const suspended: string[] = [];
+        const sel = bet.values.flatMap((v) => {
+          const o = num(v.odd);
+          const line = v.handicap ?? (/\d+(\.\d+)?/.exec(v.value)?.[0] ?? null);
+          const side = /^over/i.test(v.value) ? 'Over' : /^under/i.test(v.value) ? 'Under' : null;
+          if (!o || !side || line === null || Number(line) !== want) return [];
+          if (v.suspended) suspended.push(side);
+          return [{ label: side, name: `${side} ${want}`, odds: o, sortOrder: side === 'Over' ? 0 : 1 }];
+        });
+        if (sel.length === 2) out.push({ key: lineKey(want), name: `Total goals ${want}`, isMain: false, selections: sel, suspended });
+      }
+    } else if (LIVE_DC.has(name)) {
       const suspended: string[] = [];
       const sel = bet.values.flatMap((v) => {
+        const m = DC_MAP[norm(v.value)];
         const o = num(v.odd);
-        const line = v.handicap ?? (/\d+(\.\d+)?/.exec(v.value)?.[0] ?? null);
-        const side = /^over/i.test(v.value) ? 'Over' : /^under/i.test(v.value) ? 'Under' : null;
-        if (!o || !side || line === null || Number(line) !== 2.5) return [];
-        if (v.suspended) suspended.push(side);
-        return [{ label: side, name: `${side} 2.5`, odds: o, sortOrder: side === 'Over' ? 0 : 1 }];
+        if (!m || !o) return [];
+        if (v.suspended) suspended.push(m[0]);
+        return [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }];
       });
-      if (sel.length === 2) out.push({ key: 'over_under_2_5', name: 'Total goals 2.5', isMain: false, selections: sel, suspended });
+      if (sel.length === 3) out.push({ key: 'double_chance', name: 'Double chance', isMain: false, selections: sel, suspended });
     } else if (LIVE_BTTS.has(name)) {
       const suspended: string[] = [];
       const sel = bet.values.flatMap((v) => {

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, Lock } from 'lucide-react';
@@ -8,7 +9,7 @@ import { KickoffTime } from '@/components/kickoff-time';
 import { OddsButton } from '@/components/odds-button';
 import { TeamBadge } from '@/components/team-badge';
 import { toSlip } from '@/components/match-card';
-import { CombinedButton } from '@/components/combined-builder';
+import { CombinedTables } from '@/components/combined-builder';
 
 export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -62,25 +63,24 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         </p>
       )}
 
-      {m.status === 'scheduled' && m.markets.length > 1 && (
-        <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 ring-1 ring-line">
-          <p className="text-sm text-muted">Pick one option per match, or combine markets from this match into one bet.</p>
-          <CombinedButton matchId={m.id} home={m.home.name} away={m.away.name} markets={m.markets} size="md" />
-        </div>
-      )}
-
       {m.markets.length === 0 ? (
         <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets are open for this match right now.</p>
       ) : (
-        m.markets.map((market) => (
-          <section key={market.id} className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
-            <h2 className="mb-2 text-sm font-bold">{market.name}</h2>
-            <div className={`grid gap-1.5 ${market.selections.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-              {toSlip(m, market).map((s) => (
-                <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} />
-              ))}
-            </div>
-          </section>
+        m.markets.map((market, i) => (
+          <Fragment key={market.id}>
+            <section className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
+              <h2 className="mb-2 text-sm font-bold">{market.name}</h2>
+              <div className={`grid gap-1.5 ${market.selections.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {toSlip(m, market).map((s) => (
+                  <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} />
+                ))}
+              </div>
+            </section>
+            {/* Ready-made COMBINED bets right after the match result. */}
+            {i === 0 && m.combinedTables && m.combinedTables.length > 0 && (
+              <CombinedTables matchId={m.id} eventName={`${m.home.name} vs ${m.away.name}`} tables={m.combinedTables} />
+            )}
+          </Fragment>
         ))
       )}
     </div>

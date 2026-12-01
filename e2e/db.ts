@@ -75,14 +75,18 @@ export async function insertSampleFixtures() {
             { marketId: m!.id, label: '2', name: 'Away', odds: o.odds[1], sortOrder: 1 },
           ];
       await db.insert(selections).values(sels);
-      // Extra markets with real prices: Over/Under 2.5 and both teams to score first, then others.
+      // Extra markets (test data): Over/Under 2.5, both teams to score, double chance and the
+      // 1.5/3.5/4.5 goal lines first (the COMBINED tables use them), then others.
+      const known = [
+        { key: 'over_under_2_5', name: 'Total goals 2.5', sel: [['Over', 'Over 2.5', '1.900'], ['Under', 'Under 2.5', '1.900']] },
+        { key: 'btts', name: 'Both teams to score', sel: [['Yes', 'Yes', '1.800'], ['No', 'No', '2.000']] },
+        { key: 'double_chance', name: 'Double chance', sel: [['1X', 'Home or draw', '1.350'], ['12', 'Home or away', '1.280'], ['X2', 'Draw or away', '1.550']] },
+        { key: 'over_under_1_5', name: 'Total goals 1.5', sel: [['Over', 'Over 1.5', '1.300'], ['Under', 'Under 1.5', '3.400']] },
+        { key: 'over_under_3_5', name: 'Total goals 3.5', sel: [['Over', 'Over 3.5', '3.100'], ['Under', 'Under 3.5', '1.350']] },
+        { key: 'over_under_4_5', name: 'Total goals 4.5', sel: [['Over', 'Over 4.5', '5.800'], ['Under', 'Under 4.5', '1.130']] },
+      ];
       for (let i = 0; i < (o.extra ?? 0); i++) {
-        const spec =
-          i === 0
-            ? { key: 'over_under_2_5', name: 'Total goals 2.5', sel: [['Over', 'Over 2.5', '1.900'], ['Under', 'Under 2.5', '1.900']] }
-            : i === 1
-              ? { key: 'btts', name: 'Both teams to score', sel: [['Yes', 'Yes', '1.800'], ['No', 'No', '2.000']] }
-              : { key: `x${i}`, name: `Extra ${i}`, sel: [['A', 'Option A', '1.950'], ['B', 'Option B', '1.850']] };
+        const spec = known[i] ?? { key: `x${i}`, name: `Extra ${i}`, sel: [['A', 'Option A', '1.950'], ['B', 'Option B', '1.850']] };
         const [xm] = await db.insert(markets).values({ eventId: ev!.id, key: spec.key, name: spec.name }).returning();
         await db.insert(selections).values(spec.sel.map(([label, name, odds], j) => ({ marketId: xm!.id, label: label!, name: name!, odds: odds!, sortOrder: j })));
       }

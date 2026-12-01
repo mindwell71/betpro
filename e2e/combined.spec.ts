@@ -28,7 +28,7 @@ test.beforeAll(async ({ request }, info) => {
   await request.post(`${API}/admin/players/${id}/wallet`, { headers: { authorization: `Bearer ${token}` }, data: { type: 'deposit', amountUsd: 20, note: 'cash', requestId: `combo-${Date.now()}` } });
 });
 
-test('COMBINED: two markets of one match become ONE selection with one price', async ({ page }) => {
+test('COMBINED tables: one tap on "1&O" makes ONE selection with one price', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Phone number').fill('0771239960');
   await page.getByLabel('Password', { exact: true }).fill('combopass12');
@@ -36,25 +36,27 @@ test('COMBINED: two markets of one match become ONE selection with one price', a
   await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
 
   await page.goto('/');
-  await page.getByRole('button', { name: /COMBINED: pick several markets on Sample United vs Demo City/ }).first().click();
+  await page.getByRole('button', { name: 'COMBINED bets on Sample United vs Demo City' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'COMBINED on Sample United vs Demo City' });
-  await expect(dialog.getByText('Pick at least 2 markets.')).toBeVisible();
+  // The groups, like a classic bookmaker: goal lines × Under/Over, then the GG/NG grids.
+  for (const title of ['1X2 & Under/Over', 'Double chance & Under/Over', '1X2 & GG/NG', 'Double chance & GG/NG', 'GG & U/O 2.5'])
+    await expect(dialog.getByRole('region', { name: title })).toBeVisible();
+  const ou = dialog.getByRole('region', { name: '1X2 & Under/Over' });
+  await expect(ou.getByRole('rowheader')).toHaveText(['1.5', '1.5', '2.5', '2.5', '3.5', '3.5', '4.5', '4.5']);
+  await expect(dialog.getByRole('region', { name: 'Double chance & GG/NG' })).toContainText('1X & Y');
 
-  // Impossible picks are refused with a clear message.
-  await dialog.getByRole('region', { name: 'Match result' }).getByRole('button', { name: 'Draw' }).click();
-  await dialog.getByRole('region', { name: 'Total goals 2.5' }).getByRole('button', { name: 'Over 2.5' }).click();
-  await dialog.getByRole('region', { name: 'Both teams to score' }).getByRole('button', { name: 'No' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('can never all win together');
-  await expect(dialog.getByRole('button', { name: 'Add COMBINED to bet slip' })).toBeDisabled();
+  // The (i) explains the short labels; the arrow folds a group away.
+  await ou.getByRole('button', { name: 'What is 1X2 & Under/Over?' }).click();
+  await expect(ou).toContainText('U = under the line, O = over it');
+  await ou.getByRole('button', { name: 'Hide 1X2 & Under/Over' }).click();
+  await expect(ou.getByRole('rowheader')).toHaveCount(0);
+  await ou.getByRole('button', { name: 'Show 1X2 & Under/Over' }).click();
 
-  // Sample United to win + Over 2.5 goals.
-  await dialog.getByRole('region', { name: 'Both teams to score' }).getByRole('button', { name: 'No, picked' }).click();
-  await dialog.getByRole('region', { name: 'Match result' }).getByRole('button', { name: 'Sample United' }).click();
-  await expect(dialog).toContainText('2 Selections');
-  const odds = Number((await dialog.locator('b').filter({ hasText: /^\d+\.\d\d$/ }).innerText()).trim());
-  expect(odds).toBeGreaterThan(1.9);
+  const cell = ou.getByRole('button', { name: /^1&O at \d+\.\d\d: Sample United and Over 2\.5$/ });
+  const odds = Number(/at (\d+\.\d\d)/.exec((await cell.getAttribute('aria-label'))!)![1]);
+  expect(odds).toBeGreaterThanOrEqual(2.3);
   expect(odds).toBeLessThan(2.3 * 1.9); // never better than two separate bets
-  await dialog.getByRole('button', { name: 'Add COMBINED to bet slip' }).click();
+  await cell.click();
 
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
   const combo = slip.getByRole('listitem', { name: /COMBINED, 2 Selections, Sample United vs Demo City/ });
@@ -74,17 +76,23 @@ test('COMBINED: two markets of one match become ONE selection with one price', a
   await expect(ticket).toContainText('Cash out is not available on COMBINED bets');
 });
 
-test('one option per match: a normal pick replaces a COMBINED selection on the same match', async ({ page }) => {
+test('the match page shows the COMBINED tables; a cell is picked, tapped again to remove, and a normal pick replaces it', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: /COMBINED: pick several markets on Sample United vs Demo City/ }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'COMBINED on Sample United vs Demo City' });
-  await dialog.getByRole('region', { name: 'Match result' }).getByRole('button', { name: 'Sample United' }).click();
-  await dialog.getByRole('region', { name: 'Both teams to score' }).getByRole('button', { name: 'Yes' }).click();
-  await expect(dialog).toContainText('2 Selections');
-  await dialog.getByRole('button', { name: 'Add COMBINED to bet slip' }).click();
+  await page.getByRole('link', { name: '+12 more markets' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Sample United' })).toBeVisible();
+  const dc = page.getByRole('region', { name: 'Double chance & Under/Over' });
+  const cell = dc.getByRole('button', { name: /^1X & U at \d+\.\d\d: Sample United or draw and Under 3\.5$/ });
+  await cell.click();
+  await expect(cell).toHaveAttribute('aria-pressed', 'true');
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await expect(slip.getByRole('listitem', { name: /COMBINED, 2 Selections/ })).toContainText('Sample United or draw');
+  await cell.click();
+  await expect(cell).toHaveAttribute('aria-pressed', 'false');
+  await expect(slip.getByRole('listitem', { name: /COMBINED/ })).toHaveCount(0);
+
+  await page.getByRole('region', { name: '1X2 & GG/NG' }).getByRole('button', { name: /^1 & GG at/ }).click();
   await expect(slip.getByRole('listitem', { name: /COMBINED/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Demo City at 2.90' }).first().click();
+  await page.getByRole('region', { name: 'Match result' }).getByRole('button', { name: 'Demo City at 2.90' }).click();
   await expect(slip.getByRole('listitem', { name: /COMBINED/ })).toHaveCount(0);
   await expect(slip).toContainText('Demo City');
 });

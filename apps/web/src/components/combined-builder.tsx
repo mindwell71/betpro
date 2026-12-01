@@ -1,53 +1,124 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
-import { Layers, X } from 'lucide-react';
-import { COMBINABLE_MARKETS, formatOdds, type Market, type MatchDetail } from '@betpro/shared';
-import { matchMarketsAction, quoteCombinedAction, type ComboQuote } from '@/app/bets/actions';
+import { useEffect, useState } from 'react';
+import { ChevronUp, Info, Layers, X } from 'lucide-react';
+import { formatOdds, type MatchDetail } from '@betpro/shared';
+import { matchMarketsAction } from '@/app/bets/actions';
 import { useBetSlip } from './bet-slip/context';
 
-type Pick = { selectionId: number; marketName: string; selectionName: string; label: string; odds: number };
+type Tables = NonNullable<MatchDetail['combinedTables']>;
+type Cell = NonNullable<Tables[number]['rows'][number]['cells'][number]>;
 
-const pickName = (m: Pick['label'], s: { name: string }, home: string, away: string) => (m === '1' ? home : m === '2' ? away : s.name);
+const HELP: Record<string, string> = {
+  '1x2_ou': '1 = home win, X = draw, 2 = away win, together with the total goals: U = under the line, O = over it. Both must win.',
+  dc_ou: 'Double chance (1X = home or draw, X2 = draw or away, 12 = home or away) together with the total goals: U = under the line, O = over it.',
+  '1x2_btts': 'The match result together with GG = both teams score, or NG = not both teams score.',
+  dc_btts: 'Double chance together with Y = both teams score, or N = not both teams score.',
+  btts_ou: 'GG = both teams score, NG = not both, together with U = under 2.5 goals or O = over 2.5 goals.',
+};
+
+/** The green "CO" (COMBINED) badge. */
+function CoBadge() {
+  return (
+    <span className="rounded-full bg-green-600 px-2 py-0.5 text-xs font-black tracking-wider text-white ring-2 ring-green-600/30" title="COMBINED">
+      CO
+    </span>
+  );
+}
 
 /**
- * The COMBINED button: pick 2 or 3 markets from this match (one option per market); they form
- * ONE selection with one price, calculated by the server from how the picks go together.
+ * Ready-made COMBINED bets for one match, grouped like "1X2 & Under/Over": each cell is ONE
+ * selection made of two picks from this match, with one price worked out by the server.
  */
-export function CombinedButton({ matchId, home, away, markets, size = 'sm' }: { matchId: number; home: string; away: string; markets?: Market[]; size?: 'sm' | 'md' }) {
-  const { addCombo, setOpen: openSlip, limits } = useBetSlip();
-  const [open, setOpen] = useState(false);
-  const [list, setList] = useState<Market[] | null>(markets ?? null);
-  const [picks, setPicks] = useState<Record<string, Pick>>({});
-  const [quote, setQuote] = useState<ComboQuote | null>(null);
-  const [loading, start] = useTransition();
-  useEffect(() => {
-    if (!open || list) return;
-    void matchMarketsAction(matchId).then((m: MatchDetail | null) => setList(m?.markets ?? []));
-  }, [open, list, matchId]);
+export function CombinedTables({ matchId, eventName, tables, onPicked }: { matchId: number; eventName: string; tables: Tables; onPicked?: () => void }) {
+  const { combos, addCombo, removeCombo, limits } = useBetSlip();
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [help, setHelp] = useState<string | null>(null);
+  if (limits.combinedEnabled === false || tables.length === 0) return null;
 
-  const chosen = Object.values(picks);
-  useEffect(() => {
-    if (chosen.length < 2) return setQuote(null);
-    start(async () => setQuote(await quoteCombinedAction(chosen.map((c) => c.selectionId))));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(chosen.map((c) => c.selectionId))]);
-
-  const combinable = (list ?? []).filter((m) => (COMBINABLE_MARKETS as readonly string[]).includes(m.key));
-  const toggle = (m: Market, s: Market['selections'][number]) =>
-    setPicks((p) => {
-      const next = { ...p };
-      if (next[m.key]?.selectionId === s.id) delete next[m.key];
-      else next[m.key] = { selectionId: s.id, marketName: m.name, selectionName: pickName(s.label, s, home, away), label: s.label, odds: s.odds };
-      return next;
-    });
-  const add = () => {
-    if (!quote?.ok) return;
-    addCombo({ eventId: matchId, eventName: `${home} vs ${away}`, odds: quote.odds, legs: chosen });
-    setOpen(false);
-    setPicks({});
-    openSlip(true);
+  const inSlip = combos.find((c) => c.eventId === matchId);
+  const key = (ids: number[]) => [...ids].sort((a, b) => a - b).join(',');
+  const pickedKey = inSlip ? key(inSlip.legs.map((l) => l.selectionId)) : null;
+  const pick = (c: Cell) => {
+    if (pickedKey === key(c.legs.map((l) => l.selectionId))) return removeCombo(matchId);
+    addCombo({ eventId: matchId, eventName, odds: c.odds, legs: c.legs.map(({ selectionId, marketName, selectionName, label, odds }) => ({ selectionId, marketName, selectionName, label, odds })) });
+    onPicked?.();
   };
+
+  return (
+    <div className="space-y-3">
+      {tables.map((t) => {
+        const isClosed = closed[t.key];
+        const cols = Math.max(...t.rows.map((r) => r.cells.length));
+        return (
+          <section key={t.key} className="overflow-hidden rounded-xl border border-gray-300 bg-white" aria-label={t.title}>
+            <header className="flex items-center gap-2 bg-gray-200 px-3 py-2.5">
+              <h3 className="text-[15px] font-bold tracking-tight text-navy-900">{t.title}</h3>
+              <button type="button" onClick={() => setHelp(help === t.key ? null : t.key)} className="grid size-6 place-items-center rounded-full text-navy-900" aria-label={`What is ${t.title}?`} aria-expanded={help === t.key}>
+                <Info className="size-5 fill-navy-900 text-gray-200" aria-hidden />
+              </button>
+              <span className="ml-auto flex items-center gap-3">
+                <CoBadge />
+                <button type="button" onClick={() => setClosed((c) => ({ ...c, [t.key]: !c[t.key] }))} aria-label={isClosed ? `Show ${t.title}` : `Hide ${t.title}`} aria-expanded={!isClosed} className="grid size-7 place-items-center text-gray-500">
+                  <ChevronUp className={`size-6 transition-transform ${isClosed ? 'rotate-180' : ''}`} aria-hidden />
+                </button>
+              </span>
+            </header>
+            {help === t.key && <p className="border-b border-gray-300 bg-gray-50 px-3 py-2 text-xs text-muted">{HELP[t.key]} One price for both picks.</p>}
+            {!isClosed && (
+              <div role="table" aria-label={t.title}>
+                {t.rows.map((r, i) => (
+                  <div role="row" key={i} className={`grid border-t border-gray-300 first:border-t-0 ${t.lineColumn ? 'grid-cols-[2.6rem_1fr]' : ''}`}>
+                    {t.lineColumn && (
+                      <span role="rowheader" className="flex items-center bg-gray-200 pl-2 text-[15px] tabular-nums text-navy-900">
+                        {r.line}
+                      </span>
+                    )}
+                    <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+                      {r.cells.map((c, j) => {
+                        if (!c)
+                          return (
+                            <span role="cell" key={j} className="flex h-12 items-center justify-center border-l border-gray-300 text-muted first:border-l-0">
+                              –
+                            </span>
+                          );
+                        const on = pickedKey === key(c.legs.map((l) => l.selectionId));
+                        return (
+                          <div role="cell" key={j} className="min-w-0 border-l border-gray-300 first:border-l-0">
+                            <button
+                              type="button"
+                              onClick={() => pick(c)}
+                              aria-pressed={on}
+                              aria-label={`${c.label} at ${formatOdds(c.odds)}: ${c.legs.map((l) => l.selectionName).join(' and ')}`}
+                              className={`flex h-12 w-full min-w-0 items-center justify-between gap-1 px-2 text-[15px] sm:px-3 ${on ? 'bg-brand-600 text-white' : 'text-navy-900 hover:bg-brand-50'}`}
+                            >
+                              <span className="truncate">{c.label}</span>
+                              <span className="shrink-0 tabular-nums">{formatOdds(c.odds)}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The COMBINED button on a match: opens that match's ready-made COMBINED tables. */
+export function CombinedButton({ matchId, home, away, size = 'sm' }: { matchId: number; home: string; away: string; size?: 'sm' | 'md' }) {
+  const { setOpen: openSlip, limits } = useBetSlip();
+  const [open, setOpen] = useState(false);
+  const [tables, setTables] = useState<Tables | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    void matchMarketsAction(matchId).then((m: MatchDetail | null) => setTables(m?.combinedTables ?? []));
+  }, [open, matchId]);
 
   // Staff can switch COMBINED off in Betting settings.
   if (limits.combinedEnabled === false) return null;
@@ -57,76 +128,41 @@ export function CombinedButton({ matchId, home, away, markets, size = 'sm' }: { 
         type="button"
         onClick={() => setOpen(true)}
         className={`flex items-center justify-center gap-1 rounded-lg border border-navy-900 font-bold tracking-wide text-navy-900 hover:bg-navy-900 hover:text-white ${size === 'sm' ? 'h-7 px-2 text-[11px]' : 'h-9 px-3 text-xs'}`}
-        aria-label={`COMBINED: pick several markets on ${home} vs ${away}`}
+        aria-label={`COMBINED bets on ${home} vs ${away}`}
       >
         <Layers className="size-3.5" aria-hidden /> COMBINED
       </button>
       {open && (
         <div role="dialog" aria-modal="true" aria-label={`COMBINED on ${home} vs ${away}`} className="fixed inset-0 z-[60] flex items-end justify-center bg-navy-900/50 sm:items-center" onClick={() => setOpen(false)}>
-          <div className="pb-safe max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-4 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-1 flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-lg font-bold"><Layers className="size-5 text-brand-600" aria-hidden /> COMBINED</h2>
+          <div className="pb-safe max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-3 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-2 flex items-center justify-between px-1">
+              <div>
+                <h2 className="flex items-center gap-1.5 text-lg font-bold">
+                  <Layers className="size-5 text-brand-600" aria-hidden /> COMBINED
+                </h2>
+                <p className="text-sm text-muted">
+                  {home} vs {away}
+                </p>
+              </div>
               <button onClick={() => setOpen(false)} className="grid size-9 place-items-center rounded-lg hover:bg-surface" aria-label="Close">
                 <X className="size-5" />
               </button>
             </div>
-            <p className="text-sm text-muted">{home} vs {away}: pick 2 or 3 markets. They become ONE selection with one price.</p>
-            {!list ? (
-              <p className="py-8 text-center text-sm text-muted">Loading markets…</p>
-            ) : combinable.length < 2 ? (
+            {!tables ? (
+              <p className="py-8 text-center text-sm text-muted">Loading…</p>
+            ) : tables.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted">COMBINED isn&apos;t available for this match yet.</p>
             ) : (
-              <div className="mt-3 space-y-3">
-                {combinable.map((m) => (
-                  <section key={m.id} aria-label={m.name}>
-                    <h3 className="mb-1.5 text-sm font-bold">{m.name}</h3>
-                    <div className={`grid gap-1.5 ${m.selections.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                      {m.selections.map((s) => {
-                        const on = picks[m.key]?.selectionId === s.id;
-                        const name = pickName(s.label, s, home, away);
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            disabled={s.locked}
-                            aria-pressed={on}
-                            aria-label={`${name}${on ? ', picked' : ''}`}
-                            onClick={() => toggle(m, s)}
-                            className={`flex h-11 items-center justify-between rounded-xl px-3 text-sm ${on ? 'bg-brand-600 text-white' : 'bg-brand-50 hover:bg-brand-100'} disabled:opacity-40`}
-                          >
-                            <span className={`truncate font-semibold ${on ? 'text-white/90' : 'text-muted'}`}>{name}</span>
-                            <span className="font-bold tabular-nums">{formatOdds(s.odds)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ))}
-              </div>
+              <CombinedTables
+                matchId={matchId}
+                eventName={`${home} vs ${away}`}
+                tables={tables}
+                onPicked={() => {
+                  setOpen(false);
+                  openSlip(true);
+                }}
+              />
             )}
-            <div className="mt-4 rounded-2xl bg-surface p-3" aria-live="polite">
-              {chosen.length < 2 ? (
-                <p className="text-sm text-muted">{chosen.length === 0 ? 'Pick at least 2 markets.' : 'Pick one more market.'}</p>
-              ) : loading || !quote ? (
-                <p className="text-sm text-muted">Calculating price…</p>
-              ) : quote.ok ? (
-                <p className="flex items-baseline justify-between text-sm">
-                  <span className="font-bold text-brand-700">{quote.selections} Selections</span>
-                  <span>
-                    Combined odds <b className="text-lg tabular-nums">{formatOdds(quote.odds)}</b>
-                  </span>
-                </p>
-              ) : (
-                <p role="alert" className="text-sm font-semibold text-red-700">{quote.message}</p>
-              )}
-            </div>
-            <button
-              onClick={add}
-              disabled={!quote?.ok || loading || chosen.length < 2}
-              className="mt-3 w-full rounded-xl bg-go-600 py-3 font-bold text-white disabled:opacity-50"
-            >
-              Add COMBINED to bet slip
-            </button>
           </div>
         </div>
       )}
