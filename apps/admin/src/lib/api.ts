@@ -135,3 +135,9 @@ export interface SettingsResponse {
   rules: { text: string; isDefault: boolean; updatedAt: string | null };
   defaultRules: string;
 }
+
+export interface BroadcastsPage extends Paged<{ id: number; title: string; body: string; url: string | null; pushRequested: boolean; pushSent: number; pushFailed: number; createdAt: string }> {
+  pushEnabled: boolean;
+  devices: number;
+  playersWithPush: number;
+}

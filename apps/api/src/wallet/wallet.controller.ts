@@ -1,3 +1,4 @@
+import { formatUsd } from '@betpro/shared';
 import { Body, Controller, Get, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { z } from 'zod';
@@ -108,6 +109,10 @@ export class AdminWalletController {
         // Deposit promotions (resolved lazily: the promotions module depends on the wallet module).
         const { PromotionsService } = await import('../promotions/promotions.service');
         await this.moduleRef.get(PromotionsService, { strict: false }).onDeposit({ userId: id, depositRef: reference, amountCents, isFirstDeposit: firstDeposit });
+      }
+      if (v.type === 'deposit') {
+        const { NotificationsService } = await import('../notifications/notifications.service');
+        await this.moduleRef.get(NotificationsService, { strict: false }).notifyUser(id, 'deposit', 'Deposit received', `${formatUsd(amountCents)} has been added to your balance.`, '/wallet');
       }
       await this.audit.record({ adminId: admin.id, action: `wallet.${v.type}`, entity: 'player', entityId: id, details: { amountCents, note: v.note }, ip });
     }

@@ -354,3 +354,22 @@ export async function saveRulesAction(_prev: SimpleState, form: FormData): Promi
   revalidatePath('/settings');
   return { ok: reset ? 'Rules reset to the standard text.' : 'Rules saved. Players see them on the Betting rules page.' };
 }
+
+export async function broadcastAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    await apiRequest('/notifications', {
+      method: 'POST',
+      body: {
+        title: String(form.get('title') ?? '').slice(0, 80),
+        body: String(form.get('body') ?? '').slice(0, 500),
+        url: String(form.get('url') ?? '').trim().slice(0, 200),
+        push: form.get('push') === 'on',
+      },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not send the notification') };
+  }
+  revalidatePath('/notifications');
+  return { ok: 'Sent to all players.' };
+}

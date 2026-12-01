@@ -91,7 +91,7 @@ describe('sync into the database', () => {
     await handle?.close();
   });
   beforeEach(async () => {
-    await handle.sql`truncate app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, selections, markets, events, teams, competitions, sports restart identity cascade`;
+    await handle.sql`truncate notifications, push_subscriptions, app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, selections, markets, events, teams, competitions, sports restart identity cascade`;
     fetchMock = vi.fn().mockImplementation(async () => json(page([])));
     const client = new ApiFootballClient({ key: 'k', baseUrl: 'https://v3.football.api-sports.io' }, fetchMock);
     sync = new SportsSyncService(handle, config, client, app.get(BettingService));

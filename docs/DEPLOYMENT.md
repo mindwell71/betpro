@@ -112,6 +112,20 @@ It prints a temporary password once. Open `https://admin.yourdomain.com`, sign i
 Run the same command again to reset a forgotten password; it also unlocks the account.
 Roles: `owner` (everything), `admin` (day-to-day changes), `viewer` (read-only).
 
+### Push notifications (installed app)
+
+Players can install BetPro on their home screen (Android, iPhone, desktop) and get notifications for wins, deposits,
+bonuses, chat messages and your announcements (admin → **Notifications**). This needs a key pair, created once:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production exec api node dist/cli/push-keys.js
+```
+
+Copy the three printed lines into `.env.production` (set `VAPID_SUBJECT` to your own email or site), then restart:
+`docker compose -f docker-compose.prod.yml --env-file .env.production up -d`. Keep the keys: new keys stop notifications
+on every device that already allowed them. Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add
+BetPro to the Home Screen and open it from there before they can turn notifications on; this is an Apple rule.
+
 For extra safety, restrict the admin site to your own IP address: edit the `allow` / `deny` lines in the
 admin block of `/etc/nginx/sites-available/betpro`, then `sudo nginx -t && sudo systemctl reload nginx`.
 

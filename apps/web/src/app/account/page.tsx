@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BarChart3, CheckCircle2, ChevronRight, LogOut, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { getPlayer } from '@/lib/auth';
 import { logoutAction } from '../auth/actions';
+import { AppControls } from '@/components/app/app-controls';
 
 export const metadata = { title: 'My account' };
 
@@ -40,6 +41,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <Link href="/wallet" className="rounded-2xl border border-line bg-white p-4 font-semibold hover:bg-surface">💰 Wallet</Link>
         <Link href="/my-bets" className="rounded-2xl border border-line bg-white p-4 font-semibold hover:bg-surface">🎟️ My bets</Link>
       </div>
+      <AppControls signedIn />
       <form action={logoutAction}>
         <button className="flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-white py-3 font-semibold hover:bg-surface"><LogOut className="size-5" /> Log out</button>
       </form>

@@ -9,6 +9,8 @@ import { BetSlipPanel, BetSlipSheet } from '@/components/bet-slip/bet-slip';
 import { getSports } from '@/lib/api';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import type { BetLimits } from '@/components/bet-slip/context';
+import { PwaProvider } from '@/components/app/pwa';
+import { AppBanner } from '@/components/app/app-banner';
 
 // Every page shows live sports data from the API, so render on each request.
 export const dynamic = 'force-dynamic';
@@ -19,6 +21,8 @@ export const metadata: Metadata = {
   title: { default: `${SITE_NAME} — Sports Betting`, template: `%s · ${SITE_NAME}` },
   description: 'Bet on football, basketball, tennis and more with live odds.',
   applicationName: SITE_NAME,
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
+  icons: { apple: '/icons/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {
@@ -28,21 +32,29 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [sports, player, limits] = await Promise.all([getSports(), getPlayer(), apiCall<BetLimits>('/betting/limits')]);
+  const [sports, player, limits, pushConfig] = await Promise.all([
+    getSports(),
+    getPlayer(),
+    apiCall<BetLimits>('/betting/limits'),
+    apiCall<{ enabled: boolean; publicKey: string | null }>('/push/config'),
+  ]);
   const token = player ? await getToken() : undefined;
   const wallet = token ? await apiCall<{ balanceCents: number }>('/wallet', { token }) : null;
   const balanceCents = wallet?.ok ? wallet.data.balanceCents : null;
   const freeBets = token ? await apiCall<{ data: FreeBet[] }>('/free-bets', { token }) : null;
+  const unread = token ? await apiCall<{ unread: number }>('/notifications/unread', { token }) : null;
   const sportList = sports.ok ? sports.data : [];
 
   return (
     <html lang="en">
       <body>
+        <PwaProvider pushPublicKey={pushConfig.ok && pushConfig.data.enabled ? pushConfig.data.publicKey : null}>
         <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
-          <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} />
+          <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} unread={unread?.ok ? unread.data.unread : 0} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
             <DesktopSidebar sports={sportList} />
             <main className="min-h-[60vh] pb-48 lg:pb-0">
+              {player && <AppBanner />}
               {children}
               <Footer />
             </main>
@@ -51,6 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <BottomNav />
           <BetSlipSheet />
         </BetSlipProvider>
+        </PwaProvider>
       </body>
     </html>
   );

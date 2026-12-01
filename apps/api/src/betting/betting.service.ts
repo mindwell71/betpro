@@ -26,6 +26,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
 import { CommissionService } from '../agents/commission.service';
 import { SettingsService } from '../settings/settings.module';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export interface PlaceTicketInput {
   selections: { selectionId: number; odds: number }[];
@@ -56,6 +57,7 @@ export class BettingService {
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(CommissionService) private readonly commission: CommissionService,
     @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   private get db() {
@@ -401,11 +403,23 @@ export class BettingService {
           });
         }
       }
-      return outcome.status;
+      return { status: outcome.status, userId: t.userId, paid, isFree };
     });
-    if (settled === 'void') await this.commission.onTicketVoided(String(ticketId));
-    if (settled) this.logger.log(`Ticket #${ticketId} settled: ${settled}`);
-    return settled !== null;
+    if (!settled) return false;
+    if (settled.status === 'void') await this.commission.onTicketVoided(String(ticketId));
+    this.logger.log(`Ticket #${ticketId} settled: ${settled.status}`);
+    // Tell the player (on their Notifications page and as a push). Losses are not announced.
+    if (settled.status === 'won')
+      await this.notifications.notifyUser(settled.userId, 'ticket_won', `Ticket #${ticketId} won!`, `${formatUsd(settled.paid)} has been added to your balance.`, '/my-bets?status=won');
+    else if (settled.status === 'void')
+      await this.notifications.notifyUser(
+        settled.userId,
+        'ticket_void',
+        `Ticket #${ticketId} was voided`,
+        settled.isFree ? 'Your free bet is available to use again.' : `Your stake of ${formatUsd(settled.paid)} has been refunded.`,
+        '/my-bets',
+      );
+    return true;
   }
 
   /** Staff cancel an open ticket (e.g. palpable error): stake refunded, commission reversed. */

@@ -4,7 +4,7 @@ import { formatUsd, type Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SideMenu } from './side-menu';
 
-export function Header({ sports, phone, isAgent = false, balanceCents = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number }) {
+export function Header({ sports, phone, isAgent = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number; unread?: number }) {
   const balance = formatUsd(balanceCents);
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
@@ -32,8 +32,13 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0 }: { s
             >
               {balance}
             </Link>
-            <Link href="/notifications" aria-label="Notifications" className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
+            <Link href="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'} className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
               <Mail className="size-6" aria-hidden />
+              {unread > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white" aria-hidden>
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
             </Link>
             <Link href="/account" aria-label="My account" className="grid size-9 place-items-center rounded-full bg-navy-900 text-white ring-2 ring-brand-100 hover:bg-brand-700">
               <UserRound className="size-5" aria-hidden />

@@ -90,17 +90,27 @@ const envSchema = z
   TWILIO_AUTH_TOKEN: z.string().optional(),
   /** A Twilio phone number (+1...) or a Messaging Service SID (MG...). */
   TWILIO_FROM: z.string().optional(),
+
+  /* Push notifications (Web Push / VAPID). Generate keys once with: pnpm push:keys */
+  /** webpush = real push services; memory = tests only. */
+  PUSH_PROVIDER: z.enum(['webpush', 'memory']).default('webpush'),
+  VAPID_PUBLIC_KEY: z.string().regex(/^[A-Za-z0-9_-]{80,100}$/, 'must be a VAPID public key (pnpm push:keys)').optional(),
+  VAPID_PRIVATE_KEY: z.string().regex(/^[A-Za-z0-9_-]{40,50}$/, 'must be a VAPID private key (pnpm push:keys)').optional(),
+  /** Contact for push services: mailto:you@example.com or https://your-site. */
+  VAPID_SUBJECT: z.string().regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, 'must be mailto:... or https://...').optional(),
 })
   .superRefine((env, ctx) => {
     const need = (keys: (keyof typeof env)[], why: string) => {
       for (const k of keys) if (!env[k]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [k], message: `required ${why}` });
     };
     if (env.SMS_PROVIDER === 'africastalking') need(['AT_USERNAME', 'AT_API_KEY'], "for SMS_PROVIDER=africastalking");
+    if (env.VAPID_PUBLIC_KEY || env.VAPID_PRIVATE_KEY) need(['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'], 'for push notifications');
     if (env.SMS_PROVIDER === 'twilio') need(['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM'], 'for SMS_PROVIDER=twilio');
     if (env.NODE_ENV === 'production') {
       if (env.SMS_PROVIDER === 'log' || env.SMS_PROVIDER === 'memory') {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['SMS_PROVIDER'], message: 'a real SMS provider (africastalking or twilio) is required in production' });
       }
+      if (env.PUSH_PROVIDER === 'memory') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['PUSH_PROVIDER'], message: 'memory is for tests only' });
       if (env.AUTH_SECRET === DEV_AUTH_SECRET) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['AUTH_SECRET'], message: 'set a unique random secret in production' });
       }

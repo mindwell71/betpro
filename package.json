@@ -14,7 +14,8 @@
     "db:generate": "pnpm --filter @betpro/db generate",
     "db:migrate": "pnpm --filter @betpro/db migrate",
     "db:seed": "pnpm --filter @betpro/db seed",
-    "admin:create": "node apps/api/dist/cli/create-admin.js"
+    "admin:create": "node apps/api/dist/cli/create-admin.js",
+    "push:keys": "node apps/api/dist/cli/push-keys.js"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

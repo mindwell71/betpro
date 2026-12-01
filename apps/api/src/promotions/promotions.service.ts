@@ -25,9 +25,11 @@ import {
   type CashbackRules,
   type DepositRules,
   type PromotionType,
+  formatUsd,
 } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
+import { NotificationsService } from '../notifications/notifications.service';
 import { WalletService, type Tx } from '../wallet/wallet.service';
 
 interface RewardSpec {
@@ -64,6 +66,7 @@ export class PromotionsService {
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(WalletService) private readonly wallet: WalletService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   private get db() {
@@ -74,6 +77,16 @@ export class PromotionsService {
 
   async grant(g: GrantInput): Promise<{ granted: boolean; freeBetId?: number }> {
     if (!Number.isSafeInteger(g.amountCents) || g.amountCents <= 0) return { granted: false };
+    const r = await this.grantTx(g);
+    if (r.granted) {
+      const amount = formatUsd(g.amountCents);
+      if (g.spec.reward === 'cash') await this.notifications.notifyUser(g.userId, 'bonus', 'You received a bonus', `${amount} has been added to your balance. ${g.source}`.slice(0, 500), '/wallet');
+      else await this.notifications.notifyUser(g.userId, 'free_bet', `You received a ${amount} free bet`, `Use it from your bet slip. ${g.source}`.slice(0, 500), '/promotions');
+    }
+    return r;
+  }
+
+  private grantTx(g: GrantInput): Promise<{ granted: boolean; freeBetId?: number }> {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
         .insert(promotionGrants)
