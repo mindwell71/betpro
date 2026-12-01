@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronUp, Dice5, House, UserRound } from 'lucide-react';
-import { accumulatorOdds, formatOdds } from '@betpro/shared';
+import { ChevronUp, Dice5, UserRound } from 'lucide-react';
+import { accumulatorOdds, formatOdds, type Sport } from '@betpro/shared';
+import { SideMenu } from './side-menu';
 import { useBetSlip } from './bet-slip/context';
 
 /** Simple football icon (lucide has none) drawn in the same line style as the other icons. */
@@ -37,7 +38,7 @@ function ChipIcon() {
 }
 
 const ITEMS = [
-  { href: '/', label: 'Home', icon: House, match: (p: string) => p === '/' },
+  'menu',
   { href: '/sports', label: 'Sports', icon: FootballIcon, match: (p: string) => p.startsWith('/sports') || p === '/live' },
   null,
   { href: '/casino', label: 'Casino', icon: Dice5, match: (p: string) => p.startsWith('/casino') },
@@ -48,7 +49,7 @@ const ITEMS = [
  * Mobile footer: a green message strip that flows down into a bell-shaped curve around the
  * chip button, over a blue navigation bar.
  */
-export function BottomNav() {
+export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; signedIn: boolean; isAgent: boolean }) {
   const pathname = usePathname();
   const { selections, setOpen } = useBetSlip();
   const n = selections.length;
@@ -71,6 +72,13 @@ export function BottomNav() {
         <NavBackground />
         <ul className="relative mx-auto grid h-[88px] max-w-lg grid-cols-5 grid-rows-[88px] items-end">
           {ITEMS.map((item) => {
+            if (item === 'menu') {
+              return (
+                <li key="menu">
+                  <SideMenu sports={sports} signedIn={signedIn} isAgent={isAgent} />
+                </li>
+              );
+            }
             if (!item) {
               return (
                 <li key="slip" className="flex justify-center">

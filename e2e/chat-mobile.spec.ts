@@ -51,8 +51,8 @@ test('the signed-in header fits common phone widths, even with a large balance',
   for (const width of [360, 375, 412]) {
     await page.setViewportSize({ width, height: 800 });
     const header = page.locator('header').first();
-    for (const name of ['Open menu', 'BetProStar home', 'Deposit', 'Balance $12,345.67', 'Chat', 'Notifications', 'My account']) {
-      const el = header.getByRole(name === 'Open menu' ? 'button' : 'link', { name, exact: name !== 'Open menu' }).first();
+    for (const name of ['BetProStar home', 'Deposit', 'Balance $12,345.67', 'Chat', 'Notifications', 'My account']) {
+      const el = header.getByRole('link', { name, exact: true }).first();
       const box = (await el.boundingBox())!;
       expect(box, `${name} at ${width}px`).not.toBeNull();
       expect(box.x, `${name} starts on screen at ${width}px`).toBeGreaterThanOrEqual(0);

@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { Mail, Plus, UserRound } from 'lucide-react';
 import { formatUsd, type Sport } from '@betpro/shared';
 import { Logo } from './logo';
-import { SideMenu } from './side-menu';
 import { ChatHeaderIcon } from './chat/chat-icons';
 
 export function Header({ sports, phone, isAgent = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number; unread?: number }) {
@@ -10,7 +9,6 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:px-6">
-        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} />
         <Logo />
         <nav className="ml-6 hidden items-center gap-1 text-sm font-semibold text-muted lg:flex" aria-label="Main">
           <Link href="/sports" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Sports</Link>

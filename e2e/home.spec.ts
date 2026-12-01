@@ -103,7 +103,15 @@ test.describe('with fixtures', () => {
   test('mobile menu opens and closes; desktop shows sidebars', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) {
-      await page.getByRole('button', { name: 'Open menu' }).click();
+      // The star logo sits top-left; the menu button is in the bottom bar's left corner.
+      const header = page.locator('header').first();
+      await expect(header.getByRole('link', { name: 'BetProStar home' })).toBeVisible();
+      await expect(header.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+      const menuButton = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Open menu' });
+      const box = (await menuButton.boundingBox())!;
+      expect(box.x).toBeLessThan(100);
+      expect(box.y).toBeGreaterThan(page.viewportSize()!.height - 150);
+      await menuButton.click();
       const menu = page.getByRole('dialog', { name: 'Menu' });
       await expect(menu).toContainText('Responsible gambling');
       await page.keyboard.press('Escape');

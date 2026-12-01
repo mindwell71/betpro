@@ -39,14 +39,16 @@ export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[
 
   return (
     <>
+      {/* Lives in the bottom bar's left corner, styled like the other bottom-bar items. */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="-ml-1.5 grid size-9 shrink-0 place-items-center rounded-lg text-ink hover:bg-surface sm:-ml-2 sm:size-10 lg:hidden"
+        className="flex w-full flex-col items-center gap-1.5 pb-2 text-[13px] font-medium text-white/70"
         aria-label="Open menu"
         aria-expanded={open}
       >
-        <Menu className="size-6" />
+        <Menu className="size-7" aria-hidden />
+        <span aria-hidden>Menu</span>
       </button>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">

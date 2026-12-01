@@ -66,7 +66,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </main>
             <BetSlipPanel />
           </div>
-          <BottomNav />
+          <BottomNav sports={sportList} signedIn={Boolean(player)} isAgent={player?.isAgent ?? false} />
           <BetSlipSheet />
           {player && <SupportButton />}
         </BetSlipProvider>
