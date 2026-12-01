@@ -51,19 +51,12 @@ cd ~
 git clone https://github.com/mindwell71/betpro.git
 cd betpro
 cp .env.production.example .env.production
-nano .env.production        # set DOMAIN, POSTGRES_PASSWORD, AUTH_SECRET and your SMS provider keys (see below)
+nano .env.production        # set DOMAIN, POSTGRES_PASSWORD and AUTH_SECRET
 chmod 600 .env.production
 ```
 
-### SMS provider (needed for sign-up codes)
-
-Players register and log in with their phone number; the API texts them a 6-digit code. The API refuses to start
-in production without a real SMS provider. Choose one and put its keys in `.env.production`:
-
-- **Africa's Talking** (good coverage in Africa): create an account at africastalking.com, top up SMS credit, go to
-  *Settings → API Key*, then set `SMS_PROVIDER=africastalking`, `AT_USERNAME` (your app username) and `AT_API_KEY`.
-  Request an approved sender ID if you want messages to show "BetPro" and set `AT_SENDER_ID`.
-- **Twilio** (worldwide): set `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM`.
+The keys for SMS, push notifications and API-Football are **not** put in this file: you enter them in the admin
+panel after the first start (step 9). `AUTH_SECRET` also encrypts those keys, so never change it once they are saved.
 
 `ALLOWED_PHONE_COUNTRIES` is empty, so players from every country can register. The API limits codes per number
 (5/hour) and per network, but bots can still try to trigger SMS to expensive foreign numbers ("SMS pumping"):
@@ -85,7 +78,7 @@ curl http://127.0.0.1:4000/api/health      # {"status":"ok","db":"up",...}
 
 The first build takes a few minutes. `migrate` should show `Exited (0)`, `worker` should be `Up`, and the other services `healthy`.
 
-The worker starts importing matches and odds as soon as `API_FOOTBALL_KEY` is set (see
+The worker starts importing matches and odds as soon as the API-Football key is saved in the admin panel (see
 [SPORTS_DATA.md](SPORTS_DATA.md) for the 75,000-requests/day plan). Check progress on the admin dashboard
 or with `docker compose -f docker-compose.prod.yml --env-file .env.production logs -f worker`.
 
@@ -112,19 +105,21 @@ It prints a temporary password once. Open `https://admin.yourdomain.com`, sign i
 Run the same command again to reset a forgotten password; it also unlocks the account.
 Roles: `owner` (everything), `admin` (day-to-day changes), `viewer` (read-only).
 
-### Push notifications (installed app)
+## 9. Enter your keys in the admin panel
 
-Players can install BetPro on their home screen (Android, iPhone, desktop) and get notifications for wins, deposits,
-bonuses, chat messages and your announcements (admin → **Notifications**). This needs a key pair, created once:
+Sign in with your **owner** account and open **Keys & integrations**:
 
-```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production exec api node dist/cli/push-keys.js
-```
+1. **API-Football**: paste your key from dashboard.api-football.com and press **Save**, then **Test connection**.
+   It shows your plan and today's request count. Matches appear within a few minutes.
+2. **SMS** (needed before players can register): choose **Africa's Talking** (good coverage in Africa: create an
+   account, top up SMS credit, *Settings → API Key*) or **Twilio**, fill in its fields, **Save**, then send a test SMS
+   to your own phone. Request an approved sender ID if you want messages to show "BetPro".
+3. **Push notifications**: enter a contact (`mailto:you@yourdomain.com`), press **Generate keys**, then **Save**.
+   Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add BetPro to the Home Screen.
 
-Copy the three printed lines into `.env.production` (set `VAPID_SUBJECT` to your own email or site), then restart:
-`docker compose -f docker-compose.prod.yml --env-file .env.production up -d`. Keep the keys: new keys stop notifications
-on every device that already allowed them. Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add
-BetPro to the Home Screen and open it from there before they can turn notifications on; this is an Apple rule.
+Keys are stored encrypted and never shown again (only their last 4 characters). Changes apply within 15 seconds,
+with no restart. Only the owner can change them; every change is in the audit log (without the key itself).
+Replacing the push keys turns notifications off on every device until players turn them on again.
 
 For extra safety, restrict the admin site to your own IP address: edit the `allow` / `deny` lines in the
 admin block of `/etc/nginx/sites-available/betpro`, then `sudo nginx -t && sudo systemctl reload nginx`.

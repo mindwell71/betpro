@@ -12,6 +12,7 @@ import { SportsDataModule } from './sports-data/sports-data.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { SettingsModule } from './settings/settings.module';
+import { SecretsModule } from './secrets/secrets.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { SmsModule } from './sms/sms.module';
@@ -26,6 +27,7 @@ export class AppModule {
         { module: ConfigModule, global: true, providers: [{ provide: APP_CONFIG, useValue: config }], exports: [APP_CONFIG] },
         DbModule,
         SettingsModule,
+        SecretsModule,
         NotificationsModule,
         SportsModule,
         AdminModule,

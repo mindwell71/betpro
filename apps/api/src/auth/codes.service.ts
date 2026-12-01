@@ -4,6 +4,7 @@ import { and, count, desc, eq, gt, isNull, phoneCodes, type DbHandle } from '@be
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SMS_SENDER, type SmsSender } from '../sms/sms';
+import { SecretsService } from '../secrets/secrets.service';
 import { WindowCounter } from '../common/limiter';
 
 export type CodePurpose = 'verify_phone' | 'reset_password';
@@ -31,6 +32,7 @@ export class CodesService {
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    @Inject(SecretsService) private readonly secrets: SecretsService,
   ) {}
 
   private hash(phone: string, purpose: CodePurpose, code: string): string {
@@ -78,7 +80,7 @@ export class CodesService {
       .returning({ id: phoneCodes.id });
     this.perIp.add(ip);
 
-    const brand = this.config.SMS_BRAND;
+    const brand = this.secrets.get('SMS_BRAND') ?? 'BetPro';
     const text =
       purpose === 'verify_phone'
         ? `${code} is your ${brand} verification code. It expires in ${CODE_TTL_MINUTES} minutes. Never share it with anyone.`

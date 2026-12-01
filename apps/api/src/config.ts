@@ -79,7 +79,8 @@ const envSchema = z
   BET_MAX_SELECTIONS: z.coerce.number().int().min(1).max(50).default(30),
 
   /** log = print codes to the server log (development only); memory = tests only. */
-  SMS_PROVIDER: z.enum(['africastalking', 'twilio', 'log', 'memory']).default('log'),
+  /** Optional: normally chosen in the admin panel. log = print codes to the server log (development only); memory = tests only. */
+  SMS_PROVIDER: z.enum(['africastalking', 'twilio', 'log', 'memory']).optional(),
   SMS_BRAND: z.string().min(1).max(20).default('BetPro'),
   SMS_MAX_PER_IP_PER_HOUR: z.coerce.number().int().min(1).default(15),
   AT_USERNAME: z.string().optional(),
@@ -126,7 +127,8 @@ const envSchema = z
 export type AppConfig = z.infer<typeof envSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = envSchema.safeParse(env);
+  // docker compose passes unset optional values as empty strings: treat them as not set.
+  const parsed = envSchema.safeParse(Object.fromEntries(Object.entries(env).filter(([, v]) => v !== '')));
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid environment configuration:\n${issues}`);

@@ -59,6 +59,21 @@ export class ApiFootballClient {
     if (at > now) await new Promise((r) => setTimeout(r, at - now));
   }
 
+  /** Account check for the admin panel. API-Football does not count /status against the daily quota. */
+  async status(): Promise<{ plan: string | null; active: boolean; endsAt: string | null; requestsToday: number | null; dailyLimit: number | null }> {
+    const body = await this.get<unknown>('status', {});
+    const r = (Array.isArray(body.response) ? body.response[0] : body.response) as
+      | { subscription?: { plan?: string; end?: string; active?: boolean }; requests?: { current?: number; limit_day?: number } }
+      | undefined;
+    return {
+      plan: r?.subscription?.plan ?? null,
+      active: Boolean(r?.subscription?.active),
+      endsAt: r?.subscription?.end ?? null,
+      requestsToday: typeof r?.requests?.current === 'number' ? r.requests.current : null,
+      dailyLimit: typeof r?.requests?.limit_day === 'number' ? r.requests.limit_day : null,
+    };
+  }
+
   private async get<T>(path: string, params: Record<string, string | number>): Promise<AfResponse<T>> {
     await this.throttle();
     const url = new URL(path, this.opts.baseUrl.endsWith('/') ? this.opts.baseUrl : `${this.opts.baseUrl}/`);

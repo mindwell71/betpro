@@ -11,6 +11,7 @@ import { AuthModule } from '../auth/auth.module';
 import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
 import type { PlayerIdentity } from '../auth/players.service';
 import { NotificationsService } from './notifications.service';
+import { SecretsService } from '../secrets/secrets.service';
 import { createPushSender, isAllowedPushEndpoint, PUSH_SENDER } from './push';
 
 const page = z.coerce.number().int().min(1).max(10_000).default(1);
@@ -117,7 +118,7 @@ export class AdminNotificationsController {
 @Module({
   imports: [AdminModule, AuthModule],
   controllers: [PushController, PlayerNotificationsController, AdminNotificationsController],
-  providers: [{ provide: PUSH_SENDER, inject: [APP_CONFIG], useFactory: (c: AppConfig) => createPushSender(c) }, NotificationsService],
+  providers: [{ provide: PUSH_SENDER, inject: [APP_CONFIG, SecretsService], useFactory: (c: AppConfig, keys: SecretsService) => createPushSender(c, keys) }, NotificationsService],
   exports: [NotificationsService, PUSH_SENDER],
 })
 export class NotificationsModule {}

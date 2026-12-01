@@ -158,3 +158,13 @@ export interface ChatReport {
   sender: { userId: number; fullName: string | null; phone: string; mutedUntil: string | null; banned: boolean } | null;
   reporter: { userId: number; displayName: string };
 }
+
+export interface IntegrationKey {
+  name: string; group: 'sports' | 'sms' | 'push'; label: string; secret: boolean; help: string | null;
+  options: { value: string; label: string }[] | null; showWhen: { name: string; values: string[] } | null;
+  source: 'panel' | 'env' | 'none'; set: boolean; unreadable: boolean; value: string | null; hint: string | null; updatedAt: string | null;
+}
+export interface IntegrationsResponse {
+  keys: IntegrationKey[];
+  status: { sports: { ready: boolean }; sms: { ready: boolean; provider: string }; push: { ready: boolean } };
+}

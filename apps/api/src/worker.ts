@@ -38,7 +38,7 @@ async function main() {
     await new Promise(() => undefined);
     return;
   }
-  if (!sync.configured) logger.warn('API_FOOTBALL_KEY is not set: no sports data will be imported. Tickets are still settled.');
+  if (!sync.configured) logger.warn('No API-Football key yet: add it in the admin panel (Keys & integrations). Tickets are still settled meanwhile.');
 
   // Intervals come from the 75,000-requests/day budget (docs/SPORTS_DATA.md); the budget planner
   // additionally pauses any job that gets ahead of its share before the 02:00 CAT reset.

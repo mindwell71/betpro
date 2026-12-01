@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
-import { apiRequest, ApiError } from '@/lib/api';
+import { apiRequest, ApiError, type IntegrationsResponse } from '@/lib/api';
 import { clearSession } from '@/lib/session';
 import { formatUsd } from '@/lib/money';
 
@@ -411,4 +411,54 @@ export async function moderateChatPlayerAction(userId: number, change: { mutedHo
   if (typeof change.banned === 'boolean') body.banned = change.banned;
   await apiRequest(`/chat/players/${id(userId)}`, { method: 'POST', body });
   revalidatePath('/chat-moderation');
+}
+
+/* ---------------- keys & integrations (owner) ---------------- */
+
+export type KeysResult = { error?: string; ok?: string; data?: IntegrationsResponse };
+
+export async function saveKeysAction(values: Record<string, string | null>): Promise<KeysResult> {
+  const clean: Record<string, string | null> = {};
+  for (const [k, v] of Object.entries(values).slice(0, 30)) {
+    if (!/^[A-Z_]{2,60}$/.test(k)) continue;
+    clean[k] = v === null ? null : String(v).slice(0, 500);
+  }
+  try {
+    const data = await apiRequest<IntegrationsResponse>('/integrations', { method: 'PUT', body: { values: clean } });
+    revalidatePath('/integrations');
+    return { ok: 'Saved. The site uses the new keys within 15 seconds.', data };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save') };
+  }
+}
+
+export async function generatePushKeysAction(subject: string, replace: boolean): Promise<KeysResult> {
+  try {
+    const data = await apiRequest<IntegrationsResponse>('/integrations/push/generate', { method: 'POST', body: { subject: subject.trim() || undefined, replace: Boolean(replace) } });
+    revalidatePath('/integrations');
+    return { ok: replace ? 'New push keys created. Players need to turn notifications on again.' : 'Push keys created. Players can now turn on notifications.', data };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not create the keys') };
+  }
+}
+
+export type TestResult = { ok: boolean; message: string };
+
+export async function testIntegrationAction(kind: 'sports' | 'sms' | 'push', phone?: string): Promise<TestResult> {
+  if (!['sports', 'sms', 'push'].includes(kind)) return { ok: false, message: 'Unknown test' };
+  try {
+    const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind === 'sports' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
+    if (!r.ok) return { ok: false, message: String(r.message ?? 'The test failed') };
+    if (kind === 'sports') {
+      const used = typeof r.requestsToday === 'number' ? `${Number(r.requestsToday).toLocaleString('en-US')} of ${Number(r.dailyLimit ?? 0).toLocaleString('en-US')} requests used today` : '';
+      return { ok: true, message: `Connected. Plan: ${r.plan ?? 'unknown'}${r.active ? '' : ' (not active)'}. ${used}`.trim() };
+    }
+    if (kind === 'sms') return { ok: true, message: `Test SMS sent via ${String(r.provider)}. Check the phone.` };
+    return { ok: true, message: `Test notification sent to ${String(r.devices)} device(s).` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { ok: false, message: errorMessage(err, 'The test failed') };
+  }
 }

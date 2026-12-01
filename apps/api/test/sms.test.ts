@@ -44,8 +44,12 @@ describe('Twilio', () => {
 
 describe('production safety checks', () => {
   const base = { NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@h:5432/d' };
-  it('refuses to start without a real SMS provider or with the dev secret', () => {
-    expect(() => loadConfig({ ...base })).toThrow(/SMS_PROVIDER/);
+  it('refuses the development SMS log or the dev secret (the SMS provider itself is set in the admin panel)', () => {
+    expect(() => loadConfig({ ...base, SMS_PROVIDER: 'log' })).toThrow(/SMS_PROVIDER/);
+    expect(() => loadConfig({ ...base })).toThrow(/AUTH_SECRET/);
+    expect(() => loadConfig({ ...base, AUTH_SECRET: 'x'.repeat(40) })).not.toThrow();
+    // docker compose passes unset values as empty strings
+    expect(() => loadConfig({ ...base, AUTH_SECRET: 'x'.repeat(40), SMS_PROVIDER: '', VAPID_PUBLIC_KEY: '', API_FOOTBALL_KEY: '' })).not.toThrow();
     expect(() => loadConfig({ ...base, SMS_PROVIDER: 'twilio', TWILIO_ACCOUNT_SID: 'AC', TWILIO_AUTH_TOKEN: 't', TWILIO_FROM: '+1' })).toThrow(/AUTH_SECRET/);
   });
   it('requires the chosen provider’s keys', () => {

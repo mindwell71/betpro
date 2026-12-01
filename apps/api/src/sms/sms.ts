@@ -93,15 +93,61 @@ export class MemorySender implements SmsSender {
   }
 }
 
-export function createSmsSender(config: AppConfig): SmsSender {
-  switch (config.SMS_PROVIDER) {
-    case 'africastalking':
-      return new AfricasTalkingSender({ username: config.AT_USERNAME!, apiKey: config.AT_API_KEY!, senderId: config.AT_SENDER_ID, sandbox: config.AT_SANDBOX });
-    case 'twilio':
-      return new TwilioSender({ accountSid: config.TWILIO_ACCOUNT_SID!, authToken: config.TWILIO_AUTH_TOKEN!, from: config.TWILIO_FROM! });
-    case 'memory':
-      return new MemorySender();
-    case 'log':
-      return new LogSender();
+/** Reads a key: the admin panel value if set, else the environment (see SecretsService). */
+export type KeyReader = { get(name: string): string | undefined; version: number };
+
+/**
+ * The SMS sender in use, built from the keys entered in the admin panel (or the environment).
+ * Rebuilt automatically when the keys change. In development, with no provider set, codes are
+ * written to the server log instead.
+ */
+export class ConfiguredSmsSender implements SmsSender {
+  private cached: { version: number; sender: SmsSender | null } | null = null;
+
+  constructor(
+    private readonly keys: KeyReader,
+    private readonly production: boolean,
+  ) {}
+
+  current(): SmsSender | null {
+    if (this.cached?.version === this.keys.version) return this.cached.sender;
+    const k = (n: string) => this.keys.get(n);
+    let sender: SmsSender | null = null;
+    switch (k('SMS_PROVIDER')) {
+      case 'africastalking':
+        if (k('AT_USERNAME') && k('AT_API_KEY')) sender = new AfricasTalkingSender({ username: k('AT_USERNAME')!, apiKey: k('AT_API_KEY')!, senderId: k('AT_SENDER_ID'), sandbox: k('AT_SANDBOX') === 'true' });
+        break;
+      case 'twilio':
+        if (k('TWILIO_ACCOUNT_SID') && k('TWILIO_AUTH_TOKEN') && k('TWILIO_FROM')) sender = new TwilioSender({ accountSid: k('TWILIO_ACCOUNT_SID')!, authToken: k('TWILIO_AUTH_TOKEN')!, from: k('TWILIO_FROM')! });
+        break;
+      case 'log':
+        if (!this.production) sender = new LogSender();
+        break;
+      default:
+        if (!this.production) sender = new LogSender();
+    }
+    this.cached = { version: this.keys.version, sender };
+    return sender;
   }
+
+  get name() {
+    return this.current()?.name ?? 'not set up';
+  }
+
+  get ready() {
+    const s = this.current();
+    return s !== null && s.name !== 'log';
+  }
+
+  async send(to: string, text: string): Promise<void> {
+    const s = this.current();
+    if (!s) throw new SmsError('SMS is not set up: add the SMS provider keys in the admin panel (Keys & integrations).');
+    await s.send(to, text);
+  }
+}
+
+export function createSmsSender(config: AppConfig, keys: KeyReader): SmsSender {
+  // Tests use the in-memory sender so they can read the codes.
+  if (config.SMS_PROVIDER === 'memory') return new MemorySender();
+  return new ConfiguredSmsSender(keys, config.NODE_ENV === 'production');
 }

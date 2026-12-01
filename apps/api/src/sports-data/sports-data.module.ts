@@ -8,7 +8,8 @@ import { AuditService } from '../admin/audit.service';
 import { BettingModule } from '../betting/betting.module';
 import { parse } from '../common/validation';
 import { ApiFootballClient } from './api-football.client';
-import { API_FOOTBALL_CLIENT, SportsSyncService } from './sports-sync.service';
+import { API_FOOTBALL_CLIENT, SportsSyncService, type ApiFootballSource } from './sports-sync.service';
+import { SecretsService } from '../secrets/secrets.service';
 
 @Controller('admin/sync')
 @UseGuards(AdminGuard)
@@ -48,13 +49,23 @@ export class AdminSyncController {
   controllers: [AdminSyncController],
   providers: [
     {
+      // The key can be entered or changed in the admin panel at any time: build the client for the current key.
       provide: API_FOOTBALL_CLIENT,
-      inject: [APP_CONFIG],
-      useFactory: (c: AppConfig) =>
-        c.API_FOOTBALL_KEY ? new ApiFootballClient({ key: c.API_FOOTBALL_KEY, baseUrl: c.API_FOOTBALL_BASE_URL, maxPerMinute: c.API_FOOTBALL_MAX_PER_MINUTE }) : null,
+      inject: [APP_CONFIG, SecretsService],
+      useFactory: (c: AppConfig, keys: SecretsService): ApiFootballSource => {
+        let cached: { key: string; client: ApiFootballClient } | null = null;
+        return {
+          current() {
+            const key = keys.get('API_FOOTBALL_KEY');
+            if (!key) return null;
+            if (cached?.key !== key) cached = { key, client: new ApiFootballClient({ key, baseUrl: c.API_FOOTBALL_BASE_URL, maxPerMinute: c.API_FOOTBALL_MAX_PER_MINUTE }) };
+            return cached.client;
+          },
+        };
+      },
     },
     SportsSyncService,
   ],
-  exports: [SportsSyncService],
+  exports: [SportsSyncService, API_FOOTBALL_CLIENT],
 })
 export class SportsDataModule {}

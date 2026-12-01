@@ -792,3 +792,16 @@ export const chatReports = pgTable(
   },
   (t) => [uniqueIndex('chat_reports_once_uq').on(t.messageId, t.reporterId), index('chat_reports_open_idx').on(t.resolvedAt, t.createdAt)],
 );
+
+/**
+ * Keys for outside services (API-Football, SMS, push) entered by the owner in the admin panel.
+ * Values are encrypted (AES-256-GCM with a key derived from AUTH_SECRET); only the last
+ * characters are kept in clear so staff can recognise which key is set.
+ */
+export const appSecrets = pgTable('app_secrets', {
+  name: varchar('name', { length: 60 }).primaryKey(),
+  ciphertext: text('ciphertext').notNull(),
+  hint: varchar('hint', { length: 12 }),
+  updatedByAdminId: integer('updated_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

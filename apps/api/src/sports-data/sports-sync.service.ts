@@ -24,6 +24,10 @@ import { RequestBudget, type BudgetJob } from './budget';
 
 export const PROVIDER = 'api-football';
 export const API_FOOTBALL_CLIENT = Symbol('API_FOOTBALL_CLIENT');
+/** Gives the client for the current key (keys can change in the admin panel at any time). */
+export interface ApiFootballSource {
+  current(): ApiFootballClient | null;
+}
 export type SyncJob = BudgetJob;
 
 /**
@@ -39,7 +43,7 @@ export class SportsSyncService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-    @Inject(API_FOOTBALL_CLIENT) private readonly client: ApiFootballClient | null,
+    @Inject(API_FOOTBALL_CLIENT) private readonly source: ApiFootballClient | ApiFootballSource | null,
     @Inject(BettingService) private readonly betting: BettingService,
   ) {
     this.budget = new RequestBudget({ dailyLimit: config.API_FOOTBALL_DAILY_LIMIT, reserve: config.API_FOOTBALL_RESERVE, resetUtcHour: config.API_FOOTBALL_RESET_UTC_HOUR });
@@ -47,6 +51,11 @@ export class SportsSyncService {
 
   private get db() {
     return this.handle.db;
+  }
+
+  private get client(): ApiFootballClient | null {
+    if (this.source === null || this.source instanceof ApiFootballClient) return this.source;
+    return this.source.current();
   }
 
   get configured(): boolean {
@@ -221,21 +230,22 @@ export class SportsSyncService {
 
   private async run(job: SyncJob, work: () => Promise<Record<string, unknown>>) {
     if (!this.client) return { skipped: 'API_FOOTBALL_KEY is not set' };
+    const client = this.client;
     await this.loadBudget();
-    const before = this.client.requests;
+    const before = client.requests;
     const [row] = await this.db.insert(syncRuns).values({ job }).returning({ id: syncRuns.id });
     try {
       const summary = await work();
-      const used = this.client.requests - before;
+      const used = client.requests - before;
       await this.db
         .update(syncRuns)
-        .set({ finishedAt: new Date(), ok: true, requests: used, summary: { ...summary, remaining: this.client.remaining } })
+        .set({ finishedAt: new Date(), ok: true, requests: used, summary: { ...summary, remaining: client.remaining } })
         .where(eq(syncRuns.id, row!.id));
       return summary;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`${job} sync failed: ${message}`);
-      await this.db.update(syncRuns).set({ finishedAt: new Date(), ok: false, requests: this.client.requests - before, error: message.slice(0, 500) }).where(eq(syncRuns.id, row!.id));
+      await this.db.update(syncRuns).set({ finishedAt: new Date(), ok: false, requests: client.requests - before, error: message.slice(0, 500) }).where(eq(syncRuns.id, row!.id));
       throw err;
     }
   }

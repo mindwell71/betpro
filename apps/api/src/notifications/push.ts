@@ -29,25 +29,31 @@ export function isAllowedPushEndpoint(endpoint: string): boolean {
   }
 }
 
+/** Web Push using the keys entered in the admin panel (or the environment). */
 class WebPushSender implements PushSender {
-  readonly enabled: boolean;
-  readonly publicKey: string | null;
-  private readonly details: { subject: string; publicKey: string; privateKey: string } | null;
+  constructor(private readonly keys: { get(name: string): string | undefined }) {}
 
-  constructor(config: AppConfig) {
-    this.details =
-      config.VAPID_PUBLIC_KEY && config.VAPID_PRIVATE_KEY && config.VAPID_SUBJECT
-        ? { subject: config.VAPID_SUBJECT, publicKey: config.VAPID_PUBLIC_KEY, privateKey: config.VAPID_PRIVATE_KEY }
-        : null;
-    this.enabled = this.details !== null;
-    this.publicKey = this.details?.publicKey ?? null;
+  private details() {
+    const subject = this.keys.get('VAPID_SUBJECT');
+    const publicKey = this.keys.get('VAPID_PUBLIC_KEY');
+    const privateKey = this.keys.get('VAPID_PRIVATE_KEY');
+    return subject && publicKey && privateKey ? { subject, publicKey, privateKey } : null;
+  }
+
+  get enabled() {
+    return this.details() !== null;
+  }
+
+  get publicKey() {
+    return this.details()?.publicKey ?? null;
   }
 
   async send(target: PushTarget, payload: PushPayload): Promise<PushResult> {
-    if (!this.details || !isAllowedPushEndpoint(target.endpoint)) return 'gone';
+    const details = this.details();
+    if (!details || !isAllowedPushEndpoint(target.endpoint)) return 'gone';
     try {
       await webpush.sendNotification({ endpoint: target.endpoint, keys: { p256dh: target.p256dh, auth: target.auth } }, JSON.stringify(payload), {
-        vapidDetails: this.details,
+        vapidDetails: details,
         TTL: 24 * 3600,
         urgency: 'normal',
         timeout: 10_000,
@@ -72,4 +78,5 @@ export class MemoryPushSender implements PushSender {
   }
 }
 
-export const createPushSender = (config: AppConfig): PushSender => (config.PUSH_PROVIDER === 'memory' ? new MemoryPushSender() : new WebPushSender(config));
+export const createPushSender = (config: AppConfig, keys: { get(name: string): string | undefined }): PushSender =>
+  config.PUSH_PROVIDER === 'memory' ? new MemoryPushSender() : new WebPushSender(keys);
