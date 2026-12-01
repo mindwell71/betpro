@@ -13,7 +13,7 @@ interface Ticket {
   stakeCents: number;
   totalOdds: number;
   potentialPayoutCents: number;
-  status: 'open' | 'won' | 'lost' | 'void';
+  status: 'open' | 'won' | 'lost' | 'void' | 'cashed_out';
   payoutCents: number | null;
   grossPayoutCents: number | null;
   commissionCents: number | null;
@@ -22,8 +22,8 @@ interface Ticket {
   selections: { eventName: string; marketName: string; selectionName: string; odds: number; result: string }[];
 }
 
-const STATUS_CLS = { open: 'bg-blue-100 text-blue-700', won: 'bg-green-100 text-green-800', lost: 'bg-red-100 text-red-700', void: 'bg-gray-100 text-gray-700' } as const;
-const STATUSES = ['', 'open', 'won', 'lost', 'void'];
+const STATUS_CLS = { open: 'bg-blue-100 text-blue-700', won: 'bg-green-100 text-green-800', lost: 'bg-red-100 text-red-700', void: 'bg-gray-100 text-gray-700', cashed_out: 'bg-amber-100 text-amber-800' } as const;
+const STATUSES = ['', 'open', 'won', 'lost', 'void', 'cashed_out'];
 
 export default async function BetsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -45,7 +45,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
             href={`/bets?${new URLSearchParams({ ...(s && { status: s }), ...(userId && { player: userId }) })}`}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${s === status ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-line'}`}
           >
-            {s || 'All'}
+            {s ? s.replace('_', ' ') : 'All'}
           </Link>
         ))}
       </nav>
@@ -82,7 +82,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                     )}
                   </td>
                   <td className="px-4 py-2.5">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${STATUS_CLS[t.status]}`}>{t.status}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${STATUS_CLS[t.status]}`}>{t.status === 'cashed_out' ? 'cashed out' : t.status}</span>
                     {t.voidReason && <span className="mt-1 block max-w-40 text-xs text-muted">{t.voidReason}</span>}
                     {t.status === 'open' && writable && <VoidTicketForm ticketId={t.id} />}
                   </td>

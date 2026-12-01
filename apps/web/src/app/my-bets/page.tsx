@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { InfoPage } from '@/components/info-page';
 import { TicketCard, type TicketView } from '@/components/ticket-card';
+import { AutoRefresh } from '@/components/auto-refresh';
 
 export const metadata = { title: 'My bets' };
 
@@ -10,6 +11,7 @@ const TABS = [
   { key: 'open', label: 'Open' },
   { key: 'won', label: 'Won' },
   { key: 'lost', label: 'Lost' },
+  { key: 'cashed_out', label: 'Cashed out' },
 ] as const;
 
 export default async function MyBetsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -52,6 +54,8 @@ export default async function MyBetsPage({ searchParams }: { searchParams: Promi
         </div>
       ) : (
         <>
+          {/* Cash-out offers follow the odds: keep them current while open tickets are on screen. */}
+          {r.data.data.some((t) => t.status === 'open') && <AutoRefresh seconds={10} />}
           {r.data.data.map((t) => <TicketCard key={t.id} t={t} />)}
           <div className="flex justify-between text-sm">
             {page > 1 ? <Link className="font-semibold text-brand-600" href={`/my-bets?${new URLSearchParams({ ...(status && { status }), page: String(page - 1) })}`}>Previous</Link> : <span />}

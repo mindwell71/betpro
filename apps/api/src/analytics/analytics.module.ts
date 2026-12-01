@@ -14,7 +14,7 @@ const n = (v: unknown) => Number(v ?? 0);
  * Business analytics for the admin panel. Money figures come from the double-entry ledger,
  * counting movements on player wallets inside the period, so they always match the wallets:
  *
- *   sportsbook profit = stakes − refunds − (payouts − company commission)
+ *   sportsbook profit = stakes − refunds − (payouts − company commission) − cash outs
  *   site profit       = sportsbook profit + casino profit − cash bonuses − agent commission − net manual credits
  *
  * Free bets cost nothing when placed; their winnings are paid out like any other payout, so they
@@ -44,6 +44,7 @@ export class AnalyticsService {
         count(*) filter (where t.kind = 'withdrawal') as withdrawal_count,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'stake'), 0) as stakes,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'payout'), 0) as payouts,
+        coalesce(sum(e.amount_cents) filter (where t.kind = 'cashout'), 0) as cashouts,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'commission'), 0) as house_commission,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'refund'), 0) as refunds,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'bonus'), 0) as bonuses,
@@ -102,7 +103,7 @@ export class AnalyticsService {
       select to_char(date_trunc(${unit}, t.created_at at time zone ${tz}), ${unit === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM'}) as bucket,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'deposit'), 0) as deposits,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'withdrawal'), 0) as withdrawals,
-        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'commission', 'refund')), 0) as sportsbook
+        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'commission', 'refund', 'cashout')), 0) as sportsbook
       from ledger_entries e
       join ledger_transactions t on t.id = e.transaction_id
       join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
@@ -113,7 +114,9 @@ export class AnalyticsService {
     const payouts = n(money!.payouts);
     const houseCommission = n(money!.house_commission);
     const refunds = n(money!.refunds);
-    const sportsbookProfit = stakes - refunds - (payouts - houseCommission);
+    const cashouts = n(money!.cashouts);
+    // Cash outs are money paid back to players, like winnings.
+    const sportsbookProfit = stakes - refunds - (payouts - houseCommission) - cashouts;
     const casinoProfit = 0;
     const bonuses = n(money!.bonuses);
     const agentCommission = n(agentsRow!.total);
@@ -146,7 +149,8 @@ export class AnalyticsService {
         payoutsCents: payouts,
         houseCommissionCents: houseCommission,
         refundsCents: refunds,
-        paidToPlayersCents: payouts - houseCommission,
+        paidToPlayersCents: payouts - houseCommission + cashouts,
+        cashoutsCents: cashouts,
         marginBp: stakes - refunds > 0 ? Math.round((sportsbookProfit / (stakes - refunds)) * 10_000) : 0,
         freeBetWinningsCents: n(fb!.free_bet_winnings),
       },

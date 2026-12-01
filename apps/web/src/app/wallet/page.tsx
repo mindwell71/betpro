@@ -12,6 +12,7 @@ const KIND: Record<string, string> = {
   withdrawal: 'Withdrawal',
   stake: 'Bet placed',
   payout: 'Winnings',
+  cashout: 'Cash out',
   refund: 'Refund',
   adjustment: 'Adjustment',
   commission: 'BetProStar commission',

@@ -11,6 +11,7 @@ import { AuditService } from '../admin/audit.service';
 import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
 import type { PlayerIdentity } from '../auth/players.service';
 import { BettingService } from './betting.service';
+import { CashoutService } from './cashout.service';
 
 const placeSchema = z.object({
   selections: z
@@ -24,7 +25,7 @@ const placeSchema = z.object({
 });
 
 const listSchema = z.object({
-  status: z.enum(['open', 'won', 'lost', 'void']).optional(),
+  status: z.enum(['open', 'won', 'lost', 'void', 'cashed_out']).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -42,7 +43,10 @@ export class BettingInfoController {
 @Controller({ path: 'tickets', version: '1' })
 @UseGuards(PlayerGuard)
 export class TicketsController {
-  constructor(@Inject(BettingService) private readonly betting: BettingService) {}
+  constructor(
+    @Inject(BettingService) private readonly betting: BettingService,
+    @Inject(CashoutService) private readonly cashouts: CashoutService,
+  ) {}
 
   @Post()
   @HttpCode(201)
@@ -57,15 +61,37 @@ export class TicketsController {
     });
   }
 
+  /** My tickets; open ones carry the current cash-out offer (or why there is none). */
   @Get()
-  list(@CurrentPlayer() p: PlayerIdentity, @Query() query: Record<string, unknown>) {
+  async list(@CurrentPlayer() p: PlayerIdentity, @Query() query: Record<string, unknown>) {
     const q = parse(listSchema, query);
-    return this.betting.list({ userId: p.id, status: q.status }, q.page, q.pageSize);
+    const r = await this.betting.list({ userId: p.id, status: q.status }, q.page, q.pageSize);
+    const data = await Promise.all(r.data.map(async (t) => (t.status === 'open' ? { ...t, cashout: await this.offer(p.id, t.id) } : t)));
+    return { ...r, data };
+  }
+
+  private async offer(userId: number, ticketId: number) {
+    const q = await this.cashouts.quote(userId, ticketId);
+    return q.available ? { available: true, amountCents: q.amountCents } : { available: false, reason: q.reason };
   }
 
   @Get(':id')
-  one(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
-    return this.betting.ticket(p.id, id);
+  async one(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
+    const t = await this.betting.ticket(p.id, id);
+    return t.status === 'open' ? { ...t, cashout: await this.offer(p.id, id) } : t;
+  }
+
+  @Get(':id/cashout')
+  cashoutQuote(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
+    return this.offer(p.id, id);
+  }
+
+  /** Accept the offer shown to the player (amount in cents). Never pays more than that. */
+  @Post(':id/cashout')
+  @HttpCode(200)
+  cashout(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const { amountCents } = parse(z.object({ amountCents: z.number().int().positive().max(1_000_000_000) }), body);
+    return this.cashouts.cashout(p.id, id, amountCents);
   }
 }
 

@@ -555,7 +555,7 @@ export class BettingService {
     return withLegs!;
   }
 
-  async list(filter: { userId?: number; userIds?: number[]; status?: 'open' | 'won' | 'lost' | 'void'; from?: Date | null; to?: Date | null }, page: number, pageSize: number) {
+  async list(filter: { userId?: number; userIds?: number[]; status?: 'open' | 'won' | 'lost' | 'void' | 'cashed_out'; from?: Date | null; to?: Date | null }, page: number, pageSize: number) {
     const where = and(
       filter.userId !== undefined ? eq(tickets.userId, filter.userId) : undefined,
       filter.userIds ? inArray(tickets.userId, filter.userIds.length ? filter.userIds : [-1]) : undefined,

@@ -28,3 +28,15 @@ export async function placeBetAction(input: { selections: { selectionId: number;
   revalidatePath('/', 'layout');
   return { ok: true, ticketId: r.data.id, stakeCents: r.data.stakeCents, potentialPayoutCents: r.data.potentialPayoutCents };
 }
+
+export type CashoutResult = { ok: true; amountCents: number } | { ok: false; message: string };
+
+/** Accept a cash-out offer; the server re-checks it and never pays more than this amount. */
+export async function cashoutAction(ticketId: number, amountCents: number): Promise<CashoutResult> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Your session has ended. Please log in again.' };
+  const r = await apiCall<{ amountCents: number }>(`/tickets/${Math.trunc(ticketId)}/cashout`, { method: 'POST', token, body: { amountCents: Math.trunc(amountCents) } });
+  revalidatePath('/', 'layout');
+  if (!r.ok) return { ok: false, message: r.status === 401 ? 'Your session has ended. Please log in again.' : r.message };
+  return { ok: true, amountCents: r.data.amountCents };
+}

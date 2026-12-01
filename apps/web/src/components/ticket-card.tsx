@@ -1,11 +1,14 @@
 import { formatUsd } from '@betpro/shared';
+import { CashoutButton } from './cashout-button';
 
 export interface TicketView {
   id: number;
   stakeCents: number;
   totalOdds: number;
   potentialPayoutCents: number;
-  status: 'open' | 'won' | 'lost' | 'void';
+  status: 'open' | 'won' | 'lost' | 'void' | 'cashed_out';
+  /** Open tickets: the current cash-out offer, or why there is none. */
+  cashout?: { available: true; amountCents: number } | { available: false; reason: string };
   payoutCents: number | null;
   grossPayoutCents?: number | null;
   commissionCents?: number | null;
@@ -31,6 +34,7 @@ const STATUS = {
   won: { label: 'Won', cls: 'bg-green-100 text-green-800' },
   lost: { label: 'Lost', cls: 'bg-red-100 text-red-700' },
   void: { label: 'Void · refunded', cls: 'bg-gray-100 text-gray-700' },
+  cashed_out: { label: 'Cashed out', cls: 'bg-amber-100 text-amber-800' },
 } as const;
 
 const RESULT = {
@@ -77,7 +81,7 @@ export function TicketCard({ t }: { t: TicketView }) {
         <div><p className="text-xs text-muted">Stake</p><p className="font-bold tabular-nums">{formatUsd(t.stakeCents)}</p></div>
         <div><p className="text-xs text-muted">Odds</p><p className="font-bold tabular-nums">{t.totalOdds.toFixed(2)}</p></div>
         <div className="text-right">
-          <p className="text-xs text-muted">{t.status === 'open' ? 'Potential win' : t.status === 'won' ? 'Won' : t.status === 'void' ? 'Refunded' : 'Payout'}</p>
+          <p className="text-xs text-muted">{t.status === 'open' ? 'Potential win' : t.status === 'won' ? 'Won' : t.status === 'void' ? 'Refunded' : t.status === 'cashed_out' ? 'Cashed out' : 'Payout'}</p>
           <p className={`font-bold tabular-nums ${t.status === 'won' ? 'text-green-700' : ''}`}>
             {formatUsd(t.status === 'open' ? t.potentialPayoutCents : (t.payoutCents ?? 0))}
           </p>
@@ -89,6 +93,7 @@ export function TicketCard({ t }: { t: TicketView }) {
         </p>
       )}
       {t.voidReason && <p className="border-t border-line px-4 py-2 text-xs text-muted">Voided: {t.voidReason}</p>}
+      {t.status === 'open' && t.cashout && <CashoutButton ticketId={t.id} offer={t.cashout} />}
     </article>
   );
 }

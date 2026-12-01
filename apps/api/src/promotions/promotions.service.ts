@@ -268,7 +268,7 @@ export class PromotionsService {
     const rows = await this.db.execute<{ user_id: number; net_loss: string }>(sql`
       select user_id, sum(stake_cents - coalesce(payout_cents, 0)) as net_loss
       from tickets
-      where free_bet_id is null and status in ('won', 'lost')
+      where free_bet_id is null and status in ('won', 'lost', 'cashed_out')
         and placed_at >= ${from.toISOString()} and placed_at < ${to.toISOString()}
       group by user_id
       having sum(stake_cents - coalesce(payout_cents, 0)) > 0`);
