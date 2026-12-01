@@ -24,6 +24,8 @@ FROM node:22-alpine AS api
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out/api ./
+# Chat pictures live on a volume mounted here (owned by the unprivileged user).
+RUN mkdir -p /data/chat-images && chown node:node /data/chat-images
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:4000/api/health || exit 1

@@ -6,3 +6,4 @@ export * from './commission';
 export * from './betting';
 export * from './promotions';
 export * from './settings';
+export * from './chat';

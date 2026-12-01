@@ -13,6 +13,7 @@ import { PromotionsModule } from './promotions/promotions.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { SettingsModule } from './settings/settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ChatModule } from './chat/chat.module';
 import { SmsModule } from './sms/sms.module';
 
 @Module({})
@@ -36,6 +37,7 @@ export class AppModule {
         SportsDataModule,
         PromotionsModule,
         AnalyticsModule,
+        ChatModule,
       ],
       controllers: [HealthController],
     };

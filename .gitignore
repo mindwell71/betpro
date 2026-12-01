@@ -11,3 +11,7 @@ test-results/
 !.env.example
 *.log
 .DS_Store
+
+# Chat pictures uploaded in development
+data/
+apps/api/data/

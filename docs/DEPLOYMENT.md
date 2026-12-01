@@ -163,7 +163,13 @@ Run a daily database dump. Open the crontab with `crontab -e` and add:
 15 3 * * * cd /home/betpro/betpro && docker compose -f docker-compose.prod.yml --env-file .env.production exec -T db pg_dump -U betpro betpro | gzip > /home/betpro/backups/betpro-$(date +\%F).sql.gz && find /home/betpro/backups -mtime +14 -delete
 ```
 
-(`mkdir -p ~/backups` first.) Copy backups off the server as well, for example with Contabo Object Storage.
+(`mkdir -p ~/backups` first.) Chat pictures are in the `betpro_chat_images` Docker volume; back them up weekly too:
+
+```
+30 3 * * 0 docker run --rm -v betpro_chat_images:/data -v /home/betpro/backups:/backup alpine tar czf /backup/chat-images-$(date +\%F).tgz -C /data .
+```
+
+Copy backups off the server as well, for example with Contabo Object Storage.
 
 ## Useful commands
 

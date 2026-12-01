@@ -91,6 +91,12 @@ const envSchema = z
   /** A Twilio phone number (+1...) or a Messaging Service SID (MG...). */
   TWILIO_FROM: z.string().optional(),
 
+  /* Chat. */
+  /** Where chat pictures are stored (a Docker volume in production). */
+  CHAT_UPLOAD_DIR: z.string().min(1).default('./data/chat-images'),
+  /** A player gets at most one "new group messages" push per this many minutes. */
+  CHAT_GROUP_PUSH_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
+
   /* Push notifications (Web Push / VAPID). Generate keys once with: pnpm push:keys */
   /** webpush = real push services; memory = tests only. */
   PUSH_PROVIDER: z.enum(['webpush', 'memory']).default('webpush'),

@@ -6,6 +6,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { AppModule } from './app.module';
 import type { AppConfig } from './config';
+import { CHAT_IMAGE_MAX_BYTES } from '@betpro/shared';
 
 export async function createApp(config: AppConfig): Promise<NestFastifyApplication> {
   const adapter = new FastifyAdapter({
@@ -19,6 +20,11 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     logger: config.NODE_ENV === 'test' ? false : ['error', 'warn', 'log'],
   });
 
+  // Chat pictures are uploaded as raw image bytes (larger limit than JSON bodies).
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer', bodyLimit: CHAT_IMAGE_MAX_BYTES }, (_req, body, done) => done(null, body));
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(rateLimit, { max: config.RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' });
   app.enableCors({ origin: config.CORS_ORIGINS, credentials: true });

@@ -34,6 +34,8 @@ services:
   api:
     image: betpro-api:latest
     restart: unless-stopped
+    volumes:
+      - chat_images:/data/chat-images
     environment: &api-env
       NODE_ENV: production
       DATABASE_URL: postgres://betpro:${POSTGRES_PASSWORD}@db:5432/betpro
@@ -51,6 +53,7 @@ services:
       TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_FROM: ${TWILIO_FROM:-}
+      CHAT_UPLOAD_DIR: /data/chat-images
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
@@ -107,6 +110,7 @@ services:
 
 volumes:
   pgdata:
+  chat_images:
 
 networks:
   internal:

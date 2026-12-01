@@ -241,6 +241,11 @@ export const users = pgTable(
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
     /** Notifications created before this are shown as read. */
     notificationsReadAt: timestamp('notifications_read_at', { withTimezone: true }),
+    /** Chat: push for group messages (grouped), and moderation by staff. */
+    chatGroupPush: boolean('chat_group_push').notNull().default(true),
+    chatLastGroupPushAt: timestamp('chat_last_group_push_at', { withTimezone: true }),
+    chatMutedUntil: timestamp('chat_muted_until', { withTimezone: true }),
+    chatBanned: boolean('chat_banned').notNull().default(false),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     ...timestamps,
   },
@@ -675,4 +680,115 @@ export const pushSubscriptions = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('push_subscriptions_endpoint_uq').on(t.endpoint), index('push_subscriptions_user_idx').on(t.userId)],
+);
+
+export const chatKind = pgEnum('chat_kind', ['group', 'direct', 'support']);
+
+/**
+ * A chat: the single group room, a private chat between two players (user_a_id < user_b_id),
+ * or a player's support conversation with BetPro staff.
+ */
+export const chatConversations = pgTable(
+  'chat_conversations',
+  {
+    id: serial('id').primaryKey(),
+    kind: chatKind('kind').notNull(),
+    userAId: integer('user_a_id').references(() => users.id, { onDelete: 'cascade' }),
+    userBId: integer('user_b_id').references(() => users.id, { onDelete: 'cascade' }),
+    /** Support: the player; also the player in a direct chat is user_a/user_b. */
+    supportUserId: integer('support_user_id').references(() => users.id, { onDelete: 'cascade' }),
+    supportStatus: varchar('support_status', { length: 10 }),
+    /** Last message staff have read in a support chat. */
+    staffReadMessageId: bigint('staff_read_message_id', { mode: 'number' }),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('chat_direct_pair_uq').on(t.userAId, t.userBId),
+    uniqueIndex('chat_support_user_uq').on(t.supportUserId),
+    index('chat_conversations_last_idx').on(t.kind, t.lastMessageAt),
+    check('chat_direct_order', sql`${t.kind} <> 'direct' or (${t.userAId} is not null and ${t.userBId} is not null and ${t.userAId} < ${t.userBId})`),
+    check('chat_support_user', sql`${t.kind} <> 'support' or ${t.supportUserId} is not null`),
+  ],
+);
+
+/** Pictures sent in chats. Re-encoded on upload (metadata such as GPS removed) and stored on disk. */
+export const chatImages = pgTable('chat_images', {
+  id: varchar('id', { length: 32 }).primaryKey(),
+  conversationId: integer('conversation_id')
+    .notNull()
+    .references(() => chatConversations.id, { onDelete: 'cascade' }),
+  uploaderUserId: integer('uploader_user_id').references(() => users.id, { onDelete: 'set null' }),
+  uploaderAdminId: integer('uploader_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  bytes: integer('bytes').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    conversationId: integer('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    senderUserId: integer('sender_user_id').references(() => users.id, { onDelete: 'cascade' }),
+    senderAdminId: integer('sender_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    body: varchar('body', { length: 2000 }),
+    imageId: varchar('image_id', { length: 32 }).references(() => chatImages.id, { onDelete: 'set null' }),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedByAdminId: integer('deleted_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('chat_messages_conv_idx').on(t.conversationId, t.id), index('chat_messages_sender_idx').on(t.senderUserId, t.createdAt)],
+);
+
+/** How far each player has read in each chat (for unread badges). */
+export const chatReads = pgTable(
+  'chat_reads',
+  {
+    conversationId: integer('conversation_id')
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: 'cascade' }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    lastReadMessageId: bigint('last_read_message_id', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [uniqueIndex('chat_reads_pk').on(t.conversationId, t.userId)],
+);
+
+/** A player who blocked another: no private messages, and their group messages are hidden. */
+export const chatBlocks = pgTable(
+  'chat_blocks',
+  {
+    blockerId: integer('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: integer('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('chat_blocks_pk').on(t.blockerId, t.blockedId)],
+);
+
+export const chatReports = pgTable(
+  'chat_reports',
+  {
+    id: serial('id').primaryKey(),
+    messageId: bigint('message_id', { mode: 'number' })
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: 'cascade' }),
+    reporterId: integer('reporter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: varchar('reason', { length: 200 }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedByAdminId: integer('resolved_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    resolution: varchar('resolution', { length: 30 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('chat_reports_once_uq').on(t.messageId, t.reporterId), index('chat_reports_open_idx').on(t.resolvedAt, t.createdAt)],
 );
