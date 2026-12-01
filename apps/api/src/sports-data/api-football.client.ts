@@ -9,7 +9,7 @@ export interface AfFixture {
   league: { id: number; name: string; country: string | null; season: number };
   teams: { home: { id: number; name: string; logo: string | null }; away: { id: number; name: string; logo: string | null } };
   goals: { home: number | null; away: number | null };
-  score: { fulltime: { home: number | null; away: number | null } };
+  score: { halftime?: { home: number | null; away: number | null }; fulltime: { home: number | null; away: number | null } };
 }
 
 export interface AfOddsItem {

@@ -88,7 +88,7 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await withDb((h) =>
     h.db
       .update(events)
-      .set({ status: 'finished', homeScore: 2, awayScore: 0, regulationHomeScore: 2, regulationAwayScore: 0 })
+      .set({ status: 'finished', homeScore: 2, awayScore: 0, halftimeHomeScore: 1, halftimeAwayScore: 0, regulationHomeScore: 2, regulationAwayScore: 0 })
       .where(sql`${events.homeTeamId} = (select id from teams where name = 'Sample United' limit 1)`),
   );
   const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'money@betpro.test', password: 'money-pass-123' } })).json()).token;
@@ -98,7 +98,23 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await playerLogin(page);
   await expect(page.getByRole('link', { name: 'Balance $23.90' })).toBeVisible(); // 15 + 8.90
   await page.goto('/my-bets?status=won');
-  await expect(page.getByRole('article', { name: /Ticket \d+/ }).first()).toContainText('Won');
+  const won = page.getByRole('article', { name: /Ticket \d+/ }).first();
+  await expect(won).toContainText('Won');
+  // The ticket style: a card per selection with the corner badge, league, teams, market, pick, odds and scores.
+  const card = won.getByRole('listitem').first();
+  await expect(card).toContainText(/1\. \d\d\/\d\d\/\d{4} \d\d:\d\d/);
+  await expect(card).toContainText('Sample United - ');
+  await expect(card).toContainText('1X2');
+  await expect(card).toContainText('2.30');
+  await expect(card).toContainText('HT: 1-0 FT: 2-0');
+  await expect(won).toContainText('Total odds');
+  await expect(won).toContainText('Return$8.90');
+  await expect(won).toContainText(/Settled \d{1,2} \w{3}, \d\d:\d\d Ticket/);
+  await won.getByRole('button', { name: 'Ticket & barcode' }).click();
+  const dialog = page.getByRole('dialog', { name: /Ticket BPS-\d{6}/ });
+  await expect(dialog.getByRole('img', { name: /Barcode BPS-\d{6}/ }).locator('rect').first()).toBeAttached();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
   await page.goto('/wallet');
   await expect(page.getByText('Winnings').first()).toBeVisible();
   await expect(page.getByText('BetProStar commission').first()).toBeVisible();

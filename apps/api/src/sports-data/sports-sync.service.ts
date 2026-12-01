@@ -133,6 +133,9 @@ export class SportsSyncService {
       homeScore: f.goals.home,
       awayScore: f.goals.away,
       // Markets settle on the 90-minute score; for FT matches that equals the final goals.
+      // Half-time score, shown on tickets (HT: 1-0).
+      halftimeHomeScore: f.score.halftime?.home ?? null,
+      halftimeAwayScore: f.score.halftime?.away ?? null,
       regulationHomeScore: finished ? (f.score.fulltime.home ?? f.goals.home) : null,
       regulationAwayScore: finished ? (f.score.fulltime.away ?? f.goals.away) : null,
     };

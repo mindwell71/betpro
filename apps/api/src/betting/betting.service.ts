@@ -600,9 +600,21 @@ export class BettingService {
         eventStatus: events.status,
         homeScore: events.homeScore,
         awayScore: events.awayScore,
+        halftimeHomeScore: events.halftimeHomeScore,
+        halftimeAwayScore: events.halftimeAwayScore,
+        regulationHomeScore: events.regulationHomeScore,
+        regulationAwayScore: events.regulationAwayScore,
+        minute: events.elapsedMinutes,
+        competitionName: competitions.name,
+        countryName: competitions.countryName,
+        marketKey: markets.key,
+        label: selections.label,
       })
       .from(ticketSelections)
       .innerJoin(events, eq(events.id, ticketSelections.eventId))
+      .innerJoin(competitions, eq(competitions.id, events.competitionId))
+      .innerJoin(selections, eq(selections.id, ticketSelections.selectionId))
+      .innerJoin(markets, eq(markets.id, selections.marketId))
       .where(inArray(ticketSelections.ticketId, rows.map((r) => r.id)))
       .orderBy(ticketSelections.id);
     return rows.map((r) => ({
