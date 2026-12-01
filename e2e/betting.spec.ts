@@ -114,3 +114,19 @@ test('staff see the ticket on the Bets page and the commission report', async ({
   await expect(page.getByTestId('total-Company commission')).toHaveText('$2.60');
   await expect(page.getByTestId('total-Paid to customers')).toHaveText('$8.90');
 });
+
+test('staff see deposits and profit on the Analytics page', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Analytics' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+  await expect(page.getByTestId('tile-Total deposits')).toHaveText('$20.00');
+  await expect(page.getByTestId('tile-Total withdrawals')).toHaveText('$0.00');
+  // $5 staked, $8.90 paid back on the winning ticket → sportsbook −$3.90
+  await expect(page.getByTestId('tile-Sportsbook profit')).toHaveText('-$3.90');
+  await expect(page.getByTestId('tile-Casino profit')).toHaveText('$0.00');
+  await expect(page.getByTestId('tile-Site profit')).toHaveText('-$3.90');
+  await expect(page.getByTestId('tile-Company commission')).toHaveText('$2.60');
+  await expect(page.getByRole('img', { name: 'Sportsbook profit by period' })).toBeVisible();
+  await page.getByText('Show as table').click();
+  await expect(page.locator('details table')).toContainText('$20.00');
+});

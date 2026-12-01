@@ -3,11 +3,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/analytics', label: 'Analytics', icon: LineChart },
   { href: '/matches', label: 'Matches', icon: CalendarDays },
   { href: '/sports', label: 'Sports', icon: Trophy },
   { href: '/competitions', label: 'Leagues', icon: BarChart3 },
