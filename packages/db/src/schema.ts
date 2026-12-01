@@ -484,6 +484,9 @@ export const tickets = pgTable(
     freeBetId: integer('free_bet_id'),
     /** BetProStar's share of net winnings for THIS ticket, fixed when it was placed (basis points). */
     commissionBp: integer('commission_bp').notNull().default(4000),
+    /** One losing match refund paid on this lost ticket, and when (null = none). */
+    refundCents: bigint('refund_cents', { mode: 'number' }),
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('tickets_client_request_uq').on(t.userId, t.clientRequestId),

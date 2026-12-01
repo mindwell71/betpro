@@ -17,6 +17,8 @@ export interface TicketView {
   placedAt: string;
   settledAt: string | null;
   voidReason?: string | null;
+  /** One losing match refund paid on a lost ticket. */
+  refundCents?: number | null;
   selections: {
     eventName: string;
     marketName: string;
@@ -120,6 +122,7 @@ export function TicketCard({ t }: { t: TicketView }) {
   const s = STATUS[t.status];
   const gs = groups(t.selections);
   const settled = t.status !== 'open';
+  const refund = t.status === 'lost' && t.refundCents ? t.refundCents : 0;
   return (
     <article className="overflow-hidden rounded-2xl bg-white ring-1 ring-line" aria-label={`Ticket ${t.id}`}>
       <header className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
@@ -183,8 +186,8 @@ export function TicketCard({ t }: { t: TicketView }) {
           <div><p className="text-muted">Stake</p><p className="text-lg font-bold tabular-nums">{formatUsd(t.stakeCents)}</p></div>
           <div className="text-center"><p className="text-muted">Total odds</p><p className="text-lg font-bold tabular-nums tracking-wider">{t.totalOdds.toFixed(2)}</p></div>
           <div className="text-right">
-            <p className="text-muted">{t.status === 'open' ? 'Potential return' : t.status === 'cashed_out' ? 'Cashed out' : t.status === 'void' ? 'Refunded' : 'Return'}</p>
-            <p className={`text-lg font-bold tabular-nums ${t.status === 'won' ? 'text-green-700' : ''}`}>{formatUsd(t.status === 'open' ? t.potentialPayoutCents : (t.payoutCents ?? 0))}</p>
+            <p className="text-muted">{t.status === 'open' ? 'Potential return' : t.status === 'cashed_out' ? 'Cashed out' : t.status === 'void' ? 'Refunded' : refund ? 'Refund' : 'Return'}</p>
+            <p className={`text-lg font-bold tabular-nums ${t.status === 'won' || refund ? 'text-green-700' : ''}`}>{formatUsd(t.status === 'open' ? t.potentialPayoutCents : refund ? refund : (t.payoutCents ?? 0))}</p>
           </div>
         </div>
         {t.status === 'won' && t.grossPayoutCents != null && t.commissionCents != null && (
@@ -192,6 +195,11 @@ export function TicketCard({ t }: { t: TicketView }) {
             Winnings {formatUsd(t.grossPayoutCents)} − BetProStar commission {formatUsd(t.commissionCents)} (40% of net winnings {formatUsd(t.grossPayoutCents - t.stakeCents)}) = {formatUsd(t.payoutCents ?? 0)} paid
           </p>
         )}
+        {refund ? (
+          <p className="mt-2 rounded-lg bg-green-50 px-2 py-1.5 text-sm font-semibold text-green-800">
+            One losing match refund: {formatUsd(refund)} added to your balance
+          </p>
+        ) : null}
         {t.voidReason && <p className="mt-2 px-1 text-xs text-muted">Voided: {t.voidReason}</p>}
       </footer>
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line px-4 py-3">

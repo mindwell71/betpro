@@ -328,6 +328,11 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     cashoutPercent: Math.round(num('cashoutPercent') * 100) / 100,
     combinedEnabled: form.get('combinedEnabled') === 'on',
     combinedMarginPercent: Math.round(num('combinedMarginPercent') * 100) / 100,
+    oneLossRefundEnabled: form.get('oneLossRefundEnabled') === 'on',
+    oneLossMinOdds: Math.round(num('oneLossMinOdds') * 100) / 100,
+    oneLossDivisor: Math.round(num('oneLossDivisor') * 1000) / 1000,
+    oneLossMinStakeUsd: Math.round(num('oneLossMinStakeUsd') * 100) / 100,
+    oneLossMaxRefundUsd: Math.round(num('oneLossMaxRefundUsd') * 100) / 100,
   };
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body });
@@ -340,7 +345,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {

@@ -60,6 +60,11 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       cashoutMarginBp: 1000,
       combinedEnabled: true,
       combinedMarginBp: 500,
+      oneLossRefundEnabled: true,
+      oneLossMinOddsMilli: 25_000,
+      oneLossDivisorMilli: 25_000,
+      oneLossMinStakeCents: 100,
+      oneLossMaxRefundCents: 0,
     };
   }
 
@@ -153,6 +158,11 @@ const bettingPatch = z
     cashoutPercent: z.number().min(0).max(50).multipleOf(0.01),
     combinedEnabled: z.boolean(),
     combinedMarginPercent: z.number().min(0).max(50).multipleOf(0.01),
+    oneLossRefundEnabled: z.boolean(),
+    oneLossMinOdds: z.number().min(2).max(10_000).multipleOf(0.01),
+    oneLossDivisor: z.number().min(1).max(10_000).multipleOf(0.001),
+    oneLossMinStakeUsd: z.number().min(0).max(100_000).multipleOf(0.01),
+    oneLossMaxRefundUsd: z.number().min(0).max(1_000_000).multipleOf(0.01),
     reset: z.array(z.enum(BETTING_SETTING_KEYS)).max(BETTING_SETTING_KEYS.length),
   })
   .partial()
@@ -195,6 +205,11 @@ export class AdminSettingsController {
     if (v.cashoutPercent !== undefined) changes.cashoutMarginBp = Math.round(v.cashoutPercent * 100);
     if (v.combinedEnabled !== undefined) changes.combinedEnabled = v.combinedEnabled;
     if (v.combinedMarginPercent !== undefined) changes.combinedMarginBp = Math.round(v.combinedMarginPercent * 100);
+    if (v.oneLossRefundEnabled !== undefined) changes.oneLossRefundEnabled = v.oneLossRefundEnabled;
+    if (v.oneLossMinOdds !== undefined) changes.oneLossMinOddsMilli = Math.round(v.oneLossMinOdds * 1000);
+    if (v.oneLossDivisor !== undefined) changes.oneLossDivisorMilli = Math.round(v.oneLossDivisor * 1000);
+    if (v.oneLossMinStakeUsd !== undefined) changes.oneLossMinStakeCents = cents(v.oneLossMinStakeUsd);
+    if (v.oneLossMaxRefundUsd !== undefined) changes.oneLossMaxRefundCents = cents(v.oneLossMaxRefundUsd);
     if (v.reset?.length) await this.settings.resetBetting(v.reset);
     const after = await this.settings.updateBetting(changes, admin.id);
     const diff = Object.fromEntries(

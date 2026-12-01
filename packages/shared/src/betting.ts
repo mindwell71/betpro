@@ -163,3 +163,46 @@ export function ticketUnits(legs: readonly { result: LegResult; oddsMilli: numbe
   }
   return units;
 }
+
+/* ---------------- one-loss refund ---------------- */
+
+export interface OneLossRules {
+  enabled: boolean;
+  /** Total odds must be ABOVE this (milli-odds; 25000 = 25.00). */
+  minOddsMilli: number;
+  /** Refund = (total odds ÷ divisor) ÷ losing odds, in dollars (milli-odds; 25000 = 25). */
+  divisorMilli: number;
+  /** Tickets staked below this don't qualify (0 = any stake). */
+  minStakeCents: number;
+  /** Upper limit on one refund (0 = no limit). */
+  maxRefundCents: number;
+}
+
+export type OneLossResult =
+  | { eligible: true; refundCents: number; totalOddsMilli: number; losingOddsMilli: number }
+  | { eligible: false; reason: 'disabled' | 'free_bet' | 'stake_too_low' | 'pending' | 'not_one_loss' | 'odds_too_low' | 'zero' };
+
+/**
+ * One losing match refund: a ticket with total odds above 25.00 and exactly ONE losing match
+ * (every other match decided) gets back (total odds ÷ 25) ÷ losing match odds, in dollars.
+ * It does not depend on the stake. Example: total 100.00, losing match 2.00 → 100 ÷ 25 ÷ 2 = $2.00.
+ *
+ * `units` are the ticket's matches as ticketUnits() returns them (a COMBINED selection is one
+ * match). Void matches count as 1.00, like on any multiple. Rounded down to the cent.
+ */
+export function oneLossRefund(units: readonly { result: LegResult; oddsMilli: number }[], stakeCents: number, isFreeBet: boolean, r: OneLossRules): OneLossResult {
+  if (!r.enabled) return { eligible: false, reason: 'disabled' };
+  if (isFreeBet) return { eligible: false, reason: 'free_bet' };
+  if (stakeCents < r.minStakeCents) return { eligible: false, reason: 'stake_too_low' };
+  if (units.some((u) => u.result === 'pending')) return { eligible: false, reason: 'pending' };
+  const lost = units.filter((u) => u.result === 'lost');
+  if (lost.length !== 1) return { eligible: false, reason: 'not_one_loss' };
+  const totalOddsMilli = combinedOddsMilli(units.filter((u) => u.result !== 'void').map((u) => u.oddsMilli));
+  if (totalOddsMilli <= r.minOddsMilli) return { eligible: false, reason: 'odds_too_low' };
+  const losingOddsMilli = lost[0]!.oddsMilli;
+  // dollars = total ÷ divisor ÷ losing  →  cents = 100 × 1000 × totalMilli ÷ (divisorMilli × losingMilli)
+  let refundCents = Number((100_000n * BigInt(totalOddsMilli)) / (BigInt(r.divisorMilli) * BigInt(losingOddsMilli)));
+  if (r.maxRefundCents > 0) refundCents = Math.min(refundCents, r.maxRefundCents);
+  if (refundCents <= 0) return { eligible: false, reason: 'zero' };
+  return { eligible: true, refundCents, totalOddsMilli, losingOddsMilli };
+}

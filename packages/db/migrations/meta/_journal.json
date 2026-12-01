@@ -134,6 +134,13 @@
       "when": 1796128865628,
       "tag": "0018_halftime",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796143065361,
+      "tag": "0019_one_loss_refund",
+      "breakpoints": true
     }
   ]
 }

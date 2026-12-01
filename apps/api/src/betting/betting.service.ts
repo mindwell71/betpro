@@ -20,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, priceCombined, ticketUnits, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -409,7 +409,11 @@ export class BettingService {
     }
 
     let settledTickets = 0;
-    for (const id of touched) if (await this.settleTicket(id)) settledTickets++;
+    for (const id of touched) {
+      if (await this.settleTicket(id)) settledTickets++;
+      // A lost ticket is settled at its first losing match; the refund waits until every match is decided.
+      await this.applyOneLossRefund(id);
+    }
     return { selections: settledSelections, tickets: settledTickets, postponedVoids };
   }
 
@@ -519,6 +523,53 @@ export class BettingService {
         '/my-bets',
       );
     return true;
+  }
+
+  /**
+   * One losing match refund: pays (total odds ÷ 25) ÷ losing match odds, in dollars, on a lost
+   * ticket with total odds above 25.00 and exactly one losing match, once all its matches are decided.
+   * Paid at most once per ticket (unique ledger reference + refund_cents set in the same transaction).
+   */
+  async applyOneLossRefund(ticketId: number): Promise<number | null> {
+    const s = this.settings.betting;
+    if (!s.oneLossRefundEnabled) return null;
+    const paid = await this.db.transaction(async (tx) => {
+      const [t] = await tx.select().from(tickets).where(eq(tickets.id, ticketId)).for('update');
+      if (!t || t.status !== 'lost' || t.refundCents !== null) return null;
+      const legRows = await tx
+        .select({ result: ticketSelections.result, oddsMilli: ticketSelections.oddsMilli, comboGroup: ticketSelections.comboGroup, comboOddsMilli: ticketSelections.comboOddsMilli })
+        .from(ticketSelections)
+        .where(eq(ticketSelections.ticketId, ticketId));
+      const r = oneLossRefund(ticketUnits(legRows), t.stakeCents, t.freeBetId !== null, {
+        enabled: s.oneLossRefundEnabled,
+        minOddsMilli: s.oneLossMinOddsMilli,
+        divisorMilli: s.oneLossDivisorMilli,
+        minStakeCents: s.oneLossMinStakeCents,
+        maxRefundCents: s.oneLossMaxRefundCents,
+      });
+      if (!r.eligible) return null;
+      await tx.update(tickets).set({ refundCents: r.refundCents, refundedAt: new Date() }).where(eq(tickets.id, ticketId));
+      await this.wallet.post(tx, {
+        kind: 'refund',
+        reference: `oneloss:ticket:${ticketId}`,
+        description: `One losing match refund on ticket #${ticketId} (odds ${(r.totalOddsMilli / 1000).toFixed(2)}, lost at ${(r.losingOddsMilli / 1000).toFixed(2)})`,
+        legs: [
+          { accountId: await this.wallet.systemAccountId('house', tx), amountCents: -r.refundCents },
+          { accountId: await this.wallet.playerAccountId(t.userId, tx), amountCents: r.refundCents },
+        ],
+      });
+      return { userId: t.userId, cents: r.refundCents };
+    });
+    if (!paid) return null;
+    this.logger.log(`Ticket #${ticketId}: one losing match refund ${paid.cents}c`);
+    await this.notifications.notifyUser(
+      paid.userId,
+      'ticket_refund',
+      `Ticket #${ticketId}: one match refund`,
+      `Only one match lost on your ticket, so ${formatUsd(paid.cents)} has been added to your balance.`,
+      '/my-bets?status=lost',
+    );
+    return paid.cents;
   }
 
   /** Staff cancel an open ticket (e.g. palpable error): stake refunded, commission reversed. */
@@ -640,6 +691,7 @@ export class BettingService {
     placedAt: tickets.placedAt,
     settledAt: tickets.settledAt,
     voidReason: tickets.voidReason,
+    refundCents: tickets.refundCents,
   };
 
   private serialize<T extends { placedAt: Date; settledAt: Date | null; totalOddsMilli: number }>(r: T) {

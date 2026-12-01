@@ -17,6 +17,7 @@ interface Ticket {
   payoutCents: number | null;
   grossPayoutCents: number | null;
   commissionCents: number | null;
+  refundCents?: number | null;
   placedAt: string;
   voidReason: string | null;
   selections: { eventName: string; marketName: string; selectionName: string; odds: number; result: string }[];
@@ -80,6 +81,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                     {t.status === 'won' && t.commissionCents != null && t.grossPayoutCents != null && (
                       <span className="block text-xs text-muted">gross {formatUsd(t.grossPayoutCents)} · commission {formatUsd(t.commissionCents)}</span>
                     )}
+                    {t.status === 'lost' && t.refundCents ? <span className="block text-xs font-semibold text-green-700">one-loss refund {formatUsd(t.refundCents)}</span> : null}
                   </td>
                   <td className="px-4 py-2.5">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${STATUS_CLS[t.status]}`}>{t.status === 'cashed_out' ? 'cashed out' : t.status}</span>

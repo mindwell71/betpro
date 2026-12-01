@@ -4,7 +4,7 @@ import { useActionState } from 'react';
 import { saveRulesAction, type SimpleState } from '../../actions';
 import { FormMessages } from '@/components/form-bits';
 
-const PLACEHOLDERS = ['{minStake}', '{maxStake}', '{maxWin}', '{maxSelections}', '{commission}', '{customerShare}', '{postponedHours}', '{liveDelay}', '{goalLock}', '{liveCutoff}', '{cashoutDeduction}'];
+const PLACEHOLDERS = ['{minStake}', '{maxStake}', '{maxWin}', '{maxSelections}', '{commission}', '{customerShare}', '{postponedHours}', '{liveDelay}', '{goalLock}', '{liveCutoff}', '{cashoutDeduction}', '{refundMinOdds}', '{refundDivisor}', '{refundMinStake}', '{refundMax}'];
 
 export function RulesForm({ text, isDefault, disabled }: { text: string; isDefault: boolean; disabled: boolean }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(saveRulesAction, {});

@@ -5,6 +5,7 @@ const S: BettingSettings = {
   bettingEnabled: true, liveBettingEnabled: true, minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000,
   maxSelections: 30, houseCommissionBp: 4000, postponedVoidHours: 2, liveBetDelaySeconds: 5, liveOddsMaxAgeSeconds: 20,
   liveGoalLockSeconds: 60, liveCutoffMinute: 85, cashoutEnabled: true, cashoutMarginBp: 1000, combinedEnabled: true, combinedMarginBp: 500,
+  oneLossRefundEnabled: true, oneLossMinOddsMilli: 25_000, oneLossDivisorMilli: 25_000, oneLossMinStakeCents: 100, oneLossMaxRefundCents: 0,
 };
 
 describe('betting settings', () => {
@@ -22,5 +23,16 @@ describe('betting settings', () => {
     expect(text).toContain('plus 65% of the net winnings');
     expect(text).not.toMatch(/\{(minStake|commission|maxWin)\}/);
     expect(renderRules('Hi {nope}', S)).toBe('Hi {nope}');
+  });
+
+  it('the rules explain the one losing match refund with the current numbers', () => {
+    const text = renderRules(DEFAULT_BETTING_RULES, S);
+    expect(text).toContain('total odds above 25.00 and exactly ONE losing match');
+    expect(text).toContain('Refund = (total odds ÷ 25) ÷ the odds of the losing match');
+    expect(text).toContain('100 ÷ 25 = 4, then 4 ÷ 2 = $2.00 refund');
+    expect(text).toContain('staked at $1.00 or more');
+    expect(text).toContain('Largest refund: no limit');
+    expect(renderRules(DEFAULT_BETTING_RULES, { ...S, oneLossMaxRefundCents: 5000 })).toContain('Largest refund: $50.00');
+    expect(text).not.toMatch(/\{refund\w+\}/);
   });
 });

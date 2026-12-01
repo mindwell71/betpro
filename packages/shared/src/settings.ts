@@ -25,6 +25,16 @@ export const bettingSettingsSchema = z
     combinedEnabled: z.boolean(),
     /** Margin on COMBINED prices, on top of the fair combined chance (basis points). */
     combinedMarginBp: z.number().int().min(0).max(5000),
+    /** One losing match refund (see oneLossRefund). */
+    oneLossRefundEnabled: z.boolean(),
+    /** Total odds must be above this (milli-odds: 25000 = 25.00). */
+    oneLossMinOddsMilli: z.number().int().min(2000).max(10_000_000),
+    /** Refund = (total odds ÷ this) ÷ losing match odds, in dollars (milli: 25000 = 25). */
+    oneLossDivisorMilli: z.number().int().min(1000).max(10_000_000),
+    /** Tickets staked below this don't get the refund (0 = any stake). */
+    oneLossMinStakeCents: z.number().int().min(0).max(10_000_000),
+    /** Largest single refund (0 = no limit). */
+    oneLossMaxRefundCents: z.number().int().min(0).max(100_000_000),
   })
   .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
   .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] });
@@ -47,6 +57,11 @@ export const BETTING_SETTING_KEYS = [
   'cashoutMarginBp',
   'combinedEnabled',
   'combinedMarginBp',
+  'oneLossRefundEnabled',
+  'oneLossMinOddsMilli',
+  'oneLossDivisorMilli',
+  'oneLossMinStakeCents',
+  'oneLossMaxRefundCents',
 ] as const satisfies readonly (keyof BettingSettings)[];
 
 export const RULES_MAX_LENGTH = 20_000;
@@ -66,6 +81,10 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     goalLock: String(s.liveGoalLockSeconds),
     liveCutoff: String(s.liveCutoffMinute),
     cashoutDeduction: pct(s.cashoutMarginBp),
+    refundMinOdds: (s.oneLossMinOddsMilli / 1000).toFixed(2),
+    refundDivisor: (s.oneLossDivisorMilli / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }),
+    refundMinStake: formatUsd(s.oneLossMinStakeCents),
+    refundMax: s.oneLossMaxRefundCents > 0 ? formatUsd(s.oneLossMaxRefundCents) : 'no limit',
   };
 }
 
@@ -119,8 +138,15 @@ export const DEFAULT_BETTING_RULES = `1. General
 - A winning free bet pays the net winnings (less BetProStar's {commission}); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
 
-10. Errors
+10. One losing match refund
+- If your ticket has total odds above {refundMinOdds} and exactly ONE losing match (all the other matches won or were void), you get a refund.
+- Refund = (total odds ÷ {refundDivisor}) ÷ the odds of the losing match. It is not multiplied by your stake.
+- Example (divisor 25): total odds 100.00, losing match at 2.00: 100 ÷ 25 = 4, then 4 ÷ 2 = $2.00 refund.
+- The refund is paid to your balance once every match on the ticket has finished. A COMBINED selection counts as one match; void matches count as 1.00.
+- Applies to tickets staked at {refundMinStake} or more. Not available on free bets or cashed-out tickets. Largest refund: {refundMax}.
+
+11. Errors
 - Bets placed on obviously wrong prices, or after the result was known, may be voided and the stake refunded.
 
-11. Responsible gambling
+12. Responsible gambling
 - Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;
