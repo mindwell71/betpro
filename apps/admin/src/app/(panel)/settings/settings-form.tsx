@@ -30,6 +30,9 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" name="cashoutEnabled" defaultChecked={s.cashoutEnabled} disabled={disabled} className="size-4" /> Cash out
         </label>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="combinedEnabled" defaultChecked={s.combinedEnabled} disabled={disabled} className="size-4" /> COMBINED bets
+        </label>
       </fieldset>
       {num('minStakeUsd', 'Minimum stake ($)', usd(s.minStakeCents), usd(d.minStakeCents), { min: 0.01, step: 0.01 })}
       {num('maxStakeUsd', 'Maximum stake ($)', usd(s.maxStakeCents), usd(d.maxStakeCents), { min: 0.01, step: 0.01 })}
@@ -41,6 +44,7 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
       {num('liveOddsMaxAgeSeconds', 'Suspend live odds older than (seconds)', s.liveOddsMaxAgeSeconds, d.liveOddsMaxAgeSeconds, { min: 5, max: 600, step: 1 })}
       {num('liveGoalLockSeconds', 'Lock live prices after a goal (seconds)', s.liveGoalLockSeconds, d.liveGoalLockSeconds, { min: 0, max: 600, step: 1 })}
       {num('liveCutoffMinute', 'Close live betting and cash out at minute', s.liveCutoffMinute, d.liveCutoffMinute, { min: 1, max: 130, step: 1 })}
+      {num('combinedMarginPercent', 'COMBINED margin (%)', s.combinedMarginBp / 100, d.combinedMarginBp / 100, { min: 0, max: 50, step: 0.01 }, 'On the fair combined price')}
       {num('cashoutPercent', 'Cash-out deduction (% taken off the value)', s.cashoutMarginBp / 100, d.cashoutMarginBp / 100, { min: 0, max: 50, step: 0.01 }, 'On top of the margin in the odds')}
       <div className="flex items-end">
         <button disabled={disabled || pending} className="w-full rounded-lg bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save settings'}</button>

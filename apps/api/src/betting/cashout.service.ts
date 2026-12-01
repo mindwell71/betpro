@@ -41,6 +41,7 @@ export class CashoutService {
     const legs = await this.db
       .select({
         result: ticketSelections.result,
+        comboGroup: ticketSelections.comboGroup,
         selectionOpen: selections.open,
         odds: selections.odds,
         label: selections.label,
@@ -61,6 +62,8 @@ export class CashoutService {
       .innerJoin(events, eq(events.id, ticketSelections.eventId))
       .where(eq(ticketSelections.ticketId, ticketId));
 
+    // COMBINED selections are priced from pre-match odds only, so they can't be valued fairly once matches start.
+    if (legs.some((l) => l.comboGroup !== null)) return { available: false, reason: 'Cash out is not available on COMBINED bets' };
     const paused = { available: false as const, reason: 'Cash out is paused for a moment' };
     const now = new Date();
     const state: CashoutLeg[] = [];

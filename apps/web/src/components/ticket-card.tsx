@@ -26,6 +26,9 @@ export interface TicketView {
     eventStatus: string;
     homeScore: number | null;
     awayScore: number | null;
+    /** COMBINED picks share a group number and the combined price. */
+    comboGroup?: number | null;
+    comboOdds?: number | null;
   }[];
 }
 
@@ -44,6 +47,23 @@ const RESULT = {
   void: { label: 'Void', cls: 'text-muted' },
 } as const;
 
+type Leg = TicketView['selections'][number];
+
+/** Normal selections one by one; the picks of each COMBINED selection together. */
+function groups(legs: Leg[]): { combo: number | null; legs: Leg[] }[] {
+  const out: { combo: number | null; legs: Leg[] }[] = [];
+  for (const l of legs) {
+    const g = l.comboGroup ?? null;
+    const existing = g === null ? null : out.find((x) => x.combo === g);
+    if (existing) existing.legs.push(l);
+    else out.push({ combo: g, legs: [l] });
+  }
+  return out;
+}
+
+const comboResult = (legs: Leg[]): Leg['result'] =>
+  legs.some((l) => l.result === 'lost') ? 'lost' : legs.some((l) => l.result === 'pending') ? 'pending' : legs.some((l) => l.result === 'void') ? 'void' : 'won';
+
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function TicketCard({ t }: { t: TicketView }) {
@@ -53,12 +73,36 @@ export function TicketCard({ t }: { t: TicketView }) {
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
         <div>
           <p className="text-sm font-bold">Ticket #{t.id}</p>
-          <p className="text-xs text-muted">{when(t.placedAt)} · {t.selections.length > 1 ? `Multiple (${t.selections.length})` : 'Single'}</p>
+          <p className="text-xs text-muted">{when(t.placedAt)} · {groups(t.selections).reduce((n, g) => n + (g.combo ? 1 : g.legs.length), 0) > 1 ? `Multiple (${groups(t.selections).reduce((n, g) => n + (g.combo ? 1 : g.legs.length), 0)})` : t.selections.some((l) => l.comboGroup) ? 'COMBINED' : 'Single'}</p>
         </div>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${s.cls}`}>{s.label}</span>
       </header>
       <ul className="divide-y divide-line">
-        {t.selections.map((l, i) => (
+        {groups(t.selections).map((g) =>
+          g.combo ? (
+            <li key={`combo-${g.combo}`} className="px-4 py-2.5 text-sm" aria-label={`COMBINED, ${g.legs.length} Selections`}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold">
+                  <span className="rounded bg-navy-900 px-1.5 py-0.5 tracking-wide text-white">COMBINED</span>
+                  <span className="text-brand-600">{g.legs.length} Selections</span>
+                </p>
+                <span className="text-right">
+                  <span className="block font-bold tabular-nums">{(g.legs[0]!.comboOdds ?? 0).toFixed(2)}</span>
+                  <span className={`block text-xs font-semibold ${RESULT[comboResult(g.legs)].cls}`}>{RESULT[comboResult(g.legs)].label}</span>
+                </span>
+              </div>
+              <p className="truncate text-xs text-muted">{g.legs[0]!.eventName}</p>
+              <ul className="mt-1 space-y-0.5">
+                {g.legs.map((l, j) => (
+                  <li key={j} className="flex items-center justify-between gap-2">
+                    <span className="truncate"><b>{l.selectionName}</b> <span className="text-xs text-muted">· {l.marketName}</span></span>
+                    <span className={`shrink-0 text-xs font-semibold ${RESULT[l.result].cls}`}>{RESULT[l.result].label}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ) : (
+            g.legs.map((l, i) => (
           <li key={i} className="flex items-start gap-3 px-4 py-2.5 text-sm">
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{l.selectionName}</p>
@@ -75,7 +119,9 @@ export function TicketCard({ t }: { t: TicketView }) {
               <p className={`text-xs font-semibold ${RESULT[l.result].cls}`}>{RESULT[l.result].label}</p>
             </div>
           </li>
-        ))}
+            ))
+          ),
+        )}
       </ul>
       <footer className="grid grid-cols-3 gap-2 border-t border-line bg-surface/60 px-4 py-2.5 text-sm">
         <div><p className="text-xs text-muted">Stake</p><p className="font-bold tabular-nums">{formatUsd(t.stakeCents)}</p></div>

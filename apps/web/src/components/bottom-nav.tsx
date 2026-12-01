@@ -51,8 +51,8 @@ const ITEMS = [
  */
 export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; signedIn: boolean; isAgent: boolean }) {
   const pathname = usePathname();
-  const { selections, setOpen } = useBetSlip();
-  const n = selections.length;
+  const { selections, combos, count, setOpen } = useBetSlip();
+  const n = count;
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 bg-green-500 lg:hidden">
@@ -63,7 +63,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
           onClick={() => setOpen(true)}
           className="flex w-full items-center justify-center gap-1.5 py-2 text-[15px] font-semibold text-navy-900"
         >
-          {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds(selections.map((s) => s.odds)))}
+          {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds([...selections.map((s) => s.odds), ...combos.map((c) => c.odds)]))}
           <ChevronUp className="size-4" aria-hidden />
         </button>
       )}

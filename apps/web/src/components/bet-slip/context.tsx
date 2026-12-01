@@ -12,8 +12,17 @@ export interface SlipSelection {
   odds: number;
 }
 
+/** A COMBINED selection: 2-3 picks from one match, shown and priced as ONE selection. */
+export interface SlipCombo {
+  eventId: number;
+  eventName: string;
+  odds: number;
+  legs: { selectionId: number; marketName: string; selectionName: string; label: string; odds: number }[];
+}
+
 type Action =
   | { type: 'toggle'; selection: SlipSelection }
+  | { type: 'removeEvent'; eventId: number }
   | { type: 'remove'; selectionId: number }
   | { type: 'clear' }
   | { type: 'hydrate'; selections: SlipSelection[] }
@@ -35,6 +44,8 @@ export function slipReducer(state: SlipSelection[], action: Action): SlipSelecti
     }
     case 'remove':
       return state.filter((s) => s.selectionId !== action.selectionId);
+    case 'removeEvent':
+      return state.filter((s) => s.eventId !== action.eventId);
     case 'clear':
       return [];
     case 'hydrate':
@@ -63,6 +74,14 @@ interface BetSlipValue {
   balanceCents: number | null;
   limits: BetLimits;
   freeBets: FreeBet[];
+  combos: SlipCombo[];
+  /** Adds a COMBINED selection; it replaces any other selection on the same match. */
+  addCombo: (c: SlipCombo) => void;
+  removeCombo: (eventId: number) => void;
+  /** New COMBINED prices from the server (null = no longer available). */
+  updateCombos: (changes: { eventId: number; odds: number | null }[]) => void;
+  /** Selections on the slip (a COMBINED selection counts as one). */
+  count: number;
   updateOdds: (changes: { selectionId: number; odds: number | null }[]) => void;
 }
 
@@ -83,6 +102,7 @@ export interface BetLimits {
   houseCommissionBp: number;
   /** False while staff have paused betting. */
   bettingEnabled?: boolean;
+  combinedEnabled?: boolean;
 }
 const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30, houseCommissionBp: 4000 };
 
@@ -103,6 +123,23 @@ function isSlipSelection(v: unknown): v is SlipSelection {
   );
 }
 
+const COMBOS_KEY = 'betpro.slip.combos.v1';
+
+function isSlipCombo(v: unknown): v is SlipCombo {
+  if (!v || typeof v !== 'object') return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o.eventId === 'number' &&
+    typeof o.eventName === 'string' &&
+    typeof o.odds === 'number' &&
+    o.odds >= 1 &&
+    Array.isArray(o.legs) &&
+    o.legs.length >= 2 &&
+    o.legs.length <= 3 &&
+    o.legs.every((l) => l && typeof (l as Record<string, unknown>).selectionId === 'number' && typeof (l as Record<string, unknown>).selectionName === 'string')
+  );
+}
+
 export function BetSlipProvider({
   children,
   signedIn = false,
@@ -117,6 +154,7 @@ export function BetSlipProvider({
   freeBets?: FreeBet[];
 }) {
   const [selections, dispatch] = useReducer(slipReducer, []);
+  const [combos, setCombos] = useState<SlipCombo[]>([]);
   const [open, setOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -126,6 +164,8 @@ export function BetSlipProvider({
       const raw = window.localStorage.getItem(STORAGE_KEY);
       const parsed: unknown = raw ? JSON.parse(raw) : [];
       if (Array.isArray(parsed)) dispatch({ type: 'hydrate', selections: parsed.filter(isSlipSelection) });
+      const rawCombos: unknown = JSON.parse(window.localStorage.getItem(COMBOS_KEY) ?? '[]');
+      if (Array.isArray(rawCombos)) setCombos(rawCombos.filter(isSlipCombo).slice(0, 20));
     } catch {
       /* storage unavailable */
     }
@@ -136,14 +176,38 @@ export function BetSlipProvider({
     if (!hydrated) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(selections));
+      window.localStorage.setItem(COMBOS_KEY, JSON.stringify(combos));
     } catch {
       /* storage unavailable */
     }
-  }, [selections, hydrated]);
+  }, [selections, combos, hydrated]);
 
-  const toggle = useCallback((selection: SlipSelection) => dispatch({ type: 'toggle', selection }), []);
+  // One option per match: a normal pick replaces a COMBINED selection on the same match, and vice versa.
+  const toggle = useCallback((selection: SlipSelection) => {
+    setCombos((c) => c.filter((x) => x.eventId !== selection.eventId));
+    dispatch({ type: 'toggle', selection });
+  }, []);
+  const addCombo = useCallback((combo: SlipCombo) => {
+    dispatch({ type: 'removeEvent', eventId: combo.eventId });
+    setCombos((c) => [...c.filter((x) => x.eventId !== combo.eventId), combo].slice(-20));
+  }, []);
+  const removeCombo = useCallback((eventId: number) => setCombos((c) => c.filter((x) => x.eventId !== eventId)), []);
+  const updateCombos = useCallback(
+    (changes: { eventId: number; odds: number | null }[]) =>
+      setCombos((c) =>
+        c.flatMap((x) => {
+          const ch = changes.find((y) => y.eventId === x.eventId);
+          if (!ch) return [x];
+          return ch.odds ? [{ ...x, odds: ch.odds }] : [];
+        }),
+      ),
+    [],
+  );
   const remove = useCallback((selectionId: number) => dispatch({ type: 'remove', selectionId }), []);
-  const clear = useCallback(() => dispatch({ type: 'clear' }), []);
+  const clear = useCallback(() => {
+    dispatch({ type: 'clear' });
+    setCombos([]);
+  }, []);
   const updateOdds = useCallback((changes: { selectionId: number; odds: number | null }[]) => dispatch({ type: 'updateOdds', changes }), []);
 
   const value = useMemo<BetSlipValue>(
@@ -159,9 +223,14 @@ export function BetSlipProvider({
       balanceCents,
       limits,
       freeBets,
+      combos,
+      addCombo,
+      removeCombo,
+      updateCombos,
+      count: selections.length + combos.length,
       updateOdds,
     }),
-    [selections, toggle, remove, clear, open, signedIn, balanceCents, limits, freeBets, updateOdds],
+    [selections, combos, toggle, remove, clear, open, signedIn, balanceCents, limits, freeBets, addCombo, removeCombo, updateCombos, updateOdds],
   );
 
   return <BetSlipContext.Provider value={value}>{children}</BetSlipContext.Provider>;

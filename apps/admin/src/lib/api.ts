@@ -128,7 +128,7 @@ export interface CompetitionBoard {
 export interface BettingSettings {
   bettingEnabled: boolean; liveBettingEnabled: boolean; minStakeCents: number; maxStakeCents: number; maxPayoutCents: number;
   maxSelections: number; houseCommissionBp: number; postponedVoidHours: number; liveBetDelaySeconds: number; liveOddsMaxAgeSeconds: number;
-  liveGoalLockSeconds: number; liveCutoffMinute: number; cashoutEnabled: boolean; cashoutMarginBp: number;
+  liveGoalLockSeconds: number; liveCutoffMinute: number; cashoutEnabled: boolean; cashoutMarginBp: number; combinedEnabled: boolean; combinedMarginBp: number;
 }
 export interface SettingsResponse {
   betting: BettingSettings;

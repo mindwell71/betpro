@@ -5,6 +5,7 @@ import { sportEmoji } from '@/lib/sports';
 import { KickoffTime } from './kickoff-time';
 import { OddsButton } from './odds-button';
 import { TeamBadge } from './team-badge';
+import { CombinedButton } from './combined-builder';
 
 /** Bet-slip entries for a market, with each price's padlock state. */
 export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away'>, market: Market) {
@@ -69,9 +70,12 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
         <p className="mt-2 rounded-lg bg-surface py-2 text-center text-xs text-muted">{match.status === 'live' ? 'Odds suspended' : 'Odds not yet available'}</p>
       )}
       {match.extraMarkets > 0 && (
-        <Link href={`/match/${match.id}`} className="mt-1.5 flex items-center justify-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
-          +{match.extraMarkets} more markets <ChevronRight className="size-3.5" aria-hidden />
-        </Link>
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <Link href={`/match/${match.id}`} className="flex items-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
+            +{match.extraMarkets} more markets <ChevronRight className="size-3.5" aria-hidden />
+          </Link>
+          {match.status === 'scheduled' && <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} />}
+        </div>
       )}
     </article>
   );
@@ -110,6 +114,11 @@ export function MatchRow({ match }: { match: MatchSummary }) {
           <p className="shrink-0 text-xs text-muted">{match.status === 'live' ? 'Odds suspended' : 'Odds soon'}</p>
         )}
       </div>
+      {match.status === 'scheduled' && match.extraMarkets > 0 && match.mainMarket && (
+        <div className="mt-1 flex justify-end">
+          <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} />
+        </div>
+      )}
     </article>
   );
 }

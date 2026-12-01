@@ -8,6 +8,7 @@ import { KickoffTime } from '@/components/kickoff-time';
 import { OddsButton } from '@/components/odds-button';
 import { TeamBadge } from '@/components/team-badge';
 import { toSlip } from '@/components/match-card';
+import { CombinedButton } from '@/components/combined-builder';
 
 export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -59,6 +60,13 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         <p role="status" className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
           <Lock className="size-4" aria-hidden /> Prices are locked for a moment. They unlock automatically.
         </p>
+      )}
+
+      {m.status === 'scheduled' && m.markets.length > 1 && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 ring-1 ring-line">
+          <p className="text-sm text-muted">Pick one option per match, or combine markets from this match into one bet.</p>
+          <CombinedButton matchId={m.id} home={m.home.name} away={m.away.name} markets={m.markets} size="md" />
+        </div>
       )}
 
       {m.markets.length === 0 ? (

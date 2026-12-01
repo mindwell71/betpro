@@ -508,6 +508,10 @@ export const ticketSelections = pgTable(
     /** Kick-off time when the bet was placed: the 2-hour postponement countdown runs from here,
      *  so rescheduling a match later can't extend it. */
     eventStartsAt: timestamp('event_starts_at', { withTimezone: true }).notNull().defaultNow(),
+    /** COMBINED bets: picks of the same match sharing a group number form ONE selection, priced together. */
+    comboGroup: smallint('combo_group'),
+    /** The COMBINED price (× 1000), stored on every pick of the group. */
+    comboOddsMilli: bigint('combo_odds_milli', { mode: 'number' }),
     /** Snapshots so the ticket reads the same forever. */
     eventName: varchar('event_name', { length: 260 }).notNull(),
     marketName: varchar('market_name', { length: 120 }).notNull(),
@@ -520,7 +524,10 @@ export const ticketSelections = pgTable(
   (t) => [
     index('ticket_selections_ticket_idx').on(t.ticketId),
     index('ticket_selections_event_idx').on(t.eventId, t.result),
-    uniqueIndex('ticket_selections_one_per_event').on(t.ticketId, t.eventId),
+    // One normal selection per match per ticket (a COMBINED group holds several picks of one match).
+    uniqueIndex('ticket_selections_one_per_event').on(t.ticketId, t.eventId).where(sql`${t.comboGroup} is null`),
+    // The same pick never twice on a ticket.
+    uniqueIndex('ticket_selections_unique_pick').on(t.ticketId, t.selectionId),
   ],
 );
 

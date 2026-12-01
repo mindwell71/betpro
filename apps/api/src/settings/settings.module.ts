@@ -58,6 +58,8 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       liveCutoffMinute: 85,
       cashoutEnabled: true,
       cashoutMarginBp: 1000,
+      combinedEnabled: true,
+      combinedMarginBp: 500,
     };
   }
 
@@ -149,6 +151,8 @@ const bettingPatch = z
     liveCutoffMinute: z.number().int(),
     cashoutEnabled: z.boolean(),
     cashoutPercent: z.number().min(0).max(50).multipleOf(0.01),
+    combinedEnabled: z.boolean(),
+    combinedMarginPercent: z.number().min(0).max(50).multipleOf(0.01),
     reset: z.array(z.enum(BETTING_SETTING_KEYS)).max(BETTING_SETTING_KEYS.length),
   })
   .partial()
@@ -189,6 +193,8 @@ export class AdminSettingsController {
     if (v.liveCutoffMinute !== undefined) changes.liveCutoffMinute = v.liveCutoffMinute;
     if (v.cashoutEnabled !== undefined) changes.cashoutEnabled = v.cashoutEnabled;
     if (v.cashoutPercent !== undefined) changes.cashoutMarginBp = Math.round(v.cashoutPercent * 100);
+    if (v.combinedEnabled !== undefined) changes.combinedEnabled = v.combinedEnabled;
+    if (v.combinedMarginPercent !== undefined) changes.combinedMarginBp = Math.round(v.combinedMarginPercent * 100);
     if (v.reset?.length) await this.settings.resetBetting(v.reset);
     const after = await this.settings.updateBetting(changes, admin.id);
     const diff = Object.fromEntries(

@@ -93,3 +93,19 @@ describe('decidedByScore (live markets that must disappear)', () => {
     expect(decidedByScore('btts', null, null)).toBe(false);
   });
 });
+
+describe('ticketUnits (COMBINED selections settle as one)', () => {
+  it('groups COMBINED picks into one unit at the combined price', async () => {
+    const { ticketUnits, evaluateTicket } = await import('./betting');
+    const legs = [
+      { result: 'won' as const, oddsMilli: 2000 },
+      { result: 'won' as const, oddsMilli: 1500, comboGroup: 1, comboOddsMilli: 2400 },
+      { result: 'won' as const, oddsMilli: 1700, comboGroup: 1, comboOddsMilli: 2400 },
+    ];
+    expect(ticketUnits(legs)).toEqual([{ result: 'won', oddsMilli: 2000 }, { result: 'won', oddsMilli: 2400 }]);
+    expect(evaluateTicket(1000, ticketUnits(legs))).toEqual({ status: 'won', payoutCents: 4800 }); // 10 × 2.00 × 2.40
+    expect(ticketUnits([{ result: 'won', oddsMilli: 1500, comboGroup: 1, comboOddsMilli: 2400 }, { result: 'lost', oddsMilli: 1700, comboGroup: 1, comboOddsMilli: 2400 }])[0]!.result).toBe('lost');
+    expect(ticketUnits([{ result: 'won', oddsMilli: 1500, comboGroup: 1, comboOddsMilli: 2400 }, { result: 'pending', oddsMilli: 1700, comboGroup: 1, comboOddsMilli: 2400 }])[0]!.result).toBe('pending');
+    expect(ticketUnits([{ result: 'void', oddsMilli: 1500, comboGroup: 1, comboOddsMilli: 2400 }, { result: 'won', oddsMilli: 1700, comboGroup: 1, comboOddsMilli: 2400 }])[0]!.result).toBe('void');
+  });
+});

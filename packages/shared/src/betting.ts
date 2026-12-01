@@ -135,3 +135,31 @@ export function splitWinnings(stakeCents: number, grossCents: number, commission
 export function potentialPayoutAfterCommission(stakeCents: number, oddsMilli: readonly number[], commissionBp: number = HOUSE_COMMISSION_BP): WinningsSplit {
   return splitWinnings(stakeCents, payoutCents(stakeCents, oddsMilli), commissionBp);
 }
+
+export type LegResult = 'pending' | SelectionOutcome;
+
+/**
+ * A ticket's units: each normal selection is one unit; the picks of a COMBINED selection
+ * (same comboGroup) form ONE unit at the combined price. A COMBINED unit is lost if any pick
+ * lost, pending while any pick is pending, void if any pick is void (e.g. the match was
+ * postponed), and won only when every pick won.
+ */
+export function ticketUnits(legs: readonly { result: LegResult; oddsMilli: number; comboGroup?: number | null; comboOddsMilli?: number | null }[]): { result: LegResult; oddsMilli: number }[] {
+  const units: { result: LegResult; oddsMilli: number }[] = [];
+  const groups = new Map<number, { results: LegResult[]; oddsMilli: number }>();
+  for (const l of legs) {
+    if (l.comboGroup == null) {
+      units.push({ result: l.result, oddsMilli: l.oddsMilli });
+      continue;
+    }
+    const g = groups.get(l.comboGroup) ?? { results: [], oddsMilli: l.comboOddsMilli ?? l.oddsMilli };
+    g.results.push(l.result);
+    groups.set(l.comboGroup, g);
+  }
+  for (const g of groups.values()) {
+    const r = g.results;
+    const result: LegResult = r.includes('lost') ? 'lost' : r.includes('pending') ? 'pending' : r.includes('void') ? 'void' : 'won';
+    units.push({ result, oddsMilli: g.oddsMilli });
+  }
+  return units;
+}

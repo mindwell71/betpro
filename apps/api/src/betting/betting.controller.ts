@@ -13,11 +13,18 @@ import type { PlayerIdentity } from '../auth/players.service';
 import { BettingService } from './betting.service';
 import { CashoutService } from './cashout.service';
 
+const comboSchema = z.object({
+  selectionIds: z.array(z.number().int().positive()).min(2).max(3),
+  odds: z.number().min(1.001).max(100_000),
+});
+
 const placeSchema = z.object({
   selections: z
     .array(z.object({ selectionId: z.number().int().positive(), odds: z.number().min(1.001).max(100_000) }))
-    .min(1)
-    .max(50),
+    .max(50)
+    .default([]),
+  /** COMBINED selections (2-3 picks from the same match, one price). */
+  combos: z.array(comboSchema).max(20).default([]),
   stake: z.number().positive().max(1_000_000).multipleOf(0.01),
   acceptHigherOdds: z.boolean().default(true),
   clientRequestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
@@ -33,6 +40,16 @@ const listSchema = z.object({
 @Controller({ path: 'betting', version: '1' })
 export class BettingInfoController {
   constructor(@Inject(BettingService) private readonly betting: BettingService) {}
+
+  /** The COMBINED price for some picks of one match (shown while the player builds it). */
+  @Post('combined/quote')
+  @HttpCode(200)
+  async quoteCombined(@Body() body: unknown) {
+    const { selectionIds } = parse(z.object({ selectionIds: z.array(z.number().int().positive()).min(1).max(3) }), body);
+    const q = await this.betting.quoteCombined(selectionIds);
+    if (!q.ok) return { ok: false, reason: q.reason, message: q.message };
+    return { ok: true, odds: q.odds, selections: q.legs, eventId: q.eventId };
+  }
 
   @Get('limits')
   limits() {
@@ -58,6 +75,7 @@ export class TicketsController {
       acceptHigherOdds: v.acceptHigherOdds,
       clientRequestId: v.clientRequestId,
       freeBetId: v.freeBetId,
+      combos: v.combos,
     });
   }
 

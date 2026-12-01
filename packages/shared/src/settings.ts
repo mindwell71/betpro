@@ -21,6 +21,10 @@ export const bettingSettingsSchema = z
     cashoutEnabled: z.boolean(),
     /** Taken off the cash-out value, on top of the margin already in the odds (basis points). */
     cashoutMarginBp: z.number().int().min(0).max(5000),
+    /** COMBINED bets (several markets of one match as one selection). */
+    combinedEnabled: z.boolean(),
+    /** Margin on COMBINED prices, on top of the fair combined chance (basis points). */
+    combinedMarginBp: z.number().int().min(0).max(5000),
   })
   .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
   .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] });
@@ -41,6 +45,8 @@ export const BETTING_SETTING_KEYS = [
   'liveCutoffMinute',
   'cashoutEnabled',
   'cashoutMarginBp',
+  'combinedEnabled',
+  'combinedMarginBp',
 ] as const satisfies readonly (keyof BettingSettings)[];
 
 export const RULES_MAX_LENGTH = 20_000;
@@ -97,18 +103,24 @@ export const DEFAULT_BETTING_RULES = `1. General
 - Markets already decided by the score disappear (for example Over/Under 2.5 once three goals are scored).
 - Live betting on a match closes at the {liveCutoff}th minute, and during extra time, penalties or if the match is interrupted.
 
-7. Cash out
+7. COMBINED bets
+- Normally you can pick one option per match. With the COMBINED button you can pick 2 or 3 markets from the same match (for example the winner and Over 2.5 goals); they form ONE selection with one price.
+- The COMBINED price is calculated from how the picks go together (they are not simply multiplied), and is never better than placing them as separate bets.
+- Picks that can never all win together, or where one already includes another, are not accepted. COMBINED bets are offered before kick-off only.
+- All picks of a COMBINED selection must win. If the match is void, the whole COMBINED selection is void.
+
+8. Cash out
 - On open tickets you may be offered a cash out: an amount paid now instead of waiting for the result. It is based on the current odds, less {cashoutDeduction}.
 - Cash out is not available on free-bet tickets, or while any selection is locked, suspended or has lost.
 - The amount is checked again when you accept. If it went down or a price locked, you will be shown the new offer or asked to try later. A cash out cannot be undone.
 
-8. Free bets and promotions
+9. Free bets and promotions
 - A free bet must be used in full on one ticket and meet its minimum odds before it expires.
 - A winning free bet pays the net winnings (less BetProStar's {commission}); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
 
-9. Errors
+10. Errors
 - Bets placed on obviously wrong prices, or after the result was known, may be voided and the stake refunded.
 
-10. Responsible gambling
+11. Responsible gambling
 - Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;

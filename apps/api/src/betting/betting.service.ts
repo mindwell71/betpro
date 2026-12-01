@@ -20,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, priceCombined, ticketUnits, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -36,12 +36,14 @@ export interface PlaceTicketInput {
   clientRequestId: string;
   /** Use this free bet as the stake (stakeCents must equal its amount). */
   freeBetId?: number;
+  /** COMBINED selections: 2-3 picks from one match, priced together (odds as shown to the player). */
+  combos?: { selectionIds: number[]; odds: number }[];
 }
 
 class OddsChanged extends HttpException {
-  constructor(changes: { selectionId: number; odds: number | null }[]) {
+  constructor(changes: { selectionId: number; odds: number | null }[], comboChanges: { index: number; odds: number | null }[] = []) {
     super(
-      { message: 'Some odds have changed. Please review your bet slip.', reason: 'odds_changed', changes },
+      { message: 'Some odds have changed. Please review your bet slip.', reason: 'odds_changed', changes, comboChanges },
       HttpStatus.CONFLICT,
     );
   }
@@ -75,14 +77,14 @@ export class BettingService {
       maxSelections: s.maxSelections,
       bettingEnabled: s.bettingEnabled,
       liveBettingEnabled: s.liveBettingEnabled,
+      combinedEnabled: s.combinedEnabled,
     };
   }
 
   /* ---------------- placing ---------------- */
 
-  /** Checks every selection is still bettable at the price the player saw. */
-  private async validateLegs(input: PlaceTicketInput) {
-    const ids = input.selections.map((s) => s.selectionId);
+  /** Everything needed to check selections (market, match state, teams). */
+  private async loadLegRows(ids: number[]) {
     const home = alias(teams, 'home');
     const away = alias(teams, 'away');
     const rows = await this.db
@@ -116,7 +118,62 @@ export class BettingService {
       .innerJoin(competitions, eq(competitions.id, events.competitionId))
       .innerJoin(home, eq(home.id, events.homeTeamId))
       .innerJoin(away, eq(away.id, events.awayTeamId))
-      .where(inArray(selections.id, ids));
+      .where(inArray(selections.id, ids.length ? ids : [-1]));
+    return rows;
+  }
+
+  /** Can this selection be bet on right now? (before kick-off, or live with usable prices and an undecided market) */
+  private bettable(r: Awaited<ReturnType<BettingService['loadLegRows']>>[number] | undefined, now: number) {
+    if (!r || !r.selectionOpen || !r.marketOpen || !r.sportActive || !r.competitionActive) return false;
+    const preMatch = r.status === 'scheduled' && r.startsAt.getTime() > now;
+    // Live: refused while prices are locked (goal just scored, late in the match, extra time,
+    // feed paused...) and for markets the score has already decided.
+    const liveOk = r.status === 'live' && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
+    return preMatch || liveOk;
+  }
+
+  /** Margin-free inputs for COMBINED pricing: the match's complete result, total-goals and both-teams-to-score markets. */
+  private async eventMarketOdds(eventId: number): Promise<MatchMarketOdds> {
+    const rows = await this.db
+      .select({ key: markets.key, label: selections.label, odds: selections.odds })
+      .from(markets)
+      .innerJoin(selections, and(eq(selections.marketId, markets.id), eq(selections.open, true)))
+      .where(and(eq(markets.eventId, eventId), eq(markets.open, true), inArray(markets.key, [...COMBINABLE_MARKETS])));
+    const by: Record<string, Record<string, number>> = {};
+    for (const r of rows) (by[r.key] ??= {})[r.label] = Number(r.odds);
+    const has = (k: string, labels: string[]) => by[k] && labels.every((l) => l in by[k]!);
+    const out: MatchMarketOdds = {};
+    if (has('1x2', ['1', 'X', '2'])) out['1x2'] = by['1x2'] as MatchMarketOdds['1x2'];
+    if (has('over_under_2_5', ['Over', 'Under'])) out.over_under_2_5 = by.over_under_2_5 as MatchMarketOdds['over_under_2_5'];
+    if (has('btts', ['Yes', 'No'])) out.btts = by.btts as MatchMarketOdds['btts'];
+    return out;
+  }
+
+  /**
+   * The COMBINED price for some picks of one match, or why they can't be combined.
+   * Used by the bet slip while building, and again (always) when the ticket is placed.
+   */
+  async quoteCombined(selectionIds: number[], rowsIn?: Awaited<ReturnType<BettingService['loadLegRows']>>) {
+    if (!this.settings.betting.combinedEnabled) return { ok: false as const, reason: 'combined_disabled', message: 'COMBINED bets are not available right now' };
+    const unique = [...new Set(selectionIds)];
+    if (unique.length !== selectionIds.length) return { ok: false as const, reason: 'combined_duplicate', message: 'The same pick appears twice' };
+    const rows = rowsIn ?? (await this.loadLegRows(unique));
+    const byId = new Map(rows.map((r) => [r.selectionId, r]));
+    const rs = unique.map((id) => byId.get(id));
+    const now = Date.now();
+    if (rs.some((r) => !this.bettable(r, now))) return { ok: false as const, reason: 'combined_unavailable', message: 'One of these picks is no longer available' };
+    const legs = rs as NonNullable<(typeof rs)[number]>[];
+    if (new Set(legs.map((r) => r.eventId)).size !== 1) return { ok: false as const, reason: 'combined_mixed_events', message: 'All picks of a COMBINED bet must be from the same match' };
+    if (legs[0]!.status !== 'scheduled') return { ok: false as const, reason: 'combined_live', message: 'COMBINED bets are available before kick-off only' };
+    const priced = priceCombined(await this.eventMarketOdds(legs[0]!.eventId), legs.map((r) => ({ marketKey: r.marketKey, label: r.label, odds: Number(r.odds) })), this.settings.betting.combinedMarginBp);
+    if (!priced.ok) return { ok: false as const, reason: `combined_${priced.reason}`, message: priced.message };
+    return { ok: true as const, odds: priced.odds, oddsMilli: toOddsMilli(priced.odds), legs: legs.length, eventId: legs[0]!.eventId, rows: legs };
+  }
+
+  /** Checks every selection (and COMBINED group) is still bettable at the price the player saw. */
+  private async validateLegs(input: PlaceTicketInput) {
+    const comboIds = (input.combos ?? []).flatMap((c) => c.selectionIds);
+    const rows = await this.loadLegRows([...input.selections.map((s) => s.selectionId), ...comboIds]);
 
     const byId = new Map(rows.map((r) => [r.selectionId, r]));
     const now = Date.now();
@@ -126,12 +183,7 @@ export class BettingService {
 
     for (const s of input.selections) {
       const r = byId.get(s.selectionId);
-      const preMatch = r?.status === 'scheduled' && r.startsAt.getTime() > now;
-      // Live: refused while prices are locked (goal just scored, late in the match, extra time,
-      // feed paused...) and for markets the score has already decided.
-      const liveOk = r?.status === 'live' && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
-      const bettable = r && r.selectionOpen && r.marketOpen && (preMatch || liveOk) && r.sportActive && r.competitionActive;
-      if (!r || !bettable) {
+      if (!r || !this.bettable(r, now)) {
         changes.push({ selectionId: s.selectionId, odds: null }); // no longer available
         continue;
       }
@@ -145,8 +197,29 @@ export class BettingService {
       }
       legs.push({ row: r, oddsMilli: current });
     }
-    if (changes.length > 0) throw new OddsChanged(changes);
-    return legs;
+    // COMBINED groups: one price for the group, always recalculated here.
+    const combos: { rows: Awaited<ReturnType<BettingService['loadLegRows']>>; oddsMilli: number }[] = [];
+    const comboChanges: { index: number; odds: number | null }[] = [];
+    for (const [index, c] of (input.combos ?? []).entries()) {
+      const q = await this.quoteCombined(c.selectionIds, rows);
+      if (!q.ok) {
+        if (q.reason === 'combined_unavailable') {
+          comboChanges.push({ index, odds: null });
+          continue;
+        }
+        throw new BadRequestException({ message: q.message, reason: q.reason });
+      }
+      if (seenEvents.has(q.eventId)) throw new BadRequestException({ message: 'A match can be on a ticket once: as a normal selection or as COMBINED', reason: 'same_event' });
+      seenEvents.add(q.eventId);
+      const wanted = toOddsMilli(c.odds);
+      if (q.oddsMilli !== wanted && !(q.oddsMilli > wanted && input.acceptHigherOdds)) {
+        comboChanges.push({ index, odds: q.oddsMilli / 1000 });
+        continue;
+      }
+      combos.push({ rows: q.rows, oddsMilli: q.oddsMilli });
+    }
+    if (changes.length > 0 || comboChanges.length > 0) throw new OddsChanged(changes, comboChanges);
+    return { legs, combos };
 
   }
 
@@ -154,7 +227,7 @@ export class BettingService {
   async place(userId: number, input: PlaceTicketInput) {
     const L = this.limits();
     if (!L.bettingEnabled) throw new BadRequestException({ message: 'Betting is paused for a short while. Please try again later.', reason: 'betting_paused' });
-    const ids = input.selections.map((s) => s.selectionId);
+    const ids = [...input.selections.map((s) => s.selectionId), ...(input.combos ?? []).flatMap((c) => c.selectionIds)];
     if (ids.length === 0) throw new BadRequestException({ message: 'Add at least one selection', reason: 'empty_slip' });
     if (ids.length > L.maxSelections) throw new BadRequestException({ message: `At most ${L.maxSelections} selections per ticket`, reason: 'too_many_selections' });
     if (new Set(ids).size !== ids.length) throw new BadRequestException({ message: 'The same selection appears twice', reason: 'duplicate_selection' });
@@ -168,15 +241,20 @@ export class BettingService {
       .where(and(eq(tickets.userId, userId), eq(tickets.clientRequestId, input.clientRequestId)));
     if (existing) return this.ticket(userId, existing.id);
 
-    let legs = await this.validateLegs(input);
+    let { legs, combos } = await this.validateLegs(input);
     if (legs.some((l) => l.row.status === 'live') && this.settings.betting.liveBetDelaySeconds > 0) {
       // Live bet delay: wait, then re-check prices and suspensions before accepting, so nobody
       // can bet on something that already happened on the pitch.
       await new Promise((r) => setTimeout(r, this.settings.betting.liveBetDelaySeconds * 1000));
-      const again = await this.validateLegs({ ...input, acceptHigherOdds: false, selections: legs.map((l) => ({ selectionId: l.row.selectionId, odds: l.oddsMilli / 1000 })) });
-      legs = again;
+      ({ legs, combos } = await this.validateLegs({
+        ...input,
+        acceptHigherOdds: false,
+        selections: legs.map((l) => ({ selectionId: l.row.selectionId, odds: l.oddsMilli / 1000 })),
+        combos: combos.map((c) => ({ selectionIds: c.rows.map((r) => r.selectionId), odds: c.oddsMilli / 1000 })),
+      }));
     }
-    const oddsList = legs.map((l) => l.oddsMilli);
+    // A COMBINED selection counts once, at its combined price.
+    const oddsList = [...legs.map((l) => l.oddsMilli), ...combos.map((c) => c.oddsMilli)];
     // The commission rate is fixed on the ticket now; later changes in the admin panel don't affect it.
     const commissionBp = this.settings.betting.houseCommissionBp;
     // What the customer would receive: stake + 60% of net winnings (BetProStar keeps 40%).
@@ -222,18 +300,22 @@ export class BettingService {
           commissionBp,
         })
         .returning({ id: tickets.id });
-      await tx.insert(ticketSelections).values(
-        legs.map((l) => ({
-          ticketId: t!.id,
-          selectionId: l.row.selectionId,
-          eventId: l.row.eventId,
-          oddsMilli: l.oddsMilli,
-          eventStartsAt: l.row.startsAt,
-          eventName: `${l.row.homeName} vs ${l.row.awayName}`,
-          marketName: l.row.marketName,
-          selectionName: l.row.label === '1' ? l.row.homeName : l.row.label === '2' ? l.row.awayName : l.row.selectionName,
-        })),
-      );
+      const legRow = (r: (typeof legs)[number]['row'], oddsMilli: number, combo?: { group: number; oddsMilli: number }) => ({
+        ticketId: t!.id,
+        selectionId: r.selectionId,
+        eventId: r.eventId,
+        oddsMilli,
+        eventStartsAt: r.startsAt,
+        eventName: `${r.homeName} vs ${r.awayName}`,
+        marketName: r.marketName,
+        selectionName: r.label === '1' ? r.homeName : r.label === '2' ? r.awayName : r.selectionName,
+        comboGroup: combo?.group ?? null,
+        comboOddsMilli: combo?.oddsMilli ?? null,
+      });
+      await tx.insert(ticketSelections).values([
+        ...legs.map((l) => legRow(l.row, l.oddsMilli)),
+        ...combos.flatMap((c, i) => c.rows.map((r) => legRow(r, toOddsMilli(Number(r.odds)), { group: i + 1, oddsMilli: c.oddsMilli }))),
+      ]);
       if (input.freeBetId) {
         await tx.update(freeBets).set({ status: 'used', usedTicketId: t!.id, usedAt: new Date() }).where(eq(freeBets.id, input.freeBetId));
         return t!.id; // no money leaves the wallet
@@ -336,7 +418,12 @@ export class BettingService {
     const settled = await this.db.transaction(async (tx) => {
       const [t] = await tx.select().from(tickets).where(eq(tickets.id, ticketId)).for('update');
       if (!t || t.status !== 'open') return null;
-      const legs = await tx.select({ result: ticketSelections.result, oddsMilli: ticketSelections.oddsMilli }).from(ticketSelections).where(eq(ticketSelections.ticketId, ticketId));
+      const legRows = await tx
+        .select({ result: ticketSelections.result, oddsMilli: ticketSelections.oddsMilli, comboGroup: ticketSelections.comboGroup, comboOddsMilli: ticketSelections.comboOddsMilli })
+        .from(ticketSelections)
+        .where(eq(ticketSelections.ticketId, ticketId));
+      // A COMBINED selection settles as one unit at its combined price.
+      const legs = ticketUnits(legRows);
       const outcome = opts.forceVoid ? ({ status: 'void', payoutCents: t.stakeCents } as const) : evaluateTicket(t.stakeCents, legs);
       if (outcome.status === 'open') {
         // A leg was voided (e.g. postponed) but others are still running: drop it from the
@@ -505,6 +592,8 @@ export class BettingService {
         marketName: ticketSelections.marketName,
         selectionName: ticketSelections.selectionName,
         oddsMilli: ticketSelections.oddsMilli,
+        comboGroup: ticketSelections.comboGroup,
+        comboOddsMilli: ticketSelections.comboOddsMilli,
         result: ticketSelections.result,
         voidReason: ticketSelections.voidReason,
         startsAt: events.startsAt,
@@ -520,7 +609,7 @@ export class BettingService {
       ...r,
       selections: legs
         .filter((l) => l.ticketId === r.id)
-        .map(({ ticketId: _t, startsAt, ...l }) => ({ ...l, odds: l.oddsMilli / 1000, startsAt: startsAt.toISOString() })),
+        .map(({ ticketId: _t, startsAt, comboOddsMilli, ...l }) => ({ ...l, odds: l.oddsMilli / 1000, comboOdds: comboOddsMilli === null ? null : comboOddsMilli / 1000, startsAt: startsAt.toISOString() })),
     }));
   }
 

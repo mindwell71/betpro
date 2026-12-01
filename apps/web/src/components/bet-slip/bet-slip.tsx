@@ -11,7 +11,7 @@ import { useBetSlip } from './context';
 const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 function SlipBody({ onClose }: { onClose?: () => void }) {
-  const { selections, remove, clear, signedIn, balanceCents, limits, freeBets, updateOdds } = useBetSlip();
+  const { selections, combos, remove, removeCombo, updateCombos, count, clear, signedIn, balanceCents, limits, freeBets, updateOdds } = useBetSlip();
   const [freeBetId, setFreeBetId] = useState<number | null>(null);
   const freeBet = freeBets.find((f) => f.id === freeBetId) ?? null;
   const router = useRouter();
@@ -22,14 +22,16 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   // One id per attempt: a double tap or retry of the same attempt can never place two tickets.
   const [requestId, setRequestId] = useState(newRequestId);
 
-  const totalOdds = accumulatorOdds(selections.map((s) => s.odds));
+  // A COMBINED selection counts once, at its combined price.
+  const unitOdds = [...selections.map((s) => s.odds), ...combos.map((c) => c.odds)];
+  const totalOdds = accumulatorOdds(unitOdds);
   // A free bet's stake is the free bet itself, used in full.
   const stakeCents = freeBet ? freeBet.amountCents : Math.round(Number(stake) * 100);
   const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
   // Stake + 60% of net winnings: BetProStar keeps 40% of net winnings on winning tickets.
-  const legsMilli = selections.map((s) => toOddsMilli(s.odds));
+  const legsMilli = unitOdds.map((o) => toOddsMilli(o));
   // A free bet pays its winnings only (not the stake), less the same commission.
-  const returns = !validStake || !selections.length
+  const returns = !validStake || !count
     ? 0
     : freeBet
       ? splitFreeBetWinnings(stakeCents, payoutCents(stakeCents, legsMilli), limits.houseCommissionBp).payoutCents
@@ -46,7 +48,14 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const placeBet = () => {
     setError(null);
     start(async () => {
-      const r = await placeBetAction({ selections: selections.map((s) => ({ selectionId: s.selectionId, odds: s.odds })), stake: stakeCents / 100, clientRequestId: requestId, freeBetId: freeBet?.id });
+      const sentCombos = combos;
+      const r = await placeBetAction({
+        selections: selections.map((s) => ({ selectionId: s.selectionId, odds: s.odds })),
+        combos: sentCombos.map((c) => ({ selectionIds: c.legs.map((l) => l.selectionId), odds: c.odds })),
+        stake: stakeCents / 100,
+        clientRequestId: requestId,
+        freeBetId: freeBet?.id,
+      });
       if (r.ok) {
         setPlaced({ ticketId: r.ticketId, stakeCents: r.stakeCents, potentialPayoutCents: r.potentialPayoutCents });
         clear();
@@ -61,6 +70,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         return;
       }
       if (r.reason === 'odds_changed' && r.changes) updateOdds(r.changes);
+      if (r.reason === 'odds_changed' && r.comboChanges) updateCombos(r.comboChanges.map((c) => ({ eventId: sentCombos[c.index]?.eventId ?? -1, odds: c.odds })));
       setError(r.message);
       setRequestId(newRequestId());
     });
@@ -71,9 +81,9 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <ReceiptText className="size-5 text-brand-600" aria-hidden />
         <h2 className="text-lg font-bold">Bet slip</h2>
-        {selections.length > 0 && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">{selections.length}</span>}
+        {count > 0 && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">{count}</span>}
         <div className="ml-auto flex items-center gap-1">
-          {selections.length > 0 && (
+          {count > 0 && (
             <button onClick={clear} className="rounded-lg px-2 py-1 text-sm font-semibold text-muted hover:bg-surface hover:text-ink">
               Clear all
             </button>
@@ -86,7 +96,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         </div>
       </div>
 
-      {placed && selections.length === 0 ? (
+      {placed && count === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center" role="status">
           <CheckCircle2 className="size-12 text-green-600" aria-hidden />
           <p className="text-lg font-bold">Bet placed!</p>
@@ -97,7 +107,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             View my bets
           </Link>
         </div>
-      ) : selections.length === 0 ? (
+      ) : count === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
           <span className="grid size-14 place-items-center rounded-full bg-brand-50 text-brand-600">
             <ReceiptText className="size-7" aria-hidden />
@@ -121,11 +131,37 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 </button>
               </li>
             ))}
+            {combos.map((c) => (
+              <li key={`combo-${c.eventId}`} className="px-4 py-3" aria-label={`COMBINED, ${c.legs.length} Selections, ${c.eventName}`}>
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 text-xs font-bold">
+                      <span className="rounded bg-navy-900 px-1.5 py-0.5 tracking-wide text-white">COMBINED</span>
+                      <span className="text-brand-600">{c.legs.length} Selections</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-sm text-muted">{c.eventName}</p>
+                    <ul className="mt-1 space-y-0.5 text-sm">
+                      {c.legs.map((l) => (
+                        <li key={l.selectionId} className="flex items-center gap-1.5">
+                          <span className="size-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />
+                          <span className="truncate font-semibold">{l.selectionName}</span>
+                          <span className="truncate text-xs text-muted">· {l.marketName}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <span className="font-bold tabular-nums">{formatOdds(c.odds)}</span>
+                  <button onClick={() => removeCombo(c.eventId)} className="text-muted hover:text-red-600" aria-label={`Remove COMBINED on ${c.eventName}`}>
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
           </ul>
           <div className="space-y-3 border-t border-line bg-surface/60 p-4">
             {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
             <div className="flex justify-between text-sm">
-              <span className="text-muted">{selections.length > 1 ? `Multiple (${selections.length} legs)` : 'Single'} · Total odds</span>
+              <span className="text-muted">{count > 1 ? `Multiple (${count} legs)` : combos.length ? 'COMBINED' : 'Single'} · Total odds</span>
               <span className="font-bold tabular-nums">{formatOdds(totalOdds)}</span>
             </div>
             {signedIn && freeBets.length > 0 && (
