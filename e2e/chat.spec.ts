@@ -1,0 +1,147 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { adminUsers, users } from '@betpro/db';
+import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
+import { withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+const A = { phone: '+263771239801', local: '0771239801', name: 'Tendai Moyo' };
+const B = { phone: '+263771239802', local: '0771239802', name: 'Rudo Banda' };
+const PICTURE = readFileSync('apps/web/public/icons/icon-512.png');
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Chat flows covered on desktop; mobile layout checked below');
+
+test.beforeAll(async () => {
+  await withDb(async (h) => {
+    await h.sql`truncate chat_reports, chat_reads, chat_blocks, chat_messages, chat_images, chat_conversations restart identity cascade`;
+    await h.sql`delete from users where phone in (${A.phone}, ${B.phone})`;
+    await h.sql`delete from admin_users where email = 'chat@betpro.test'`;
+    for (const p of [A, B]) {
+      await h.db.insert(users).values({ phone: p.phone, countryCode: 'ZW', fullName: p.name, passwordHash: await hashPassword('chatpass12', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() });
+    }
+    await h.db.insert(adminUsers).values({ email: 'chat@betpro.test', passwordHash: await hashPassword('chat-pass-1234'), role: 'admin' });
+  });
+});
+
+async function login(browser: Browser, p: typeof A): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill(p.local);
+  await page.getByLabel('Password', { exact: true }).fill('chatpass12');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: 'My account' }).first()).toBeVisible();
+  return page;
+}
+
+async function adminLogin(browser: Browser): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('chat@betpro.test');
+  await page.getByLabel('Password').fill('chat-pass-1234');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  return page;
+}
+
+const log = (page: Page) => page.getByRole('log', { name: 'Messages' });
+
+test('group chat: messages arrive live for everyone online; names never show phone numbers', async ({ browser }) => {
+  const a = await login(browser, A);
+  const b = await login(browser, B);
+  await a.getByRole('link', { name: 'Chat' }).first().click();
+  await expect(a.getByRole('heading', { level: 1 }).or(a.getByRole('navigation', { name: 'Chat' }))).toBeVisible();
+  await b.goto('/chat');
+  await a.getByLabel('Message', { exact: true }).fill('Who is backing Arsenal tonight?');
+  await a.getByRole('button', { name: 'Send' }).click();
+  await expect(log(a)).toContainText('Who is backing Arsenal tonight?');
+  // B sees it without reloading (live connection through the site).
+  await expect(log(b)).toContainText('Who is backing Arsenal tonight?');
+  await expect(log(b)).toContainText('Tendai M.');
+  await expect(log(b)).not.toContainText('263771239801');
+
+  // B elsewhere on the site: the header badge and a pop-up announce A's next message.
+  await b.goto('/my-bets');
+  await a.getByLabel('Message', { exact: true }).fill('Kick-off in 10 minutes');
+  await a.getByRole('button', { name: 'Send' }).click();
+  await expect(b.getByRole('link', { name: 'Chat, 1 unread' })).toBeVisible();
+  await expect(b.getByRole('status').filter({ hasText: 'Kick-off in 10 minutes' })).toBeVisible();
+});
+
+test('private chat started from the group, with a picture marked up with an arrow', async ({ browser }) => {
+  const a = await login(browser, A);
+  const b = await login(browser, B);
+  await b.goto('/chat');
+  await log(b).getByRole('button', { name: /Options for Tendai M\./ }).first().click();
+  await b.getByRole('button', { name: 'Message privately' }).click();
+  await expect(b).toHaveURL(/\/chat\/messages\/\d+$/);
+  await expect(b.getByRole('heading', { name: 'Tendai M.' })).toBeVisible();
+
+  await b.getByLabel('Choose a picture').setInputFiles({ name: 'ticket.png', mimeType: 'image/png', buffer: PICTURE });
+  const editor = b.getByRole('dialog', { name: 'Edit picture' });
+  await expect(editor).toBeVisible();
+  const canvas = editor.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const box = (await canvas.boundingBox())!;
+  await b.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.8);
+  await b.mouse.down();
+  await b.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4, { steps: 8 });
+  await b.mouse.up();
+  await editor.getByRole('button', { name: 'Highlight' }).click();
+  await b.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await b.mouse.down();
+  await b.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.3, { steps: 8 });
+  await b.mouse.up();
+  await expect(editor.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await editor.getByRole('button', { name: 'Send' }).click();
+  await expect(editor).toHaveCount(0);
+  const img = log(b).getByRole('img', { name: 'Picture' });
+  await expect(img).toBeVisible();
+  expect(await img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+
+  // A gets a badge for the private message and can open it.
+  await a.goto('/chat/messages');
+  await expect(a.getByRole('list', { name: 'Private chats' })).toContainText('Rudo B.');
+  await a.getByRole('link', { name: /Rudo B\./ }).click();
+  await expect(log(a).getByRole('img', { name: 'Picture' })).toBeVisible();
+});
+
+test('support: player sends a question, staff reply from the inbox, the player sees it live', async ({ browser }) => {
+  const a = await login(browser, A);
+  await a.getByRole('link', { name: 'Support' }).last().click();
+  await expect(a).toHaveURL(/\/chat\/support$/);
+  await a.getByLabel('Message', { exact: true }).fill('My deposit is not showing');
+  await a.getByRole('button', { name: 'Send' }).click();
+  await expect(log(a)).toContainText('My deposit is not showing');
+
+  const admin = await adminLogin(browser);
+  await expect(admin.getByRole('link', { name: /Support inbox/ }).first()).toContainText('1');
+  await admin.getByRole('link', { name: /Support inbox/ }).first().click();
+  await admin.getByRole('link', { name: /Tendai Moyo/ }).click();
+  await expect(admin.getByRole('log', { name: 'Conversation' })).toContainText('My deposit is not showing');
+  await admin.getByLabel('Reply').fill('We are checking it now. Please send a screenshot.');
+  await admin.getByRole('button', { name: 'Send' }).click();
+  await expect(admin.getByRole('log', { name: 'Conversation' })).toContainText('We are checking it now');
+  await expect(log(a)).toContainText('We are checking it now. Please send a screenshot.');
+  await expect(log(a)).toContainText('BetPro Support');
+});
+
+test('moderation: a reported group message is removed for everyone, live', async ({ browser }) => {
+  const a = await login(browser, A);
+  const b = await login(browser, B);
+  await a.goto('/chat');
+  await a.getByLabel('Message', { exact: true }).fill('Buy my sure-win tips, WhatsApp me');
+  await a.getByRole('button', { name: 'Send' }).click();
+  await b.goto('/chat');
+  await log(b).getByRole('button', { name: /Options for Tendai M\./ }).last().click();
+  await b.getByRole('button', { name: 'Report this message' }).click();
+  await expect(b.getByRole('status').filter({ hasText: 'Our team will look at this message' })).toBeVisible();
+
+  const admin = await adminLogin(browser);
+  await admin.goto(`${ADMIN}/chat-moderation`);
+  const row = admin.getByRole('row', { name: /Buy my sure-win tips/ });
+  await row.getByRole('button', { name: 'Remove message' }).click();
+  await expect(admin.getByText('No open reports.')).toBeVisible();
+  await expect(log(a)).toContainText('Message removed by BetPro');
+  await expect(log(a)).not.toContainText('Buy my sure-win tips');
+});

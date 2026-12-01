@@ -5,13 +5,14 @@ import { MobileNav, Sidebar } from '@/components/nav';
 import { Logo } from '@/components/logo';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const me = await apiRequest<Me>('/me');
+  const [me, chat] = await Promise.all([apiRequest<Me>('/me'), apiRequest<{ support: number; reports: number }>('/chat/unread').catch(() => ({ support: 0, reports: 0 }))]);
+  const badges = { '/support': chat.support, '/chat-moderation': chat.reports };
   return (
     <div className="flex min-h-dvh">
-      <Sidebar />
+      <Sidebar badges={badges} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white px-4 lg:px-6">
-          <MobileNav />
+          <MobileNav badges={badges} />
           <span className="lg:hidden"><Logo /></span>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-right sm:block">

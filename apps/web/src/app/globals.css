@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The shared picture editor lives in another package: let Tailwind see its classes. */
+@source "../../../../packages/annotate/src";
 
 @theme {
   --color-brand-50: #eef3ff;

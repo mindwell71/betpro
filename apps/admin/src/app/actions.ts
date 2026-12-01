@@ -373,3 +373,42 @@ export async function broadcastAction(_prev: SimpleState, form: FormData): Promi
   revalidatePath('/notifications');
   return { ok: 'Sent to all players.' };
 }
+
+/* ---------------- support & chat moderation ---------------- */
+
+export async function replySupportAction(conversationId: number, body: string, imageId: string | null): Promise<SimpleState> {
+  try {
+    await apiRequest(`/chat/support/${id(conversationId)}/messages`, { method: 'POST', body: { body: body.slice(0, 2000) || null, imageId: imageId && /^[a-f0-9]{32}$/.test(imageId) ? imageId : null } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not send') };
+  }
+  revalidatePath(`/support/${conversationId}`);
+  return { ok: 'Sent' };
+}
+
+export async function setSupportStatusAction(conversationId: number, status: 'open' | 'closed') {
+  if (status !== 'open' && status !== 'closed') return;
+  await apiRequest(`/chat/support/${id(conversationId)}/status`, { method: 'POST', body: { status } });
+  revalidatePath('/support', 'layout');
+}
+
+export async function deleteChatMessageAction(messageId: number) {
+  await apiRequest(`/chat/messages/${id(messageId)}/delete`, { method: 'POST' });
+  revalidatePath('/chat-moderation');
+  revalidatePath('/support', 'layout');
+}
+
+export async function resolveReportAction(reportId: number, action: 'dismiss' | 'delete') {
+  if (action !== 'dismiss' && action !== 'delete') return;
+  await apiRequest(`/chat/reports/${id(reportId)}/resolve`, { method: 'POST', body: { action } });
+  revalidatePath('/chat-moderation');
+}
+
+export async function moderateChatPlayerAction(userId: number, change: { mutedHours?: number; banned?: boolean }) {
+  const body: { mutedHours?: number; banned?: boolean } = {};
+  if (typeof change.mutedHours === 'number' && change.mutedHours >= 0 && change.mutedHours <= 24 * 365) body.mutedHours = change.mutedHours;
+  if (typeof change.banned === 'boolean') body.banned = change.banned;
+  await apiRequest(`/chat/players/${id(userId)}`, { method: 'POST', body });
+  revalidatePath('/chat-moderation');
+}

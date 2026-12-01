@@ -11,7 +11,7 @@ export const SESSION_COOKIE = 'bp_session';
 /** Short-lived cookie remembering which number is waiting for a code (avoids putting it in the URL). */
 export const PENDING_COOKIE = 'bp_pending';
 
-const API_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+export const API_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const secure = process.env.WEB_COOKIE_SECURE !== 'false';
 
 export interface Player {
@@ -33,7 +33,7 @@ export interface ApiFailure {
 }
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
-async function forwarded(): Promise<Record<string, string>> {
+export async function forwarded(): Promise<Record<string, string>> {
   const h = await headers();
   const out: Record<string, string> = { accept: 'application/json' };
   const xff = h.get('x-forwarded-for');
@@ -43,7 +43,7 @@ async function forwarded(): Promise<Record<string, string>> {
   return out;
 }
 
-export async function apiCall<T>(path: string, init: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; token?: string } = {}): Promise<ApiResult<T>> {
+export async function apiCall<T>(path: string, init: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; token?: string } = {}): Promise<ApiResult<T>> {
   const hdrs = await forwarded();
   if (init.body !== undefined) hdrs['content-type'] = 'application/json';
   if (init.token) hdrs.authorization = `Bearer ${init.token}`;

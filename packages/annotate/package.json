@@ -1,0 +1,21 @@
+{
+  "name": "@betpro/annotate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Picture editor for chat: arrows, highlighter and pen, drawn on the picture before sending.",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "typescript": "~5.9.3"
+  }
+}

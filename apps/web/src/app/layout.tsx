@@ -11,6 +11,9 @@ import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import type { BetLimits } from '@/components/bet-slip/context';
 import { PwaProvider } from '@/components/app/pwa';
 import { AppBanner } from '@/components/app/app-banner';
+import { ChatProvider } from '@/components/chat/chat-provider';
+import { SupportButton } from '@/components/chat/chat-icons';
+import type { ChatSummary } from '@/components/chat/types';
 
 // Every page shows live sports data from the API, so render on each request.
 export const dynamic = 'force-dynamic';
@@ -42,13 +45,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const wallet = token ? await apiCall<{ balanceCents: number }>('/wallet', { token }) : null;
   const balanceCents = wallet?.ok ? wallet.data.balanceCents : null;
   const freeBets = token ? await apiCall<{ data: FreeBet[] }>('/free-bets', { token }) : null;
-  const unread = token ? await apiCall<{ unread: number }>('/notifications/unread', { token }) : null;
+  const [unread, chat] = token
+    ? await Promise.all([apiCall<{ unread: number }>('/notifications/unread', { token }), apiCall<ChatSummary>('/chat/summary', { token })])
+    : [null, null];
   const sportList = sports.ok ? sports.data : [];
 
   return (
     <html lang="en">
       <body>
         <PwaProvider pushPublicKey={pushConfig.ok && pushConfig.data.enabled ? pushConfig.data.publicKey : null}>
+        <ChatProvider signedIn={Boolean(player)} initialUnread={chat?.ok ? chat.data.unread : null}>
         <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
           <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} unread={unread?.ok ? unread.data.unread : 0} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
@@ -62,7 +68,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           <BottomNav />
           <BetSlipSheet />
+          {player && <SupportButton />}
         </BetSlipProvider>
+        </ChatProvider>
         </PwaProvider>
       </body>
     </html>

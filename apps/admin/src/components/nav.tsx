@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Bell, Settings, LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
@@ -15,6 +15,8 @@ const MAIN = [
   { href: '/users', label: 'Players', icon: Users },
   { href: '/agents', label: 'Agents', icon: Handshake },
   { href: '/bets', label: 'Bets', icon: ReceiptText },
+  { href: '/support', label: 'Support inbox', icon: Headset },
+  { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/promotions', label: 'Promotions', icon: Gift },
   { href: '/free-bets', label: 'Free bets', icon: Ticket },
@@ -27,7 +29,9 @@ const LATER = [
   { href: '/payments', label: 'Payments', icon: CreditCard },
 ];
 
-function Links({ pathname }: { pathname: string }) {
+export type NavBadges = Partial<Record<string, number>>;
+
+function Links({ pathname, badges = {} }: { pathname: string; badges?: NavBadges }) {
   const item = (l: (typeof MAIN)[number], soon = false) => {
     const active = l.href === '/' ? pathname === '/' : pathname.startsWith(l.href);
     const Icon = l.icon;
@@ -40,6 +44,7 @@ function Links({ pathname }: { pathname: string }) {
       >
         <Icon className="size-4.5" aria-hidden />
         {l.label}
+        {(badges[l.href] ?? 0) > 0 && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-bold text-white" aria-label={`${badges[l.href]} need attention`}>{badges[l.href]}</span>}
         {soon && <span className="ml-auto rounded bg-white/10 px-1.5 text-[10px] uppercase tracking-wide text-white/60">soon</span>}
       </Link>
     );
@@ -55,17 +60,17 @@ function Links({ pathname }: { pathname: string }) {
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ badges }: { badges?: NavBadges }) {
   const pathname = usePathname();
   return (
     <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 p-4 lg:flex">
       <div className="px-3 py-2"><Logo light /></div>
-      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} /></nav>
+      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} /></nav>
     </aside>
   );
 }
 
-export function MobileNav() {
+export function MobileNav({ badges }: { badges?: NavBadges }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
@@ -82,7 +87,7 @@ export function MobileNav() {
               <Logo light />
               <button onClick={() => setOpen(false)} className="text-white/70" aria-label="Close menu"><X className="size-5" /></button>
             </div>
-            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} /></nav>
+            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} /></nav>
           </aside>
         </div>
       )}

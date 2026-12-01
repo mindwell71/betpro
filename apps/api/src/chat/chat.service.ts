@@ -189,9 +189,11 @@ export class ChatService {
   }
 
   /** Can this player write? Returns the reason if not. */
-  async writeProblem(userId: number): Promise<string | null> {
+  /** Muting and bans apply to the group and private chats; support always stays reachable. */
+  async writeProblem(userId: number, kind: ChatKind = 'group'): Promise<string | null> {
     const [u] = await this.db.select({ status: users.status, banned: users.chatBanned, mutedUntil: users.chatMutedUntil, verified: users.phoneVerifiedAt }).from(users).where(eq(users.id, userId));
     if (!u || u.status !== 'active' || !u.verified) return 'Only verified players can chat.';
+    if (kind === 'support') return null;
     if (u.banned) return 'You can no longer send chat messages. Contact support if you think this is a mistake.';
     if (u.mutedUntil && u.mutedUntil > new Date()) return `You can send messages again after ${u.mutedUntil.toISOString().slice(0, 16).replace('T', ' ')} UTC.`;
     return null;
@@ -212,7 +214,7 @@ export class ChatService {
   /** Saves a picture for a conversation; the picture is attached when the message is sent. */
   async uploadImage(c: Conversation, sender: ChatSender, data: Buffer) {
     if (sender.userId) {
-      const problem = await this.writeProblem(sender.userId);
+      const problem = await this.writeProblem(sender.userId, c.kind);
       if (problem) throw new ForbiddenException({ message: problem, reason: 'chat_not_allowed' });
       await this.enforceRate(sender.userId, true);
     }
@@ -226,7 +228,7 @@ export class ChatService {
     if (!body && !input.imageId) throw new BadRequestException({ message: 'Write a message or add a picture', reason: 'empty' });
     if (body.length > CHAT_MAX_LENGTH) throw new BadRequestException({ message: `Messages can be up to ${CHAT_MAX_LENGTH} characters`, reason: 'too_long' });
     if (sender.userId) {
-      const problem = await this.writeProblem(sender.userId);
+      const problem = await this.writeProblem(sender.userId, c.kind);
       if (problem) throw new ForbiddenException({ message: problem, reason: 'chat_not_allowed' });
       if (c.kind === 'direct') {
         const other = c.userAId === sender.userId ? c.userBId! : c.userAId!;

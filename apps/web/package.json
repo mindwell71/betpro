@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@betpro/annotate": "workspace:*",
     "@betpro/shared": "workspace:*",
     "clsx": "^2.1.1",
     "libphonenumber-js": "^1.13.17",

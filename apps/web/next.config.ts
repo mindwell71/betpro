@@ -11,6 +11,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  transpilePackages: ['@betpro/annotate'],
   reactStrictMode: true,
   async headers() {
     return [

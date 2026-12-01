@@ -1,0 +1,42 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Headset, MessageCircle } from 'lucide-react';
+import { useChat } from './chat-provider';
+
+const badge = (n: number) =>
+  n > 0 ? (
+    <span className="absolute -right-0.5 -top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white" aria-hidden>
+      {n > 9 ? '9+' : n}
+    </span>
+  ) : null;
+
+/** Header icon: group chat and private messages. */
+export function ChatHeaderIcon() {
+  const { unread } = useChat();
+  const n = unread.group + unread.direct;
+  return (
+    <Link href="/chat" aria-label={n > 0 ? `Chat, ${n} unread` : 'Chat'} className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
+      <MessageCircle className="size-6" aria-hidden />
+      {badge(n)}
+    </Link>
+  );
+}
+
+/** Floating support button, on every page except the chat pages themselves. */
+export function SupportButton() {
+  const { unread } = useChat();
+  const pathname = usePathname();
+  if (pathname.startsWith('/chat')) return null;
+  return (
+    <Link
+      href="/chat/support"
+      aria-label={unread.support > 0 ? `Support, ${unread.support} unread` : 'Support'}
+      className="fixed bottom-36 right-3 z-30 grid size-12 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 lg:bottom-6 lg:right-6"
+    >
+      <Headset className="size-6" aria-hidden />
+      {badge(unread.support)}
+    </Link>
+  );
+}

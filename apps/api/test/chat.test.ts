@@ -279,6 +279,9 @@ describe('moderation', () => {
     await req('POST', `/api/admin/chat/players/${b.id}`, { token: adminToken, body: { mutedHours: 0, banned: true } });
     expect((await say(b.token, g.conversationId, { body: 'hello?' })).json().message).toMatch(/no longer send/);
     expect((await req('GET', '/api/v1/chat/summary', { token: b.token })).json().me.writeProblem).toMatch(/no longer send/);
+    // Support stays reachable for banned players.
+    const sup = (await req('GET', '/api/v1/chat/support', { token: b.token })).json();
+    expect((await say(b.token, sup.conversationId, { body: 'Why was I banned?' })).statusCode).toBe(201);
     const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((x: { action: string }) => x.action);
     expect(audit).toEqual(expect.arrayContaining(['chat.report_delete', 'chat.moderate']));
   });

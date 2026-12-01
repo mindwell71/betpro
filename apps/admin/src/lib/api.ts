@@ -7,7 +7,7 @@ import { getToken } from './session';
  * Server-side client for the admin API. The browser never sees the session token or
  * talks to the API: this Next.js server adds the token from the httpOnly cookie.
  */
-const API_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+export const API_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(
@@ -19,7 +19,7 @@ export class ApiError extends Error {
   }
 }
 
-async function forwardHeaders(): Promise<Record<string, string>> {
+export async function forwardHeaders(): Promise<Record<string, string>> {
   const h = await headers();
   const out: Record<string, string> = { accept: 'application/json' };
   const xff = h.get('x-forwarded-for');
@@ -140,4 +140,21 @@ export interface BroadcastsPage extends Paged<{ id: number; title: string; body:
   pushEnabled: boolean;
   devices: number;
   playersWithPush: number;
+}
+
+export interface StaffChatMessage {
+  id: number;
+  fromStaff: boolean;
+  player: { userId: number; fullName: string | null; phone: string | null; displayName: string; mutedUntil: string | null; banned: boolean } | null;
+  body: string | null;
+  image: { id: string; width: number; height: number } | null;
+  removed: boolean;
+  createdAt: string;
+}
+export interface SupportThread { id: number; status: string; lastMessageAt: string | null; player: { userId: number; fullName: string | null; phone: string }; unread: number; preview: string; lastFromStaff: boolean }
+export interface ChatReport {
+  id: number; reason: string | null; createdAt: string; resolution: string | null;
+  message: { id: number; body: string | null; imageId: string | null; removed: boolean; createdAt: string; chat: 'group' | 'direct' | 'support' };
+  sender: { userId: number; fullName: string | null; phone: string; mutedUntil: string | null; banned: boolean } | null;
+  reporter: { userId: number; displayName: string };
 }

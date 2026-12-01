@@ -3,6 +3,7 @@ import { Mail, UserRound } from 'lucide-react';
 import { formatUsd, type Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SideMenu } from './side-menu';
+import { ChatHeaderIcon } from './chat/chat-icons';
 
 export function Header({ sports, phone, isAgent = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number; unread?: number }) {
   const balance = formatUsd(balanceCents);
@@ -32,6 +33,7 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
             >
               {balance}
             </Link>
+            <ChatHeaderIcon />
             <Link href="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'} className="relative grid size-9 place-items-center rounded-lg text-navy-900 hover:bg-surface">
               <Mail className="size-6" aria-hidden />
               {unread > 0 && (
