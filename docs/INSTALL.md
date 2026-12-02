@@ -24,7 +24,10 @@ It takes about **30 minutes**, most of it waiting.
    | A | `@` | your VPS IP |
    | A | `www` | your VPS IP |
 
-4. Save. It can take **10–60 minutes** to start working. Carry on with Stage 2 meanwhile.
+4. **Delete** any other record for `@` or `www` that points somewhere else: old **A** records, a **CNAME** for `www`
+   and every **AAAA** record (Hostinger adds these for its parking page; leaving them makes Google and some phones
+   open the parking page instead of your site). Keep **MX/TXT** (email) records.
+5. Save. It can take **10–60 minutes** to start working. Carry on with Stage 2 meanwhile.
 
 ---
 
@@ -105,7 +108,9 @@ match details and a sharing picture). To get listed faster:
 2. Choose **Domain**, type your domain (e.g. `betprostar.com`) and follow the steps: Google gives you a
    **TXT** record to add at your domain company (Hostinger: **DNS / Nameservers → DNS records → Add record →
    Type TXT, Name @**). Click **Verify** (it can take up to an hour).
-3. In Search Console open **Sitemaps**, type `sitemap.xml` and click **Submit**.
+3. In Search Console open **Sitemaps**, enter `https://betprostar.com/sitemap.xml` (your domain) and click
+   **Submit**. Submit only this one address: normal pages are not sitemaps (Google says "appears to be an HTML page").
+   To push a single page, use **URL inspection** instead.
 
 New matches are added to the sitemap automatically. It takes Google a few days to a few weeks to show a new site.
 
