@@ -53,5 +53,5 @@ COPY --from=build --chown=node:node /repo/apps/admin/.next/static ./apps/admin/.
 COPY --from=build --chown=node:node /repo/apps/admin/public ./apps/admin/public
 USER node
 EXPOSE 3001
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3001/login >/dev/null || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3001/admin/login >/dev/null || exit 1
 CMD ["node", "apps/admin/server.js"]
