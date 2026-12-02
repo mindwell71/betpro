@@ -64,11 +64,14 @@ if ! swapon --show | grep -q . ; then
   free_gb="$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')"
   if (( mem_mb < 8000 && free_gb >= 10 )); then
     echo "Adding 4 GB of swap (this server has ${mem_mb} MB of memory)"
-    fallocate -l 4G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
-    chmod 600 /swapfile
-    mkswap /swapfile >/dev/null
-    swapon /swapfile
-    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    # Never stop the installer over swap: some servers don't allow it.
+    if { fallocate -l 4G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none; } \
+      && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile; then
+      grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    else
+      rm -f /swapfile
+      yellow "  Could not add swap on this server; continuing without it."
+    fi
   fi
 fi
 

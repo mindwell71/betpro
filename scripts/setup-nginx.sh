@@ -18,6 +18,8 @@ rewritten=no
 if [[ ! -f "$NGINX_SITE" ]] || grep -q 'betpro.example.com' "$NGINX_SITE" || ! grep -q 'betprostar-nginx v2' "$NGINX_SITE"; then
   if [[ -f "$NGINX_SITE" ]]; then cp "$NGINX_SITE" "/root/betpro-nginx-before-$(date +%F-%H%M).conf"; fi
   sed "s/betpro.example.com/$DOMAIN/g" "$APP_DIR/infra/nginx/betpro.conf" > "$NGINX_SITE"
+  # Servers without IPv6 can't listen on [::]: leave those lines out there.
+  if [[ ! -s /proc/net/if_inet6 ]]; then sed -i '/listen \[::\]:/d' "$NGINX_SITE"; fi
   rewritten=yes
 fi
 ln -sf "$NGINX_SITE" /etc/nginx/sites-enabled/betpro
