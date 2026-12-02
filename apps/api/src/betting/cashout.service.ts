@@ -37,6 +37,7 @@ export class CashoutService {
     if (!t) throw new NotFoundException('Ticket not found');
     if (t.status !== 'open') return { available: false, reason: 'This ticket is already settled' };
     if (t.freeBetId !== null) return { available: false, reason: 'Cash out is not available on free bets' };
+    if (t.bonusStake) return { available: false, reason: 'Cash out is not available on bonus tickets' };
 
     const legs = await this.db
       .select({

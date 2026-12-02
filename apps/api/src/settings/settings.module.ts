@@ -74,6 +74,17 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       withdrawalsEnabled: true,
       minWithdrawalCents: 100,
       maxWithdrawalCents: 50_000,
+      bonusBettingEnabled: true,
+      bonusMinSelections: 3,
+      bonusMinSelectionOddsMilli: 1200,
+      bonusMinTotalOddsMilli: 3000,
+      bonusMaxWinCents: 10_000,
+      bonusExpiryDays: 7,
+      freeSpinsEnabled: true,
+      freeSpinValueCents: 10,
+      freeSpinMaxSpins: 100,
+      freeSpinMaxWinCents: 5000,
+      freeSpinExpiryDays: 3,
     };
   }
 
@@ -181,6 +192,17 @@ const bettingPatch = z
     withdrawalsEnabled: z.boolean(),
     minWithdrawalUsd: usd,
     maxWithdrawalUsd: usd,
+    bonusBettingEnabled: z.boolean(),
+    bonusMinSelections: z.number().int(),
+    bonusMinSelectionOdds: z.number().min(1).max(1000).multipleOf(0.01),
+    bonusMinTotalOdds: z.number().min(1).max(100_000).multipleOf(0.01),
+    bonusMaxWinUsd: z.number().min(0).max(1_000_000).multipleOf(0.01),
+    bonusExpiryDays: z.number().int(),
+    freeSpinsEnabled: z.boolean(),
+    freeSpinValueUsd: usd,
+    freeSpinMaxSpins: z.number().int(),
+    freeSpinMaxWinUsd: z.number().min(0).max(1_000_000).multipleOf(0.01),
+    freeSpinExpiryDays: z.number().int(),
     reset: z.array(z.enum(BETTING_SETTING_KEYS)).max(BETTING_SETTING_KEYS.length),
   })
   .partial()
@@ -233,6 +255,12 @@ export class AdminSettingsController {
     if (v.maxDepositUsd !== undefined) changes.maxDepositCents = cents(v.maxDepositUsd);
     if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
     if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
+    for (const k of ['bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusExpiryDays', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
+    if (v.bonusMinSelectionOdds !== undefined) changes.bonusMinSelectionOddsMilli = Math.round(v.bonusMinSelectionOdds * 1000);
+    if (v.bonusMinTotalOdds !== undefined) changes.bonusMinTotalOddsMilli = Math.round(v.bonusMinTotalOdds * 1000);
+    if (v.bonusMaxWinUsd !== undefined) changes.bonusMaxWinCents = cents(v.bonusMaxWinUsd);
+    if (v.freeSpinValueUsd !== undefined) changes.freeSpinValueCents = cents(v.freeSpinValueUsd);
+    if (v.freeSpinMaxWinUsd !== undefined) changes.freeSpinMaxWinCents = cents(v.freeSpinMaxWinUsd);
     if (v.reset?.length) await this.settings.resetBetting(v.reset);
     const after = await this.settings.updateBetting(changes, admin.id);
     const diff = Object.fromEntries(

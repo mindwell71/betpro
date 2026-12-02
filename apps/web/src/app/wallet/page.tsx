@@ -24,7 +24,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   const token = (await getToken())!;
   const page = Math.max(1, Number((await searchParams).page) || 1);
   const [bal, hist] = await Promise.all([
-    apiCall<{ balanceCents: number }>('/wallet', { token }),
+    apiCall<{ balanceCents: number; bonusBalanceCents?: number }>('/wallet', { token }),
     apiCall<{ data: Entry[]; total: number; pageSize: number }>(`/wallet/transactions?page=${page}&pageSize=25`, { token }),
   ]);
   return (
@@ -32,7 +32,13 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       <section className="rounded-3xl bg-navy-900 p-5 text-white">
         <p className="text-sm text-white/70">Balance</p>
         <p className="text-4xl font-black tabular-nums">{formatUsd(bal.ok ? bal.data.balanceCents : 0)}</p>
-        <Link href="/deposit" className="mt-3 inline-block rounded-xl bg-green-500 px-4 py-2 text-sm font-bold text-white">Deposit</Link>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Link href="/deposit" className="inline-block rounded-xl bg-green-500 px-4 py-2 text-sm font-bold text-white">Deposit</Link>
+          <Link href="/deposit?tab=withdraw" className="inline-block rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white">Withdraw</Link>
+          <Link href="/bonuses" className="ml-auto text-sm text-white/80 hover:text-white">
+            Bonus account <b className="tabular-nums text-white">{formatUsd(bal.ok ? (bal.data.bonusBalanceCents ?? 0) : 0)}</b>
+          </Link>
+        </div>
       </section>
       <section className="overflow-hidden rounded-2xl border border-line bg-white">
         <h2 className="border-b border-line px-4 py-3 font-bold">Transactions</h2>

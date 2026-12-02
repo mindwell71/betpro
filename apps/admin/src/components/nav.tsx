@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, CreditCard, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
@@ -19,16 +19,17 @@ const MAIN = [
   { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/promotions', label: 'Promotions', icon: Gift },
+  { href: '/payments', label: 'Payments', icon: CreditCard },
+  { href: '/bonuses', label: 'Bonuses', icon: Coins },
   { href: '/free-bets', label: 'Free bets', icon: Ticket },
+  { href: '/free-spins', label: 'Free spins', icon: Plane },
   { href: '/agent-competitions', label: 'Agent competitions', icon: Medal },
   { href: '/commission', label: 'Company commission', icon: Percent },
   { href: '/settings', label: 'Betting settings', icon: Settings },
   { href: '/integrations', label: 'Keys & integrations', icon: KeyRound },
   { href: '/audit', label: 'Audit log', icon: History },
 ];
-const LATER = [
-  { href: '/payments', label: 'Payments', icon: CreditCard },
-];
+
 
 export type NavBadges = Partial<Record<string, number>>;
 
@@ -53,8 +54,6 @@ function Links({ pathname, badges = {} }: { pathname: string; badges?: NavBadges
   return (
     <>
       <div className="space-y-0.5">{MAIN.map((l) => item(l))}</div>
-      <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">Coming in later phases</p>
-      <div className="space-y-0.5">{LATER.map((l) => item(l, true))}</div>
       <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">You</p>
       {item({ href: '/account', label: 'My account', icon: UserCog })}
     </>

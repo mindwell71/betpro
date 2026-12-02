@@ -29,6 +29,8 @@ const placeSchema = z.object({
   acceptHigherOdds: z.boolean().default(true),
   clientRequestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
   freeBetId: z.number().int().positive().optional(),
+  /** Pay the stake from the bonus account (a bonus ticket). */
+  useBonus: z.boolean().optional(),
 });
 
 const listSchema = z.object({
@@ -75,6 +77,7 @@ export class TicketsController {
       acceptHigherOdds: v.acceptHigherOdds,
       clientRequestId: v.clientRequestId,
       freeBetId: v.freeBetId,
+      useBonus: v.useBonus,
       combos: v.combos,
     });
   }

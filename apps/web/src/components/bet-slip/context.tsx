@@ -72,6 +72,8 @@ interface BetSlipValue {
   setOpen: (open: boolean) => void;
   signedIn: boolean;
   balanceCents: number | null;
+  /** Money in the bonus account (for bonus tickets). */
+  bonusBalanceCents: number;
   limits: BetLimits;
   freeBets: FreeBet[];
   combos: SlipCombo[];
@@ -103,6 +105,8 @@ export interface BetLimits {
   /** False while staff have paused betting. */
   bettingEnabled?: boolean;
   combinedEnabled?: boolean;
+  /** Bonus ticket rules (paid from the bonus account). */
+  bonus?: { enabled: boolean; minSelections: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number };
 }
 const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30, houseCommissionBp: 4000 };
 
@@ -144,12 +148,14 @@ export function BetSlipProvider({
   children,
   signedIn = false,
   balanceCents = null,
+  bonusBalanceCents = 0,
   limits = DEFAULT_LIMITS,
   freeBets = [],
 }: {
   children: React.ReactNode;
   signedIn?: boolean;
   balanceCents?: number | null;
+  bonusBalanceCents?: number;
   limits?: BetLimits;
   freeBets?: FreeBet[];
 }) {
@@ -221,6 +227,7 @@ export function BetSlipProvider({
       setOpen,
       signedIn,
       balanceCents,
+      bonusBalanceCents,
       limits,
       freeBets,
       combos,
@@ -230,7 +237,7 @@ export function BetSlipProvider({
       count: selections.length + combos.length,
       updateOdds,
     }),
-    [selections, combos, toggle, remove, clear, open, signedIn, balanceCents, limits, freeBets, addCombo, removeCombo, updateCombos, updateOdds],
+    [selections, combos, toggle, remove, clear, open, signedIn, balanceCents, bonusBalanceCents, limits, freeBets, addCombo, removeCombo, updateCombos, updateOdds],
   );
 
   return <BetSlipContext.Provider value={value}>{children}</BetSlipContext.Provider>;

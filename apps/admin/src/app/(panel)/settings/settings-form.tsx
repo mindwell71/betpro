@@ -81,6 +81,27 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         {num('minWithdrawalUsd', 'Minimum withdrawal ($)', usd(s.minWithdrawalCents), usd(d.minWithdrawalCents), { min: 0.01, step: 0.01 })}
         {num('maxWithdrawalUsd', 'Maximum withdrawal ($)', usd(s.maxWithdrawalCents), usd(d.maxWithdrawalCents), { min: 0.01, step: 0.01 })}
       </fieldset>
+      <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="px-1 text-sm font-semibold">Bonus tickets (paid from the bonus account)</legend>
+        <label className="col-span-full flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="bonusBettingEnabled" defaultChecked={s.bonusBettingEnabled} disabled={disabled} className="size-4" /> Allow bonus tickets
+        </label>
+        {num('bonusMinSelections', 'Minimum selections', s.bonusMinSelections, d.bonusMinSelections, { min: 1, max: 50, step: 1 })}
+        {num('bonusMinSelectionOdds', 'Minimum odds per selection', s.bonusMinSelectionOddsMilli / 1000, d.bonusMinSelectionOddsMilli / 1000, { min: 1, step: 0.01 })}
+        {num('bonusMinTotalOdds', 'Minimum total odds', s.bonusMinTotalOddsMilli / 1000, d.bonusMinTotalOddsMilli / 1000, { min: 1, step: 0.01 })}
+        {num('bonusMaxWinUsd', 'Maximum win per bonus ticket ($)', usd(s.bonusMaxWinCents), usd(d.bonusMaxWinCents), { min: 0, step: 0.01 }, '0 = no limit')}
+        {num('bonusExpiryDays', 'Bonus money expires after (days)', s.bonusExpiryDays, d.bonusExpiryDays, { min: 1, max: 365, step: 1 }, 'New bonuses')}
+      </fieldset>
+      <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Free spins (Aviator)</legend>
+        <label className="col-span-full flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="freeSpinsEnabled" defaultChecked={s.freeSpinsEnabled} disabled={disabled} className="size-4" /> Allow giving free spins
+        </label>
+        {num('freeSpinValueUsd', 'Default value per spin ($)', usd(s.freeSpinValueCents), usd(d.freeSpinValueCents), { min: 0.01, step: 0.01 })}
+        {num('freeSpinMaxSpins', 'Most spins at a time', s.freeSpinMaxSpins, d.freeSpinMaxSpins, { min: 1, max: 1000, step: 1 })}
+        {num('freeSpinMaxWinUsd', 'Maximum win per batch ($)', usd(s.freeSpinMaxWinCents), usd(d.freeSpinMaxWinCents), { min: 0, step: 0.01 }, '0 = no limit')}
+        {num('freeSpinExpiryDays', 'Free spins expire after (days)', s.freeSpinExpiryDays, d.freeSpinExpiryDays, { min: 1, max: 90, step: 1 })}
+      </fieldset>
       <div className="flex items-end">
         <button disabled={disabled || pending} className="w-full rounded-lg bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save settings'}</button>
       </div>

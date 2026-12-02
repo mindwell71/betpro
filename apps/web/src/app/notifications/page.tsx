@@ -9,7 +9,7 @@ export const metadata = { title: 'Notifications' };
 
 interface Item { id: number; kind: string; title: string; body: string; url: string | null; createdAt: string; unread: boolean }
 
-const ICONS: Record<string, typeof Megaphone> = { broadcast: Megaphone, ticket_won: BadgeDollarSign, ticket_void: Ticket, ticket_refund: BadgeDollarSign, deposit: Wallet, withdrawal: Wallet, bonus: Gift, free_bet: Gift };
+const ICONS: Record<string, typeof Megaphone> = { broadcast: Megaphone, ticket_won: BadgeDollarSign, ticket_void: Ticket, ticket_refund: BadgeDollarSign, deposit: Wallet, withdrawal: Wallet, bonus: Gift, free_bet: Gift, free_spins: Gift };
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   if (!(await getPlayer())) redirect('/login?next=/notifications');

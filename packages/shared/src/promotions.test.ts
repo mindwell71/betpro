@@ -55,7 +55,7 @@ describe('free bets', () => {
 
 describe('descriptions', () => {
   it('explains each promotion in plain words', () => {
-    expect(describePromotion('deposit', deposit)).toBe('100% bonus on your first deposit up to $20.00 (min deposit $5.00), paid to your balance.');
+    expect(describePromotion('deposit', deposit)).toBe('100% bonus on your first deposit up to $20.00 (min deposit $5.00), paid to your bonus account.');
     expect(describePromotion('cashback', cashback)).toBe('10% of your weekly net losses back, up to $50.00 (min loss $10.00), as a free bet, valid 7 days.');
     expect(describePromotion('big_friday', friday)).toBe('Stake $20.00 or more on Friday and get $5.00, as a free bet, valid 7 days.');
   });

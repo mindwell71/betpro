@@ -11,9 +11,14 @@ import { useBetSlip } from './context';
 const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 function SlipBody({ onClose }: { onClose?: () => void }) {
-  const { selections, combos, remove, removeCombo, updateCombos, count, clear, signedIn, balanceCents, limits, freeBets, updateOdds } = useBetSlip();
+  const { selections, combos, remove, removeCombo, updateCombos, count, clear, signedIn, balanceCents, bonusBalanceCents, limits, freeBets, updateOdds } = useBetSlip();
   const [freeBetId, setFreeBetId] = useState<number | null>(null);
   const freeBet = freeBets.find((f) => f.id === freeBetId) ?? null;
+  // Bonus ticket: the stake comes from the bonus account (rules set by staff).
+  const bonusRules = limits.bonus;
+  const canUseBonus = signedIn && bonusBalanceCents > 0 && Boolean(bonusRules?.enabled);
+  const [useBonusChoice, setUseBonus] = useState(false);
+  const useBonus = canUseBonus && useBonusChoice && !freeBet;
   const router = useRouter();
   const [stake, setStake] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -33,8 +38,11 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   // A free bet pays its winnings only (not the stake), less the same commission.
   const returns = !validStake || !count
     ? 0
-    : freeBet
-      ? splitFreeBetWinnings(stakeCents, payoutCents(stakeCents, legsMilli), limits.houseCommissionBp).payoutCents
+    : freeBet || useBonus
+      ? Math.min(
+          splitFreeBetWinnings(stakeCents, payoutCents(stakeCents, legsMilli), limits.houseCommissionBp).payoutCents,
+          useBonus && bonusRules && bonusRules.maxWinCents > 0 ? bonusRules.maxWinCents : Infinity,
+        )
       : potentialPayoutAfterCommission(stakeCents, legsMilli, limits.houseCommissionBp).payoutCents;
 
   let problem: string | null = null;
@@ -43,7 +51,11 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   else if (stakeCents > limits.maxStakeCents) problem = `Maximum stake is ${formatUsd(limits.maxStakeCents)}`;
   else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
   else if (freeBet && totalOdds < freeBet.minOdds) problem = `This free bet needs total odds of at least ${formatOdds(freeBet.minOdds)}`;
-  else if (!freeBet && balanceCents !== null && validStake && stakeCents > balanceCents) problem = 'Your balance is too low for this stake';
+  else if (useBonus && bonusRules && count < bonusRules.minSelections) problem = `A bonus ticket needs at least ${bonusRules.minSelections} selections`;
+  else if (useBonus && bonusRules && unitOdds.some((o) => o < bonusRules.minSelectionOdds)) problem = `Every selection on a bonus ticket needs odds of at least ${formatOdds(bonusRules.minSelectionOdds)}`;
+  else if (useBonus && bonusRules && totalOdds < bonusRules.minTotalOdds) problem = `A bonus ticket needs total odds of at least ${formatOdds(bonusRules.minTotalOdds)}`;
+  else if (useBonus && validStake && stakeCents > bonusBalanceCents) problem = 'Your bonus balance is too low for this stake';
+  else if (!freeBet && !useBonus && balanceCents !== null && validStake && stakeCents > balanceCents) problem = 'Your balance is too low for this stake';
 
   const placeBet = () => {
     setError(null);
@@ -55,12 +67,14 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         stake: stakeCents / 100,
         clientRequestId: requestId,
         freeBetId: freeBet?.id,
+        useBonus,
       });
       if (r.ok) {
         setPlaced({ ticketId: r.ticketId, stakeCents: r.stakeCents, potentialPayoutCents: r.potentialPayoutCents });
         clear();
         setStake('');
         setFreeBetId(null);
+        setUseBonus(false);
         setRequestId(newRequestId());
         router.refresh(); // updates the balance in the header
         return;
@@ -182,11 +196,24 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 </select>
               </label>
             )}
+            {canUseBonus && !freeBet && (
+              <label className="flex items-center gap-2 rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-sm">
+                <input type="checkbox" checked={useBonusChoice} onChange={(e) => setUseBonus(e.target.checked)} className="size-4 accent-violet-700" />
+                <span className="font-semibold">Pay with bonus balance</span>
+                <span className="ml-auto font-bold tabular-nums text-violet-800">{formatUsd(bonusBalanceCents)}</span>
+              </label>
+            )}
+            {useBonus && bonusRules && (
+              <p className="-mt-1 text-[11px] text-violet-900">
+                Bonus ticket: at least {bonusRules.minSelections} selections, each {formatOdds(bonusRules.minSelectionOdds)}+, total odds {formatOdds(bonusRules.minTotalOdds)}+
+                {bonusRules.maxWinCents > 0 ? `, max win ${formatUsd(bonusRules.maxWinCents)}` : ''}. Winnings go to your main balance.
+              </p>
+            )}
             {!freeBet && (
             <label className="block">
               <span className="flex justify-between text-sm font-semibold">
                 Stake ($)
-                {signedIn && balanceCents !== null && <span className="font-normal text-muted">Balance {formatUsd(balanceCents)}</span>}
+                {signedIn && balanceCents !== null && <span className="font-normal text-muted">{useBonus ? `Bonus ${formatUsd(bonusBalanceCents)}` : `Balance ${formatUsd(balanceCents)}`}</span>}
               </span>
               <input
                 inputMode="decimal"
@@ -202,7 +229,9 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
               <span className="text-lg font-bold tabular-nums">{formatUsd(returns)}</span>
             </div>
             <p className="-mt-2 text-[11px] text-muted">
-              {freeBet
+              {useBonus
+                ? `Bonus stake is not paid back; you win the winnings. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings.`
+                : freeBet
                 ? `Free bet stake ${formatUsd(freeBet.amountCents)} is not paid back; you win the winnings. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings.`
                 : `Includes your stake. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings on winning tickets.`}
             </p>
@@ -213,7 +242,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 disabled={pending || !validStake || problem !== null}
                 className="block w-full rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {pending ? 'Placing…' : freeBet ? `Place free bet ${formatUsd(stakeCents)}` : validStake ? `Place bet ${formatUsd(stakeCents)}` : 'Place bet'}
+                {pending ? 'Placing…' : freeBet ? `Place free bet ${formatUsd(stakeCents)}` : useBonus && validStake ? `Place bonus bet ${formatUsd(stakeCents)}` : validStake ? `Place bet ${formatUsd(stakeCents)}` : 'Place bet'}
               </button>
             ) : (
               <Link href="/login" onClick={onClose} className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700">

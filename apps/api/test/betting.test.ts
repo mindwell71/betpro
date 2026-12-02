@@ -98,7 +98,7 @@ beforeEach(async () => {
 describe('wallet', () => {
   it('starts at $0.00, takes staff deposits, and keeps a double-entry ledger', async () => {
     const p = await player('+263771100001');
-    expect((await req('GET', '/api/v1/wallet', { token: p.token })).json()).toEqual({ balanceCents: 0, currency: 'USD' });
+    expect((await req('GET', '/api/v1/wallet', { token: p.token })).json()).toEqual({ balanceCents: 0, bonusBalanceCents: 0, currency: 'USD' });
     expect((await deposit(p.id, 25)).balanceCents).toBe(2500);
     const history = (await req('GET', '/api/v1/wallet/transactions', { token: p.token })).json();
     expect(history.data[0]).toMatchObject({ kind: 'deposit', amountCents: 2500, balanceAfterCents: 2500 });

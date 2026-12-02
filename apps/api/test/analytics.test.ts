@@ -95,13 +95,15 @@ describe('analytics', () => {
       sportsbookProfitCents: -700,
       casinoProfitCents: 0,
       casinoAvailable: false,
-      bonusesCents: 300,
+      // Bonuses now go to the bonus account: their cost shows when a bonus ticket wins, not when given.
+      bonusesCents: 0,
       agentCommissionCents: 300 + 300 + 150,
       adjustmentsCents: 100,
-      siteProfitCents: -700 - 300 - 750 - 100,
+      siteProfitCents: -700 - 750 - 100,
     });
+    expect(d.promotions).toMatchObject({ bonusAccountGivenCents: 300, bonusAccountUnusedCents: 300 });
     expect(d.tickets).toMatchObject({ placed: 2, won: 1, lost: 1, open: 0, winRateBp: 5000, averageStakeCents: 750, biggestPayoutCents: 2200, bettors: 1 });
-    expect(d.players).toMatchObject({ newPlayers: 2, viaAgents: 1, firstDepositors: 1, balancesNowCents: 3000 + 300 + 100 - 1500 + 2200 });
+    expect(d.players).toMatchObject({ newPlayers: 2, viaAgents: 1, firstDepositors: 1, balancesNowCents: 3000 + 100 - 1500 + 2200 });
     expect(d.series.unit).toBe('day');
     expect(d.series.rows).toHaveLength(1);
     expect(d.series.rows[0]).toMatchObject({ depositsCents: 3000, sportsbookProfitCents: -700 });

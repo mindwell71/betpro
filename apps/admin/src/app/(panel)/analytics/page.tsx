@@ -12,7 +12,7 @@ interface Analytics {
   profit: { siteProfitCents: number; sportsbookProfitCents: number; casinoProfitCents: number; casinoAvailable: boolean; bonusesCents: number; agentCommissionCents: number; adjustmentsCents: number };
   sportsbook: { stakesCents: number; payoutsCents: number; houseCommissionCents: number; refundsCents: number; paidToPlayersCents: number; marginBp: number; freeBetWinningsCents: number };
   tickets: { placed: number; realMoney: number; freeBet: number; singles: number; multiples: number; open: number; won: number; lost: number; voided: number; winRateBp: number; averageStakeCents: number; biggestPayoutCents: number; bettors: number };
-  promotions: { cashBonusesCents: number; freeBetsGiven: number; freeBetsGivenCents: number; freeBetWinningsCents: number };
+  promotions: { cashBonusesCents: number; bonusAccountGivenCents?: number; bonusAccountUnusedCents?: number; freeBetsGiven: number; freeBetsGivenCents: number; freeBetWinningsCents: number };
   agents: { totalCents: number; firstDepositCents: number; ticketsCents: number; competitionsCents: number };
   players: { newPlayers: number; viaAgents: number; totalPlayers: number; firstDepositors: number; activeBettors: number; balancesNowCents: number; fundedWallets: number };
   series: { unit: 'day' | 'month'; rows: { bucket: string; depositsCents: number; withdrawalsCents: number; sportsbookProfitCents: number }[] };
@@ -142,6 +142,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               title="Promotions"
               rows={[
                 ['Cash bonuses paid', formatUsd(a.promotions.cashBonusesCents)],
+                ['Bonus account: given', formatUsd(a.promotions.bonusAccountGivenCents ?? 0)],
+                ['Bonus account: unused now', formatUsd(a.promotions.bonusAccountUnusedCents ?? 0)],
                 ['Free bets given', `${a.promotions.freeBetsGiven} · ${formatUsd(a.promotions.freeBetsGivenCents)}`],
                 ['Free-bet winnings paid', formatUsd(a.promotions.freeBetWinningsCents), 'Already counted in sportsbook profit'],
               ]}

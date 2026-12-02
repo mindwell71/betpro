@@ -30,6 +30,7 @@ import {
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { NotificationsService } from '../notifications/notifications.service';
+import { BonusService } from '../wallet/bonus.service';
 import { WalletService, type Tx } from '../wallet/wallet.service';
 
 interface RewardSpec {
@@ -67,6 +68,7 @@ export class PromotionsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(BonusService) private readonly bonus: BonusService,
   ) {}
 
   private get db() {
@@ -80,7 +82,7 @@ export class PromotionsService {
     const r = await this.grantTx(g);
     if (r.granted) {
       const amount = formatUsd(g.amountCents);
-      if (g.spec.reward === 'cash') await this.notifications.notifyUser(g.userId, 'bonus', 'You received a bonus', `${amount} has been added to your balance. ${g.source}`.slice(0, 500), '/wallet');
+      if (g.spec.reward === 'cash') await this.notifications.notifyUser(g.userId, 'bonus', 'You received a bonus', `${amount} has been added to your bonus account. ${g.source}`.slice(0, 500), '/bonuses');
       else await this.notifications.notifyUser(g.userId, 'free_bet', `You received a ${amount} free bet`, `Use it from your bet slip. ${g.source}`.slice(0, 500), '/promotions');
     }
     return r;
@@ -104,16 +106,8 @@ export class PromotionsService {
       if (!row) return { granted: false }; // already rewarded
 
       if (g.spec.reward === 'cash') {
-        await this.wallet.post(tx, {
-          kind: 'bonus',
-          reference: `bonus:${g.reference}`,
-          description: g.source,
-          adminId: g.adminId,
-          legs: [
-            { accountId: await this.wallet.systemAccountId('promotions', tx), amountCents: -g.amountCents },
-            { accountId: await this.wallet.playerAccountId(g.userId, tx), amountCents: g.amountCents },
-          ],
-        });
+        // Cash bonuses go to the player's bonus account (used on bonus tickets), not the main balance.
+        await this.bonus.credit(tx, { userId: g.userId, amountCents: g.amountCents, source: g.source, reference: `promo:${g.reference}`, adminId: g.adminId });
         return { granted: true };
       }
       const freeBetId = await this.createFreeBet(tx, g.userId, g.amountCents, g.spec.freeBetMinOddsMilli, g.spec.freeBetExpiryDays, g.source, g.adminId);

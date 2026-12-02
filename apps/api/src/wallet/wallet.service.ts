@@ -16,7 +16,7 @@ import {
 import { DB } from '../db/db.module';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
-export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout';
+export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired';
 export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions' | 'paynow' | 'withdrawals_pending' | 'cash_out';
 
 export class InsufficientFunds extends BadRequestException {
@@ -47,7 +47,14 @@ export class WalletService {
   /** The player's account id, creating the account on first use. */
   async playerAccountId(userId: number, tx: Tx | Database = this.db): Promise<number> {
     await tx.insert(walletAccounts).values({ kind: 'player', userId }).onConflictDoNothing();
-    const [row] = await tx.select({ id: walletAccounts.id }).from(walletAccounts).where(eq(walletAccounts.userId, userId));
+    const [row] = await tx.select({ id: walletAccounts.id }).from(walletAccounts).where(and(eq(walletAccounts.userId, userId), eq(walletAccounts.kind, 'player')));
+    return row!.id;
+  }
+
+  /** The player's bonus account (bonus money for bonus tickets), creating it on first use. */
+  async bonusAccountId(userId: number, tx: Tx | Database = this.db): Promise<number> {
+    await tx.insert(walletAccounts).values({ kind: 'player_bonus', userId }).onConflictDoNothing();
+    const [row] = await tx.select({ id: walletAccounts.id }).from(walletAccounts).where(and(eq(walletAccounts.userId, userId), eq(walletAccounts.kind, 'player_bonus')));
     return row!.id;
   }
 
@@ -87,7 +94,7 @@ export class WalletService {
       const acc = balances.get(leg.accountId);
       if (!acc) throw new Error(`Unknown wallet account ${leg.accountId}`);
       const next = acc.balance + leg.amountCents;
-      if (acc.kind === 'player' && next < 0) throw new InsufficientFunds(acc.balance);
+      if ((acc.kind === 'player' || acc.kind === 'player_bonus') && next < 0) throw new InsufficientFunds(acc.balance);
       acc.balance = next;
       await tx.insert(ledgerEntries).values({ transactionId: txn.id, accountId: leg.accountId, amountCents: leg.amountCents, balanceAfterCents: next });
     }
@@ -115,7 +122,12 @@ export class WalletService {
   }
 
   async balanceCents(userId: number): Promise<number> {
-    const [row] = await this.db.select({ b: walletAccounts.balanceCents }).from(walletAccounts).where(eq(walletAccounts.userId, userId));
+    const [row] = await this.db.select({ b: walletAccounts.balanceCents }).from(walletAccounts).where(and(eq(walletAccounts.userId, userId), eq(walletAccounts.kind, 'player')));
+    return row?.b ?? 0;
+  }
+
+  async bonusBalanceCents(userId: number): Promise<number> {
+    const [row] = await this.db.select({ b: walletAccounts.balanceCents }).from(walletAccounts).where(and(eq(walletAccounts.userId, userId), eq(walletAccounts.kind, 'player_bonus')));
     return row?.b ?? 0;
   }
 
@@ -151,7 +163,7 @@ export class WalletService {
       .from(ledgerEntries)
       .innerJoin(ledgerTransactions, eq(ledgerTransactions.id, ledgerEntries.transactionId))
       .innerJoin(walletAccounts, eq(walletAccounts.id, ledgerEntries.accountId))
-      .where(and(eq(walletAccounts.userId, userId), eq(ledgerTransactions.kind, 'deposit'), sql`${ledgerEntries.amountCents} > 0`));
+      .where(and(eq(walletAccounts.userId, userId), eq(walletAccounts.kind, 'player'), eq(ledgerTransactions.kind, 'deposit'), sql`${ledgerEntries.amountCents} > 0`));
     return Number(row!.n);
   }
 

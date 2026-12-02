@@ -74,7 +74,7 @@ export function bigFridayReward(r: BigFridayRules, fridayStakeCents: number): nu
 
 const rewardText = (r: z.infer<typeof rewardSchema>) =>
   r.reward === 'cash'
-    ? 'paid to your balance'
+    ? 'paid to your bonus account'
     : `as a free bet${r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : ''}, valid ${r.freeBetExpiryDays} days`;
 
 /** Plain-English summary of a promotion's rules for players and staff. */

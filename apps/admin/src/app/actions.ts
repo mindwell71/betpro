@@ -342,6 +342,17 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     withdrawalsEnabled: form.get('withdrawalsEnabled') === 'on',
     minWithdrawalUsd: Math.round(num('minWithdrawalUsd') * 100) / 100,
     maxWithdrawalUsd: Math.round(num('maxWithdrawalUsd') * 100) / 100,
+    bonusBettingEnabled: form.get('bonusBettingEnabled') === 'on',
+    bonusMinSelections: Math.round(num('bonusMinSelections')),
+    bonusMinSelectionOdds: Math.round(num('bonusMinSelectionOdds') * 100) / 100,
+    bonusMinTotalOdds: Math.round(num('bonusMinTotalOdds') * 100) / 100,
+    bonusMaxWinUsd: Math.round(num('bonusMaxWinUsd') * 100) / 100,
+    bonusExpiryDays: Math.round(num('bonusExpiryDays')),
+    freeSpinsEnabled: form.get('freeSpinsEnabled') === 'on',
+    freeSpinValueUsd: Math.round(num('freeSpinValueUsd') * 100) / 100,
+    freeSpinMaxSpins: Math.round(num('freeSpinMaxSpins')),
+    freeSpinMaxWinUsd: Math.round(num('freeSpinMaxWinUsd') * 100) / 100,
+    freeSpinExpiryDays: Math.round(num('freeSpinExpiryDays')),
   };
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body });
@@ -354,7 +365,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryDays', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {
@@ -509,4 +520,59 @@ export async function checkDepositAction(depositId: number): Promise<SimpleState
     unstable_rethrow(err);
     return { error: errorMessage(err, 'Could not check with Paynow') };
   }
+}
+
+/* ---------------- bonus account and free spins ---------------- */
+
+export async function giveBonusAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    const expiry = String(form.get('expiryDays') ?? '').trim();
+    const r = await apiRequest<{ given: boolean; bonusBalanceCents: number }>('/bonuses', {
+      method: 'POST',
+      body: {
+        phone: String(form.get('phone') ?? '').slice(0, 40),
+        amountUsd: Math.round(Number(form.get('amountUsd')) * 100) / 100,
+        ...(expiry ? { expiryDays: Math.round(Number(expiry)) } : {}),
+        note: String(form.get('note') ?? '').slice(0, 80),
+        requestId: String(form.get('requestId') ?? '').slice(0, 64),
+      },
+    });
+    revalidatePath('/bonuses');
+    return { ok: r.given ? `Bonus given. The player's bonus account now has $${(r.bonusBalanceCents / 100).toFixed(2)}.` : 'Already given.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not give the bonus') };
+  }
+}
+
+export async function giveFreeSpinsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    const value = String(form.get('spinValueUsd') ?? '').trim();
+    const expiry = String(form.get('expiryDays') ?? '').trim();
+    await apiRequest('/free-spins', {
+      method: 'POST',
+      body: {
+        phone: String(form.get('phone') ?? '').slice(0, 40),
+        spins: Math.round(Number(form.get('spins'))),
+        ...(value ? { spinValueUsd: Math.round(Number(value) * 100) / 100 } : {}),
+        ...(expiry ? { expiryDays: Math.round(Number(expiry)) } : {}),
+        note: String(form.get('note') ?? '').slice(0, 80),
+        requestId: String(form.get('requestId') ?? '').slice(0, 64),
+      },
+    });
+    revalidatePath('/free-spins');
+    return { ok: 'Free spins given.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not give the free spins') };
+  }
+}
+
+export async function cancelFreeSpinsAction(freeSpinsId: number) {
+  try {
+    await apiRequest(`/free-spins/${id(freeSpinsId)}/cancel`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/free-spins');
 }

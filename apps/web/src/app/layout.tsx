@@ -45,8 +45,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     apiCall<{ enabled: boolean; publicKey: string | null }>('/push/config'),
   ]);
   const token = player ? await getToken() : undefined;
-  const wallet = token ? await apiCall<{ balanceCents: number }>('/wallet', { token }) : null;
+  const wallet = token ? await apiCall<{ balanceCents: number; bonusBalanceCents?: number }>('/wallet', { token }) : null;
   const balanceCents = wallet?.ok ? wallet.data.balanceCents : null;
+  const bonusBalanceCents = wallet?.ok ? (wallet.data.bonusBalanceCents ?? 0) : 0;
   const freeBets = token ? await apiCall<{ data: FreeBet[] }>('/free-bets', { token }) : null;
   const [unread, chat] = token
     ? await Promise.all([apiCall<{ unread: number }>('/notifications/unread', { token }), apiCall<ChatSummary>('/chat/summary', { token })])
@@ -63,7 +64,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </Suspense>
         <PwaProvider pushPublicKey={pushConfig.ok && pushConfig.data.enabled ? pushConfig.data.publicKey : null}>
         <ChatProvider signedIn={Boolean(player)} initialUnread={chat?.ok ? chat.data.unread : null}>
-        <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
+        <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} bonusBalanceCents={bonusBalanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
           <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} unread={unread?.ok ? unread.data.unread : 0} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
             <DesktopSidebar sports={sportList} />

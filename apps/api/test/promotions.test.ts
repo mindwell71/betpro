@@ -84,9 +84,10 @@ describe('deposit bonus', () => {
     const p = await player('+263771200001');
     await deposit(p.id, 15); // +$15 bonus
     await deposit(p.id, 15); // not first → nothing
-    expect(await wallet.balanceCents(p.id)).toBe(4500);
+    expect(await wallet.balanceCents(p.id)).toBe(3000); // the deposits
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(1500); // the bonus goes to the bonus account
     const list = (await req('GET', '/api/admin/promotions', { token: adminToken })).json().data[0];
-    expect(list).toMatchObject({ grants: 1, grantedCents: 1500, summary: '100% bonus on your first deposit up to $20.00 (min deposit $5.00), paid to your balance.' });
+    expect(list).toMatchObject({ grants: 1, grantedCents: 1500, summary: '100% bonus on your first deposit up to $20.00 (min deposit $5.00), paid to your bonus account.' });
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
@@ -172,11 +173,11 @@ describe('cashback and Big Friday', () => {
     await finish(b.eventId, 2, 0); // won: gross 15, commission 4, paid 11
     // Move the tickets into last week (Wednesday of the previous Monday–Sunday week).
     await handle.sql`update tickets set placed_at = date_trunc('week', now() at time zone 'Africa/Harare') at time zone 'Africa/Harare' - interval '5 days'`;
-    const before = await wallet.balanceCents(p.id);
+    const before = await wallet.bonusBalanceCents(p.id);
     expect((await promos.runScheduled()).cashback).toBe(1);
     expect((await promos.runScheduled()).cashback).toBe(0); // never twice
-    // net loss = 25 staked − 11 paid back = $14 → 10% = $1.40
-    expect((await wallet.balanceCents(p.id)) - before).toBe(140);
+    // net loss = 25 staked − 11 paid back = $14 → 10% = $1.40, to the bonus account
+    expect((await wallet.bonusBalanceCents(p.id)) - before).toBe(140);
   });
 
   it('Big Friday rewards players who staked enough on the last Friday', async () => {

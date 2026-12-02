@@ -25,7 +25,7 @@ export class WalletController {
 
   @Get()
   async balance(@CurrentPlayer() p: PlayerIdentity) {
-    return { balanceCents: await this.wallet.balanceCents(p.id), currency: 'USD' };
+    return { balanceCents: await this.wallet.balanceCents(p.id), bonusBalanceCents: await this.wallet.bonusBalanceCents(p.id), currency: 'USD' };
   }
 
   @Get('transactions')

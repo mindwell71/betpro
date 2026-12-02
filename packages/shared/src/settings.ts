@@ -46,6 +46,24 @@ export const bettingSettingsSchema = z
     withdrawalsEnabled: z.boolean(),
     minWithdrawalCents: z.number().int().min(1).max(10_000_000),
     maxWithdrawalCents: z.number().int().min(1).max(100_000_000),
+    /** Bonus tickets: bets paid from the bonus account. */
+    bonusBettingEnabled: z.boolean(),
+    bonusMinSelections: z.number().int().min(1).max(50),
+    /** Every selection on a bonus ticket must have at least these odds (milli: 1200 = 1.20). */
+    bonusMinSelectionOddsMilli: z.number().int().min(1000).max(1_000_000),
+    /** The whole bonus ticket must have at least these total odds (milli). */
+    bonusMinTotalOddsMilli: z.number().int().min(1000).max(100_000_000),
+    /** The most a bonus ticket can pay (0 = no limit). */
+    bonusMaxWinCents: z.number().int().min(0).max(100_000_000),
+    /** New bonus money expires after this many days. */
+    bonusExpiryDays: z.number().int().min(1).max(365),
+    /** Free spins (e.g. Aviator), played through the game provider. */
+    freeSpinsEnabled: z.boolean(),
+    freeSpinValueCents: z.number().int().min(1).max(100_000),
+    freeSpinMaxSpins: z.number().int().min(1).max(1000),
+    /** The most one batch of free spins can win (0 = no limit). */
+    freeSpinMaxWinCents: z.number().int().min(0).max(100_000_000),
+    freeSpinExpiryDays: z.number().int().min(1).max(90),
   })
   .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
   .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] })
@@ -84,6 +102,17 @@ export const BETTING_SETTING_KEYS = [
   'withdrawalsEnabled',
   'minWithdrawalCents',
   'maxWithdrawalCents',
+  'bonusBettingEnabled',
+  'bonusMinSelections',
+  'bonusMinSelectionOddsMilli',
+  'bonusMinTotalOddsMilli',
+  'bonusMaxWinCents',
+  'bonusExpiryDays',
+  'freeSpinsEnabled',
+  'freeSpinValueCents',
+  'freeSpinMaxSpins',
+  'freeSpinMaxWinCents',
+  'freeSpinExpiryDays',
 ] as const satisfies readonly (keyof BettingSettings)[];
 
 export const RULES_MAX_LENGTH = 20_000;
@@ -107,6 +136,13 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     refundDivisor: (s.oneLossDivisorMilli / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }),
     refundMinStake: formatUsd(s.oneLossMinStakeCents),
     refundMax: s.oneLossMaxRefundCents > 0 ? formatUsd(s.oneLossMaxRefundCents) : 'no limit',
+    bonusMinSelections: String(s.bonusMinSelections),
+    bonusMinOdds: (s.bonusMinSelectionOddsMilli / 1000).toFixed(2),
+    bonusMinTotalOdds: (s.bonusMinTotalOddsMilli / 1000).toFixed(2),
+    bonusMaxWin: s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit',
+    bonusExpiryDays: String(s.bonusExpiryDays),
+    freeSpinMaxWin: s.freeSpinMaxWinCents > 0 ? formatUsd(s.freeSpinMaxWinCents) : 'no limit',
+    freeSpinExpiryDays: String(s.freeSpinExpiryDays),
   };
 }
 
@@ -168,8 +204,18 @@ export const DEFAULT_BETTING_RULES = `1. General
 - The refund is paid to your balance once every match on the ticket has finished. A COMBINED selection counts as one match; void matches count as 1.00.
 - Applies to tickets staked at {refundMinStake} or more. Not available on free bets or cashed-out tickets. Largest refund: {refundMax}.
 
-11. Errors
+11. Bonus account and bonus tickets
+- Bonuses go to your bonus account, not your main balance. Bonus money can only be used to place bonus tickets, and expires {bonusExpiryDays} days after you receive it.
+- A bonus ticket needs at least {bonusMinSelections} selections, each at odds of {bonusMinOdds} or more, and total odds of at least {bonusMinTotalOdds}.
+- If a bonus ticket wins, the winnings (without the bonus stake, less BetProStar's {commission}) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
+- Bonus tickets can't be cashed out and don't count for the one losing match refund. If a bonus ticket is void, the bonus money goes back to your bonus account.
+
+12. Free spins
+- Free spins are given for selected casino games (such as Aviator). Each spin is played at the value shown, and unused spins expire after {freeSpinExpiryDays} days.
+- Winnings from free spins go to your bonus account (most per batch of free spins: {freeSpinMaxWin}).
+
+13. Errors
 - Bets placed on obviously wrong prices, or after the result was known, may be voided and the stake refunded.
 
-12. Responsible gambling
+14. Responsible gambling
 - Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;

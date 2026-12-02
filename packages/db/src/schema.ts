@@ -388,8 +388,9 @@ export const agentCommissions = pgTable(
  * paynow: where deposits paid through Paynow come from.
  * withdrawals_pending: money held for withdrawal requests waiting for staff approval.
  * cash_out: money paid out to players (approved withdrawals).
+ * player_bonus: a player's bonus account (bonus money, used only on bonus tickets; can expire).
  */
-export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions', 'paynow', 'withdrawals_pending', 'cash_out']);
+export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions', 'paynow', 'withdrawals_pending', 'cash_out', 'player_bonus']);
 
 export const walletAccounts = pgTable(
   'wallet_accounts',
@@ -403,14 +404,16 @@ export const walletAccounts = pgTable(
     ...timestamps,
   },
   (t) => [
-    uniqueIndex('wallet_accounts_user_uq').on(t.userId),
+    // One main account and one bonus account per player.
+    uniqueIndex('wallet_accounts_user_kind_uq').on(t.userId, t.kind),
     uniqueIndex('wallet_accounts_system_uq').on(t.kind).where(sql`${t.userId} is null`),
-    check('wallet_player_nonneg', sql`${t.kind} <> 'player' or ${t.balanceCents} >= 0`),
-    check('wallet_player_has_user', sql`(${t.kind} = 'player') = (${t.userId} is not null)`),
+    // Compared as text: a brand-new enum value can't be used in the migration that adds it.
+    check('wallet_player_nonneg', sql`${t.kind}::text not in ('player', 'player_bonus') or ${t.balanceCents} >= 0`),
+    check('wallet_player_has_user', sql`(${t.kind}::text in ('player', 'player_bonus')) = (${t.userId} is not null)`),
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -487,6 +490,12 @@ export const tickets = pgTable(
     freeBetId: integer('free_bet_id'),
     /** BetProStar's share of net winnings for THIS ticket, fixed when it was placed (basis points). */
     commissionBp: integer('commission_bp').notNull().default(4000),
+    /** Bonus ticket: the stake came from the bonus account (not returned on a win; winnings go to the main balance). */
+    bonusStake: boolean('bonus_stake').notNull().default(false),
+    /** Bonus ticket: the most it can pay (0 = no limit), fixed when placed. */
+    bonusMaxWinCents: bigint('bonus_max_win_cents', { mode: 'number' }),
+    /** Bonus ticket: when the bonus money it used would have expired (a void ticket returns it until then). */
+    bonusExpiresAt: timestamp('bonus_expires_at', { withTimezone: true }),
     /** One losing match refund paid on this lost ticket, and when (null = none). */
     refundCents: bigint('refund_cents', { mode: 'number' }),
     refundedAt: timestamp('refunded_at', { withTimezone: true }),
@@ -895,5 +904,75 @@ export const withdrawals = pgTable(
     index('withdrawals_status_idx').on(t.status, t.createdAt),
     index('withdrawals_user_idx').on(t.userId, t.createdAt),
     check('withdrawals_amount_pos', sql`${t.amountCents} > 0`),
+  ],
+);
+
+/* ---------------- bonus account and free spins ---------------- */
+
+export const bonusGrantStatus = pgEnum('bonus_grant_status', ['active', 'used', 'expired', 'cancelled']);
+
+/**
+ * Money in a player's bonus account, one row per bonus received. Bonus tickets spend the grants
+ * that expire first; whatever is left when a grant expires is removed from the bonus account.
+ * The bonus account balance always equals the sum of remaining amounts of active grants.
+ */
+export const bonusGrants = pgTable(
+  'bonus_grants',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    remainingCents: bigint('remaining_cents', { mode: 'number' }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    status: bonusGrantStatus('status').notNull().default('active'),
+    /** e.g. "Welcome bonus", "Given by staff: loyalty". */
+    source: varchar('source', { length: 120 }).notNull(),
+    /** Unique per bonus, so the same reward can never be given twice. */
+    reference: varchar('reference', { length: 100 }).notNull(),
+    createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('bonus_grants_reference_uq').on(t.reference),
+    index('bonus_grants_user_idx').on(t.userId, t.status, t.expiresAt),
+    check('bonus_grants_amounts', sql`${t.amountCents} > 0 and ${t.remainingCents} >= 0 and ${t.remainingCents} <= ${t.amountCents}`),
+  ],
+);
+
+export const freeSpinStatus = pgEnum('free_spin_status', ['available', 'used', 'expired', 'cancelled']);
+
+/**
+ * Free spins (rounds) for a casino game, e.g. Aviator. They are played through the game provider
+ * once it is connected; until then players see them waiting. Winnings go to the bonus account.
+ */
+export const freeSpins = pgTable(
+  'free_spins',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    game: varchar('game', { length: 40 }).notNull().default('aviator'),
+    spins: integer('spins').notNull(),
+    spinsUsed: integer('spins_used').notNull().default(0),
+    /** Bet value of each free spin. */
+    spinValueCents: integer('spin_value_cents').notNull(),
+    /** The most these spins can win in total (0 = no limit). */
+    maxWinCents: bigint('max_win_cents', { mode: 'number' }).notNull().default(0),
+    winningsCents: bigint('winnings_cents', { mode: 'number' }).notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    status: freeSpinStatus('status').notNull().default('available'),
+    source: varchar('source', { length: 120 }).notNull(),
+    /** Random id from the admin form so a double click never gives twice. */
+    requestId: varchar('request_id', { length: 64 }).notNull(),
+    createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('free_spins_request_uq').on(t.requestId),
+    index('free_spins_user_idx').on(t.userId, t.status),
+    check('free_spins_counts', sql`${t.spins} > 0 and ${t.spinsUsed} >= 0 and ${t.spinsUsed} <= ${t.spins} and ${t.spinValueCents} > 0`),
   ],
 );

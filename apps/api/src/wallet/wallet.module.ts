@@ -4,11 +4,13 @@ import { AdminModule } from '../admin/admin.module';
 import { AgentsModule } from '../agents/agents.module';
 import { AdminWalletController, WalletController } from './wallet.controller';
 import { WalletService } from './wallet.service';
+import { BonusService } from './bonus.service';
+import { AdminBonusController, PlayerBonusController } from './bonus.controller';
 
 @Module({
   imports: [AuthModule, AdminModule, AgentsModule],
-  controllers: [WalletController, AdminWalletController],
-  providers: [WalletService],
-  exports: [WalletService],
+  controllers: [WalletController, AdminWalletController, PlayerBonusController, AdminBonusController],
+  providers: [WalletService, BonusService],
+  exports: [WalletService, BonusService],
 })
 export class WalletModule {}

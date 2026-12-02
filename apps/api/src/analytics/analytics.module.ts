@@ -96,6 +96,15 @@ export class AnalyticsService {
         (select coalesce(sum(balance_cents), 0) from wallet_accounts where kind = 'player') as balances_now,
         (select count(*) from wallet_accounts where kind = 'player' and balance_cents > 0) as funded_wallets`);
 
+    // Bonus account: bonus money given (not real money until a bonus ticket wins), and what is still unused.
+    const [bonusRow] = await this.handle.db.execute<Record<string, string>>(sql`
+      select
+        coalesce(sum(e.amount_cents) filter (where t.kind = 'bonus' and ${between(tCreated)}), 0) as given,
+        (select coalesce(sum(balance_cents), 0) from wallet_accounts where kind = 'player_bonus') as unused
+      from ledger_entries e
+      join ledger_transactions t on t.id = e.transaction_id
+      join wallet_accounts w on w.id = e.account_id and w.kind = 'player_bonus'`);
+
     // Daily (or monthly, for long periods) series for the chart.
     const spanDays = from && to ? (to.getTime() - from.getTime()) / 86_400_000 : Infinity;
     const unit = spanDays <= 62 ? 'day' : 'month';
@@ -169,7 +178,7 @@ export class AnalyticsService {
         biggestPayoutCents: n(tix!.biggest_payout),
         bettors: n(tix!.bettors),
       },
-      promotions: { cashBonusesCents: bonuses, freeBetsGiven: n(fbGiven!.n), freeBetsGivenCents: n(fbGiven!.cents), freeBetWinningsCents: n(fb!.free_bet_winnings) },
+      promotions: { cashBonusesCents: bonuses, bonusAccountGivenCents: n(bonusRow!.given), bonusAccountUnusedCents: n(bonusRow!.unused), freeBetsGiven: n(fbGiven!.n), freeBetsGivenCents: n(fbGiven!.cents), freeBetWinningsCents: n(fb!.free_bet_winnings) },
       agents: { totalCents: agentCommission, firstDepositCents: n(agentsRow!.first_deposit), ticketsCents: n(agentsRow!.tickets), competitionsCents: n(agentsRow!.competitions) },
       players: {
         newPlayers: n(players!.new_players),
