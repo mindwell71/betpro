@@ -136,4 +136,4 @@ It saves a backup first, downloads the new version and restarts. Your players, m
 **Never share** the file `/opt/betprostar/.env.production`: it holds your passwords. Backups are saved every night in
 `/root/betprostar-backups`.
 
-For technical details see [DEPLOYMENT.md](DEPLOYMENT.md).
+All commands in one list: [COMMANDS.md](COMMANDS.md). For technical details see [DEPLOYMENT.md](DEPLOYMENT.md).
