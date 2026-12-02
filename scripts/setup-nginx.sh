@@ -39,7 +39,7 @@ if [[ -d "/etc/letsencrypt/live/$DOMAIN" ]]; then
 fi
 
 # First time: check the domain points here, then get a certificate.
-SERVER_IP="$(curl -4 -fsS https://api.ipify.org || true)"
+SERVER_IP="$(curl -4 -fsS --max-time 10 https://api.ipify.org || hostname -I 2>/dev/null | awk '{print $1}' || true)"
 ok=yes
 for host in "$DOMAIN" "www.$DOMAIN"; do
   ip="$(dig +short A "$host" | tail -n1)"

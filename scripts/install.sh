@@ -20,7 +20,7 @@ red() { printf '\033[1;31m%s\033[0m\n' "$*"; }
 step() { green "==> $*"; }
 
 if [[ $EUID -ne 0 ]]; then
-  red "Please run it with sudo:   sudo bash scripts/install.sh"
+  red "Please run it with sudo:   sudo bash $APP_DIR/scripts/install.sh"
   exit 1
 fi
 if ! grep -q 'Ubuntu' /etc/os-release; then
@@ -122,7 +122,7 @@ fi
 
 # ------------------------------------------------------------------ 5. nginx + https
 step "6/7  Connecting your domain and turning on HTTPS"
-SERVER_IP="$(curl -4 -fsS https://api.ipify.org || true)"
+SERVER_IP="$(curl -4 -fsS --max-time 10 https://api.ipify.org || hostname -I 2>/dev/null | awk '{print $1}' || true)"
 https_ok=yes
 bash "$APP_DIR/scripts/setup-nginx.sh" "$DOMAIN" "$EMAIL" || https_ok=no
 
@@ -152,7 +152,7 @@ if [[ "$https_ok" == yes ]]; then
 else
   yellow "  HTTPS is not on yet because your domain does not point to this server."
   yellow "  At your domain company, add A records for $DOMAIN and www.$DOMAIN -> $SERVER_IP"
-  yellow "  Wait 10-60 minutes, then run this script again:   sudo bash scripts/install.sh"
+  yellow "  Wait 10-60 minutes, then run this script again:   sudo bash $APP_DIR/scripts/install.sh"
 fi
 if [[ -n "$ADMIN_OUTPUT" ]]; then
   echo
@@ -163,4 +163,4 @@ echo
 echo "  Next: sign in to the admin panel and open 'Keys & integrations' to add your"
 echo "  API-Football key, your SMS provider and push notifications."
 echo "  Backups are saved every night in $BACKUP_DIR"
-echo "  To update later:   sudo bash scripts/update.sh"
+echo "  To update later:   sudo bash $APP_DIR/scripts/update.sh"

@@ -8,7 +8,7 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
 
 if [[ $EUID -ne 0 ]]; then
-  echo "Please run it with sudo:   sudo bash scripts/update.sh"
+  echo "Please run it with sudo:   sudo bash $APP_DIR/scripts/update.sh"
   exit 1
 fi
 
@@ -28,7 +28,7 @@ DOMAIN="$(grep -E '^DOMAIN=' .env.production | cut -d= -f2- || true)"
 INSTALL_EMAIL="$(grep -E '^INSTALL_EMAIL=' .env.production | cut -d= -f2- || true)"
 if [[ -n "$DOMAIN" && -n "$INSTALL_EMAIL" && -f /etc/nginx/sites-available/betpro ]] && ! grep -q 'betprostar-nginx v2' /etc/nginx/sites-available/betpro; then
   echo "==> Updating the web server settings (admin panel is now at https://$DOMAIN/admin)"
-  bash scripts/setup-nginx.sh "$DOMAIN" "$INSTALL_EMAIL" || echo "   HTTPS needs attention: run   sudo bash scripts/install.sh"
+  bash scripts/setup-nginx.sh "$DOMAIN" "$INSTALL_EMAIL" || echo "   HTTPS needs attention: run   sudo bash $APP_DIR/scripts/install.sh"
 fi
 
 echo -n "==> Checking"
