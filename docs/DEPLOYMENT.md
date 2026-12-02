@@ -49,6 +49,10 @@ sudo apt install -y nginx certbot python3-certbot-nginx git
 
 ## 4. Get the code
 
+> ⚠️ **Advanced, manual steps.** If you are a beginner, don't type these: the one-line command in
+> [INSTALL.md](INSTALL.md) (Stage 3) or [COMMANDS.md](COMMANDS.md) does all of it for you, including creating
+> `.env.production` with strong passwords.
+
 ```bash
 cd ~
 git clone https://github.com/mindwell71/betpro.git
