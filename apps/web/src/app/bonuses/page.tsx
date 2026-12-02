@@ -10,6 +10,7 @@ interface Overview {
   balanceCents: number;
   bonuses: { id: number; amountCents: number; remainingCents: number; source: string; expiresAt: string }[];
   rules: { enabled: boolean; minSelections: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number; expiryDays: number };
+  wagering: { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }[];
   freeSpins: { id: number; game: string; spins: number; spinsLeft: number; spinValueCents: number; maxWinCents: number; status: 'available' | 'used' | 'expired' | 'cancelled'; source: string; expiresAt: string }[];
   casinoConnected: boolean;
 }
@@ -35,6 +36,23 @@ export default async function BonusesPage() {
           <Link href="/" className="mt-4 inline-block rounded-full bg-white px-5 py-2 text-sm font-bold text-violet-800">Place a bonus ticket</Link>
         )}
       </section>
+
+      {o.wagering.map((w) => {
+        const pct = Math.min(100, Math.round((w.wageredCents / w.requiredCents) * 100));
+        return (
+          <section key={w.id} aria-label="Bonus wagering" className="rounded-2xl bg-white p-4 ring-1 ring-line">
+            <p className="font-bold">{w.source}</p>
+            <p className="mt-1 text-sm text-muted">
+              Bet {formatUsd(w.requiredCents - w.wageredCents)} more to unlock {formatUsd(w.bonusCents + w.winningsCents)}
+              {w.winningsCents > 0 ? ` (bonus ${formatUsd(w.bonusCents)} + locked winnings ${formatUsd(w.winningsCents)})` : ''}. Expires {when(w.expiresAt)}.
+            </p>
+            <div className="mt-3 h-3 overflow-hidden rounded-full bg-violet-100" role="progressbar" aria-label="Wagering progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-violet-600" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-muted">Wagered {formatUsd(w.wageredCents)} of {formatUsd(w.requiredCents)}. Requesting a withdrawal before this is complete cancels the bonus and its winnings.</p>
+          </section>
+        );
+      })}
 
       {o.bonuses.length > 0 && (
         <section aria-label="Bonuses">

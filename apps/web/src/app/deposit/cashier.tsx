@@ -7,6 +7,9 @@ import { ArrowLeft, Check, CheckCircle2, Clock, Loader2, ShieldCheck, Smartphone
 import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, QUICK_AMOUNTS_USD, type PaymentMethod } from '@betpro/shared';
 import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, type DepositView, type WithdrawalView } from './actions';
 
+/** An unfinished wagering bonus (100% deposit bonus rules). */
+export interface ActiveBonus { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }
+
 export interface CashierOptions {
   depositsAvailable: boolean;
   methods: PaymentMethod[];
@@ -45,6 +48,7 @@ export function CashierSheet({
   initialTab,
   returnedPayment,
   withdrawals: initialWithdrawals,
+  activeBonuses = [],
 }: {
   options: CashierOptions | null;
   balanceCents: number;
@@ -53,6 +57,7 @@ export function CashierSheet({
   initialTab: 'deposit' | 'withdraw';
   returnedPayment: number | null;
   withdrawals: WithdrawalView[];
+  activeBonuses?: ActiveBonus[];
 }) {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
   const [depositStep, setDepositStep] = useState<1 | 2>(returnedPayment ? 2 : 1);
@@ -91,7 +96,7 @@ export function CashierSheet({
         {tab === 'deposit' ? (
           <DepositTab options={options} phone={phone} step={depositStep} setStep={setDepositStep} returnedPayment={returnedPayment} />
         ) : (
-          <WithdrawTab options={options} balanceCents={balanceCents} phone={phone} fullName={fullName} initial={initialWithdrawals} onDone={setWithdrawDone} />
+          <WithdrawTab options={options} balanceCents={balanceCents} phone={phone} fullName={fullName} initial={initialWithdrawals} onDone={setWithdrawDone} activeBonuses={activeBonuses} />
         )}
       </div>
     </div>
@@ -353,7 +358,7 @@ const W_STATUS: Record<WithdrawalView['status'], { label: string; cls: string }>
   rejected: { label: 'Not approved', cls: 'bg-red-100 text-red-700' },
 };
 
-function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone }: { options: CashierOptions | null; balanceCents: number; phone: string; fullName: string | null; initial: WithdrawalView[]; onDone: (d: boolean) => void }) {
+function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, activeBonuses }: { options: CashierOptions | null; balanceCents: number; phone: string; fullName: string | null; initial: WithdrawalView[]; onDone: (d: boolean) => void; activeBonuses: ActiveBonus[] }) {
   const own = useMemo(() => mobileMoneyNumber(phone, 'ecocash'), [phone]);
   const [name, setName] = useState(fullName ?? '');
   const [ecocash, setEcocash] = useState(own ? prettyLocal(own.local) : '');
@@ -363,6 +368,12 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone }
   const [sent, setSent] = useState<WithdrawalView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // 100% deposit bonus rules: withdrawing before wagering is complete cancels the bonus and its winnings.
+  const [bonusOpen, setBonusOpen] = useState(activeBonuses);
+  const [acceptCancel, setAcceptCancel] = useState(false);
+  const bonusCents = bonusOpen.reduce((a, b) => a + b.bonusCents, 0);
+  const winningsCents = bonusOpen.reduce((a, b) => a + b.winningsCents, 0);
+  const leftCents = bonusOpen.reduce((a, b) => a + Math.max(0, b.requiredCents - b.wageredCents), 0);
 
   // Waiting requests: refresh their status every 20 seconds.
   useEffect(() => {
@@ -393,17 +404,21 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone }
               ? `The maximum withdrawal is ${formatUsd(options.maxWithdrawalCents)}`
               : cents > balanceCents
                 ? 'This is more than your balance'
-                : null;
+                : bonusOpen.length > 0 && !acceptCancel
+                  ? 'Tick the box to confirm your bonus will be cancelled'
+                  : null;
 
   const submit = () => {
     setError(null);
     start(async () => {
-      const r = await withdrawAction({ fullName: name, ecocash, amountUsd: cents / 100, clientRequestId: requestId });
+      const r = await withdrawAction({ fullName: name, ecocash, amountUsd: cents / 100, clientRequestId: requestId, cancelBonus: bonusOpen.length > 0 && acceptCancel });
       if (!r.ok) return setError(r.message);
       setSent(r.data);
       setList((l) => [r.data, ...l.filter((w) => w.id !== r.data.id)]);
       setAmount('');
       setRequestId(newId());
+      setBonusOpen([]);
+      setAcceptCancel(false);
       onDone(true);
     });
   };
@@ -459,6 +474,19 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone }
             </div>
             <input id="withdraw-amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))} inputMode="decimal" placeholder="0.00" className={`${inputCls} text-2xl font-bold tabular-nums`} />
           </div>
+          {bonusOpen.length > 0 && (
+            <div role="alert" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+              <p className="font-bold">You have an active bonus</p>
+              <p className="mt-1">
+                Your bonus wagering is not complete ({formatUsd(leftCents)} left to bet). Withdrawing now cancels your {formatUsd(bonusCents)} bonus
+                {winningsCents > 0 ? ` and ${formatUsd(winningsCents)} bonus winnings` : ''}. Your own money is not affected.
+              </p>
+              <label className="mt-2 flex items-start gap-2 font-semibold">
+                <input type="checkbox" checked={acceptCancel} onChange={(e) => setAcceptCancel(e.target.checked)} className="mt-0.5 size-4" />
+                I understand my bonus will be cancelled
+              </label>
+            </div>
+          )}
           {problem && (name || ecocash || amount) && <p className="text-sm font-semibold text-red-700">{problem}</p>}
           {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
           <button type="submit" disabled={pending || problem !== null} className="flex h-16 w-full items-center justify-center gap-2 rounded-full bg-brand-600 text-xl font-bold text-white disabled:bg-brand-600/40">

@@ -6,6 +6,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
 import { SecretsService } from '../secrets/secrets.service';
 import { WalletService } from '../wallet/wallet.service';
+import { BonusService } from '../wallet/bonus.service';
 import { CommissionService } from '../agents/commission.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -51,6 +52,7 @@ export class PaymentsService {
     @Inject(PromotionsService) private readonly promotions: PromotionsService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(PAYNOW_FETCH) private readonly fetchFn: typeof fetch,
+    @Inject(BonusService) private readonly bonus: BonusService,
   ) {}
 
   private get db() {
@@ -306,7 +308,7 @@ export class PaymentsService {
   }
 
   /** A player asks to be paid to EcoCash. The amount leaves their balance now (held) until staff decide. */
-  async requestWithdrawal(userId: number, input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string }) {
+  async requestWithdrawal(userId: number, input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean }) {
     const s = this.settings.betting;
     if (!s.withdrawalsEnabled) throw new ServiceUnavailableException({ message: 'Withdrawals are paused right now. Please try again later.', reason: 'withdrawals_disabled' });
     const amountCents = Math.round(input.amountUsd * 100);
@@ -319,6 +321,20 @@ export class PaymentsService {
 
     const existing = await this.db.select().from(withdrawals).where(and(eq(withdrawals.userId, userId), eq(withdrawals.clientRequestId, input.clientRequestId)));
     if (existing[0]) return this.withdrawalView(existing[0]);
+    // 100% deposit bonus rules: withdrawing before wagering is complete cancels the remaining bonus and its winnings.
+    const open = await this.bonus.wageringSummary(userId);
+    if (open.length && !input.cancelBonus) {
+      const bonusCents = open.reduce((a, g) => a + g.bonusCents, 0);
+      const winningsCents = open.reduce((a, g) => a + g.winningsCents, 0);
+      const leftCents = open.reduce((a, g) => a + Math.max(0, g.requiredCents - g.wageredCents), 0);
+      throw new ConflictException({
+        message: `Your bonus wagering is not complete (${formatUsd(leftCents)} left to bet). Withdrawing now cancels your ${formatUsd(bonusCents)} bonus${winningsCents ? ` and ${formatUsd(winningsCents)} bonus winnings` : ''}.`,
+        reason: 'active_bonus',
+        bonusCents,
+        winningsCents,
+        wageringLeftCents: leftCents,
+      });
+    }
     const [pending] = await this.db.select({ n: count() }).from(withdrawals).where(and(eq(withdrawals.userId, userId), eq(withdrawals.status, 'pending')));
     if (Number(pending!.n) >= MAX_PENDING_WITHDRAWALS) throw new ConflictException({ message: 'You already have withdrawals waiting for approval.', reason: 'too_many_pending' });
 
@@ -337,6 +353,7 @@ export class PaymentsService {
           { accountId: await this.wallet.systemAccountId('withdrawals_pending', tx), amountCents },
         ],
       });
+      if (input.cancelBonus) await this.bonus.cancelWagering(tx, userId);
       return row!;
     }).catch((err) => {
       if (err?.response?.reason === 'insufficient_funds') throw new BadRequestException({ message: 'Your balance is too low for this withdrawal.', reason: 'insufficient_funds' });

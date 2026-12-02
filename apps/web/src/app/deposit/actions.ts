@@ -48,13 +48,13 @@ export async function depositStatusAction(id: number): Promise<Result<DepositVie
   return r.ok ? { ok: true, data: r.data } : fail(r);
 }
 
-export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string }): Promise<Result<WithdrawalView>> {
+export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean }): Promise<Result<WithdrawalView>> {
   const token = await getToken();
   if (!token) return { ok: false, message: 'Log in to withdraw.', needsLogin: true };
   const r = await apiCall<WithdrawalView>('/payments/withdrawals', {
     method: 'POST',
     token,
-    body: { fullName: String(input.fullName).slice(0, 100), ecocash: String(input.ecocash).slice(0, 40), amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, clientRequestId: String(input.clientRequestId).slice(0, 64) },
+    body: { fullName: String(input.fullName).slice(0, 100), ecocash: String(input.ecocash).slice(0, 40), amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, clientRequestId: String(input.clientRequestId).slice(0, 64), ...(input.cancelBonus ? { cancelBonus: true } : {}) },
   });
   if (r.ok) revalidatePath('/', 'layout');
   return r.ok ? { ok: true, data: r.data } : fail(r);

@@ -57,6 +57,8 @@ export const bettingSettingsSchema = z
     bonusMaxWinCents: z.number().int().min(0).max(100_000_000),
     /** New bonus money expires after this many days. */
     bonusExpiryDays: z.number().int().min(1).max(365),
+    /** Deposit bonuses: total stakes needed before the bonus and its winnings can be withdrawn, as a multiple of the bonus (0 = none). */
+    depositBonusWagering: z.number().int().min(0).max(50),
     /** Free spins (e.g. Aviator), played through the game provider. */
     freeSpinsEnabled: z.boolean(),
     freeSpinValueCents: z.number().int().min(1).max(100_000),
@@ -108,6 +110,7 @@ export const BETTING_SETTING_KEYS = [
   'bonusMinTotalOddsMilli',
   'bonusMaxWinCents',
   'bonusExpiryDays',
+  'depositBonusWagering',
   'freeSpinsEnabled',
   'freeSpinValueCents',
   'freeSpinMaxSpins',
@@ -141,6 +144,7 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     bonusMinTotalOdds: (s.bonusMinTotalOddsMilli / 1000).toFixed(2),
     bonusMaxWin: s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit',
     bonusExpiryDays: String(s.bonusExpiryDays),
+    wagering: `${s.depositBonusWagering}x`,
     freeSpinMaxWin: s.freeSpinMaxWinCents > 0 ? formatUsd(s.freeSpinMaxWinCents) : 'no limit',
     freeSpinExpiryDays: String(s.freeSpinExpiryDays),
   };
@@ -210,12 +214,20 @@ export const DEFAULT_BETTING_RULES = `1. General
 - If a bonus ticket wins, the winnings (without the bonus stake, less BetProStar's {commission}) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
 - Bonus tickets can't be cashed out and don't count for the one losing match refund. If a bonus ticket is void, the bonus money goes back to your bonus account.
 
-12. Free spins
+12. 100% deposit bonus: wagering
+- Deposit bonuses must be wagered {wagering} (bets totalling {wagering} the bonus amount) before the bonus and its winnings can be withdrawn.
+- Settled tickets (won or lost) that meet the bonus ticket rules above count towards wagering, whether paid with bonus money or your own money. Void, cashed-out and free-bet tickets don't count.
+- While wagering is not complete, winnings from bonus tickets stay in your bonus account. When it is complete, the remaining bonus and those winnings move to your main balance and can be withdrawn.
+- Requesting a withdrawal before wagering is complete cancels the remaining bonus, and winnings from that bonus are forfeited. You can't withdraw your deposit while keeping an active bonus.
+- Your deposited money stays in your main balance and follows the normal withdrawal conditions. A bonus not wagered before it expires is removed.
+- BetProStar applies these conditions fairly and consistently.
+
+13. Free spins
 - Free spins are given for selected casino games (such as Aviator). Each spin is played at the value shown, and unused spins expire after {freeSpinExpiryDays} days.
 - Winnings from free spins go to your bonus account (most per batch of free spins: {freeSpinMaxWin}).
 
-13. Errors
+14. Errors
 - Bets placed on obviously wrong prices, or after the result was known, may be voided and the stake refunded.
 
-14. Responsible gambling
+15. Responsible gambling
 - Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;

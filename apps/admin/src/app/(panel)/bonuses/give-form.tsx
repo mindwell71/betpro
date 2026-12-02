@@ -14,8 +14,9 @@ export function GiveBonusForm({ disabled, defaultExpiryDays }: { disabled: boole
       <label className="text-sm font-semibold lg:col-span-2">Player phone<input name="phone" required placeholder="+263 77 123 4567" className={inputCls} /></label>
       <label className="text-sm font-semibold">Amount $<input name="amountUsd" type="number" min={0.01} step={0.01} required className={inputCls} /></label>
       <label className="text-sm font-semibold">Expires after (days)<input name="expiryDays" type="number" min={1} max={365} step={1} defaultValue={defaultExpiryDays} className={inputCls} /></label>
+      <label className="text-sm font-semibold">Wagering (× bonus)<input name="wagering" type="number" min={0} max={50} step={1} defaultValue={0} className={inputCls} /></label>
       <label className="text-sm font-semibold">Reason<input name="note" required minLength={3} maxLength={80} placeholder="e.g. loyalty gift" className={inputCls} /></label>
-      <div className="flex items-end">
+      <div className="flex items-end lg:col-start-6">
         <button disabled={disabled || pending} className="w-full rounded-lg bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50">{pending ? 'Giving…' : 'Give bonus'}</button>
       </div>
     </form>

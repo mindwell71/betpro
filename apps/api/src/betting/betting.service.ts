@@ -527,7 +527,10 @@ export class BettingService {
         // The bonus stake goes back to the bonus account (until it would have expired).
         await this.bonus.refund(tx, t.userId, t.stakeCents, ticketId, t.bonusExpiresAt);
       }
-      if (credited > 0) {
+      // Winning bonus ticket while a wagering bonus is open (e.g. 100% deposit bonus): the winnings stay
+      // in the bonus account, locked until wagering is complete.
+      const locked = outcome.status === 'won' && t.bonusStake && paid > 0 ? await this.bonus.lockWinnings(tx, t.userId, paid, ticketId) : false;
+      if (credited > 0 && !locked) {
         const playerAcc = await this.wallet.playerAccountId(t.userId, tx);
         const house = await this.wallet.systemAccountId('house', tx);
         // Each movement has a unique reference per ticket, so it can never be posted twice.
@@ -552,14 +555,41 @@ export class BettingService {
           });
         }
       }
-      return { status: outcome.status, userId: t.userId, paid, isFree, bonus: t.bonusStake, stakeCents: t.stakeCents };
+      // Won or lost tickets count towards an open wagering bonus (if they meet the bonus ticket rules).
+      const wagering =
+        outcome.status === 'won' || outcome.status === 'lost'
+          ? await this.bonus.recordWagering(tx, {
+              id: ticketId,
+              userId: t.userId,
+              stakeCents: t.stakeCents,
+              placedAt: t.placedAt,
+              freeBetId: t.freeBetId,
+              status: outcome.status,
+              unitOddsMilli: legs.filter((l) => l.result !== 'void').map((l) => l.oddsMilli),
+            })
+          : null;
+      return { status: outcome.status, userId: t.userId, paid, isFree, bonus: t.bonusStake, stakeCents: t.stakeCents, locked, releasedCents: wagering?.releasedCents ?? null };
     });
     if (!settled) return false;
     if (settled.status === 'void') await this.commission.onTicketVoided(String(ticketId));
     this.logger.log(`Ticket #${ticketId} settled: ${settled.status}`);
     // Tell the player (on their Notifications page and as a push). Losses are not announced.
     if (settled.status === 'won')
-      await this.notifications.notifyUser(settled.userId, 'ticket_won', `Ticket #${ticketId} won!`, `${formatUsd(settled.paid)} has been added to your balance.`, '/my-bets?status=won');
+      await this.notifications.notifyUser(
+        settled.userId,
+        'ticket_won',
+        `Ticket #${ticketId} won!`,
+        settled.locked ? `${formatUsd(settled.paid)} is in your bonus account until your bonus wagering is complete.` : `${formatUsd(settled.paid)} has been added to your balance.`,
+        settled.locked ? '/bonuses' : '/my-bets?status=won',
+      );
+    if (settled.releasedCents !== null)
+      await this.notifications.notifyUser(
+        settled.userId,
+        'bonus',
+        'Bonus wagering complete',
+        settled.releasedCents > 0 ? `${formatUsd(settled.releasedCents)} from your bonus has moved to your main balance and can be withdrawn.` : 'Your bonus wagering is complete.',
+        '/wallet',
+      );
     else if (settled.status === 'void')
       await this.notifications.notifyUser(
         settled.userId,

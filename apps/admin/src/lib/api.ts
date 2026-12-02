@@ -132,7 +132,7 @@ export interface BettingSettings {
   oneLossRefundEnabled: boolean; oneLossMinOddsMilli: number; oneLossDivisorMilli: number; oneLossMinStakeCents: number; oneLossMaxRefundCents: number;
   depositEcocash: boolean; depositOnemoney: boolean; depositInnbucks: boolean; depositCard: boolean; minDepositCents: number; maxDepositCents: number;
   withdrawalsEnabled: boolean; minWithdrawalCents: number; maxWithdrawalCents: number;
-  bonusBettingEnabled: boolean; bonusMinSelections: number; bonusMinSelectionOddsMilli: number; bonusMinTotalOddsMilli: number; bonusMaxWinCents: number; bonusExpiryDays: number;
+  bonusBettingEnabled: boolean; bonusMinSelections: number; bonusMinSelectionOddsMilli: number; bonusMinTotalOddsMilli: number; bonusMaxWinCents: number; bonusExpiryDays: number; depositBonusWagering: number;
   freeSpinsEnabled: boolean; freeSpinValueCents: number; freeSpinMaxSpins: number; freeSpinMaxWinCents: number; freeSpinExpiryDays: number;
 }
 export interface SettingsResponse {

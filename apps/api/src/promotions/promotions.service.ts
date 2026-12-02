@@ -31,6 +31,7 @@ import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { NotificationsService } from '../notifications/notifications.service';
 import { BonusService } from '../wallet/bonus.service';
+import { SettingsService } from '../settings/settings.module';
 import { WalletService, type Tx } from '../wallet/wallet.service';
 
 interface RewardSpec {
@@ -50,6 +51,8 @@ export interface GrantInput {
   source: string;
   note?: string;
   adminId?: number;
+  /** Cash bonus that must be wagered this much before it can be withdrawn (deposit bonuses). */
+  wageringRequiredCents?: number;
 }
 
 const TYPE_LABEL: Record<PromotionType, string> = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday' };
@@ -69,6 +72,7 @@ export class PromotionsService {
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(BonusService) private readonly bonus: BonusService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
   private get db() {
@@ -107,7 +111,7 @@ export class PromotionsService {
 
       if (g.spec.reward === 'cash') {
         // Cash bonuses go to the player's bonus account (used on bonus tickets), not the main balance.
-        await this.bonus.credit(tx, { userId: g.userId, amountCents: g.amountCents, source: g.source, reference: `promo:${g.reference}`, adminId: g.adminId });
+        await this.bonus.credit(tx, { userId: g.userId, amountCents: g.amountCents, source: g.source, reference: `promo:${g.reference}`, adminId: g.adminId, wageringRequiredCents: g.wageringRequiredCents });
         return { granted: true };
       }
       const freeBetId = await this.createFreeBet(tx, g.userId, g.amountCents, g.spec.freeBetMinOddsMilli, g.spec.freeBetExpiryDays, g.source, g.adminId);
@@ -249,6 +253,8 @@ export class PromotionsService {
         baseAmountCents: e.amountCents,
         spec: r,
         source: `${p.name} (deposit bonus)`,
+        // 100% deposit bonus rules: wager N times the bonus before it (and its winnings) can be withdrawn.
+        wageringRequiredCents: r.reward === 'cash' ? amount * this.settings.betting.depositBonusWagering : 0,
       });
       if (res.granted) granted++;
     }

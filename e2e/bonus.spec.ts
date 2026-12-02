@@ -89,3 +89,42 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await page.goto('/wallet');
   await expect(page.getByRole('link', { name: /Bonus account \$2\.00/ })).toBeVisible();
 });
+
+test('100% deposit bonus: wagering progress, and a withdrawal needs the player to accept the bonus is cancelled', async ({ page, request }) => {
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'bonus@betpro.test', password: 'bonus-pass-1234' } })).json()).token;
+  const auth = { authorization: `Bearer ${token}` };
+  await withDb((h) => h.sql`delete from users where phone = '+263771239991'`);
+  await withDb(async (h) => {
+    await h.db.insert(users).values({ phone: '+263771239991', countryCode: 'ZW', fullName: 'Deposit Player', passwordHash: await hashPassword('bonuspass12', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() });
+  });
+  const [u] = await withDb((h) => h.sql`select id from users where phone = '+263771239991'`);
+  await request.patch(`${API}/admin/settings/betting`, { headers: auth, data: { reset: ['depositBonusWagering'] } });
+  const promo = await (await request.post(`${API}/admin/promotions`, { headers: auth, data: { type: 'deposit', name: 'Welcome 100%', active: true, rules: { reward: 'cash', firstDepositOnly: true, percentBp: 10000, maxBonusCents: 1000 } } })).json();
+  await request.post(`${API}/admin/players/${u!.id}/wallet`, { headers: auth, data: { type: 'deposit', amountUsd: 20, note: 'cash', requestId: `dep-${Date.now()}` } });
+  await request.patch(`${API}/admin/promotions/${promo.id}`, { headers: auth, data: { active: false } });
+
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill('0771239991');
+  await page.getByLabel('Password', { exact: true }).fill('bonuspass12');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
+
+  await page.goto('/bonuses');
+  const w = page.getByRole('region', { name: 'Bonus wagering' });
+  await expect(w).toContainText('Welcome 100% (deposit bonus)');
+  await expect(w).toContainText('Bet $30.00 more to unlock $10.00');
+  await expect(w).toContainText('Wagered $0.00 of $30.00');
+
+  await page.goto('/deposit?tab=withdraw');
+  const warn = page.getByRole('alert').filter({ hasText: 'You have an active bonus' });
+  await expect(warn).toContainText('Withdrawing now cancels your $10.00 bonus');
+  await page.getByLabel('Amount (USD)').fill('5');
+  await expect(page.getByText('Tick the box to confirm your bonus will be cancelled')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();
+  await warn.getByLabel('I understand my bonus will be cancelled').check();
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toBeVisible();
+  await page.goto('/bonuses');
+  await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$0.00');
+  await expect(page.getByRole('region', { name: 'Bonus wagering' })).toHaveCount(0);
+});

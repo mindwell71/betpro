@@ -162,6 +162,13 @@
       "when": 1796197861699,
       "tag": "0022_staff_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796199487076,
+      "tag": "0023_bonus_wagering",
+      "breakpoints": true
     }
   ]
 }

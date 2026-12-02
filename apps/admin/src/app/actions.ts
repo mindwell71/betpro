@@ -349,6 +349,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     bonusMinTotalOdds: Math.round(num('bonusMinTotalOdds') * 100) / 100,
     bonusMaxWinUsd: Math.round(num('bonusMaxWinUsd') * 100) / 100,
     bonusExpiryDays: Math.round(num('bonusExpiryDays')),
+    depositBonusWagering: Math.round(num('depositBonusWagering')),
     freeSpinsEnabled: form.get('freeSpinsEnabled') === 'on',
     freeSpinValueUsd: Math.round(num('freeSpinValueUsd') * 100) / 100,
     freeSpinMaxSpins: Math.round(num('freeSpinMaxSpins')),
@@ -366,7 +367,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryDays', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryDays', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {
@@ -534,6 +535,7 @@ export async function giveBonusAction(_prev: SimpleState, form: FormData): Promi
         phone: String(form.get('phone') ?? '').slice(0, 40),
         amountUsd: Math.round(Number(form.get('amountUsd')) * 100) / 100,
         ...(expiry ? { expiryDays: Math.round(Number(expiry)) } : {}),
+        wagering: Math.max(0, Math.round(Number(form.get('wagering') || 0))),
         note: String(form.get('note') ?? '').slice(0, 80),
         requestId: String(form.get('requestId') ?? '').slice(0, 64),
       },

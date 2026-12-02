@@ -27,7 +27,7 @@ const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(10_000).de
 const requestId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
 const phone = z.string().trim().min(4).max(40);
 const note = z.string().trim().min(3, 'Add a short note explaining this').max(80);
-const giveBonusSchema = z.object({ phone, amountUsd: z.number().positive().max(10_000).multipleOf(0.01), expiryDays: z.number().int().min(1).max(365).optional(), note, requestId });
+const giveBonusSchema = z.object({ phone, amountUsd: z.number().positive().max(10_000).multipleOf(0.01), expiryDays: z.number().int().min(1).max(365).optional(), wagering: z.number().int().min(0).max(50).optional(), note, requestId });
 const giveSpinsSchema = z.object({ phone, spins: z.number().int().min(1).max(1000), spinValueUsd: z.number().positive().max(1000).multipleOf(0.01).optional(), expiryDays: z.number().int().min(1).max(90).optional(), note, requestId });
 
 @Controller('admin')
@@ -58,7 +58,7 @@ export class AdminBonusController {
     const v = parse(giveBonusSchema, body);
     const userId = await this.playerId(v.phone);
     const amountCents = Math.round(v.amountUsd * 100);
-    const r = await this.bonus.giveBonus(admin.id, { userId, amountCents, expiryDays: v.expiryDays, note: v.note, requestId: v.requestId });
+    const r = await this.bonus.giveBonus(admin.id, { userId, amountCents, expiryDays: v.expiryDays, wagering: v.wagering, note: v.note, requestId: v.requestId });
     if (r.given) await this.audit.record({ adminId: admin.id, action: 'bonus.give', entity: 'player', entityId: userId, details: { amountCents, note: v.note }, ip });
     return { ...r, userId };
   }

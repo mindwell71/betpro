@@ -498,6 +498,8 @@ export const tickets = pgTable(
     bonusMaxWinCents: bigint('bonus_max_win_cents', { mode: 'number' }),
     /** Bonus ticket: when the bonus money it used would have expired (a void ticket returns it until then). */
     bonusExpiresAt: timestamp('bonus_expires_at', { withTimezone: true }),
+    /** The wagering bonus this settled ticket's stake counted towards (each ticket counts once). */
+    wageringGrantId: integer('wagering_grant_id'),
     /** One losing match refund paid on this lost ticket, and when (null = none). */
     refundCents: bigint('refund_cents', { mode: 'number' }),
     refundedAt: timestamp('refunded_at', { withTimezone: true }),
@@ -911,7 +913,7 @@ export const withdrawals = pgTable(
 
 /* ---------------- bonus account and free spins ---------------- */
 
-export const bonusGrantStatus = pgEnum('bonus_grant_status', ['active', 'used', 'expired', 'cancelled']);
+export const bonusGrantStatus = pgEnum('bonus_grant_status', ['active', 'used', 'expired', 'cancelled', 'converted']);
 
 /**
  * Money in a player's bonus account, one row per bonus received. Bonus tickets spend the grants
@@ -934,10 +936,16 @@ export const bonusGrants = pgTable(
     /** Unique per bonus, so the same reward can never be given twice. */
     reference: varchar('reference', { length: 100 }).notNull(),
     createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    /** Wagering: total stakes the player must place before this bonus (and its locked winnings) can be withdrawn. 0 = none. */
+    wageringRequiredCents: bigint('wagering_required_cents', { mode: 'number' }).notNull().default(0),
+    wageredCents: bigint('wagered_cents', { mode: 'number' }).notNull().default(0),
+    /** Locked winnings from bonus tickets belong to the wagering bonus they were won with. */
+    parentGrantId: integer('parent_grant_id'),
     ...timestamps,
   },
   (t) => [
     uniqueIndex('bonus_grants_reference_uq').on(t.reference),
+    index('bonus_grants_parent_idx').on(t.parentGrantId),
     index('bonus_grants_user_idx').on(t.userId, t.status, t.expiresAt),
     check('bonus_grants_amounts', sql`${t.amountCents} > 0 and ${t.remainingCents} >= 0 and ${t.remainingCents} <= ${t.amountCents}`),
   ],

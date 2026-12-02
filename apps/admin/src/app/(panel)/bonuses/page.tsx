@@ -7,8 +7,8 @@ import { GiveBonusForm } from './give-form';
 
 export const metadata = { title: 'Bonuses' };
 
-interface Grant { id: number; userId: number; playerName: string | null; playerPhone: string; amountCents: number; remainingCents: number; status: 'active' | 'used' | 'expired' | 'cancelled'; source: string; expiresAt: string; createdAt: string }
-const CLS = { active: 'bg-green-100 text-green-800', used: 'bg-gray-100 text-gray-700', expired: 'bg-amber-100 text-amber-800', cancelled: 'bg-red-100 text-red-700' } as const;
+interface Grant { id: number; userId: number; playerName: string | null; playerPhone: string; amountCents: number; remainingCents: number; status: 'active' | 'used' | 'expired' | 'cancelled' | 'converted'; source: string; expiresAt: string; createdAt: string; wageringRequiredCents?: number; wageredCents?: number }
+const CLS = { active: 'bg-green-100 text-green-800', used: 'bg-gray-100 text-gray-700', expired: 'bg-amber-100 text-amber-800', cancelled: 'bg-red-100 text-red-700', converted: 'bg-blue-100 text-blue-800' } as const;
 
 export default async function BonusesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -36,7 +36,7 @@ export default async function BonusesPage({ searchParams }: { searchParams: Prom
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Given</th><th className="px-4 py-2.5">Player</th><th className="px-4 py-2.5">Bonus</th><th className="px-4 py-2.5">Left</th><th className="px-4 py-2.5">Expires</th><th className="px-4 py-2.5">Status</th></tr>
+              <tr><th className="px-4 py-2.5">Given</th><th className="px-4 py-2.5">Player</th><th className="px-4 py-2.5">Bonus</th><th className="px-4 py-2.5">Left</th><th className="px-4 py-2.5">Wagering</th><th className="px-4 py-2.5">Expires</th><th className="px-4 py-2.5">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {list.data.map((g) => (
@@ -45,8 +45,9 @@ export default async function BonusesPage({ searchParams }: { searchParams: Prom
                   <td className="px-4 py-2.5"><Link href={`/users/${g.userId}`} className="font-semibold text-brand-600 hover:underline">{g.playerName ?? 'Player'}</Link><span className="block text-xs text-muted">{g.playerPhone}</span></td>
                   <td className="px-4 py-2.5"><b className="tabular-nums">{formatUsd(g.amountCents)}</b><span className="block max-w-56 truncate text-xs text-muted">{g.source}</span></td>
                   <td className="px-4 py-2.5 tabular-nums">{formatUsd(g.remainingCents)}</td>
+                  <td className="px-4 py-2.5 text-xs tabular-nums">{g.wageringRequiredCents ? `${formatUsd(Math.min(g.wageredCents ?? 0, g.wageringRequiredCents))} / ${formatUsd(g.wageringRequiredCents)}` : '—'}</td>
                   <td className="px-4 py-2.5 text-xs"><LocalTime iso={g.expiresAt} /></td>
-                  <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${CLS[g.status]}`}>{g.status}</span></td>
+                  <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${CLS[g.status]}`}>{g.status === 'converted' ? 'released' : g.status}</span></td>
                 </tr>
               ))}
             </tbody>

@@ -45,4 +45,6 @@ export const withdrawalRequestSchema = z.object({
   ecocash: z.string().trim().min(9).max(40),
   amountUsd: usd,
   clientRequestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  /** The player agreed that an unfinished wagering bonus is cancelled. */
+  cancelBonus: z.boolean().optional(),
 });

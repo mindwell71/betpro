@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { and, asc, bonusGrants, count, desc, eq, freeSpins, gt, lte, sql, users, type Database, type DbHandle } from '@betpro/db';
+import { and, asc, bonusGrants, count, desc, eq, freeSpins, gt, lte, sql, tickets, users, type Database, type DbHandle } from '@betpro/db';
 import { formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { SettingsService } from '../settings/settings.module';
@@ -35,12 +35,21 @@ export class BonusService {
   }
 
   /** Puts bonus money in a player's bonus account (inside the caller's transaction). False if this reference was already given. */
-  async credit(tx: Tx, g: { userId: number; amountCents: number; source: string; reference: string; adminId?: number; expiresAt?: Date }): Promise<boolean> {
+  async credit(tx: Tx, g: { userId: number; amountCents: number; source: string; reference: string; adminId?: number; expiresAt?: Date; wageringRequiredCents?: number }): Promise<boolean> {
     if (!Number.isSafeInteger(g.amountCents) || g.amountCents <= 0) throw new BadRequestException('Bonus amount must be positive');
     const expiresAt = g.expiresAt ?? new Date(Date.now() + this.settings.betting.bonusExpiryDays * DAY);
     const [row] = await tx
       .insert(bonusGrants)
-      .values({ userId: g.userId, amountCents: g.amountCents, remainingCents: g.amountCents, expiresAt, source: g.source.slice(0, 120), reference: g.reference.slice(0, 100), createdByAdminId: g.adminId ?? null })
+      .values({
+        userId: g.userId,
+        amountCents: g.amountCents,
+        remainingCents: g.amountCents,
+        expiresAt,
+        source: g.source.slice(0, 120),
+        reference: g.reference.slice(0, 100),
+        createdByAdminId: g.adminId ?? null,
+        wageringRequiredCents: Math.max(0, Math.round(g.wageringRequiredCents ?? 0)),
+      })
       .onConflictDoNothing()
       .returning({ id: bonusGrants.id });
     if (!row) return false;
@@ -117,6 +126,151 @@ export class BonusService {
     });
   }
 
+  /* ---------------- wagering (e.g. 100% deposit bonus, 3x) ---------------- */
+
+  /**
+   * The player's open wagering bonuses, oldest first: wagering not complete, not expired, not
+   * cancelled or released. Locked winnings (child grants) belong to these.
+   */
+  private async openWagering(tx: Tx | Database, userId: number, opts: { lock?: boolean; placedBefore?: Date } = {}) {
+    const q = tx
+      .select()
+      .from(bonusGrants)
+      .where(
+        and(
+          eq(bonusGrants.userId, userId),
+          sql`${bonusGrants.parentGrantId} is null`,
+          sql`${bonusGrants.status} in ('active', 'used')`,
+          sql`${bonusGrants.wageringRequiredCents} > ${bonusGrants.wageredCents}`,
+          gt(bonusGrants.expiresAt, new Date()),
+          opts.placedBefore ? lte(bonusGrants.createdAt, opts.placedBefore) : undefined,
+        ),
+      )
+      .orderBy(asc(bonusGrants.createdAt), asc(bonusGrants.id));
+    return opts.lock ? q.for('update') : q;
+  }
+
+  /** What a wagering bonus still holds: its own remaining bonus and the locked winnings won with it. */
+  private async groupMoney(tx: Tx | Database, parentId: number) {
+    const rows = await tx
+      .select({ id: bonusGrants.id, parent: bonusGrants.parentGrantId, remaining: bonusGrants.remainingCents, status: bonusGrants.status })
+      .from(bonusGrants)
+      .where(sql`(${bonusGrants.id} = ${parentId} or ${bonusGrants.parentGrantId} = ${parentId}) and ${bonusGrants.status} in ('active', 'used')`);
+    const bonusCents = rows.filter((r) => r.parent === null).reduce((a, r) => a + r.remaining, 0);
+    return { rows, bonusCents, winningsCents: rows.filter((r) => r.parent !== null).reduce((a, r) => a + r.remaining, 0) };
+  }
+
+  /**
+   * A winning bonus ticket while a wagering bonus is open: the winnings stay in the bonus account,
+   * locked to that bonus until its wagering is complete. False = no open wagering bonus (pay to the main balance).
+   */
+  async lockWinnings(tx: Tx, userId: number, amountCents: number, ticketId: number): Promise<boolean> {
+    const [group] = await this.openWagering(tx, userId, { lock: true });
+    if (!group || amountCents <= 0) return false;
+    const [row] = await tx
+      .insert(bonusGrants)
+      .values({
+        userId,
+        amountCents,
+        remainingCents: amountCents,
+        expiresAt: group.expiresAt,
+        source: `Winnings from bonus ticket #${ticketId} (locked until wagering is complete)`.slice(0, 120),
+        reference: `bonus-win:ticket:${ticketId}`,
+        parentGrantId: group.id,
+      })
+      .onConflictDoNothing()
+      .returning({ id: bonusGrants.id });
+    if (!row) return true; // already locked (retry)
+    await this.wallet.post(tx, {
+      kind: 'payout',
+      reference: `payout:ticket:${ticketId}`,
+      description: `Winnings from bonus ticket #${ticketId} (locked in the bonus account until wagering is complete)`,
+      legs: [
+        { accountId: await this.wallet.systemAccountId('house', tx), amountCents: -amountCents },
+        { accountId: await this.wallet.bonusAccountId(userId, tx), amountCents },
+      ],
+    });
+    return true;
+  }
+
+  /**
+   * A settled ticket (won or lost) counts towards the oldest open wagering bonus given before it was
+   * placed, if it meets the bonus ticket rules. Free bets, void and cashed-out tickets never count.
+   * When wagering is complete, the bonus and its locked winnings move to the main balance.
+   */
+  async recordWagering(
+    tx: Tx,
+    t: { id: number; userId: number; stakeCents: number; placedAt: Date; freeBetId: number | null; status: 'won' | 'lost'; unitOddsMilli: number[] },
+  ): Promise<{ releasedCents: number } | null> {
+    if (t.freeBetId !== null) return null;
+    const s = this.settings.betting;
+    const odds = t.unitOddsMilli;
+    const total = odds.reduce((a, o) => (a * o) / 1000, 1000);
+    if (odds.length < s.bonusMinSelections || odds.some((o) => o < s.bonusMinSelectionOddsMilli) || total < s.bonusMinTotalOddsMilli) return null;
+    const [group] = await this.openWagering(tx, t.userId, { lock: true, placedBefore: t.placedAt });
+    if (!group) return null;
+    const wagered = group.wageredCents + t.stakeCents;
+    await tx.update(bonusGrants).set({ wageredCents: wagered, updatedAt: new Date() }).where(eq(bonusGrants.id, group.id));
+    await tx.update(tickets).set({ wageringGrantId: group.id }).where(eq(tickets.id, t.id));
+    if (wagered < group.wageringRequiredCents) return null;
+    return { releasedCents: await this.release(tx, group.id, t.userId) };
+  }
+
+  /** Wagering complete: the bonus and its locked winnings become real money in the main balance. */
+  private async release(tx: Tx, parentId: number, userId: number): Promise<number> {
+    const { rows, bonusCents, winningsCents } = await this.groupMoney(tx, parentId);
+    const total = bonusCents + winningsCents;
+    if (total > 0) {
+      await this.wallet.post(tx, {
+        kind: 'bonus',
+        reference: `bonus-release:${parentId}`,
+        description: 'Bonus released: wagering complete',
+        legs: [
+          { accountId: await this.wallet.bonusAccountId(userId, tx), amountCents: -total },
+          { accountId: await this.wallet.playerAccountId(userId, tx), amountCents: total },
+        ],
+      });
+    }
+    for (const r of rows) await tx.update(bonusGrants).set({ status: 'converted', remainingCents: 0, updatedAt: new Date() }).where(eq(bonusGrants.id, r.id));
+    return total;
+  }
+
+  /** Open wagering bonuses that still hold money (for the withdrawal warning and My bonuses). */
+  async wageringSummary(userId: number, tx: Tx | Database = this.db) {
+    const out: { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }[] = [];
+    for (const g of await this.openWagering(tx, userId)) {
+      const m = await this.groupMoney(tx, g.id);
+      if (m.bonusCents + m.winningsCents > 0)
+        out.push({ id: g.id, source: g.source, bonusCents: m.bonusCents, winningsCents: m.winningsCents, requiredCents: g.wageringRequiredCents, wageredCents: g.wageredCents, expiresAt: g.expiresAt.toISOString() });
+    }
+    return out;
+  }
+
+  /** A withdrawal requested before wagering is complete: the remaining bonus and its winnings are forfeited. */
+  async cancelWagering(tx: Tx, userId: number): Promise<{ bonusCents: number; winningsCents: number }> {
+    let bonusCents = 0;
+    let winningsCents = 0;
+    for (const g of await this.openWagering(tx, userId, { lock: true })) {
+      const m = await this.groupMoney(tx, g.id);
+      const total = m.bonusCents + m.winningsCents;
+      if (total > 0) {
+        await this.wallet.post(tx, {
+          kind: 'bonus_expired',
+          reference: `bonus-cancelled:${g.id}`,
+          description: 'Bonus cancelled: withdrawal requested before wagering was complete',
+          legs: [
+            { accountId: await this.wallet.bonusAccountId(userId, tx), amountCents: -total },
+            { accountId: await this.wallet.systemAccountId('promotions', tx), amountCents: total },
+          ],
+        });
+      }
+      for (const r of m.rows) await tx.update(bonusGrants).set({ status: 'cancelled', remainingCents: 0, updatedAt: new Date() }).where(eq(bonusGrants.id, r.id));
+      bonusCents += m.bonusCents;
+      winningsCents += m.winningsCents;
+    }
+    return { bonusCents, winningsCents };
+  }
+
   /** Worker job: removes what is left of expired bonuses, and closes expired free spins. */
   async expire(): Promise<{ bonuses: number; freeSpins: number }> {
     const now = new Date();
@@ -177,6 +331,7 @@ export class BonusService {
         maxWinCents: s.bonusMaxWinCents,
         expiryDays: s.bonusExpiryDays,
       },
+      wagering: await this.wageringSummary(userId),
       freeSpins: spins.map((f) => this.spinView(f)),
       // The casino game provider is not connected yet: free spins wait until it is.
       casinoConnected: false,
@@ -209,11 +364,11 @@ export class BonusService {
   }
 
   /** Staff give bonus money to a player's bonus account. */
-  async giveBonus(adminId: number, v: { userId: number; amountCents: number; expiryDays?: number; note: string; requestId: string }) {
+  async giveBonus(adminId: number, v: { userId: number; amountCents: number; expiryDays?: number; wagering?: number; note: string; requestId: string }) {
     await this.playerByPhoneOrId(v.userId);
     const expiresAt = new Date(Date.now() + (v.expiryDays ?? this.settings.betting.bonusExpiryDays) * DAY);
     const given = await this.db.transaction((tx) =>
-      this.credit(tx, { userId: v.userId, amountCents: v.amountCents, source: `Given by staff: ${v.note}`, reference: `admin-bonus:${v.requestId}`, adminId, expiresAt }),
+      this.credit(tx, { userId: v.userId, amountCents: v.amountCents, source: `Given by staff: ${v.note}`, reference: `admin-bonus:${v.requestId}`, adminId, expiresAt, wageringRequiredCents: v.amountCents * (v.wagering ?? 0) }),
     );
     if (given) await this.notifications.notifyUser(v.userId, 'bonus', 'You received a bonus', `${formatUsd(v.amountCents)} has been added to your bonus account. Use it on a bonus ticket.`, '/bonuses');
     return { given, bonusBalanceCents: await this.wallet.bonusBalanceCents(v.userId) };
@@ -288,6 +443,8 @@ export class BonusService {
         source: r.g.source,
         expiresAt: r.g.expiresAt.toISOString(),
         createdAt: r.g.createdAt.toISOString(),
+        wageringRequiredCents: r.g.wageringRequiredCents,
+        wageredCents: r.g.wageredCents,
       })),
       total: Number(total!.n),
       outstandingCents: Number(outstanding!.sum),
