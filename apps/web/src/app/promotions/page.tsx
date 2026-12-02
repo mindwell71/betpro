@@ -4,7 +4,7 @@ import { formatOdds, formatUsd } from '@betpro/shared';
 import { apiCall, getToken } from '@/lib/auth';
 import type { FreeBet } from '@/components/bet-slip/context';
 
-export const metadata = { title: 'Promotions' };
+export const metadata = { title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.', alternates: { canonical: '/promotions' }, openGraph: { url: '/promotions', title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.' } };
 
 interface PublicPromotion { id: number; type: string; typeLabel: string; name: string; description: string | null; summary: string; endsAt: string | null }
 

@@ -1,5 +1,7 @@
 import { Fragment } from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { jsonLd, SITE_URL } from '@/lib/site';
 import { notFound } from 'next/navigation';
 import { ChevronLeft, Lock } from 'lucide-react';
 import { getMatch } from '@/lib/api';
@@ -11,7 +13,35 @@ import { TeamBadge } from '@/components/team-badge';
 import { toSlip } from '@/components/match-card';
 import { CombinedTables } from '@/components/combined-builder';
 
-export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
+type MatchProps = { params: Promise<{ id: string }> };
+
+const kickoffText = (iso: string) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' }).format(new Date(iso));
+
+/** Search titles like "Liverpool vs Arsenal Odds – Premier League". Finished or missing matches are not indexed. */
+export async function generateMetadata({ params }: MatchProps): Promise<Metadata> {
+  const { id } = await params;
+  if (!/^\d{1,9}$/.test(id)) return { robots: { index: false } };
+  const r = await getMatch(Number(id));
+  if (!r.ok) return { title: 'Match', robots: { index: false } };
+  const m = r.data;
+  const name = `${m.home.name} vs ${m.away.name}`;
+  const league = [m.competition.countryName, m.competition.name].filter(Boolean).join(' ');
+  const main = m.markets.find((k) => k.key === '1x2');
+  const odds = main ? main.selections.map((s) => `${s.label === '1' ? m.home.name : s.label === '2' ? m.away.name : 'Draw'} ${s.odds.toFixed(2)}`).join(', ') : '';
+  const live = m.status === 'live';
+  const title = live ? `${name} Live Betting – ${m.competition.name}` : `${name} Odds & Betting Tips – ${m.competition.name}`;
+  const description = `${live ? 'Live now' : `Kick-off ${kickoffText(m.startsAt)}`}: bet on ${name} (${league}) at BetProStar.${odds ? ` Odds: ${odds}.` : ''} Live betting, COMBINED bets and cash out.`;
+  const open = m.status === 'scheduled' || live;
+  return {
+    title,
+    description,
+    alternates: { canonical: `/match/${m.id}` },
+    openGraph: { url: `/match/${m.id}`, title, description },
+    robots: open ? undefined : { index: false, follow: true },
+  };
+}
+
+export default async function MatchPage({ params }: MatchProps) {
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
   const r = await getMatch(Number(id));
@@ -21,8 +51,25 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   }
   const m = r.data;
   const live = m.status === 'live';
+  // Structured data: lets search engines understand this is a sports event (teams, league, time).
+  const event = {
+    '@context': 'https://schema.org',
+    '@type': 'SportsEvent',
+    name: `${m.home.name} vs ${m.away.name}`,
+    startDate: m.startsAt,
+    sport: m.sport.name,
+    eventStatus: m.status === 'postponed' ? 'https://schema.org/EventPostponed' : m.status === 'cancelled' ? 'https://schema.org/EventCancelled' : 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OnlineEventAttendanceMode',
+    homeTeam: { '@type': 'SportsTeam', name: m.home.name },
+    awayTeam: { '@type': 'SportsTeam', name: m.away.name },
+    competitor: [{ '@type': 'SportsTeam', name: m.home.name }, { '@type': 'SportsTeam', name: m.away.name }],
+    superEvent: { '@type': 'SportsEvent', name: m.competition.name },
+    location: { '@type': 'VirtualLocation', url: `${SITE_URL}/match/${m.id}` },
+    url: `${SITE_URL}/match/${m.id}`,
+  };
   return (
     <div className="space-y-3 px-4 pt-3 lg:px-0 lg:pt-0">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(event) }} />
       {/* Live: refresh every few seconds so padlocks lift and decided markets disappear by themselves. */}
       {live && <AutoRefresh seconds={5} />}
       <Link href={live ? '/live' : '/'} className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
@@ -45,7 +92,10 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
             <TeamBadge name={m.home.name} logoUrl={m.home.logoUrl} size={44} />
-            <h1 className="text-sm font-bold leading-tight">{m.home.name}</h1>
+            <h1 className="text-sm font-bold leading-tight">
+              {m.home.name}
+              <span className="sr-only"> vs {m.away.name} odds</span>
+            </h1>
           </div>
           <span className="text-2xl font-black tabular-nums" aria-label={m.score ? `Score ${m.score.home} to ${m.score.away}` : 'versus'}>
             {m.score ? `${m.score.home} : ${m.score.away}` : 'vs'}

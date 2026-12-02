@@ -3,7 +3,7 @@ import { getPhoneCountries, getPlayer } from '@/lib/auth';
 import { AuthCard, TextLink } from '@/components/auth-ui';
 import { RegisterForm } from './register-form';
 
-export const metadata = { title: 'Register' };
+export const metadata = { title: 'Register – Join BetProStar', description: 'Create your BetProStar account in a minute with your phone number and start betting on football and more.', alternates: { canonical: '/register' }, openGraph: { url: '/register', title: 'Register – Join BetProStar', description: 'Create your BetProStar account in a minute with your phone number and start betting on football and more.' } };
 
 export default async function RegisterPage() {
   if (await getPlayer()) redirect('/account');

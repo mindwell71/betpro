@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { apiCall, getToken } from '@/lib/auth';
 import { ChatSettings } from '@/components/chat/chat-settings';
 import type { ChatSummary } from '@/components/chat/types';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Messages' };
+export const metadata = { title: 'Messages', robots: PRIVATE_PAGE };
 
 export default async function MessagesPage() {
   const token = (await getToken())!;

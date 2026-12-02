@@ -18,7 +18,10 @@ export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const sports = await getSports();
   const sport = sports.ok ? sports.data.find((s) => s.slug === slug) : undefined;
-  return { title: sport ? `${sport.name} betting` : 'Sports' };
+  if (!sport) return { title: 'Sports', robots: { index: false, follow: true } };
+  const title = `${sport.name} Betting – ${sport.name} Odds & Live Betting`;
+  const description = `Bet on ${sport.name.toLowerCase()} at BetProStar: today's matches, the best ${sport.name.toLowerCase()} odds, live betting and cash out.`;
+  return { title, description, alternates: { canonical: `/sports/${slug}` }, openGraph: { url: `/sports/${slug}`, title, description } };
 }
 
 export default async function SportPage({ params, searchParams }: Props) {

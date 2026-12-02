@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/empty-state';
 import { AutoRefresh } from '@/components/auto-refresh';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Live betting' };
+export const metadata = { title: 'Live Betting – In-Play Odds & Live Scores', description: 'Bet live on football and more while the match is on, with in-play odds that update every few seconds, live scores and cash out at BetProStar.', alternates: { canonical: '/live' }, openGraph: { url: '/live', title: 'Live Betting – In-Play Odds & Live Scores', description: 'Bet live on football and more while the match is on, with in-play odds that update every few seconds, live scores and cash out at BetProStar.' } };
 
 export default async function LivePage() {
   const [sports, live] = await Promise.all([getSports(), getMatches({ status: 'live', limit: 100 })]);

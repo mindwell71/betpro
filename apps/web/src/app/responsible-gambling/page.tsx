@@ -1,6 +1,6 @@
 import { InfoPage } from '@/components/info-page';
 
-export const metadata = { title: 'Responsible gambling' };
+export const metadata = { title: 'Responsible Gambling', description: "Stay in control: BetProStar's responsible gambling tips, limits and where to get help.", alternates: { canonical: '/responsible-gambling' }, openGraph: { url: '/responsible-gambling', title: 'Responsible Gambling', description: "Stay in control: BetProStar's responsible gambling tips, limits and where to get help." } };
 
 export default function ResponsibleGamblingPage() {
   return (

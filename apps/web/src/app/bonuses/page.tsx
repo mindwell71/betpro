@@ -3,8 +3,9 @@ import { redirect } from 'next/navigation';
 import { Gift, Plane, Ticket } from 'lucide-react';
 import { formatUsd } from '@betpro/shared';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'My bonuses' };
+export const metadata = { title: 'My bonuses', robots: PRIVATE_PAGE };
 
 interface Overview {
   balanceCents: number;

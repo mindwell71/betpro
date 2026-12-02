@@ -93,6 +93,19 @@ Temporary password:  Kq7…
 
 ---
 
+## Optional: get found on Google (10 minutes)
+
+The site already tells search engines everything they need (page titles and descriptions, a sitemap,
+match details and a sharing picture). To get listed faster:
+
+1. Open **search.google.com/search-console** and sign in with a Google account.
+2. Choose **Domain**, type your domain (e.g. `betprostar.com`) and follow the steps: Google gives you a
+   **TXT** record to add at your domain company (Hostinger: **DNS / Nameservers → DNS records → Add record →
+   Type TXT, Name @**). Click **Verify** (it can take up to an hour).
+3. In Search Console open **Sitemaps**, type `sitemap.xml` and click **Submit**.
+
+New matches are added to the sitemap automatically. It takes Google a few days to a few weeks to show a new site.
+
 ## Later: updating to a new version
 
 When new features are ready, connect with Termius (Stage 2) and paste:

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { jsonLd, SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL, siteJsonLd } from '@/lib/site';
 import './globals.css';
 import { Header } from '@/components/header';
 import { StaffViewBanner } from '@/components/staff-view-banner';
@@ -22,12 +23,18 @@ import type { ChatSummary } from '@/components/chat/types';
 // Every page shows live sports data from the API, so render on each request.
 export const dynamic = 'force-dynamic';
 
-const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? 'BetProStar';
-
 export const metadata: Metadata = {
-  title: { default: `${SITE_NAME} — Sports Betting`, template: `%s · ${SITE_NAME}` },
-  description: 'Bet on football, basketball, tennis and more with live odds.',
+  // All relative links (canonical, sharing images) are made absolute with the public site address.
+  metadataBase: new URL(SITE_URL),
+  title: { default: `${SITE_NAME} — ${SITE_TAGLINE}`, template: `%s · ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
+  keywords: ['sports betting', 'online betting', 'football betting', 'live betting', 'betting odds', 'EcoCash betting', 'Zimbabwe betting', 'bet online', SITE_NAME],
+  openGraph: { type: 'website', siteName: SITE_NAME, title: `${SITE_NAME} — ${SITE_TAGLINE}`, description: SITE_DESCRIPTION, locale: 'en' },
+  twitter: { card: 'summary_large_image', title: `${SITE_NAME} — ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
+  formatDetection: { telephone: false },
+  category: 'sports',
   appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
   icons: { apple: '/icons/apple-touch-icon.png' },
 };
@@ -60,6 +67,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" suppressHydrationWarning>
       <body>
         {player?.staffView && <StaffViewBanner name={player.fullName} phone={player.phone} />}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd()) }} />
         <Splash />
         <Suspense fallback={null}>
           <PageLoader />

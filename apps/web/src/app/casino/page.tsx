@@ -1,6 +1,6 @@
 import { InfoPage } from '@/components/info-page';
 
-export const metadata = { title: 'Casino' };
+export const metadata = { title: 'Casino & Crash Games', description: 'Casino and crash games at BetProStar, including Aviator, coming soon.', alternates: { canonical: '/casino' }, openGraph: { url: '/casino', title: 'Casino & Crash Games', description: 'Casino and crash games at BetProStar, including Aviator, coming soon.' } };
 
 export default function CasinoPage() {
   return (

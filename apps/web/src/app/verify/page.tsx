@@ -2,8 +2,9 @@ import { redirect } from 'next/navigation';
 import { getPending } from '@/lib/auth';
 import { AuthCard, TextLink } from '@/components/auth-ui';
 import { VerifyForm } from './verify-form';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Verify your phone' };
+export const metadata = { title: 'Verify your phone', robots: PRIVATE_PAGE };
 
 export default async function VerifyPage() {
   const pending = await getPending('verify_phone');

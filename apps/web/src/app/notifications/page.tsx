@@ -4,8 +4,9 @@ import { BadgeDollarSign, Gift, Megaphone, Ticket, Wallet } from 'lucide-react';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { AppControls } from '@/components/app/app-controls';
 import { MarkRead } from '@/components/app/mark-read';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Notifications' };
+export const metadata = { title: 'Notifications', robots: PRIVATE_PAGE };
 
 interface Item { id: number; kind: string; title: string; body: string; url: string | null; createdAt: string; unread: boolean }
 

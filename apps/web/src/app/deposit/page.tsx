@@ -2,8 +2,9 @@ import { redirect } from 'next/navigation';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { CashierSheet, type ActiveBonus, type CashierOptions } from './cashier';
 import type { WithdrawalView } from './actions';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Deposit' };
+export const metadata = { title: 'Deposit', robots: PRIVATE_PAGE };
 
 export default async function DepositPage({ searchParams }: { searchParams: Promise<{ tab?: string; payment?: string }> }) {
   const player = await getPlayer();

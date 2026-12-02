@@ -3,8 +3,9 @@ import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { InfoPage } from '@/components/info-page';
 import { TicketCard, type TicketView } from '@/components/ticket-card';
 import { AutoRefresh } from '@/components/auto-refresh';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'My bets' };
+export const metadata = { title: 'My bets', robots: PRIVATE_PAGE };
 
 const TABS = [
   { key: '', label: 'All' },

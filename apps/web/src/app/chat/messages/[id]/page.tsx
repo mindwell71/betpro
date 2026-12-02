@@ -3,8 +3,9 @@ import { notFound } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import { ChatRoom } from '@/components/chat/chat-room';
 import { loadRoom } from '../../load';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Private chat' };
+export const metadata = { title: 'Private chat', robots: PRIVATE_PAGE };
 
 export default async function DirectChatPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

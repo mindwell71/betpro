@@ -3,8 +3,9 @@ import { notFound, redirect } from 'next/navigation';
 import { ChevronLeft, Ticket } from 'lucide-react';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { TicketCard, type TicketView } from '@/components/ticket-card';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Customer tickets' };
+export const metadata = { title: 'Customer tickets', robots: PRIVATE_PAGE };
 
 interface CustomerDetail { id: number; name: string | null; maskedPhone: string; countryCode: string; verified: boolean; status: string; joinedAt: string; ticketsAvailable: boolean }
 

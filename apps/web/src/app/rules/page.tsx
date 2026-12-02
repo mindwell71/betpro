@@ -1,6 +1,6 @@
 import { apiCall } from '@/lib/auth';
 
-export const metadata = { title: 'Betting rules' };
+export const metadata = { title: 'Betting Rules', description: 'How betting works at BetProStar: stakes and limits, settlement, COMBINED bets, cash out, bonuses and wagering.', alternates: { canonical: '/rules' }, openGraph: { url: '/rules', title: 'Betting Rules', description: 'How betting works at BetProStar: stakes and limits, settlement, COMBINED bets, cash out, bonuses and wagering.' } };
 
 /** Rules come from the admin panel, with the current limits filled in. Shown as plain text. */
 export default async function RulesPage() {

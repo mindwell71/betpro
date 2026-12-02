@@ -5,7 +5,7 @@ import { sportEmoji } from '@/lib/sports';
 import { EmptyState } from '@/components/empty-state';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'All sports' };
+export const metadata = { title: 'All Sports – Football, Basketball, Tennis Betting', description: 'Browse every sport at BetProStar: football, basketball, tennis and more, with pre-match and live odds.', alternates: { canonical: '/sports' }, openGraph: { url: '/sports', title: 'All Sports – Football, Basketball, Tennis Betting', description: 'Browse every sport at BetProStar: football, basketball, tennis and more, with pre-match and live odds.' } };
 
 export default async function SportsPage() {
   const sports = await getSports();

@@ -2,8 +2,9 @@ import { redirect } from 'next/navigation';
 import { getPending } from '@/lib/auth';
 import { AuthCard, TextLink } from '@/components/auth-ui';
 import { ResetForm } from './reset-form';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Set a new password' };
+export const metadata = { title: 'Set a new password', robots: PRIVATE_PAGE };
 
 export default async function ResetPage() {
   const pending = await getPending('reset_password');

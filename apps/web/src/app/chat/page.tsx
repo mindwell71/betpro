@@ -1,7 +1,8 @@
 import { ChatRoom } from '@/components/chat/chat-room';
 import { loadRoom } from './load';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Group chat' };
+export const metadata = { title: 'Group chat', robots: PRIVATE_PAGE };
 
 export default async function GroupChatPage() {
   const { room, summary } = await loadRoom('/chat/group');

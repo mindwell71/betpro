@@ -8,8 +8,9 @@ import { AgentCompetitions, type AgentCompetitionView } from '@/components/agent
 import { periodQuery, readPeriod, type AgentProfile, type AgentStats, type CustomersPage, type Metric } from '@/lib/agent';
 import { PeriodPicker } from '@/components/agent/period-picker';
 import { CopyLink } from '@/components/agent/copy-link';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Agent dashboard' };
+export const metadata = { title: 'Agent dashboard', robots: PRIVATE_PAGE };
 
 /** API money values are US cents. */
 const money = (cents: number) => formatUsd(cents);

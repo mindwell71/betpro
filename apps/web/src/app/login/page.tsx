@@ -3,7 +3,7 @@ import { getPhoneCountries, getPlayer } from '@/lib/auth';
 import { AuthCard, TextLink } from '@/components/auth-ui';
 import { LoginForm } from './login-form';
 
-export const metadata = { title: 'Log in' };
+export const metadata = { title: 'Log in', description: 'Log in to your BetProStar account.', alternates: { canonical: '/login' }, openGraph: { url: '/login', title: 'Log in', description: 'Log in to your BetProStar account.' } };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   if (await getPlayer()) redirect('/account');

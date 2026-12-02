@@ -1,7 +1,8 @@
 import { ChatRoom } from '@/components/chat/chat-room';
 import { loadRoom } from '../load';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Support' };
+export const metadata = { title: 'Support', robots: PRIVATE_PAGE };
 
 export default async function SupportChatPage() {
   const { room, summary } = await loadRoom('/chat/support');

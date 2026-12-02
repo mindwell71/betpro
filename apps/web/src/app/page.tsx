@@ -12,6 +12,8 @@ import { AutoRefresh } from '@/components/auto-refresh';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata = { alternates: { canonical: '/' }, openGraph: { url: '/' } };
+
 const EMPTY_TEXT: Record<HomeTab, { title: string; text: string }> = {
   live: { title: 'No live matches right now', text: 'Live events appear here the moment they kick off.' },
   top: { title: 'No top matches yet', text: 'Our featured matches will show here once odds are published.' },
@@ -62,6 +64,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <div className="space-y-4">
       {/* Live tab: scores and odds update every few seconds; elsewhere prices refresh each minute. */}
       <AutoRefresh seconds={tab === 'live' ? 8 : 60} />
+      {/* The page's main heading, for search engines and screen readers. */}
+      <h1 className="sr-only">BetProStar: online sports betting with live odds on football, basketball, tennis and more</h1>
       <SportChips sports={sports.ok ? sports.data : []} />
       <HeroBanner promotions={promos.ok ? promos.data.data.slice(0, 6) : []} signedIn={Boolean(player)} />
 

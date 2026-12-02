@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { formatUsd } from '@betpro/shared';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'Wallet' };
+export const metadata = { title: 'Wallet', robots: PRIVATE_PAGE };
 
 interface Entry { id: number; amountCents: number; balanceAfterCents: number; createdAt: string; kind: string; description: string | null }
 

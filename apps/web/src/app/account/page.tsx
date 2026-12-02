@@ -4,8 +4,9 @@ import { BarChart3, CheckCircle2, ChevronRight, LogOut, Phone, ShieldCheck, User
 import { getPlayer } from '@/lib/auth';
 import { logoutAction } from '../auth/actions';
 import { AppControls } from '@/components/app/app-controls';
+import { PRIVATE_PAGE } from '@/lib/site';
 
-export const metadata = { title: 'My account' };
+export const metadata = { title: 'My account', robots: PRIVATE_PAGE };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const player = await getPlayer();
