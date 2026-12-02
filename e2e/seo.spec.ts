@@ -19,13 +19,30 @@ test('robots.txt opens public pages and closes player areas, the back office and
   expect(txt).toContain(`Sitemap: ${SITE}/sitemap.xml`);
 });
 
-test('the sitemap lists the main pages, sports and upcoming matches', async ({ request }) => {
+test('the sitemap index lists several sitemaps: pages, sports, matches per sport and live', async ({ request }) => {
   const res = await request.get('/sitemap.xml');
-  expect(res.headers()['content-type']).toContain('xml');
-  const xml = await res.text();
-  for (const p of ['/', '/live', '/sports', '/promotions', '/register', '/sports/football']) expect(xml).toContain(`<loc>${SITE}${p}</loc>`);
-  expect(xml).toMatch(/<loc>http:\/\/localhost:3100\/match\/\d+<\/loc>/);
-  expect(xml).not.toContain('/wallet');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toContain('application/xml');
+  const index = await res.text();
+  expect(index).toContain('<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+  for (const n of ['pages', 'sports', 'matches-football', 'matches-basketball', 'live']) expect(index).toContain(`<loc>${SITE}/sitemaps/${n}.xml</loc>`);
+
+  const xml = async (path: string) => {
+    const r = await request.get(path);
+    expect(r.status(), path).toBe(200);
+    expect(r.headers()['content-type']).toContain('application/xml');
+    const body = await r.text();
+    expect(body).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
+    return body;
+  };
+  const pages = await xml('/sitemaps/pages.xml');
+  for (const p of ['/', '/live', '/sports', '/promotions', '/register']) expect(pages).toContain(`<loc>${SITE}${p}</loc>`);
+  expect(pages).not.toContain('/wallet');
+  expect(await xml('/sitemaps/sports.xml')).toContain(`<loc>${SITE}/sports/football</loc>`);
+  expect(await xml('/sitemaps/matches-football.xml')).toMatch(/<loc>http:\/\/localhost:3100\/match\/\d+<\/loc>/);
+  expect(await xml('/sitemaps/live.xml')).toMatch(/<loc>http:\/\/localhost:3100\/match\/\d+<\/loc>/); // the sample live match
+  expect((await request.get('/sitemaps/nope.xml')).status()).toBe(404);
+  expect((await request.get('/sitemaps/matches-curling.xml')).status()).toBe(404);
 });
 
 test('home page: title, description, canonical, sharing image and the site structured data', async ({ page }) => {

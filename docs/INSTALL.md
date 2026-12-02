@@ -109,7 +109,9 @@ match details and a sharing picture). To get listed faster:
    **TXT** record to add at your domain company (Hostinger: **DNS / Nameservers → DNS records → Add record →
    Type TXT, Name @**). Click **Verify** (it can take up to an hour).
 3. In Search Console open **Sitemaps**, enter `https://betprostar.com/sitemap.xml` (your domain) and click
-   **Submit**. Submit only this one address: normal pages are not sitemaps (Google says "appears to be an HTML page").
+   **Submit**. That address is a sitemap index: Google then finds all the others by itself (pages, sports, matches
+   per sport, live). You may also submit them one by one, e.g. `https://betprostar.com/sitemaps/matches-football.xml`.
+   Never submit normal pages as sitemaps (Google says "appears to be an HTML page").
    To push a single page, use **URL inspection** instead.
 
 New matches are added to the sitemap automatically. It takes Google a few days to a few weeks to show a new site.
