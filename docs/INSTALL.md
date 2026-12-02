@@ -4,7 +4,10 @@ No experience needed. You will copy and paste a few lines and answer 2 questions
 It takes about **30 minutes**, most of it waiting.
 
 **You need:**
-- your Contabo VPS (Ubuntu 24.04): its **IP address** and **root password** (in the Contabo email or customer panel);
+- your Contabo VPS with **Ubuntu 24.04** and at least **4 GB of memory** (8 GB recommended): its **IP address** and
+  **root password** (in the Contabo email or customer panel). Nothing else needs setting up at Contabo: the
+  installer adds the firewall, swap memory, Docker and HTTPS. If you chose another system when ordering, use
+  **Reinstall** in the Contabo customer panel and pick Ubuntu 24.04 first;
 - your **domain** (for example `betprostar.com`) and access to the company where you bought it;
 - **Termius** on your phone or computer.
 

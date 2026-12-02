@@ -58,6 +58,20 @@ apt-get update -y
 apt-get upgrade -y
 apt-get install -y ufw fail2ban unattended-upgrades nginx certbot python3-certbot-nginx git curl openssl dnsutils cron
 
+# Building the website needs memory: VPS images (e.g. Contabo) come without swap, so add 4 GB on smaller servers.
+if ! swapon --show | grep -q . ; then
+  mem_mb="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
+  free_gb="$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')"
+  if (( mem_mb < 8000 && free_gb >= 10 )); then
+    echo "Adding 4 GB of swap (this server has ${mem_mb} MB of memory)"
+    fallocate -l 4G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=4096 status=none
+    chmod 600 /swapfile
+    mkswap /swapfile >/dev/null
+    swapon /swapfile
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  fi
+fi
+
 step "2/7  Turning on the firewall (only SSH, HTTP and HTTPS are open)"
 ufw allow OpenSSH >/dev/null
 ufw allow 'Nginx Full' >/dev/null
