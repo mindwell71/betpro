@@ -41,6 +41,7 @@ services:
       DATABASE_URL: postgres://betpro:${POSTGRES_PASSWORD}@db:5432/betpro
       API_PORT: 4000
       CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.production}
+      PUBLIC_SITE_URL: https://${DOMAIN}
       TRUST_PROXY: "true"
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env.production}
       ALLOWED_PHONE_COUNTRIES: ${ALLOWED_PHONE_COUNTRIES:-}

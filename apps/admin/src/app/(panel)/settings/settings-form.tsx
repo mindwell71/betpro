@@ -59,6 +59,28 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         {num('oneLossMinStakeUsd', 'Only for stakes of at least ($)', usd(s.oneLossMinStakeCents), usd(d.oneLossMinStakeCents), { min: 0, step: 0.01 }, '0 = any stake')}
         {num('oneLossMaxRefundUsd', 'Largest refund ($)', usd(s.oneLossMaxRefundCents), usd(d.oneLossMaxRefundCents), { min: 0, step: 0.01 }, '0 = no limit')}
       </fieldset>
+      <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Deposits (Paynow) and withdrawals (EcoCash)</legend>
+        <div className="col-span-full flex flex-wrap gap-5">
+          {(
+            [
+              ['depositEcocash', 'EcoCash deposits', s.depositEcocash],
+              ['depositOnemoney', 'OneMoney deposits', s.depositOnemoney],
+              ['depositInnbucks', 'InnBucks deposits', s.depositInnbucks],
+              ['depositCard', 'Visa / Mastercard deposits', s.depositCard],
+              ['withdrawalsEnabled', 'Withdrawal requests', s.withdrawalsEnabled],
+            ] as const
+          ).map(([name, label, on]) => (
+            <label key={name} className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" name={name} defaultChecked={on} disabled={disabled} className="size-4" /> {label}
+            </label>
+          ))}
+        </div>
+        {num('minDepositUsd', 'Minimum deposit ($)', usd(s.minDepositCents), usd(d.minDepositCents), { min: 0.01, step: 0.01 })}
+        {num('maxDepositUsd', 'Maximum deposit ($)', usd(s.maxDepositCents), usd(d.maxDepositCents), { min: 0.01, step: 0.01 })}
+        {num('minWithdrawalUsd', 'Minimum withdrawal ($)', usd(s.minWithdrawalCents), usd(d.minWithdrawalCents), { min: 0.01, step: 0.01 })}
+        {num('maxWithdrawalUsd', 'Maximum withdrawal ($)', usd(s.maxWithdrawalCents), usd(d.maxWithdrawalCents), { min: 0.01, step: 0.01 })}
+      </fieldset>
       <div className="flex items-end">
         <button disabled={disabled || pending} className="w-full rounded-lg bg-brand-600 py-2 text-sm font-bold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Save settings'}</button>
       </div>

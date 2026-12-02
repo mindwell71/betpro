@@ -16,6 +16,7 @@ import { BettingService } from './betting/betting.service';
 import { SportsSyncService, type SyncJob } from './sports-data/sports-sync.service';
 import { PromotionsService } from './promotions/promotions.service';
 import { CompetitionsService } from './agents/competitions.service';
+import { PaymentsService } from './payments/payments.service';
 import { MaintenanceService } from './sports-data/maintenance.service';
 
 const LOCK_KEY = 728_431_901; // arbitrary constant identifying the BetProStar sync worker
@@ -45,6 +46,7 @@ async function main() {
   const promos = app.get(PromotionsService);
   const comps = app.get(CompetitionsService);
   const maintenance = app.get(MaintenanceService);
+  const paymentsSvc = app.get(PaymentsService);
 
   const reserved = await db.sql.reserve();
   const [row] = await reserved<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
@@ -59,8 +61,10 @@ async function main() {
   // Intervals come from the 75,000-requests/day budget (docs/SPORTS_DATA.md); the budget planner
   // additionally pauses any job that gets ahead of its share before the 02:00 CAT reset.
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
-  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
+    // Deposits waiting for Paynow: credited as soon as Paynow confirms them as paid.
+    { name: 'payments', seconds: 60, firstAfter: 15, timeoutSec: 120, run: () => paymentsSvc.checkPending() },
     { name: 'cleanup', seconds: 900, firstAfter: 150, timeoutSec: 300, run: () => maintenance.run() },
     // Cashback, Big Friday, free-bet expiry, and agent competition levels.
     { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },

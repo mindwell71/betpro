@@ -4,7 +4,7 @@ import { appSecrets, inArray, sql, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 
-export type SecretGroup = 'sports' | 'sms' | 'push';
+export type SecretGroup = 'sports' | 'sms' | 'push' | 'payments';
 
 export interface SecretDef {
   name: string;
@@ -62,6 +62,9 @@ export const SECRETS: SecretDef[] = [
   { name: 'VAPID_SUBJECT', group: 'push', label: 'Contact for push services', secret: false, help: 'mailto:you@yourdomain.com or https://yourdomain.com', pattern: /^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/\S+)$/, patternMessage: 'Use mailto:you@domain.com or https://...' },
   { name: 'VAPID_PUBLIC_KEY', group: 'push', label: 'Public key', secret: false, pattern: /^[A-Za-z0-9_-]{80,100}$/, patternMessage: 'Use the Generate button' },
   { name: 'VAPID_PRIVATE_KEY', group: 'push', label: 'Private key', secret: true, pattern: /^[A-Za-z0-9_-]{40,50}$/, patternMessage: 'Use the Generate button' },
+  { name: 'PAYNOW_INTEGRATION_ID', group: 'payments', label: 'Paynow Integration ID', secret: false, help: 'Paynow → Settings → 3rd Party Integrations (use your USD integration)', pattern: /^\d{3,10}$/, patternMessage: 'The Integration ID is a number, e.g. 12345' },
+  { name: 'PAYNOW_INTEGRATION_KEY', group: 'payments', label: 'Paynow Integration Key', secret: true, help: 'Shown once when you create the integration (sent to your email)', pattern: /^[A-Za-z0-9-]{16,64}$/, patternMessage: 'This does not look like a Paynow integration key' },
+  { name: 'PAYNOW_AUTH_EMAIL', group: 'payments', label: 'Paynow merchant email', secret: false, help: 'The email of your Paynow account (needed for mobile money payments)', pattern: /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/, patternMessage: 'Enter an email address' },
 ];
 const BY_NAME = new Map(SECRETS.map((s) => [s.name, s]));
 const REFRESH_MS = 15_000;

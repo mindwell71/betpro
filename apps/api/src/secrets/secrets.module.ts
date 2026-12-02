@@ -41,6 +41,7 @@ export class AdminIntegrationsController {
       sports: { ready: Boolean(af.current()) },
       sms: { ready: sms.ready ?? sms.name !== 'log', provider: sms.name },
       push: { ready: Boolean(this.secrets.get('VAPID_PUBLIC_KEY') && this.secrets.get('VAPID_PRIVATE_KEY') && this.secrets.get('VAPID_SUBJECT')) },
+      payments: { ready: Boolean(this.secrets.get('PAYNOW_INTEGRATION_ID') && this.secrets.get('PAYNOW_INTEGRATION_KEY') && this.secrets.get('PAYNOW_AUTH_EMAIL')) },
     };
   }
 
@@ -126,6 +127,14 @@ export class AdminIntegrationsController {
     if (!n.pushEnabled) return { ok: false, message: 'Generate the push keys first.' };
     const r = await n.pushToUsers([u.id], { title: 'BetProStar test', body: 'Notifications are working on this device.', url: '/notifications', tag: 'test' });
     return r.sent > 0 ? { ok: true, devices: r.sent } : { ok: false, message: r.failed ? 'The device did not accept the notification.' : 'This player has not turned on notifications on any device yet.' };
+  }
+
+  @Post('test/payments')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async testPayments() {
+    const { PaymentsService } = await import('../payments/payments.service');
+    return this.moduleRef.get(PaymentsService, { strict: false }).testConnection();
   }
 }
 

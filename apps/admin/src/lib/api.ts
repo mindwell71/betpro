@@ -130,6 +130,8 @@ export interface BettingSettings {
   maxSelections: number; houseCommissionBp: number; postponedVoidHours: number; liveBetDelaySeconds: number; liveOddsMaxAgeSeconds: number;
   liveGoalLockSeconds: number; liveCutoffMinute: number; cashoutEnabled: boolean; cashoutMarginBp: number; combinedEnabled: boolean; combinedMarginBp: number;
   oneLossRefundEnabled: boolean; oneLossMinOddsMilli: number; oneLossDivisorMilli: number; oneLossMinStakeCents: number; oneLossMaxRefundCents: number;
+  depositEcocash: boolean; depositOnemoney: boolean; depositInnbucks: boolean; depositCard: boolean; minDepositCents: number; maxDepositCents: number;
+  withdrawalsEnabled: boolean; minWithdrawalCents: number; maxWithdrawalCents: number;
 }
 export interface SettingsResponse {
   betting: BettingSettings;
@@ -162,11 +164,11 @@ export interface ChatReport {
 }
 
 export interface IntegrationKey {
-  name: string; group: 'sports' | 'sms' | 'push'; label: string; secret: boolean; help: string | null;
+  name: string; group: 'sports' | 'sms' | 'push' | 'payments'; label: string; secret: boolean; help: string | null;
   options: { value: string; label: string }[] | null; showWhen: { name: string; values: string[] } | null;
   source: 'panel' | 'env' | 'none'; set: boolean; unreadable: boolean; value: string | null; hint: string | null; updatedAt: string | null;
 }
 export interface IntegrationsResponse {
   keys: IntegrationKey[];
-  status: { sports: { ready: boolean }; sms: { ready: boolean; provider: string }; push: { ready: boolean } };
+  status: { sports: { ready: boolean }; sms: { ready: boolean; provider: string }; push: { ready: boolean }; payments?: { ready: boolean } };
 }

@@ -17,7 +17,7 @@ import { DB } from '../db/db.module';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout';
-export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions';
+export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions' | 'paynow' | 'withdrawals_pending' | 'cash_out';
 
 export class InsufficientFunds extends BadRequestException {
   constructor(public readonly balanceCents: number) {

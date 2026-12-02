@@ -80,7 +80,14 @@ Temporary password:  Kq7…
      test SMS to your own phone. *Players cannot register until this works.*
    - **Push notifications**: type `mailto:` followed by your email (e.g. `mailto:you@example.com`) →
      **Generate keys**.
-4. Open **https://yourdomain.com** and register a player account with your own phone number to check
+   - **Payments: Paynow** (deposits with EcoCash, OneMoney, InnBucks and Visa/Mastercard): log in to
+     paynow.co.zw → **Settings → 3rd Party Integrations** → create a **USD** integration. Paste its
+     **Integration ID**, **Integration Key** and your Paynow account email → **Save** → **Test connection**.
+     Deposits are added to a player's balance only after Paynow confirms them as paid.
+4. Open **Payments** in the admin menu whenever players ask to withdraw: send the money to their EcoCash
+   number, then tap **Approve** (or **Reject** with a reason: the money goes back to their balance).
+   Players are told withdrawals take 2 to 5 minutes, so check this page often.
+5. Open **https://yourdomain.com** and register a player account with your own phone number to check
    that everything works.
 
 🎉 **Done. BetProStar is live.**

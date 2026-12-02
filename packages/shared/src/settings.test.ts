@@ -6,6 +6,8 @@ const S: BettingSettings = {
   maxSelections: 30, houseCommissionBp: 4000, postponedVoidHours: 2, liveBetDelaySeconds: 5, liveOddsMaxAgeSeconds: 20,
   liveGoalLockSeconds: 60, liveCutoffMinute: 85, cashoutEnabled: true, cashoutMarginBp: 1000, combinedEnabled: true, combinedMarginBp: 500,
   oneLossRefundEnabled: true, oneLossMinOddsMilli: 25_000, oneLossDivisorMilli: 25_000, oneLossMinStakeCents: 100, oneLossMaxRefundCents: 0,
+  depositEcocash: true, depositOnemoney: true, depositInnbucks: true, depositCard: true, minDepositCents: 100, maxDepositCents: 100_000,
+  withdrawalsEnabled: true, minWithdrawalCents: 100, maxWithdrawalCents: 50_000,
 };
 
 describe('betting settings', () => {

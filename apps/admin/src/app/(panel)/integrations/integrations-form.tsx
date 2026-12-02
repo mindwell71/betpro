@@ -11,6 +11,11 @@ const GROUPS: { id: IntegrationKey['group']; title: string; intro: string }[] = 
   { id: 'sports', title: 'Sports data: API-Football', intro: 'Matches, odds, live scores and results. Without a key no matches are imported (tickets still settle).' },
   { id: 'sms', title: 'SMS: sign-up and password codes', intro: 'Players get a 6-digit code by SMS when they register or reset their password.' },
   { id: 'push', title: 'Push notifications', intro: 'Lets players get notifications on their phone or computer (wins, messages, your announcements).' },
+  {
+    id: 'payments',
+    title: 'Payments: Paynow',
+    intro: 'Deposits with EcoCash, OneMoney, InnBucks and Visa/Mastercard. In Paynow: Settings → 3rd Party Integrations → create a USD integration, then paste its ID and key here. Deposits are added to the balance only after Paynow confirms them as paid.',
+  },
 ];
 
 function Status({ ok, label }: { ok: boolean; label: string }) {
@@ -73,7 +78,7 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
   };
 
   const statusFor = (g: IntegrationKey['group']) =>
-    g === 'sports' ? data.status.sports.ready : g === 'sms' ? data.status.sms.ready : data.status.push.ready;
+    g === 'sports' ? data.status.sports.ready : g === 'sms' ? data.status.sms.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : data.status.push.ready;
 
   return (
     <div className="space-y-4">
@@ -141,14 +146,14 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
                   Save
                 </button>
               )}
-              {g.id !== 'sports' && (
+              {g.id !== 'sports' && g.id !== 'payments' && (
                 <label className="text-xs font-semibold text-muted">
                   {g.id === 'sms' ? 'Send a test SMS to' : 'Send a test notification to player'}
                   <input value={phone[g.id] ?? ''} onChange={(e) => setPhone((p) => ({ ...p, [g.id]: e.target.value }))} placeholder="+263 77 123 4567" className="mt-1 block w-48 rounded-lg border border-line px-2 py-1.5 text-sm" />
                 </label>
               )}
-              <button type="button" disabled={pending || (g.id !== 'sports' && !phone[g.id])} onClick={() => test(g.id)} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-surface disabled:opacity-50">
-                {g.id === 'sports' ? 'Test connection' : 'Send test'}
+              <button type="button" disabled={pending || (g.id !== 'sports' && g.id !== 'payments' && !phone[g.id])} onClick={() => test(g.id)} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-surface disabled:opacity-50">
+                {g.id === 'sports' || g.id === 'payments' ? 'Test connection' : 'Send test'}
               </button>
             </div>
             <div className="mt-2"><Message r={results[g.id] ?? null} /></div>

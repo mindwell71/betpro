@@ -385,8 +385,11 @@ export const agentCommissions = pgTable(
  * house: the operator's book (receives stakes, pays winnings) — may go negative.
  * cash_in: where staff-recorded deposits come from (and future payment-provider deposits).
  * adjustments: corrections made by staff.
+ * paynow: where deposits paid through Paynow come from.
+ * withdrawals_pending: money held for withdrawal requests waiting for staff approval.
+ * cash_out: money paid out to players (approved withdrawals).
  */
-export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions']);
+export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions', 'paynow', 'withdrawals_pending', 'cash_out']);
 
 export const walletAccounts = pgTable(
   'wallet_accounts',
@@ -820,3 +823,77 @@ export const appSecrets = pgTable('app_secrets', {
   updatedByAdminId: integer('updated_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ---------------- payments: Paynow deposits and withdrawal requests ---------------- */
+
+export const paymentMethod = pgEnum('payment_method', ['ecocash', 'onemoney', 'innbucks', 'card']);
+export const paymentStatus = pgEnum('payment_status', ['pending', 'paid', 'failed', 'cancelled', 'expired']);
+
+/** A deposit through Paynow. Money is credited only once Paynow confirms it as paid (see PaymentsService). */
+export const payments = pgTable(
+  'payments',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    method: paymentMethod('method').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** Mobile money number (E.164) for EcoCash / OneMoney / InnBucks. */
+    phone: varchar('phone', { length: 20 }),
+    status: paymentStatus('status').notNull().default('pending'),
+    /** Our reference sent to Paynow (e.g. BPSD42). */
+    reference: varchar('reference', { length: 40 }).notNull(),
+    paynowReference: varchar('paynow_reference', { length: 40 }),
+    pollUrl: varchar('poll_url', { length: 500 }),
+    /** Card (web) payments: the Paynow page the player is sent to. */
+    redirectUrl: varchar('redirect_url', { length: 500 }),
+    instructions: varchar('instructions', { length: 500 }),
+    /** InnBucks: the code the player enters in the InnBucks app. */
+    authCode: varchar('auth_code', { length: 40 }),
+    authExpires: varchar('auth_expires', { length: 40 }),
+    /** Last status text from Paynow (e.g. Sent, Paid, Cancelled). */
+    providerStatus: varchar('provider_status', { length: 40 }),
+    error: varchar('error', { length: 300 }),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('payments_reference_uq').on(t.reference),
+    index('payments_user_idx').on(t.userId, t.createdAt),
+    index('payments_status_idx').on(t.status),
+    check('payments_amount_pos', sql`${t.amountCents} > 0`),
+  ],
+);
+
+export const withdrawalStatus = pgEnum('withdrawal_status', ['pending', 'paid', 'rejected']);
+
+/** A player's request to be paid out to EcoCash. The money is held when requested; staff approve (after sending it) or reject (money returned). */
+export const withdrawals = pgTable(
+  'withdrawals',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    fullName: varchar('full_name', { length: 100 }).notNull(),
+    /** EcoCash number (E.164). */
+    ecocashNumber: varchar('ecocash_number', { length: 20 }).notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    status: withdrawalStatus('status').notNull().default('pending'),
+    /** Random id from the form so a double tap never creates two requests. */
+    clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    /** EcoCash transaction reference when paid, or the reason when rejected. */
+    adminNote: varchar('admin_note', { length: 200 }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('withdrawals_client_request_uq').on(t.userId, t.clientRequestId),
+    index('withdrawals_status_idx').on(t.status, t.createdAt),
+    index('withdrawals_user_idx').on(t.userId, t.createdAt),
+    check('withdrawals_amount_pos', sql`${t.amountCents} > 0`),
+  ],
+);

@@ -16,6 +16,7 @@ import { SecretsModule } from './secrets/secrets.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { SmsModule } from './sms/sms.module';
+import { PaymentsModule } from './payments/payments.module';
 
 @Module({})
 export class AppModule {
@@ -40,6 +41,7 @@ export class AppModule {
         PromotionsModule,
         AnalyticsModule,
         ChatModule,
+        PaymentsModule,
       ],
       controllers: [HealthController],
     };

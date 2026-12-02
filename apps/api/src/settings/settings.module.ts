@@ -65,6 +65,15 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       oneLossDivisorMilli: 25_000,
       oneLossMinStakeCents: 100,
       oneLossMaxRefundCents: 0,
+      depositEcocash: true,
+      depositOnemoney: true,
+      depositInnbucks: true,
+      depositCard: true,
+      minDepositCents: 100,
+      maxDepositCents: 100_000,
+      withdrawalsEnabled: true,
+      minWithdrawalCents: 100,
+      maxWithdrawalCents: 50_000,
     };
   }
 
@@ -163,6 +172,15 @@ const bettingPatch = z
     oneLossDivisor: z.number().min(1).max(10_000).multipleOf(0.001),
     oneLossMinStakeUsd: z.number().min(0).max(100_000).multipleOf(0.01),
     oneLossMaxRefundUsd: z.number().min(0).max(1_000_000).multipleOf(0.01),
+    depositEcocash: z.boolean(),
+    depositOnemoney: z.boolean(),
+    depositInnbucks: z.boolean(),
+    depositCard: z.boolean(),
+    minDepositUsd: usd,
+    maxDepositUsd: usd,
+    withdrawalsEnabled: z.boolean(),
+    minWithdrawalUsd: usd,
+    maxWithdrawalUsd: usd,
     reset: z.array(z.enum(BETTING_SETTING_KEYS)).max(BETTING_SETTING_KEYS.length),
   })
   .partial()
@@ -210,6 +228,11 @@ export class AdminSettingsController {
     if (v.oneLossDivisor !== undefined) changes.oneLossDivisorMilli = Math.round(v.oneLossDivisor * 1000);
     if (v.oneLossMinStakeUsd !== undefined) changes.oneLossMinStakeCents = cents(v.oneLossMinStakeUsd);
     if (v.oneLossMaxRefundUsd !== undefined) changes.oneLossMaxRefundCents = cents(v.oneLossMaxRefundUsd);
+    for (const k of ['depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'withdrawalsEnabled'] as const) if (v[k] !== undefined) changes[k] = v[k];
+    if (v.minDepositUsd !== undefined) changes.minDepositCents = cents(v.minDepositUsd);
+    if (v.maxDepositUsd !== undefined) changes.maxDepositCents = cents(v.maxDepositUsd);
+    if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
+    if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
     if (v.reset?.length) await this.settings.resetBetting(v.reset);
     const after = await this.settings.updateBetting(changes, admin.id);
     const diff = Object.fromEntries(

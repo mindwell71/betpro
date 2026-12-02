@@ -1,0 +1,152 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers, users } from '@betpro/db';
+import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
+import { withDb } from './db';
+
+const ADMIN = 'http://localhost:3101';
+const API = 'http://localhost:4100/api';
+const PHONE = '+263771239980';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Covered on desktop');
+
+test.beforeAll(async ({ request }, info) => {
+  if (info.project.name !== 'desktop') return;
+  let id = 0;
+  await withDb(async (h) => {
+    await h.sql`delete from withdrawals`;
+    await h.sql`delete from payments`;
+    await h.sql`delete from app_secrets where name like 'PAYNOW_%'`;
+    await h.sql`delete from admin_users where email = 'pay@betpro.test'`;
+    await h.db.insert(adminUsers).values({ email: 'pay@betpro.test', passwordHash: await hashPassword('pay-pass-12345'), role: 'owner' });
+    const [u] = await h.db
+      .insert(users)
+      .values({ phone: PHONE, countryCode: 'ZW', fullName: 'Tendai Moyo', passwordHash: await hashPassword('paypass123', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() })
+      .onConflictDoUpdate({ target: users.phone, set: { status: 'active' } })
+      .returning();
+    id = u!.id;
+  });
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'pay@betpro.test', password: 'pay-pass-12345' } })).json()).token;
+  // Deposits and withdrawals switched on (other test runs may have switched them off).
+  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { reset: ['depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents'] } });
+  // Remove Paynow keys left from an earlier run (through the API so its key cache updates at once).
+  await request.put(`${API}/admin/integrations`, { headers: { authorization: `Bearer ${token}` }, data: { values: { PAYNOW_INTEGRATION_ID: null, PAYNOW_INTEGRATION_KEY: null, PAYNOW_AUTH_EMAIL: null } } });
+  await request.post(`${API}/admin/players/${id}/wallet`, { headers: { authorization: `Bearer ${token}` }, data: { type: 'deposit', amountUsd: 20, note: 'cash', requestId: `pay-${Date.now()}` } });
+});
+
+async function adminLogin(page: Page) {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('pay@betpro.test');
+  await page.getByLabel('Password').fill('pay-pass-12345');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+async function playerLogin(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill('0771239980');
+  await page.getByLabel('Password', { exact: true }).fill('paypass123');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
+}
+
+test('without Paynow keys the deposit screen says online deposits are not available', async ({ page }) => {
+  await playerLogin(page);
+  await page.goto('/deposit');
+  await expect(page.getByRole('heading', { name: 'Deposit funds' })).toBeVisible();
+  await expect(page.getByText('Online deposits are not available right now')).toBeVisible();
+});
+
+test('the owner enters the Paynow details in the admin panel', async ({ page }) => {
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/integrations`);
+  const box = page.getByRole('region', { name: 'Payments: Paynow' });
+  await expect(box).toContainText('Not set up');
+  await box.getByLabel('Paynow Integration ID').fill('12345');
+  await box.getByLabel('Paynow Integration Key').fill('3e9fed89-60e1-4ce5-ab6e-6b1eb2d4f977');
+  await box.getByLabel('Paynow merchant email').fill('merchant@betpro.test');
+  await box.getByRole('button', { name: 'Save' }).click();
+  await expect(box).toContainText('Working');
+  await expect(box.getByLabel('Paynow Integration Key')).toHaveValue(''); // never shown again
+});
+
+test('deposit sheet: pick a method and amount, then review with the mobile money number', async ({ page }) => {
+  await playerLogin(page);
+  await page.getByRole('link', { name: 'Deposit' }).first().click();
+  await expect(page).toHaveURL(/\/deposit/);
+  const methods = page.getByRole('radiogroup', { name: 'Payment method' });
+  await expect(methods.getByRole('radio')).toHaveText([/EcoCash.*Instant/, /OneMoney.*Instant/, /InnBucks.*Instant/, /Visa \/ Mastercard.*1–2 min/]);
+  await expect(methods.getByRole('radio', { name: /EcoCash/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByLabel('Enter amount (USD)')).toHaveValue('50');
+  await page.getByRole('button', { name: '$25', exact: true }).click();
+  await expect(page.getByLabel('Enter amount (USD)')).toHaveValue('25');
+  await page.getByLabel('Enter amount (USD)').fill('0.5');
+  await expect(page.getByText('Minimum $1.00')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review deposit' })).toBeDisabled();
+  await page.getByRole('button', { name: '$25', exact: true }).click();
+
+  await methods.getByRole('radio', { name: /OneMoney/ }).click();
+  await page.getByRole('button', { name: 'Review deposit' }).click();
+  await expect(page.getByText('Deposit with OneMoney')).toBeVisible();
+  const number = page.getByLabel('OneMoney number');
+  await expect(number).toHaveValue(''); // the player's own number is EcoCash, not OneMoney
+  await number.fill('0771234567');
+  await expect(page.getByText('Enter a valid OneMoney number')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay $25.00' })).toBeDisabled();
+  await number.fill('071 234 5678');
+  await expect(page.getByRole('button', { name: 'Pay $25.00' })).toBeEnabled();
+
+  // EcoCash pre-fills the player's own number.
+  await page.getByRole('button', { name: 'Change' }).click();
+  await methods.getByRole('radio', { name: /EcoCash/ }).click();
+  await page.getByRole('button', { name: 'Review deposit' }).click();
+  await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
+});
+
+test('withdraw: full name, EcoCash number and amount; waits for approval; staff approve or reject', async ({ page, browser }) => {
+  await playerLogin(page);
+  await page.goto('/deposit');
+  await page.getByRole('tab', { name: 'Withdraw' }).click();
+  await expect(page.getByRole('heading', { name: 'Withdraw funds' })).toBeVisible();
+  await expect(page.getByLabel('Full name')).toHaveValue('Tendai Moyo');
+  await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
+  await page.getByLabel('Amount (USD)').fill('25');
+  await expect(page.getByText('This is more than your balance')).toBeVisible();
+  await page.getByLabel('Amount (USD)').fill('7.50');
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toContainText('Withdrawals take 2 to 5 minutes once approved.');
+  await expect(page.getByRole('link', { name: 'Balance $12.50' })).toBeVisible(); // held until staff decide
+  await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('Waiting for approval');
+
+  const admin = await browser.newPage();
+  await adminLogin(admin);
+  await admin.goto(`${ADMIN}/payments`);
+  await expect(admin.getByText('1 waiting for approval, $7.50 in total')).toBeVisible();
+  const row = admin.getByRole('row', { name: /Tendai Moyo/ });
+  await expect(row).toContainText('0771239980');
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await row.getByLabel(/EcoCash reference/).fill('MP241202.1530.A12345');
+  await row.getByRole('button', { name: 'I have sent it' }).click();
+  await expect(admin.getByText('0 waiting for approval')).toBeVisible();
+
+  await page.goto('/deposit?tab=withdraw');
+  await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('Sent to EcoCash');
+
+  // A second request, rejected: the money comes back.
+  await page.getByLabel('Amount (USD)').fill('5');
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expect(page.getByRole('link', { name: 'Balance $7.50' })).toBeVisible();
+  await admin.goto(`${ADMIN}/payments`);
+  const row2 = admin.getByRole('row', { name: /Tendai Moyo/ });
+  await row2.getByRole('button', { name: 'Reject' }).click();
+  await row2.getByLabel(/Reason for rejecting/).fill('Name does not match EcoCash');
+  await row2.getByRole('button', { name: 'Reject & return money' }).click();
+  await expect(admin.getByText('0 waiting for approval')).toBeVisible();
+  await page.goto('/deposit?tab=withdraw');
+  await expect(page.getByRole('link', { name: 'Balance $12.50' })).toBeVisible();
+  const mine = page.getByRole('region', { name: 'My withdrawals' });
+  await expect(mine).toContainText('Not approved');
+  await expect(mine).toContainText('Name does not match EcoCash');
+
+  await admin.goto(`${ADMIN}/payments?view=deposits`);
+  await expect(admin.getByText('No deposits here.')).toBeVisible();
+});

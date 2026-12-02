@@ -37,6 +37,7 @@ export default defineConfig({
         AUTH_SECRET: E2E_AUTH_SECRET,
         ALLOWED_PHONE_COUNTRIES: '',
         DEFAULT_PHONE_COUNTRY: 'ZW',
+        PUBLIC_SITE_URL: `http://localhost:${WEB_PORT}`,
       },
       reuseExistingServer: false,
     },

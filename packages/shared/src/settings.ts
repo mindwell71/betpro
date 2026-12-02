@@ -35,9 +35,22 @@ export const bettingSettingsSchema = z
     oneLossMinStakeCents: z.number().int().min(0).max(10_000_000),
     /** Largest single refund (0 = no limit). */
     oneLossMaxRefundCents: z.number().int().min(0).max(100_000_000),
+    /** Paynow deposit methods offered to players. */
+    depositEcocash: z.boolean(),
+    depositOnemoney: z.boolean(),
+    depositInnbucks: z.boolean(),
+    depositCard: z.boolean(),
+    minDepositCents: z.number().int().min(1).max(10_000_000),
+    maxDepositCents: z.number().int().min(1).max(100_000_000),
+    /** EcoCash withdrawal requests. */
+    withdrawalsEnabled: z.boolean(),
+    minWithdrawalCents: z.number().int().min(1).max(10_000_000),
+    maxWithdrawalCents: z.number().int().min(1).max(100_000_000),
   })
   .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
-  .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] });
+  .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] })
+  .refine((s) => s.minDepositCents <= s.maxDepositCents, { message: 'The minimum deposit must not be above the maximum', path: ['minDepositCents'] })
+  .refine((s) => s.minWithdrawalCents <= s.maxWithdrawalCents, { message: 'The minimum withdrawal must not be above the maximum', path: ['minWithdrawalCents'] });
 
 export type BettingSettings = z.infer<typeof bettingSettingsSchema>;
 export const BETTING_SETTING_KEYS = [
@@ -62,6 +75,15 @@ export const BETTING_SETTING_KEYS = [
   'oneLossDivisorMilli',
   'oneLossMinStakeCents',
   'oneLossMaxRefundCents',
+  'depositEcocash',
+  'depositOnemoney',
+  'depositInnbucks',
+  'depositCard',
+  'minDepositCents',
+  'maxDepositCents',
+  'withdrawalsEnabled',
+  'minWithdrawalCents',
+  'maxWithdrawalCents',
 ] as const satisfies readonly (keyof BettingSettings)[];
 
 export const RULES_MAX_LENGTH = 20_000;

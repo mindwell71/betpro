@@ -1,0 +1,68 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { apiCall, getToken } from '@/lib/auth';
+import type { PaymentMethod } from '@betpro/shared';
+
+export interface DepositView {
+  id: number;
+  method: PaymentMethod;
+  amountCents: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'expired';
+  reference: string;
+  redirectUrl: string | null;
+  instructions: string | null;
+  authCode: string | null;
+  authExpires: string | null;
+  error: string | null;
+}
+export interface WithdrawalView {
+  id: number;
+  fullName: string;
+  ecocashNumber: string;
+  amountCents: number;
+  status: 'pending' | 'paid' | 'rejected';
+  note: string | null;
+  createdAt: string;
+}
+
+type Result<T> = { ok: true; data: T } | { ok: false; message: string; needsLogin?: boolean };
+const fail = (r: { status: number; message: string }) => ({ ok: false as const, message: r.status === 401 ? 'Your session has ended. Please log in again.' : r.message, needsLogin: r.status === 401 });
+
+export async function startDepositAction(input: { method: PaymentMethod; amountUsd: number; phone?: string }): Promise<Result<DepositView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in to deposit.', needsLogin: true };
+  const r = await apiCall<DepositView>('/payments/deposits', {
+    method: 'POST',
+    token,
+    body: { method: input.method, amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, ...(input.phone ? { phone: String(input.phone).slice(0, 40) } : {}) },
+  });
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}
+
+export async function depositStatusAction(id: number): Promise<Result<DepositView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in again.', needsLogin: true };
+  const r = await apiCall<DepositView>(`/payments/deposits/${Math.trunc(id)}`, { token });
+  if (r.ok && r.data.status === 'paid') revalidatePath('/', 'layout'); // new balance in the header
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}
+
+export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string }): Promise<Result<WithdrawalView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in to withdraw.', needsLogin: true };
+  const r = await apiCall<WithdrawalView>('/payments/withdrawals', {
+    method: 'POST',
+    token,
+    body: { fullName: String(input.fullName).slice(0, 100), ecocash: String(input.ecocash).slice(0, 40), amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, clientRequestId: String(input.clientRequestId).slice(0, 64) },
+  });
+  if (r.ok) revalidatePath('/', 'layout');
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}
+
+export async function myWithdrawalsAction(): Promise<WithdrawalView[]> {
+  const token = await getToken();
+  if (!token) return [];
+  const r = await apiCall<WithdrawalView[]>('/payments/withdrawals', { token });
+  return r.ok ? r.data : [];
+}

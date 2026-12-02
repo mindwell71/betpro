@@ -333,6 +333,15 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     oneLossDivisor: Math.round(num('oneLossDivisor') * 1000) / 1000,
     oneLossMinStakeUsd: Math.round(num('oneLossMinStakeUsd') * 100) / 100,
     oneLossMaxRefundUsd: Math.round(num('oneLossMaxRefundUsd') * 100) / 100,
+    depositEcocash: form.get('depositEcocash') === 'on',
+    depositOnemoney: form.get('depositOnemoney') === 'on',
+    depositInnbucks: form.get('depositInnbucks') === 'on',
+    depositCard: form.get('depositCard') === 'on',
+    minDepositUsd: Math.round(num('minDepositUsd') * 100) / 100,
+    maxDepositUsd: Math.round(num('maxDepositUsd') * 100) / 100,
+    withdrawalsEnabled: form.get('withdrawalsEnabled') === 'on',
+    minWithdrawalUsd: Math.round(num('minWithdrawalUsd') * 100) / 100,
+    maxWithdrawalUsd: Math.round(num('maxWithdrawalUsd') * 100) / 100,
   };
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body });
@@ -345,7 +354,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'houseCommissionBp', 'postponedVoidHours', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {
@@ -457,10 +466,11 @@ export async function generatePushKeysAction(subject: string, replace: boolean):
 
 export type TestResult = { ok: boolean; message: string };
 
-export async function testIntegrationAction(kind: 'sports' | 'sms' | 'push', phone?: string): Promise<TestResult> {
-  if (!['sports', 'sms', 'push'].includes(kind)) return { ok: false, message: 'Unknown test' };
+export async function testIntegrationAction(kind: 'sports' | 'sms' | 'push' | 'payments', phone?: string): Promise<TestResult> {
+  if (!['sports', 'sms', 'push', 'payments'].includes(kind)) return { ok: false, message: 'Unknown test' };
   try {
-    const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind === 'sports' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
+    const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind === 'sports' || kind === 'payments' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
+    if (kind === 'payments') return { ok: Boolean(r.ok), message: String(r.message ?? (r.ok ? 'Paynow accepted your keys.' : 'The test failed')) };
     if (!r.ok) return { ok: false, message: String(r.message ?? 'The test failed') };
     if (kind === 'sports') {
       const used = typeof r.requestsToday === 'number' ? `${Number(r.requestsToday).toLocaleString('en-US')} of ${Number(r.dailyLimit ?? 0).toLocaleString('en-US')} requests used today` : '';
@@ -471,5 +481,32 @@ export async function testIntegrationAction(kind: 'sports' | 'sms' | 'push', pho
   } catch (err) {
     unstable_rethrow(err);
     return { ok: false, message: errorMessage(err, 'The test failed') };
+  }
+}
+
+/* ---------------- payments ---------------- */
+
+export async function decideWithdrawalAction(withdrawalId: number, decision: 'approve' | 'reject', _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  if (decision !== 'approve' && decision !== 'reject') return { error: 'Unknown action' };
+  const note = String(form.get('note') ?? '').trim().slice(0, 200);
+  if (decision === 'reject' && note.length < 3) return { error: 'Say why it is not approved (the player sees this)' };
+  try {
+    await apiRequest(`/payments/withdrawals/${id(withdrawalId)}/${decision}`, { method: 'POST', body: note ? { note } : {} });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the decision') };
+  }
+  revalidatePath('/payments');
+  return { ok: decision === 'approve' ? 'Marked as sent.' : 'Rejected: the money is back in the player’s balance.' };
+}
+
+export async function checkDepositAction(depositId: number): Promise<SimpleState> {
+  try {
+    const r = await apiRequest<{ status: string | null }>(`/payments/deposits/${id(depositId)}/check`, { method: 'POST', body: {} });
+    revalidatePath('/payments');
+    return { ok: `Paynow status checked: ${r.status ?? 'unknown'}` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not check with Paynow') };
   }
 }

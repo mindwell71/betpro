@@ -1,15 +1,29 @@
 import { redirect } from 'next/navigation';
-import { getPlayer } from '@/lib/auth';
-import { InfoPage } from '@/components/info-page';
+import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { CashierSheet, type CashierOptions } from './cashier';
+import type { WithdrawalView } from './actions';
 
 export const metadata = { title: 'Deposit' };
 
-export default async function DepositPage() {
-  if (!(await getPlayer())) redirect('/login?next=/deposit');
+export default async function DepositPage({ searchParams }: { searchParams: Promise<{ tab?: string; payment?: string }> }) {
+  const player = await getPlayer();
+  if (!player) redirect('/login?next=/deposit');
+  const token = await getToken();
+  const sp = await searchParams;
+  const [options, wallet, withdrawals] = await Promise.all([
+    apiCall<CashierOptions>('/payments/options'),
+    apiCall<{ balanceCents: number }>('/wallet', { token }),
+    apiCall<WithdrawalView[]>('/payments/withdrawals', { token }),
+  ]);
   return (
-    <InfoPage icon="💳" title="Online deposits are coming soon" cta={{ href: '/wallet', label: 'View my wallet' }}>
-      <p>Mobile money and card deposits will be available here once payments are connected.</p>
-      <p>Until then, deposits are recorded for you by BetProStar staff.</p>
-    </InfoPage>
+    <CashierSheet
+      options={options.ok ? options.data : null}
+      balanceCents={wallet.ok ? wallet.data.balanceCents : 0}
+      phone={player.phone}
+      fullName={player.fullName}
+      initialTab={sp.tab === 'withdraw' ? 'withdraw' : 'deposit'}
+      returnedPayment={sp.payment && /^\d{1,9}$/.test(sp.payment) ? Number(sp.payment) : null}
+      withdrawals={withdrawals.ok ? withdrawals.data : []}
+    />
   );
 }
