@@ -4,7 +4,7 @@ import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
 import { withDb } from './db';
 
-const ADMIN = 'http://localhost:3101';
+const ADMIN = 'http://localhost:3101/admin';
 const A = { phone: '+263771239801', local: '0771239801', name: 'Tendai Moyo' };
 const B = { phone: '+263771239802', local: '0771239802', name: 'Rudo Banda' };
 const PICTURE = readFileSync('apps/web/public/icons/icon-512.png');

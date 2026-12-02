@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import { broadcastAction, type SimpleState } from '../../actions';
 import { FormMessages, inputCls } from '@/components/form-bits';
+import { BASE_PATH } from '@/lib/base-path';
 
 export function BroadcastForm({ disabled, pushEnabled }: { disabled: boolean; pushEnabled: boolean }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(broadcastAction, {});
@@ -31,7 +32,7 @@ export function BroadcastForm({ disabled, pushEnabled }: { disabled: boolean; pu
       <div aria-label="Preview" className="self-start rounded-2xl bg-navy-900 p-3 text-white">
         <p className="mb-2 text-[11px] uppercase tracking-wide text-white/50">Preview</p>
         <div className="flex gap-2.5 rounded-xl bg-white/10 p-2.5">
-          <img src="/icon.svg" alt="" className="size-8 rounded-md bg-white p-0.5" />
+          <img src={`${BASE_PATH}/icon.svg`} alt="" className="size-8 rounded-md bg-white p-0.5" />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold">{title || 'Title'}</p>
             <p className="line-clamp-3 text-xs text-white/80">{body || 'Your message to players'}</p>

@@ -55,7 +55,7 @@ export default defineConfig({
     },
     {
       command: `pnpm --filter @betpro/admin exec next start -p ${ADMIN_PORT}`,
-      url: `http://localhost:${ADMIN_PORT}/login`,
+      url: `http://localhost:${ADMIN_PORT}/admin/login`,
       env: { NODE_ENV: 'production', API_INTERNAL_URL: `http://localhost:${API_PORT}` },
       reuseExistingServer: false,
     },

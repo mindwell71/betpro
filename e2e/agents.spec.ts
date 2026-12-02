@@ -5,7 +5,7 @@ import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
 import { E2E_AUTH_SECRET } from '../playwright.config';
 import { withDb } from './db';
 
-const ADMIN = 'http://localhost:3101';
+const ADMIN = 'http://localhost:3101/admin';
 const AGENT_PHONE = '+263771234500';
 const AGENT_LOCAL = '0771234500';
 const CUSTOMER_LOCAL = '0771234501';

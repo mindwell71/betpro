@@ -135,7 +135,7 @@ test('forgot password: SMS reset code, new password, signed in', async ({ page }
 
 test('admin can find and suspend a player, who then cannot log in', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Back-office flows are covered on desktop');
-  const ADMIN = 'http://localhost:3101';
+  const ADMIN = 'http://localhost:3101/admin';
   await withDb(async (h) => {
     await h.sql`delete from admin_users where email = 'players@betpro.test'`;
     await h.db.insert(adminUsers).values({ email: 'players@betpro.test', passwordHash: await hashPassword('players-pass-123'), role: 'admin' });

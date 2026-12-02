@@ -105,27 +105,9 @@ fi
 
 # ------------------------------------------------------------------ 5. nginx + https
 step "6/7  Connecting your domain and turning on HTTPS"
-NGINX_SITE=/etc/nginx/sites-available/betpro
-if [[ ! -f "$NGINX_SITE" ]] || grep -q 'betpro.example.com' "$NGINX_SITE"; then
-  sed "s/betpro.example.com/$DOMAIN/g" "$APP_DIR/infra/nginx/betpro.conf" > "$NGINX_SITE"
-fi
-ln -sf "$NGINX_SITE" /etc/nginx/sites-enabled/betpro
-rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl reload nginx
-
 SERVER_IP="$(curl -4 -fsS https://api.ipify.org || true)"
 https_ok=yes
-for host in "$DOMAIN" "www.$DOMAIN" "admin.$DOMAIN"; do
-  ip="$(dig +short A "$host" | tail -n1)"
-  if [[ -z "$ip" || "$ip" != "$SERVER_IP" ]]; then
-    yellow "  $host does not point to this server yet (it points to: ${ip:-nothing}, this server is $SERVER_IP)."
-    https_ok=no
-  fi
-done
-if [[ "$https_ok" == yes ]]; then
-  certbot --nginx --non-interactive --agree-tos --redirect -m "$EMAIL" -d "$DOMAIN" -d "www.$DOMAIN" -d "admin.$DOMAIN" || https_ok=no
-fi
+bash "$APP_DIR/scripts/setup-nginx.sh" "$DOMAIN" "$EMAIL" || https_ok=no
 
 # ------------------------------------------------------------------ 6. owner account + backups
 step "7/7  Creating your owner account and daily backups"
@@ -149,10 +131,10 @@ chmod 644 /etc/cron.d/betprostar-backup
 green "BetProStar is installed!"
 if [[ "$https_ok" == yes ]]; then
   echo "  Website:      https://$DOMAIN"
-  echo "  Admin panel:  https://admin.$DOMAIN"
+  echo "  Admin panel:  https://$DOMAIN/admin"
 else
   yellow "  HTTPS is not on yet because your domain does not point to this server."
-  yellow "  At your domain company, add A records for $DOMAIN, www.$DOMAIN and admin.$DOMAIN -> $SERVER_IP"
+  yellow "  At your domain company, add A records for $DOMAIN and www.$DOMAIN -> $SERVER_IP"
   yellow "  Wait 10-60 minutes, then run this script again:   sudo bash scripts/install.sh"
 fi
 if [[ -n "$ADMIN_OUTPUT" ]]; then

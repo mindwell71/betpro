@@ -23,6 +23,14 @@ echo "==> Rebuilding and restarting (a few minutes; the site stays up until the 
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
 docker image prune -f >/dev/null
 
+# Web server settings from a newer version (e.g. the back office moved to /admin).
+DOMAIN="$(grep -E '^DOMAIN=' .env.production | cut -d= -f2- || true)"
+INSTALL_EMAIL="$(grep -E '^INSTALL_EMAIL=' .env.production | cut -d= -f2- || true)"
+if [[ -n "$DOMAIN" && -n "$INSTALL_EMAIL" && -f /etc/nginx/sites-available/betpro ]] && ! grep -q 'betprostar-nginx v2' /etc/nginx/sites-available/betpro; then
+  echo "==> Updating the web server settings (admin panel is now at https://$DOMAIN/admin)"
+  bash scripts/setup-nginx.sh "$DOMAIN" "$INSTALL_EMAIL" || echo "   HTTPS needs attention: run   sudo bash scripts/install.sh"
+fi
+
 echo -n "==> Checking"
 for _ in $(seq 1 60); do
   if curl -fsS http://127.0.0.1:4000/api/health >/dev/null 2>&1; then echo " BetProStar is up to date and running."; exit 0; fi

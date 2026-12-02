@@ -12,11 +12,12 @@ export async function setSession(token: string, expiresAt: Date) {
     httpOnly: true,
     secure: process.env.ADMIN_COOKIE_SECURE !== 'false',
     sameSite: 'strict',
-    path: '/',
+    // Only sent to the back office (it lives under /admin on the main domain).
+    path: '/admin',
     expires: expiresAt,
   });
 }
 
 export async function clearSession() {
-  (await cookies()).delete(SESSION_COOKIE);
+  (await cookies()).delete({ name: SESSION_COOKIE, path: '/admin' });
 }

@@ -11,6 +11,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // The back office lives at https://yourdomain.com/admin (Nginx sends /admin here).
+  basePath: '/admin',
   output: 'standalone',
   poweredByHeader: false,
   transpilePackages: ['@betpro/annotate'],

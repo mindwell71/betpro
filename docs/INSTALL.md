@@ -14,13 +14,12 @@ It takes about **30 minutes**, most of it waiting.
 
 1. Log in to the company where you bought your domain (Namecheap, GoDaddy, etc.).
 2. Open **DNS settings** for your domain.
-3. Add these **3 records** (type **A**, value = your VPS IP address):
+3. Add these **2 records** (type **A**, value = your VPS IP address):
 
    | Type | Name / Host | Value |
    | --- | --- | --- |
    | A | `@` | your VPS IP |
    | A | `www` | your VPS IP |
-   | A | `admin` | your VPS IP |
 
 4. Save. It can take **10–60 minutes** to start working. Carry on with Stage 2 meanwhile.
 
@@ -71,7 +70,7 @@ Temporary password:  Kq7…
 
 ## Stage 4 — Open your admin panel and add your keys (10 minutes)
 
-1. On your phone or computer open **https://admin.yourdomain.com** (use your domain).
+1. On your phone or computer open **https://yourdomain.com/admin** (use your domain, e.g. https://betprostar.com/admin).
 2. Sign in with your email and the temporary password. Go to **My account** and choose a new password.
 3. Open **Keys & integrations** and fill in:
    - **API-Football**: paste your key (from dashboard.api-football.com) → **Save** → **Test connection**.
@@ -107,7 +106,7 @@ It saves a backup first, downloads the new version and restarts. Your players, m
 ## If something goes wrong
 
 - **The installer stopped with red text:** copy the last 30 lines and send them to me.
-- **The site does not open:** check the 3 DNS records from Stage 1, wait 30 minutes, run the install command from
+- **The site does not open:** check the 2 DNS records from Stage 1, wait 30 minutes, run the install command from
   Stage 3's tip box again.
 - **Forgot your admin password:** in Termius paste
   ```bash

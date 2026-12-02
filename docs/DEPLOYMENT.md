@@ -9,7 +9,7 @@ Nginx on the host handles HTTPS and forwards traffic to the containers, which on
 ```
 Internet ──443──▶ Nginx (host, Let's Encrypt) ──▶ web    127.0.0.1:3000 (Next.js, yourdomain.com)
                                              ├─▶ api    127.0.0.1:4000 (/api/…, admin routes blocked)
-                                             └─▶ admin  127.0.0.1:3001 (admin.yourdomain.com)
+                                             └─▶ admin  127.0.0.1:3001 (yourdomain.com/admin)
                                                   └─▶ PostgreSQL (Docker network only, never exposed)
 ```
 
@@ -69,7 +69,7 @@ permissions*; Africa's Talking: keep a modest prepaid balance). To restrict coun
 
 ## 5. Point your domain at the server
 
-At your domain registrar, create `A` records for `yourdomain.com`, `www.yourdomain.com` and `admin.yourdomain.com` → your VPS IP.
+At your domain registrar, create `A` records for `yourdomain.com` and `www.yourdomain.com` → your VPS IP. The back office is served at `https://yourdomain.com/admin`.
 
 ## 6. Start the stack
 
@@ -93,7 +93,7 @@ sudo sed -i 's/betpro.example.com/yourdomain.com/g' /etc/nginx/sites-available/b
 sudo ln -s /etc/nginx/sites-available/betpro /etc/nginx/sites-enabled/betpro
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com -d admin.yourdomain.com --redirect
+sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com --redirect
 ```
 
 Certbot renews automatically. Once HTTPS works, uncomment the `Strict-Transport-Security` line and reload Nginx.
@@ -104,7 +104,7 @@ Certbot renews automatically. Once HTTPS works, uncomment the `Strict-Transport-
 docker compose -f docker-compose.prod.yml --env-file .env.production exec api node dist/cli/create-admin.js you@example.com owner
 ```
 
-It prints a temporary password once. Open `https://admin.yourdomain.com`, sign in, and change it under **My account**.
+It prints a temporary password once. Open `https://yourdomain.com/admin`, sign in, and change it under **My account**.
 Run the same command again to reset a forgotten password; it also unlocks the account.
 Roles: `owner` (everything), `admin` (day-to-day changes), `viewer` (read-only).
 

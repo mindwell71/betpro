@@ -3,7 +3,7 @@ import { adminUsers } from '@betpro/db';
 import { hashPassword } from '../apps/api/src/common/password';
 import { clearFixtures, insertSampleFixtures, withDb } from './db';
 
-const ADMIN = 'http://localhost:3101';
+const ADMIN = 'http://localhost:3101/admin';
 
 test.describe.configure({ mode: 'serial' });
 test.skip(({ isMobile }) => isMobile, 'Settings flow covered on desktop');

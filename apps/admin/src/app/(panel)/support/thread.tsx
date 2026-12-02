@@ -5,9 +5,10 @@ import { ImagePlus, PenLine, SendHorizontal } from 'lucide-react';
 import { ImageAnnotator } from '@betpro/annotate';
 import type { StaffChatMessage } from '@/lib/api';
 import { replySupportAction } from '../../actions';
+import { BASE_PATH } from '@/lib/base-path';
 
 async function upload(conversationId: number, picture: Blob) {
-  const res = await fetch(`/chat/upload?c=${conversationId}`, { method: 'POST', body: picture, headers: { 'content-type': picture.type || 'image/jpeg' } }).catch(() => null);
+  const res = await fetch(`${BASE_PATH}/chat/upload?c=${conversationId}`, { method: 'POST', body: picture, headers: { 'content-type': picture.type || 'image/jpeg' } }).catch(() => null);
   const body = (await res?.json().catch(() => null)) as { imageId?: string; message?: string } | null;
   return res?.ok && body?.imageId ? { ok: true as const, imageId: body.imageId } : { ok: false as const, message: body?.message ?? 'The picture could not be sent.' };
 }
@@ -52,7 +53,7 @@ export function SupportThread({ conversationId, messages, writable }: { conversa
     });
 
   const markUp = async (imageId: string) => {
-    const res = await fetch(`/chat/image/${imageId}`).catch(() => null);
+    const res = await fetch(`${BASE_PATH}/chat/image/${imageId}`).catch(() => null);
     if (res?.ok) setEditing(await res.blob());
   };
 
@@ -70,9 +71,9 @@ export function SupportThread({ conversationId, messages, writable }: { conversa
                 <>
                   {m.image && (
                     <div className="mb-1">
-                      <a href={`/chat/image/${m.image.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg">
+                      <a href={`${BASE_PATH}/chat/image/${m.image.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={`/chat/image/${m.image.id}`} alt="Picture" width={m.image.width} height={m.image.height} className="max-h-72 w-auto max-w-full object-contain" />
+                        <img src={`${BASE_PATH}/chat/image/${m.image.id}`} alt="Picture" width={m.image.width} height={m.image.height} className="max-h-72 w-auto max-w-full object-contain" />
                       </a>
                       {writable && !m.fromStaff && (
                         <button onClick={() => void markUp(m.image!.id)} className="mt-1 flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline">

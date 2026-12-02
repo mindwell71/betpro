@@ -4,6 +4,7 @@ import { deleteChatMessageAction, moderateChatPlayerAction, resolveReportAction 
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
+import { BASE_PATH } from '@/lib/base-path';
 
 export const metadata = { title: 'Chat moderation' };
 
@@ -52,7 +53,7 @@ export default async function ChatModeration() {
                   <td className="max-w-md px-4 py-2.5">
                     <span className="block text-xs text-muted">{CHAT[r.message.chat]} · <LocalTime iso={r.message.createdAt} /></span>
                     {r.message.removed ? <em className="text-muted">Already removed</em> : <span className="whitespace-pre-wrap break-words">{r.message.body}</span>}
-                    {r.message.imageId && <a href={`/chat/image/${r.message.imageId}`} target="_blank" rel="noreferrer" className="block text-xs font-semibold text-brand-700 hover:underline">Open picture</a>}
+                    {r.message.imageId && <a href={`${BASE_PATH}/chat/image/${r.message.imageId}`} target="_blank" rel="noreferrer" className="block text-xs font-semibold text-brand-700 hover:underline">Open picture</a>}
                   </td>
                   <td className="px-4 py-2.5">
                     {r.sender ? (
@@ -92,7 +93,7 @@ export default async function ChatModeration() {
                   </td>
                   <td className="max-w-md px-4 py-2">
                     {m.removed ? <em>Removed</em> : <span className="whitespace-pre-wrap break-words">{m.body}</span>}
-                    {m.image && !m.removed && <a href={`/chat/image/${m.image.id}`} target="_blank" rel="noreferrer" className="ml-1 text-xs font-semibold text-brand-700 hover:underline">Picture</a>}
+                    {m.image && !m.removed && <a href={`${BASE_PATH}/chat/image/${m.image.id}`} target="_blank" rel="noreferrer" className="ml-1 text-xs font-semibold text-brand-700 hover:underline">Picture</a>}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <span className="inline-flex flex-wrap justify-end gap-1">

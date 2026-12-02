@@ -3,7 +3,7 @@ import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
 import { clearFixtures, insertSampleFixtures, withDb } from './db';
 
-const ADMIN = 'http://localhost:3101';
+const ADMIN = 'http://localhost:3101/admin';
 const PHONE = '+263771239500';
 const LOCAL = '0771239500';
 

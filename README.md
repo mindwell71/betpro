@@ -8,7 +8,7 @@ A modern, mobile-first international sports betting platform.
 | --- | --- |
 | `apps/web` | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4 |
 | `apps/api` | NestJS 11 on Fastify, TypeScript, Zod validation |
-| `apps/admin` | Back office (Next.js) on its own address, e.g. admin.yourdomain.com |
+| `apps/admin` | Back office (Next.js), served at yourdomain.com/admin |
 | `packages/db` | PostgreSQL 16 + Drizzle ORM (schema, migrations, seed) |
 | `packages/shared` | Zod contracts and odds maths shared by web and API |
 | Tooling | pnpm workspaces, Turborepo, Vitest, Playwright, Docker, Nginx |

@@ -3,7 +3,7 @@ import { adminUsers, and, eq, events, markets } from '@betpro/db';
 import { hashPassword } from '../apps/api/src/common/password';
 import { clearFixtures, insertSampleFixtures, withDb } from './db';
 
-const ADMIN = 'http://localhost:3101';
+const ADMIN = 'http://localhost:3101/admin';
 const OWNER = { email: 'owner@betpro.test', password: 'e2e-owner-pass-123' };
 const VIEWER = { email: 'viewer@betpro.test', password: 'e2e-viewer-pass-123' };
 

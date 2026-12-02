@@ -3,7 +3,7 @@ import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
 import { withDb } from './db';
 
-const ADMIN = 'http://localhost:3101';
+const ADMIN = 'http://localhost:3101/admin';
 const API = 'http://localhost:4100/api';
 
 test.describe.configure({ mode: 'serial' });
