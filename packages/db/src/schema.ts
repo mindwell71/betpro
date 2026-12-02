@@ -273,6 +273,8 @@ export const userSessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     ip: varchar('ip', { length: 64 }),
     userAgent: varchar('user_agent', { length: 300 }),
+    /** Set when staff opened this session from the admin panel ("Log in as player"): view only. */
+    staffAdminId: integer('staff_admin_id').references(() => adminUsers.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('user_sessions_user_idx').on(t.userId)],

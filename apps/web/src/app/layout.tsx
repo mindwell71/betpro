@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Header } from '@/components/header';
+import { StaffViewBanner } from '@/components/staff-view-banner';
 import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
 import { Suspense } from 'react';
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // The splash script adds classes to <html> before React loads.
     <html lang="en" suppressHydrationWarning>
       <body>
+        {player?.staffView && <StaffViewBanner name={player.fullName} phone={player.phone} />}
         <Splash />
         <Suspense fallback={null}>
           <PageLoader />

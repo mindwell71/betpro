@@ -18,9 +18,9 @@ export function MoneyForm({ playerId }: { playerId: number }) {
       <label className="block text-sm font-semibold">
         Type
         <select name="type" className={input} defaultValue="deposit">
-          <option value="deposit">Cash deposit</option>
-          <option value="credit">Credit (correction)</option>
-          <option value="debit">Debit (correction)</option>
+          <option value="deposit">Add funds: cash deposit</option>
+          <option value="credit">Add funds: credit / correction</option>
+          <option value="debit">Subtract funds: debit / correction</option>
         </select>
       </label>
       <label className="block text-sm font-semibold">Amount (USD)<input name="amountUsd" type="number" min={0.01} step={0.01} required className={input} /></label>

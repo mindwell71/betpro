@@ -22,6 +22,8 @@ export interface Player {
   createdAt: string;
   fullName: string | null;
   isAgent: boolean;
+  /** Staff opened this session from the admin panel ("Log in as player"): look-only. */
+  staffView?: boolean;
 }
 
 export interface ApiFailure {

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { apiRequest, canWrite, type AdminAgent, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { newAgentLink, setAgentPlan, setAgentStatus } from '../../actions';
@@ -30,7 +31,7 @@ export default async function AgentsPage() {
             <tbody className="divide-y divide-line">
               {data.map((a) => (
                 <tr key={a.id}>
-                  <td className="px-4 py-2.5"><span className="block font-semibold">{a.displayName}</span><span className="block text-xs tabular-nums text-muted">{a.phone}</span><span className="block text-xs text-muted">Since <LocalTime iso={a.createdAt} /></span></td>
+                  <td className="px-4 py-2.5"><span className="block font-semibold">{a.displayName}</span><span className="block text-xs tabular-nums text-muted">{a.phone}</span><span className="block text-xs text-muted">Since <LocalTime iso={a.createdAt} /></span>{a.userId && <Link href={`/users/${a.userId}`} className="text-xs font-semibold text-brand-600 hover:underline">Wallet &amp; account</Link>}</td>
                   <td className="px-4 py-2.5">
                     <form action={newAgentLink.bind(null, a.id)} className="flex items-center gap-2">
                       <span className="font-mono text-xs">/r/{a.code}</span>

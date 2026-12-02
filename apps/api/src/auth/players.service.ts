@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { agents, and, eq, gt, isNull, sql, userSessions, users, type DbHandle } from '@betpro/db';
@@ -24,6 +25,8 @@ export interface PlayerIdentity {
   status: 'pending' | 'active' | 'suspended';
   sessionId: number;
   createdAt: Date;
+  /** Staff opened this session from the admin panel ("Log in as player"): view only. */
+  staffView: boolean;
 }
 
 export interface SessionResult {
@@ -250,12 +253,63 @@ export class PlayersService {
         countryCode: users.countryCode,
         status: users.status,
         createdAt: users.createdAt,
+        staffAdminId: userSessions.staffAdminId,
       })
       .from(userSessions)
       .innerJoin(users, eq(users.id, userSessions.userId))
       .where(and(eq(userSessions.tokenHash, hashToken(token)), gt(userSessions.expiresAt, new Date()), eq(users.status, 'active')))
       .limit(1);
-    return row ?? null;
+    if (!row) return null;
+    const { staffAdminId, ...rest } = row;
+    return { ...rest, staffView: staffAdminId !== null };
+  }
+
+  /* ---------------- staff tools (admin panel) ---------------- */
+
+  /** "Log in as player": a short, view-only session opened by staff. */
+  async createStaffSession(userId: number, adminId: number, ip: string): Promise<{ token: string; expiresAt: Date }> {
+    const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, userId));
+    if (!u) throw new NotFoundException('Player not found');
+    if (u.status !== 'active') throw new BadRequestException({ message: 'Only active players can be viewed this way', reason: 'player_not_active' });
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 30 * 60_000);
+    await this.db.insert(userSessions).values({ userId, tokenHash: hashToken(token), expiresAt, ip: ip.slice(0, 64), userAgent: 'Staff view (admin panel)', staffAdminId: adminId });
+    return { token, expiresAt };
+  }
+
+  /**
+   * Staff set a new password for a player who forgot theirs: the one given, or a temporary one
+   * (returned once). The player is signed out everywhere and any lock is lifted.
+   */
+  async staffSetPassword(userId: number, password: string | null): Promise<{ temporaryPassword: string | null }> {
+    const [u] = await this.db.select({ id: users.id }).from(users).where(eq(users.id, userId));
+    if (!u) throw new NotFoundException('Player not found');
+    const temporary = password === null ? `${randomBytes(4).toString('hex')}${Math.floor(10 + Math.random() * 89)}` : null;
+    await this.db
+      .update(users)
+      .set({ passwordHash: await hashPassword(password ?? temporary!, PLAYER_SCRYPT_N), failedLogins: 0, lockedUntil: null })
+      .where(eq(users.id, userId));
+    await this.db.delete(userSessions).where(eq(userSessions.userId, userId));
+    return { temporaryPassword: temporary };
+  }
+
+  /** Staff correct a player's name or the phone number they log in with. */
+  async staffUpdateProfile(userId: number, v: { fullName?: string; phone?: string }) {
+    const [u] = await this.db.select({ id: users.id, phone: users.phone, fullName: users.fullName }).from(users).where(eq(users.id, userId));
+    if (!u) throw new NotFoundException('Player not found');
+    const changes: { fullName?: string; phone?: string; countryCode?: string } = {};
+    if (v.fullName !== undefined && v.fullName !== u.fullName) changes.fullName = v.fullName;
+    if (v.phone !== undefined) {
+      const parsed = this.parsePhone(v.phone);
+      if (parsed.e164 !== u.phone) {
+        const [taken] = await this.db.select({ id: users.id }).from(users).where(eq(users.phone, parsed.e164));
+        if (taken) throw new ConflictException({ message: 'Another player already uses this phone number', reason: 'phone_taken' });
+        changes.phone = parsed.e164;
+        changes.countryCode = parsed.country;
+      }
+    }
+    if (Object.keys(changes).length) await this.db.update(users).set(changes).where(eq(users.id, userId));
+    return { before: { fullName: u.fullName, phone: u.phone }, changes };
   }
 
   async logout(sessionId: number): Promise<void> {

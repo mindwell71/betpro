@@ -214,6 +214,7 @@ export class AgentsService {
         ticketStakeRateBp: agents.ticketStakeRateBp,
         ticketCapCents: agents.ticketCapCents,
         createdAt: agents.createdAt,
+        userId: agents.userId,
         phone: users.phone,
         clicks: sql<number>`(select count(*)::int from referral_clicks rc where rc.agent_id = "agents"."id")`,
         signups: sql<number>`(select count(*)::int from users u where u.referred_by_agent_id = "agents"."id" and u.phone_verified_at is not null)`,

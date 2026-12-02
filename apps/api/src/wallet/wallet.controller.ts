@@ -69,7 +69,7 @@ export class AdminWalletController {
   async get(@Param('id', ParseIntPipe) id: number, @Query() query: Record<string, unknown>) {
     await this.requirePlayer(id);
     const q = parse(pageQuery, query);
-    return { balanceCents: await this.wallet.balanceCents(id), history: await this.wallet.history(id, q.page, q.pageSize) };
+    return { balanceCents: await this.wallet.balanceCents(id), bonusBalanceCents: await this.wallet.bonusBalanceCents(id), history: await this.wallet.history(id, q.page, q.pageSize) };
   }
 
   @Post()

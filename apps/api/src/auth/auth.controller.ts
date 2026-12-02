@@ -5,7 +5,7 @@ import { playerPasswordProblem } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { ClientIp } from '../admin/admin.guard';
 import { PlayersService, type PlayerIdentity, type SessionResult } from './players.service';
-import { CurrentPlayer, PlayerGuard } from './player.guard';
+import { AllowInStaffView, CurrentPlayer, PlayerGuard } from './player.guard';
 
 const phone = z.string().trim().min(4).max(40);
 const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional();
@@ -99,6 +99,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   @UseGuards(PlayerGuard)
+  @AllowInStaffView()
   async logout(@CurrentPlayer() p: PlayerIdentity) {
     await this.players.logout(p.sessionId);
   }
@@ -112,6 +113,6 @@ export class MeController {
   @Get()
   async me(@CurrentPlayer() p: PlayerIdentity) {
     const profile = await this.players.profile(p.id);
-    return { id: p.id, phone: p.phone, countryCode: p.countryCode, status: p.status, createdAt: p.createdAt.toISOString(), ...profile };
+    return { id: p.id, phone: p.phone, countryCode: p.countryCode, status: p.status, createdAt: p.createdAt.toISOString(), staffView: p.staffView, ...profile };
   }
 }

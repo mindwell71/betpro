@@ -108,6 +108,9 @@ It saves a backup first, downloads the new version and restarts. Your players, m
 - **The installer stopped with red text:** copy the last 30 lines and send them to me.
 - **The site does not open:** check the 2 DNS records from Stage 1, wait 30 minutes, run the install command from
   Stage 3's tip box again.
+- **A player forgot their password or changed number:** admin panel → **Players** → the player → **Account**:
+  reset the password (leave it empty for a temporary one) or fix the phone number. **Log in as this player** shows
+  you their account exactly as they see it (look-only, 30 minutes).
 - **Forgot your admin password:** in Termius paste
   ```bash
   cd /opt/betprostar && docker compose -f docker-compose.prod.yml --env-file .env.production exec api node dist/cli/create-admin.js you@example.com owner

@@ -50,7 +50,7 @@ test('staff record a cash deposit for the player', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Chipo Bettor' })).toBeVisible();
   await page.getByLabel('Amount (USD)').fill('20');
   await page.getByLabel('Note').fill('Cash received at Harare office');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('$20.00');
 });
 

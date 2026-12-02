@@ -1,5 +1,6 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { apiRequest, ApiError, type IntegrationsResponse } from '@/lib/api';
@@ -575,4 +576,56 @@ export async function cancelFreeSpinsAction(freeSpinsId: number) {
     unstable_rethrow(err);
   }
   revalidatePath('/free-spins');
+}
+
+/* ---------------- player account tools ---------------- */
+
+export async function updatePlayerProfileAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const fullName = String(form.get('fullName') ?? '').trim();
+  const phone = String(form.get('phone') ?? '').trim();
+  try {
+    const r = await apiRequest<{ changed: string[] }>(`/players/${id(playerId)}/profile`, { method: 'PATCH', body: { ...(fullName ? { fullName: fullName.slice(0, 100) } : {}), ...(phone ? { phone: phone.slice(0, 40) } : {}) } });
+    revalidatePath(`/users/${id(playerId)}`);
+    return { ok: r.changed.length ? 'Saved.' : 'Nothing changed.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save') };
+  }
+}
+
+export async function resetPlayerPasswordAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const password = String(form.get('password') ?? '');
+  try {
+    const r = await apiRequest<{ temporaryPassword: string | null }>(`/players/${id(playerId)}/password`, { method: 'POST', body: password ? { password: password.slice(0, 128) } : {} });
+    return {
+      ok: r.temporaryPassword
+        ? `Temporary password: ${r.temporaryPassword} — give it to the player (shown only once). They can change it under My account.`
+        : 'New password saved. The player was signed out and can log in with it now.',
+    };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not change the password') };
+  }
+}
+
+/**
+ * "Log in as player": opens a 30-minute look-only session on the website. The website and the
+ * back office share the domain (the back office is under /admin), so the player sign-in cookie
+ * set here is the one the website reads.
+ */
+export async function staffViewAction(playerId: number): Promise<{ ok: true; url: string } | { ok: false; message: string }> {
+  try {
+    const r = await apiRequest<{ token: string; expiresAt: string }>(`/players/${id(playerId)}/staff-session`, { method: 'POST' });
+    (await cookies()).set('bp_session', r.token, {
+      httpOnly: true,
+      secure: process.env.ADMIN_COOKIE_SECURE !== 'false',
+      sameSite: 'lax',
+      path: '/',
+      expires: new Date(r.expiresAt),
+    });
+    return { ok: true, url: process.env.PLAYER_SITE_URL || '/' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { ok: false, message: errorMessage(err, 'Could not open the player view') };
+  }
 }

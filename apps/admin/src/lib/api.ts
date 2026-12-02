@@ -97,7 +97,7 @@ export interface PlayersPage extends Paged<AdminPlayer> { counts: Partial<Record
 export interface AdminAgent {
   id: number; code: string; displayName: string; status: 'active' | 'suspended';
   firstDepositRateBp: number; firstDepositCapCents: number; ticketStakeRateBp: number; ticketCapCents: number;
-  createdAt: string; phone: string; clicks: number; signups: number; commissionCents: number;
+  createdAt: string; userId?: number; phone: string; clicks: number; signups: number; commissionCents: number;
 }
 
 export type PromotionType = 'deposit' | 'cashback' | 'big_friday';

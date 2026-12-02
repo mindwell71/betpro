@@ -6,6 +6,7 @@ import { formatUsd } from '@/lib/money';
 import { Card, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { MoneyForm } from './money-form';
+import { PasswordForm, ProfileForm, StaffViewButton } from './account-tools';
 
 export const metadata = { title: 'Player' };
 
@@ -14,7 +15,7 @@ interface Entry { id: number; amountCents: number; balanceAfterCents: number; cr
 export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
-  let wallet: { balanceCents: number; history: { data: Entry[]; total: number } };
+  let wallet: { balanceCents: number; bonusBalanceCents?: number; history: { data: Entry[]; total: number } };
   try {
     wallet = await apiRequest(`/players/${id}/wallet?pageSize=30`);
   } catch (err) {
@@ -34,10 +35,21 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         <Card className="p-4">
           <p className="text-sm text-muted">Balance</p>
           <p className="text-3xl font-black tabular-nums">{formatUsd(wallet.balanceCents)}</p>
+          <p className="mt-1 text-sm text-muted">
+            Bonus account <b className="tabular-nums text-ink">{formatUsd(wallet.bonusBalanceCents ?? 0)}</b> · <Link href="/bonuses" className="font-semibold text-brand-600 hover:underline">Give a bonus</Link>
+          </p>
           {writable && player.status === 'active' && (
             <div className="mt-4 border-t border-line pt-4">
-              <h2 className="mb-2 font-bold">Record money</h2>
+              <h2 className="mb-2 font-bold">Add or subtract funds</h2>
               <MoneyForm playerId={Number(id)} />
+            </div>
+          )}
+          {writable && (
+            <div className="mt-4 space-y-4 border-t border-line pt-4">
+              <h2 className="font-bold">Account</h2>
+              {player.status === 'active' && <StaffViewButton playerId={Number(id)} />}
+              <ProfileForm playerId={Number(id)} fullName={player.fullName} phone={player.phone} />
+              <PasswordForm playerId={Number(id)} />
             </div>
           )}
         </Card>

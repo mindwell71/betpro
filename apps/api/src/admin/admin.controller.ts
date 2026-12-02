@@ -1,4 +1,7 @@
-import { Body, Controller, Get, Inject, Param, ParseIntPipe, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { playerPasswordProblem } from '@betpro/shared';
+import { PlayersService } from '../auth/players.service';
+import { AuditService } from './audit.service';
 import { z } from 'zod';
 import { parse } from '../common/validation';
 import type { AdminIdentity } from './admin-auth.service';
@@ -29,12 +32,32 @@ const playerQuery = z.object({
 });
 const playerPatch = z.object({ status: z.enum(['active', 'suspended']), reason: z.string().trim().max(300).optional() });
 
+const profilePatch = z
+  .object({
+    fullName: z.string().trim().min(2, 'Enter the full name').max(100).regex(/^[\p{L}][\p{L} .'-]*$/u, 'Use letters only').optional(),
+    phone: z.string().trim().min(4).max(40).optional(),
+  })
+  .refine((v) => v.fullName !== undefined || v.phone !== undefined, 'Nothing to update');
+const passwordBody = z.object({
+  /** Empty: a temporary password is made and shown once. */
+  password: z
+    .string()
+    .max(128)
+    .optional()
+    .transform((v) => (v ? v : undefined))
+    .refine((v) => v === undefined || playerPasswordProblem(v) === null, (v) => ({ message: playerPasswordProblem(v ?? '') ?? 'Invalid password' })),
+});
+
 const WRITE_ROLES = ['owner', 'admin'] as const;
 
 @Controller('admin')
 @UseGuards(AdminGuard)
 export class AdminController {
-  constructor(@Inject(AdminService) private readonly admin: AdminService) {}
+  constructor(
+    @Inject(AdminService) private readonly admin: AdminService,
+    @Inject(PlayersService) private readonly playerAccounts: PlayersService,
+    @Inject(AuditService) private readonly auditLog: AuditService,
+  ) {}
 
   @Get('stats')
   stats() {
@@ -101,6 +124,36 @@ export class AdminController {
   updatePlayer(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
     const v = parse(playerPatch, body);
     return this.admin.setPlayerStatus(pid, v.status, v.reason, { id: a.id, ip });
+  }
+
+  /** Correct a player's name or the phone number they log in with (e.g. they changed number). */
+  @Patch('players/:id/profile')
+  @Roles(...WRITE_ROLES)
+  async updateProfile(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.playerAccounts.staffUpdateProfile(pid, parse(profilePatch, body));
+    if (Object.keys(r.changes).length) await this.auditLog.record({ adminId: a.id, action: 'player.profile', entity: 'player', entityId: pid, details: { from: r.before, to: r.changes }, ip });
+    return { changed: Object.keys(r.changes) };
+  }
+
+  /** A new password for a player who forgot theirs (or a temporary one, shown once). Signs them out everywhere. */
+  @Post('players/:id/password')
+  @HttpCode(200)
+  @Roles(...WRITE_ROLES)
+  async setPassword(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(passwordBody, body ?? {});
+    const r = await this.playerAccounts.staffSetPassword(pid, v.password ?? null);
+    await this.auditLog.record({ adminId: a.id, action: 'player.password_reset', entity: 'player', entityId: pid, details: { temporary: r.temporaryPassword !== null }, ip });
+    return r;
+  }
+
+  /** "Log in as player": a 30-minute, look-only session to see exactly what the player sees. */
+  @Post('players/:id/staff-session')
+  @HttpCode(200)
+  @Roles(...WRITE_ROLES)
+  async staffSession(@Param('id', ParseIntPipe) pid: number, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
+    const s = await this.playerAccounts.createStaffSession(pid, a.id, ip);
+    await this.auditLog.record({ adminId: a.id, action: 'player.staff_view', entity: 'player', entityId: pid, ip });
+    return { token: s.token, expiresAt: s.expiresAt.toISOString() };
   }
 
   @Get('audit')
