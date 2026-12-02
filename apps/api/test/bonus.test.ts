@@ -8,6 +8,7 @@ import { hashPassword } from '../src/common/password';
 import { SettingsService } from '../src/settings/settings.module';
 import { BettingService } from '../src/betting/betting.service';
 import { BonusService } from '../src/wallet/bonus.service';
+import { PromotionsService } from '../src/promotions/promotions.service';
 import { WalletService } from '../src/wallet/wallet.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
@@ -222,6 +223,37 @@ describe('bonus account', () => {
     expect((await overview(p.token)).bonuses).toEqual([]);
     expect(await bonus.consistent()).toBe(true);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+});
+
+describe('bonus tickets earn nothing for agents or promotions', () => {
+  it('a referred customer playing bonus money earns the agent no commission (cash tickets still do)', async () => {
+    await player('+263771650001');
+    const agent = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771650001', displayName: 'Agent' } })).json();
+    const c = await player('+263771650002', agent.code);
+    await giveBonus('+263771650002', 10);
+    await deposit(c.id, 10);
+    const ms = [await match('A'), await match('B'), await match('C')];
+    const legs = ms.map((m) => ({ selectionId: m.home.id, odds: 2 }));
+    expect((await placeBonus(c.token, legs, 5)).statusCode).toBe(201);
+    const afterBonus = await handle.sql`select kind, amount_cents from agent_commissions where agent_id = ${agent.id} and kind <> 'first_deposit'`;
+    expect(afterBonus).toEqual([]); // nothing from the bonus ticket
+    const cash = await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: legs, stake: 5, clientRequestId: rid() } });
+    expect(cash.statusCode).toBe(201);
+    const afterCash = await handle.sql`select amount_cents from agent_commissions where agent_id = ${agent.id} and kind <> 'first_deposit'`;
+    expect(afterCash).toHaveLength(1); // the cash ticket earns as usual
+  });
+
+  it('losing bonus money does not earn cashback', async () => {
+    await req('POST', '/api/admin/promotions', { token: adminToken, body: { type: 'cashback', name: 'Weekly cashback', active: true, rules: { reward: 'cash', period: 'weekly', percentBp: 1000, minLossCents: 100, maxCashbackCents: 5000 } } });
+    const p = await player('+263771650003');
+    await giveBonus('+263771650003', 10);
+    const ms = [await match('A'), await match('B'), await match('C')];
+    await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 10);
+    for (const m of ms) await finish(m.eventId, 0, 1); // lost
+    await handle.sql`update tickets set placed_at = date_trunc('week', now() at time zone 'Africa/Harare') at time zone 'Africa/Harare' - interval '5 days'`;
+    expect((await app.get(PromotionsService).runScheduled()).cashback).toBe(0);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
   });
 });
 

@@ -78,9 +78,9 @@ export class CompetitionsService {
       deposit_volume: sql`(select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
           join wallet_accounts w on w.id = e.account_id join users u on u.id = w.user_id
           where u.referred_by_agent_id = a.id and t.kind = 'deposit' and e.amount_cents > 0 and t.created_at >= ${from} and t.created_at < ${to})`,
-      // Real-money stakes only (no free bets), excluding voided tickets.
+      // Real-money stakes only (no free bets or bonus tickets), excluding voided tickets.
       stake_volume: sql`(select coalesce(sum(k.stake_cents), 0) from tickets k join users u on u.id = k.user_id
-          where u.referred_by_agent_id = a.id and k.free_bet_id is null and k.status <> 'void' and k.placed_at >= ${from} and k.placed_at < ${to})`,
+          where u.referred_by_agent_id = a.id and k.free_bet_id is null and not k.bonus_stake and k.status <> 'void' and k.placed_at >= ${from} and k.placed_at < ${to})`,
     }[c.metric];
     const rows = await this.db.execute<{ id: number; display_name: string; progress: string }>(
       sql`select a.id, a.display_name, ${metricSql} as progress from agents a where a.status = 'active' order by progress desc, a.id`,

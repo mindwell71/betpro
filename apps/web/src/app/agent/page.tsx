@@ -100,6 +100,7 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
             <p className="text-xs text-muted">
               Commission: {money(s.commissionFirstDeposit.value)} from first deposits · {money(s.commissionTickets.value)} from tickets
               {s.commissionCompetitions.value > 0 && <> · {money(s.commissionCompetitions.value)} from competitions</>}
+              <span className="block">Only real-money tickets earn commission: tickets played with free bets or bonus money don&apos;t.</span>
             </p>
           )}
           {s.unverifiedSignups.value > 0 && (

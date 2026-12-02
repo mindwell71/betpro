@@ -57,14 +57,15 @@ export class AnalyticsService {
     const [tix] = await this.handle.db.execute<Record<string, string>>(sql`
       select
         count(*) as placed,
-        count(*) filter (where k.free_bet_id is null) as real_money,
+        count(*) filter (where k.free_bet_id is null and not k.bonus_stake) as real_money,
+        count(*) filter (where k.bonus_stake) as bonus_tickets,
         count(*) filter (where k.free_bet_id is not null) as free_bet_tickets,
         count(*) filter (where k.status = 'open') as open,
         count(*) filter (where k.status = 'won') as won,
         count(*) filter (where k.status = 'lost') as lost,
         count(*) filter (where k.status = 'void') as voided,
         count(distinct k.user_id) as bettors,
-        coalesce(avg(k.stake_cents) filter (where k.free_bet_id is null and k.status <> 'void'), 0) as avg_stake,
+        coalesce(avg(k.stake_cents) filter (where k.free_bet_id is null and not k.bonus_stake and k.status <> 'void'), 0) as avg_stake,
         count(*) filter (where (select count(*) from ticket_selections s where s.ticket_id = k.id) > 1) as multiples,
         coalesce(max(k.payout_cents), 0) as biggest_payout
       from tickets k where ${between(sql.raw('k.placed_at'))}`);
@@ -167,6 +168,7 @@ export class AnalyticsService {
         placed: n(tix!.placed),
         realMoney: n(tix!.real_money),
         freeBet: n(tix!.free_bet_tickets),
+        bonus: n(tix!.bonus_tickets),
         singles: n(tix!.placed) - n(tix!.multiples),
         multiples: n(tix!.multiples),
         open: n(tix!.open),

@@ -257,23 +257,23 @@ export class PromotionsService {
 
   /* ---------------- cashback & Big Friday (run by the worker) ---------------- */
 
-  /** Net losses per player on settled cash tickets placed in [from, to). Free bets don't count. */
+  /** Net losses per player on settled cash tickets placed in [from, to). Free bets and bonus tickets don't count. */
   private async netLosses(from: Date, to: Date) {
     const rows = await this.db.execute<{ user_id: number; net_loss: string }>(sql`
       select user_id, sum(stake_cents - coalesce(payout_cents, 0)) as net_loss
       from tickets
-      where free_bet_id is null and status in ('won', 'lost', 'cashed_out')
+      where free_bet_id is null and not bonus_stake and status in ('won', 'lost', 'cashed_out')
         and placed_at >= ${from.toISOString()} and placed_at < ${to.toISOString()}
       group by user_id
       having sum(stake_cents - coalesce(payout_cents, 0)) > 0`);
     return rows.map((r) => ({ userId: Number(r.user_id), netLossCents: Number(r.net_loss) }));
   }
 
-  /** Cash stakes per player placed in [from, to), excluding voided tickets and free bets. */
+  /** Cash stakes per player placed in [from, to), excluding voided tickets, free bets and bonus tickets. */
   private async stakes(from: Date, to: Date) {
     const rows = await this.db.execute<{ user_id: number; stake: string }>(sql`
       select user_id, sum(stake_cents) as stake from tickets
-      where free_bet_id is null and status <> 'void'
+      where free_bet_id is null and not bonus_stake and status <> 'void'
         and placed_at >= ${from.toISOString()} and placed_at < ${to.toISOString()}
       group by user_id`);
     return rows.map((r) => ({ userId: Number(r.user_id), stakeCents: Number(r.stake) }));
