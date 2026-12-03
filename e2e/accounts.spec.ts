@@ -1,19 +1,7 @@
-import { createHmac } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { adminUsers } from '@betpro/db';
 import { hashPassword } from '../apps/api/src/common/password';
-import { E2E_AUTH_SECRET } from '../playwright.config';
 import { insertSampleFixtures, clearFixtures, withDb } from './db';
-
-/**
- * SMS isn't really sent in tests, so after the app creates a code we replace its stored
- * HMAC with one for a code we know. Everything else is the real flow.
- */
-const KNOWN = '246810';
-async function setKnownCode(phone: string, purpose: 'verify_phone' | 'reset_password') {
-  const hash = createHmac('sha256', E2E_AUTH_SECRET).update(`${purpose}:${phone}:${KNOWN}`).digest('hex');
-  await withDb((h) => h.sql`update phone_codes set code_hash = ${hash} where phone = ${phone} and purpose = ${purpose} and consumed_at is null`);
-}
 
 test.describe.configure({ mode: 'serial' });
 
@@ -27,7 +15,6 @@ test.beforeAll(async ({}, info) => {
   local = `0${n}`;
   e164 = `+254${n}`;
   await withDb((h) => h.sql`delete from users where phone = ${e164}`);
-  await withDb((h) => h.sql`delete from phone_codes where phone = ${e164}`);
   await clearFixtures();
   await insertSampleFixtures();
 });
@@ -45,7 +32,7 @@ test('Zimbabwe is the first and pre-selected country; every country is available
   expect(await select.locator('option').count()).toBeGreaterThan(200);
 });
 
-test('register with name, phone + password, then verify the SMS code', async ({ page }) => {
+test('register with name, phone + password: signed in straight away, no SMS code', async ({ page }) => {
   await page.goto('/register');
   await page.getByLabel('Full name').fill('Tendai Moyo');
   await fillPhone(page, local);
@@ -53,19 +40,8 @@ test('register with name, phone + password, then verify the SMS code', async ({ 
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Register' }).click();
 
-  await expect(page).toHaveURL(/\/verify$/);
-  await expect(page.getByText(`+254 ••• ••• ${e164.slice(-3)}`)).toBeVisible();
-  await expect(page.getByRole('button', { name: /Resend code in \d+s/ })).toBeDisabled();
-
-  await page.getByLabel('6-digit code').fill('000000');
-  await page.getByRole('button', { name: 'Verify' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'not correct' })).toBeVisible();
-
-  await setKnownCode(e164, 'verify_phone');
-  await page.getByLabel('6-digit code').fill(KNOWN);
-  await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page).toHaveURL(/\/account\?welcome=1/);
-  await expect(page.getByText('Your phone is verified')).toBeVisible();
+  await expect(page.getByText('Your account is ready')).toBeVisible();
   await expect(page.getByText(e164)).toBeVisible();
   await expect(page.getByText('Tendai Moyo')).toBeVisible();
   await expect(page.getByLabel('Full name')).toHaveCount(0); // not editable after registration
@@ -118,19 +94,12 @@ test('log in with phone + password, see the signed-in bet slip, and log out', as
   await expect(page).toHaveURL(/\/login\?next=\/account/);
 });
 
-test('forgot password: SMS reset code, new password, signed in', async ({ page }) => {
-  await withDb((h) => h.sql`update phone_codes set created_at = created_at - interval '2 minutes' where phone = ${e164}`);
-  await page.goto('/forgot-password');
-  await fillPhone(page, local);
-  await page.getByRole('button', { name: 'Send reset code' }).click();
-  await expect(page).toHaveURL(/\/reset-password$/);
-  await setKnownCode(e164, 'reset_password');
-  await page.getByLabel('6-digit code').fill(KNOWN);
-  await page.getByLabel('New password', { exact: true }).fill('newpass2026');
-  await page.getByLabel('Repeat new password').fill('newpass2026');
-  await page.getByRole('button', { name: 'Set new password' }).click();
-  await expect(page).toHaveURL(/\/account\?reset=1/);
-  await expect(page.getByText('Your password was changed')).toBeVisible();
+test('forgot password: the page explains that support resets it', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByText('Contact BetProStar support or your agent.')).toBeVisible();
+  await expect(page.getByLabel('6-digit code')).toHaveCount(0);
 });
 
 test('admin can find and suspend a player, who then cannot log in', async ({ page, isMobile }) => {
@@ -153,7 +122,7 @@ test('admin can find and suspend a player, who then cannot log in', async ({ pag
 
   await page.goto('/login');
   await fillPhone(page, local);
-  await page.getByLabel('Password', { exact: true }).fill('newpass2026');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'suspended' })).toBeVisible();
 });

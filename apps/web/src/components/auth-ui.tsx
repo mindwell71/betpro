@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useId, useState, useTransition } from 'react';
+import { useId, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { ChevronDown, Eye, EyeOff } from 'lucide-react';
 import type { FormState } from '@/app/auth/actions';
@@ -93,58 +93,11 @@ export function PasswordField({ name = 'password', label = 'Password', autoCompl
   );
 }
 
-export function CodeField() {
-  return (
-    <label className="block">
-      <span className="text-sm font-semibold">6-digit code</span>
-      <input
-        name="code"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        pattern="\d{6}"
-        maxLength={6}
-        required
-        placeholder="••••••"
-        aria-label="6-digit code"
-        className={`${inputCls} mt-1 text-center font-mono text-2xl tracking-[0.5em]`}
-      />
-    </label>
-  );
-}
-
 export function SubmitButton({ children }: { children: React.ReactNode }) {
   const { pending } = useFormStatus();
   return (
     <button disabled={pending} className="w-full rounded-xl bg-go-600 py-3 text-base font-bold text-white hover:bg-go-700 disabled:opacity-60">
       {pending ? 'Please wait…' : children}
-    </button>
-  );
-}
-
-/** "Resend code" with a countdown until the server allows another SMS. */
-export function ResendButton({ resendAt, action, onResult }: { resendAt: number; action: () => Promise<FormState>; onResult: (s: FormState) => void }) {
-  const [until, setUntil] = useState(resendAt);
-  const [now, setNow] = useState(() => Date.now());
-  const [pending, start] = useTransition();
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const left = Math.max(0, Math.ceil((until - now) / 1000));
-  return (
-    <button
-      type="button"
-      disabled={left > 0 || pending}
-      onClick={() =>
-        start(async () => {
-          const r = await action();
-          onResult(r);
-          if (!r.error) setUntil(Date.now() + 60_000);
-        })
-      }
-      className="font-semibold text-brand-600 disabled:text-muted"
-    >
-      {pending ? 'Sending…' : left > 0 ? `Resend code in ${left}s` : 'Resend code'}
     </button>
   );
 }

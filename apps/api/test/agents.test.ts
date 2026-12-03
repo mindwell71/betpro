@@ -24,10 +24,8 @@ const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: stri
 
 /** Registers + verifies a player and returns their session token. */
 async function player(phone: string, referralCode?: string) {
-  await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } });
-  const code = /(\d{6})/.exec(sms.outbox.at(-1)!.text)![1];
-  const res = await req('POST', '/api/v1/auth/verify-phone', { body: { phone, code } });
-  expect(res.statusCode).toBe(200);
+  const res = await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } });
+  expect(res.statusCode).toBe(201);
   return res.json().token as string;
 }
 
@@ -104,12 +102,12 @@ describe('referral links', () => {
     await player('+263771000010', ONE.toLowerCase());
     await player('+263771000011', ONE);
     await player('+263771000012'); // no link
-    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000013', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: ONE } }); // never verified
+    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000013', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: ONE } }); // no SMS code needed: counts too
     await player('+263771000014', 'bad code!'); // malformed codes never block sign-up
 
     const stats = (await req('GET', '/api/v1/agent/stats?period=all_time', { token })).json();
-    expect(stats.signups.value).toBe(2);
-    expect(stats.unverifiedSignups.value).toBe(1);
+    expect(stats.signups.value).toBe(3);
+    expect(stats.unverifiedSignups.value).toBe(0);
     expect(stats.deposited).toEqual({ value: 0, available: true });
     expect(stats.ticketsPlayed).toEqual({ value: 0, available: true });
 

@@ -24,9 +24,7 @@ const req = (method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, opts: { toke
 const rid = () => `req-${Date.now()}-${++seq}`;
 
 async function player(phone: string, referralCode?: string) {
-  await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } });
-  const code = /(\d{6})/.exec(sms.outbox.at(-1)!.text)![1];
-  const token = (await req('POST', '/api/v1/auth/verify-phone', { body: { phone, code } })).json().token as string;
+  const token = (await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } })).json().token as string;
   return { token, id: (await req('GET', '/api/v1/me', { token })).json().id as number };
 }
 const deposit = (userId: number, usd: number) =>
@@ -167,14 +165,9 @@ describe('SMS keys from the admin panel', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
       expect(sms.name).toBe('africastalking');
-      const reg = await real.inject({ method: 'POST', url: '/api/v1/auth/register', payload: { phone: '+263771200005', password: 'goodpass123', acceptTerms: true, fullName: 'Rudo Banda' } });
-      expect(reg.statusCode).toBeLessThan(300);
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      const sent = new URLSearchParams(String(fetchMock.mock.calls[0]![1].body));
-      expect(sent.get('message')).toMatch(/^\d{6} is your BetProStar verification code/);
-
       const test = await real.inject({ method: 'POST', url: '/api/admin/integrations/test/sms', payload: { phone: '0771200006' }, headers: { authorization: `Bearer ${adminToken}` } });
       expect(test.json()).toEqual({ ok: true, provider: 'africastalking' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
       await real.close();
     }

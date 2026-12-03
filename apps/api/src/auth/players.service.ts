@@ -85,7 +85,11 @@ export class PlayersService {
   /* ---------------- registration ---------------- */
 
   /** The name is set here only; players can't change it afterwards (staff can, later, if needed). */
-  async register(phoneInput: string, country: string | undefined, password: string, fullName: string, ip: string, referralCode?: string) {
+  /**
+   * Sign-up: the account is active at once and the player is logged in (no SMS code).
+   * `phoneVerifiedAt` records when the account was activated (agent sign-up counts use it).
+   */
+  async register(phoneInput: string, country: string | undefined, password: string, fullName: string, ip: string, referralCode?: string, ua?: string): Promise<SessionResult> {
     const phone = this.parsePhone(phoneInput, country);
     const [existing] = await this.db.select().from(users).where(eq(users.phone, phone.e164)).limit(1);
     if (existing && existing.status !== 'pending') {
@@ -93,14 +97,20 @@ export class PlayersService {
     }
     const passwordHash = await hashPassword(password, PLAYER_SCRYPT_N);
     if (existing) {
-      // Unverified sign-up repeated (e.g. typo in password): replace it.
+      // An old sign-up that was never finished (from when SMS codes were required): replace it.
       await this.db.update(users).set({ passwordHash, countryCode: phone.country, fullName }).where(eq(users.id, existing.id));
     } else {
       await this.db.insert(users).values({ phone: phone.e164, countryCode: phone.country, fullName, passwordHash }).onConflictDoNothing();
     }
     if (referralCode) await this.attributeToAgent(phone.e164, referralCode);
-    const { resendAfter } = await this.codes.send(phone.e164, 'verify_phone', ip);
-    return { phone: phone.e164, maskedPhone: maskPhone(phone.e164), resendAfter };
+    const [user] = await this.db
+      .update(users)
+      .set({ status: 'active', phoneVerifiedAt: new Date(), lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null })
+      .where(and(eq(users.phone, phone.e164), eq(users.status, 'pending')))
+      .returning();
+    if (!user) throw new ConflictException({ message: 'This phone number is already registered. Log in instead.', reason: 'phone_taken' });
+    const s = await this.createSession(user.id, ip, ua);
+    return { ...s, player: { id: user.id, phone: user.phone, countryCode: user.countryCode } };
   }
 
   /** Links a new, still-unverified player to the agent whose link they used (first agent wins). */
@@ -127,31 +137,11 @@ export class PlayersService {
     return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId) };
   }
 
-  async verifyPhone(phoneInput: string, code: string, ip: string, ua?: string): Promise<SessionResult> {
-    const phone = this.parsePhone(phoneInput);
-    const [user] = await this.db.select().from(users).where(eq(users.phone, phone.e164)).limit(1);
-    if (!user || user.status !== 'pending') {
-      throw new BadRequestException({ message: 'There is no pending registration for this number.', reason: 'not_pending' });
-    }
-    const result = await this.codes.check(phone.e164, 'verify_phone', code);
-    if (result !== 'ok') this.codeError(result);
-    await this.db
-      .update(users)
-      .set({ status: 'active', phoneVerifiedAt: new Date(), lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null })
-      .where(eq(users.id, user.id));
-    const s = await this.createSession(user.id, ip, ua);
-    return { ...s, player: { id: user.id, phone: user.phone, countryCode: user.countryCode } };
-  }
-
-  /** Resend a code. For password resets this never reveals whether the number is registered. */
-  async resend(phoneInput: string, purpose: 'verify_phone' | 'reset_password', ip: string) {
+  /** Resend a password-reset code. Never reveals whether the number is registered. */
+  async resend(phoneInput: string, purpose: 'reset_password', ip: string) {
     const phone = this.parsePhone(phoneInput);
     const [user] = await this.db.select({ status: users.status }).from(users).where(eq(users.phone, phone.e164)).limit(1);
-    const eligible = purpose === 'verify_phone' ? user?.status === 'pending' : user?.status === 'active';
-    if (!eligible) {
-      if (purpose === 'verify_phone') throw new BadRequestException({ message: 'There is no pending registration for this number.', reason: 'not_pending' });
-      return { maskedPhone: maskPhone(phone.e164), resendAfter: 60 };
-    }
+    if (user?.status !== 'active') return { maskedPhone: maskPhone(phone.e164), resendAfter: 60 };
     const { resendAfter } = await this.codes.send(phone.e164, purpose, ip);
     return { maskedPhone: maskPhone(phone.e164), resendAfter };
   }
@@ -190,20 +180,8 @@ export class PlayersService {
       throw new ForbiddenException({ message: 'This account is suspended. Please contact support.', reason: 'suspended' });
     }
     if (user.status === 'pending') {
-      // Right password but phone never verified: send a fresh code automatically.
-      let resendAfter = 0;
-      try {
-        resendAfter = (await this.codes.send(user.phone, 'verify_phone', ip)).resendAfter;
-      } catch (err) {
-        if (!(err instanceof TooManyRequests)) throw err;
-      }
-      throw new ForbiddenException({
-        message: 'Verify your phone number to continue. We sent you a code.',
-        reason: 'unverified',
-        phone: user.phone,
-        maskedPhone: maskPhone(user.phone),
-        resendAfter,
-      });
+      // Signed up while SMS codes were required but never entered one: activate now.
+      await this.db.update(users).set({ status: 'active', phoneVerifiedAt: new Date() }).where(eq(users.id, user.id));
     }
     this.ipFailures.reset(ip);
     await this.db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, user.id));

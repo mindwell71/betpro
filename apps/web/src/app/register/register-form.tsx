@@ -34,7 +34,6 @@ export function RegisterForm({ countries, defaultCountry }: { countries: Country
         </span>
       </label>
       <SubmitButton>Register</SubmitButton>
-      <p className="text-center text-xs text-muted">We will text you a 6-digit code to confirm your number.</p>
     </form>
   );
 }

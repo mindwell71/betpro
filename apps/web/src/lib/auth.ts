@@ -9,7 +9,6 @@ import { getCountries, getCountryCallingCode } from 'libphonenumber-js/max';
  */
 export const SESSION_COOKIE = 'bp_session';
 /** Short-lived cookie remembering which number is waiting for a code (avoids putting it in the URL). */
-export const PENDING_COOKIE = 'bp_pending';
 
 export const API_URL = (process.env.API_INTERNAL_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 const secure = process.env.WEB_COOKIE_SECURE !== 'false';
@@ -88,33 +87,6 @@ export async function setSession(token: string, expiresAt: string) {
 
 export async function clearSession() {
   (await cookies()).delete(SESSION_COOKIE);
-}
-
-export interface Pending {
-  phone: string;
-  maskedPhone: string;
-  purpose: 'verify_phone' | 'reset_password';
-  resendAt: number;
-}
-
-export async function setPending(p: Pending) {
-  (await cookies()).set(PENDING_COOKIE, JSON.stringify(p), { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 20 * 60 });
-}
-
-export async function getPending(purpose: Pending['purpose']): Promise<Pending | null> {
-  const raw = (await cookies()).get(PENDING_COOKIE)?.value;
-  if (!raw) return null;
-  try {
-    const p = JSON.parse(raw) as Pending;
-    if (p.purpose !== purpose || typeof p.phone !== 'string' || !/^\+\d{6,16}$/.test(p.phone)) return null;
-    return p;
-  } catch {
-    return null;
-  }
-}
-
-export async function clearPending() {
-  (await cookies()).delete(PENDING_COOKIE);
 }
 
 /* ---------- country list for the phone field ---------- */

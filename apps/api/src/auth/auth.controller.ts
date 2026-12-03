@@ -33,8 +33,7 @@ const registerSchema = z.object({
   // An unknown or malformed code is simply ignored: it must never block a sign-up.
   referralCode: z.string().trim().max(20).regex(/^[A-Za-z0-9]*$/).optional().catch(undefined),
 });
-const verifySchema = z.object({ phone, code });
-const resendSchema = z.object({ phone, purpose: z.enum(['verify_phone', 'reset_password']) });
+const resendSchema = z.object({ phone, purpose: z.enum(['reset_password']) });
 const loginSchema = z.object({ phone, country, password: z.string().min(1).max(128) });
 const forgotSchema = z.object({ phone, country });
 const resetSchema = z.object({ phone, code, password: newPassword });
@@ -56,16 +55,9 @@ export class AuthController {
 
   @Post('register')
   @HttpCode(201)
-  register(@Body() body: unknown, @ClientIp() ip: string) {
+  async register(@Body() body: unknown, @ClientIp() ip: string, @Headers('user-agent') ua?: string) {
     const v = parse(registerSchema, body);
-    return this.players.register(v.phone, v.country, v.password, v.fullName, ip, v.referralCode || undefined);
-  }
-
-  @Post('verify-phone')
-  @HttpCode(200)
-  async verify(@Body() body: unknown, @ClientIp() ip: string, @Headers('user-agent') ua?: string) {
-    const v = parse(verifySchema, body);
-    return session(await this.players.verifyPhone(v.phone, v.code, ip, ua));
+    return session(await this.players.register(v.phone, v.country, v.password, v.fullName, ip, v.referralCode || undefined, ua));
   }
 
   @Post('resend-code')

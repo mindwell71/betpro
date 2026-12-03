@@ -1,8 +1,6 @@
-import { createHmac } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
-import { E2E_AUTH_SECRET } from '../playwright.config';
 import { withDb } from './db';
 
 const ADMIN = 'http://localhost:3101/admin';
@@ -90,11 +88,6 @@ test('a visitor opens the link and signs up', async ({ browser }) => {
   await page.getByLabel('Password', { exact: true }).fill('custpass1');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Register' }).click();
-  await expect(page).toHaveURL(/\/verify$/);
-  const hash = createHmac('sha256', E2E_AUTH_SECRET).update(`verify_phone:${CUSTOMER_E164}:135790`).digest('hex');
-  await withDb((h) => h.sql`update phone_codes set code_hash = ${hash} where phone = ${CUSTOMER_E164} and consumed_at is null`);
-  await page.getByLabel('6-digit code').fill('135790');
-  await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page).toHaveURL(/\/account\?welcome=1/);
   await ctx.close();
 });

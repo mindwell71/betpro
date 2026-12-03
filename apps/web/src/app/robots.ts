@@ -11,7 +11,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/admin', '/api/', '/account', '/wallet', '/deposit', '/my-bets', '/bonuses', '/notifications', '/chat', '/agent', '/verify', '/reset-password', '/forgot-password', '/push', '/r/'],
+        disallow: ['/admin', '/api/', '/account', '/wallet', '/deposit', '/my-bets', '/bonuses', '/notifications', '/chat', '/agent', '/forgot-password', '/push', '/r/'],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

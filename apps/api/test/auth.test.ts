@@ -22,9 +22,8 @@ const lastCode = () => /(\d{6})/.exec(sms.outbox.at(-1)!.text)![1]!;
 const skipCooldown = () => handle.sql`update phone_codes set created_at = created_at - interval '2 minutes'`;
 
 async function registerAndVerify(phone = PHONE) {
-  await post('/auth/register', { phone, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-  const res = await post('/auth/verify-phone', { phone: E164, code: lastCode() });
-  expect(res.statusCode).toBe(200);
+  const res = await post('/auth/register', { phone, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
+  expect(res.statusCode).toBe(201);
   return res.json().token as string;
 }
 
@@ -51,29 +50,23 @@ beforeEach(async () => {
 });
 
 describe('registration with phone + password', () => {
-  it('creates a pending account and automatically texts a 6-digit code', async () => {
+  it('creates an active account and signs the player in straight away, with no SMS code', async () => {
     const res = await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toMatchObject({ phone: E164, maskedPhone: '+254 ••• ••• 678', resendAfter: 60 });
-    expect(sms.outbox).toHaveLength(1);
-    expect(sms.outbox[0]!.to).toBe(E164);
-    expect(sms.outbox[0]!.text).toMatch(/^\d{6} is your BetProStar verification code/);
-    const [u] = await handle.sql`select status, password_hash from users`;
-    expect(u!.status).toBe('pending');
+    expect(res.json()).toMatchObject({ token: expect.any(String), player: { phone: E164, countryCode: 'KE' } });
+    expect(sms.outbox).toHaveLength(0);
+    const [u] = await handle.sql`select status, password_hash, phone_verified_at from users`;
+    expect(u!.status).toBe('active');
+    expect(u!.phone_verified_at).not.toBeNull();
     expect(u!.password_hash).toMatch(/^scrypt\$32768\$/);
-  });
-
-  it('stores only a keyed hash of the code', async () => {
-    await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    const [row] = await handle.sql`select code_hash from phone_codes`;
-    expect(row!.code_hash).not.toContain(lastCode());
-    expect(row!.code_hash).toHaveLength(64);
-  });
-
-  it('verifying the code activates the account and signs the player in', async () => {
-    const token = await registerAndVerify();
-    const me = await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${token}` } });
+    const me = await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${res.json().token}` } });
     expect(me.json()).toMatchObject({ phone: E164, countryCode: 'KE', status: 'active' });
+    expect((await post('/auth/verify-phone', { phone: E164, code: '123456' })).statusCode).toBe(404);
+  });
+
+  it('sign-up works even when no SMS provider is set up', async () => {
+    sms.fail = true;
+    expect((await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' })).statusCode).toBe(201);
   });
 
   it('requires a real full name at registration and stores it tidied', async () => {
@@ -104,54 +97,6 @@ describe('registration with phone + password', () => {
     expect(res.json().reason).toBe('phone_taken');
   });
 
-  it('wrong codes count down and lock the code after 5 tries', async () => {
-    await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    const good = lastCode();
-    const bad = good === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 4; i++) expect((await post('/auth/verify-phone', { phone: E164, code: bad })).json().reason).toBe('code_invalid');
-    expect((await post('/auth/verify-phone', { phone: E164, code: bad })).json().reason).toBe('code_too_many_attempts');
-    expect((await post('/auth/verify-phone', { phone: E164, code: good })).json().reason).toBe('code_too_many_attempts');
-  });
-
-  it('expired codes do not work', async () => {
-    await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    await handle.sql`update phone_codes set expires_at = now() - interval '1 second'`;
-    expect((await post('/auth/verify-phone', { phone: E164, code: lastCode() })).json().reason).toBe('code_expired');
-  });
-
-  it('a code works only once, and resending replaces the old code', async () => {
-    await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    const first = lastCode();
-    expect((await post('/auth/resend-code', { phone: E164, purpose: 'verify_phone' })).statusCode).toBe(429); // cool-down
-    await skipCooldown();
-    expect((await post('/auth/resend-code', { phone: E164, purpose: 'verify_phone' })).statusCode).toBe(200);
-    const second = lastCode();
-    if (first !== second) expect((await post('/auth/verify-phone', { phone: E164, code: first })).statusCode).toBe(400);
-    expect((await post('/auth/verify-phone', { phone: E164, code: second })).statusCode).toBe(200);
-    expect((await post('/auth/verify-phone', { phone: E164, code: second })).statusCode).toBe(400);
-  });
-
-  it('limits codes per number to 5 an hour', async () => {
-    await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    for (let i = 0; i < 4; i++) {
-      await skipCooldown();
-      expect((await post('/auth/resend-code', { phone: E164, purpose: 'verify_phone' })).statusCode).toBe(200);
-    }
-    await skipCooldown();
-    const res = await post('/auth/resend-code', { phone: E164, purpose: 'verify_phone' });
-    expect(res.statusCode).toBe(429);
-    expect(sms.outbox).toHaveLength(5);
-  });
-
-  it('if the SMS provider fails, the player is told and no unusable code is left behind', async () => {
-    sms.fail = true;
-    const res = await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    expect(res.statusCode).toBe(503);
-    expect(res.json().reason).toBe('sms_failed');
-    expect(await handle.sql`select 1 from phone_codes`).toHaveLength(0);
-    sms.fail = false;
-    expect((await post('/auth/resend-code', { phone: E164, purpose: 'verify_phone' })).statusCode).toBe(200);
-  });
 });
 
 describe('login with phone + password', () => {
@@ -171,13 +116,11 @@ describe('login with phone + password', () => {
     expect((await post('/auth/login', { phone: E164, password: PASSWORD })).json().reason).toBe('locked');
   });
 
-  it('unverified account with the right password gets a new code automatically', async () => {
-    await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
-    await skipCooldown();
+  it('an old unfinished sign-up (from when codes were required) is activated at login', async () => {
+    await handle.sql`insert into users (phone, country_code, full_name, password_hash, status) values (${E164}, 'KE', 'Old Player', ${await hashPassword(PASSWORD, 1024)}, 'pending')`;
     const res = await post('/auth/login', { phone: E164, password: PASSWORD });
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({ reason: 'unverified', phone: E164 });
-    expect(sms.outbox).toHaveLength(2);
+    expect(res.statusCode).toBe(200);
+    expect((await handle.sql`select status from users`)[0]!.status).toBe('active');
   });
 
   it('logout ends the session', async () => {

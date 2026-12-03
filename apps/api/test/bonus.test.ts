@@ -26,9 +26,7 @@ const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: stri
 const rid = () => `req-${Date.now()}-${++seq}`;
 
 async function player(phone: string, referralCode?: string) {
-  await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } });
-  const code = /(\d{6})/.exec(sms.outbox.at(-1)!.text)![1];
-  const res = await req('POST', '/api/v1/auth/verify-phone', { body: { phone, code } });
+  const res = await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode } });
   const token = res.json().token as string;
   const me = (await req('GET', '/api/v1/me', { token })).json();
   return { token, id: me.id as number };

@@ -32,7 +32,7 @@ export default async function CustomerTickets({ params }: { params: Promise<{ id
         <p className="mt-1 text-sm text-muted">
           {c.maskedPhone} · {names.of(c.countryCode) ?? c.countryCode} · joined {new Date(c.joinedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
         </p>
-        <p className="mt-2 text-sm">{c.verified ? <span className="font-semibold text-green-700">Phone verified</span> : <span className="font-semibold text-amber-700">Not verified yet</span>}</p>
+        <p className="mt-2 text-sm">{c.verified ? <span className="font-semibold text-green-700">Account active</span> : <span className="font-semibold text-amber-700">Sign-up not finished</span>}</p>
       </section>
       <section className="space-y-3">
         <h2 className="font-bold">Tickets {tix.ok && <span className="text-sm font-normal text-muted">({tix.data.total})</span>}</h2>
