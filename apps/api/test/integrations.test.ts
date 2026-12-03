@@ -180,6 +180,15 @@ describe('SMS keys from the admin panel', () => {
     }
   });
 
+  it("accepts Africa's Talking delivery reports and incoming messages at the callback URLs", async () => {
+    const form = { 'content-type': 'application/x-www-form-urlencoded' };
+    const ok = await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/delivery', headers: form, payload: 'id=ATXid_1&status=Success&phoneNumber=%2B263771200005&networkCode=64804&retryCount=0' });
+    expect(ok.statusCode).toBe(200);
+    const failed = await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/delivery', headers: form, payload: 'id=ATXid_2&status=Failed&phoneNumber=%2B263771200005&failureReason=InsufficientCredit' });
+    expect(failed.statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/incoming', headers: form, payload: 'from=%2B263771200005&text=hi' })).statusCode).toBe(200);
+  });
+
   it('keys saved under another AUTH_SECRET cannot be read (and are reported as unreadable)', async () => {
     await put({ API_FOOTBALL_KEY: 'abcdef0123456789abcdef0123456789' });
     const other = new SecretsService(handle, loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, AUTH_SECRET: 'a-different-secret-'.padEnd(40, 'z') }));
