@@ -883,7 +883,7 @@ export const payments = pgTable(
     authExpires: varchar('auth_expires', { length: 40 }),
     /** Last status text from Paynow (e.g. Sent, Paid, Cancelled). */
     providerStatus: varchar('provider_status', { length: 40 }),
-    error: varchar('error', { length: 300 }),
+    error: varchar('error', { length: 600 }),
     lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
     paidAt: timestamp('paid_at', { withTimezone: true }),
     ...timestamps,

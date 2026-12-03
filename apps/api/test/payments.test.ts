@@ -114,7 +114,7 @@ class FakePaynow {
   paidAmount: string | null = null;
   badHash = false;
   /** How this Paynow account computes hashes (the SDKs differ), and whether our key is simply wrong. */
-  style: Pick<SignStyle, 'keyCase' | 'amount'> = { keyCase: 'lower', amount: 'fixed' };
+  style: Pick<SignStyle, 'keyCase' | 'amount'> = { keyCase: 'lower', amount: 'plain' };
   key = KEY;
   fetch = async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
@@ -177,7 +177,7 @@ describe('Paynow deposits', () => {
     const sent = fake.lastStart();
     expect(sent.url).toBe('https://www.paynow.co.zw/interface/remotetransaction');
     expect(sent.pairs.map(([k]) => k)).toEqual(['resulturl', 'returnurl', 'reference', 'amount', 'id', 'additionalinfo', 'authemail', 'phone', 'method', 'status', 'hash']);
-    expect(Object.fromEntries(sent.pairs)).toMatchObject({ resulturl: 'https://bet.example/api/v1/payments/paynow/result', amount: '10.00', id: '12345', authemail: 'merchant@bet.example', phone: '0771234567', method: 'ecocash', status: 'Message' });
+    expect(Object.fromEntries(sent.pairs)).toMatchObject({ resulturl: 'https://bet.example/api/v1/payments/paynow/result', amount: '10', id: '12345', authemail: 'merchant@bet.example', phone: '0771234567', method: 'ecocash', status: 'Message' });
 
     // Still waiting on the phone: nothing credited.
     expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
@@ -233,14 +233,14 @@ describe('Paynow deposits', () => {
   });
 
   it('"Invalid Hash": finds the signing style Paynow expects from its hint, and remembers it', async () => {
-    fake.style = { keyCase: 'asis', amount: 'plain' };
+    fake.style = { keyCase: 'asis', amount: 'fixed' };
     fake.key = KEY.toUpperCase();
     await app.get(SecretsService).setMany({ PAYNOW_INTEGRATION_KEY: KEY.toUpperCase() }, (await handle.sql`select id from admin_users limit 1`)[0]!.id);
     const p = await player('+263771400009');
     const d = await startDeposit(p.token, { method: 'ecocash', amountUsd: 10, phone: '0771234567' });
     expect(d.statusCode).toBe(201);
     expect(fake.requests.filter((r) => r.url.includes('/interface/'))).toHaveLength(2); // refused once, then accepted
-    expect(Object.fromEntries(fake.lastStart().pairs).amount).toBe('10');
+    expect(Object.fromEntries(fake.lastStart().pairs).amount).toBe('10.00');
     await startDeposit(p.token, { method: 'ecocash', amountUsd: 2, phone: '0771234567' });
     expect(fake.requests.filter((r) => r.url.includes('/interface/'))).toHaveLength(3); // learned: right first time
   });
@@ -252,6 +252,9 @@ describe('Paynow deposits', () => {
     expect(r.json()).toMatchObject({ reason: 'payments_misconfigured', message: expect.stringContaining('not available right now') });
     const admin = (await req('GET', '/api/admin/payments/deposits', { token: adminToken })).json();
     expect(admin.data[0].error).toContain('Integration Key does not match the Integration ID');
+    expect(admin.data[0].error).toContain('Integration ID 12345, key of 36 characters (3e9f…f977)');
+    expect(admin.data[0].error).not.toContain(KEY); // never the whole key
+    expect((await req('GET', `/api/v1/payments/deposits/${admin.data[0].id}`, { token: p.token })).json().error).not.toContain('Integration');
     const t = (await req('POST', '/api/admin/integrations/test/payments', { token: adminToken })).json();
     expect(t.ok).toBe(false);
     expect(t.message).toContain('Keys & integrations');

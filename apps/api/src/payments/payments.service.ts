@@ -11,7 +11,7 @@ import { CommissionService } from '../agents/commission.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FraudService, frozenError } from '../fraud/fraud.service';
-import { PaynowClient, PaynowError, parsePairs, type StatusResult } from './paynow.client';
+import { KEY_MISMATCH_PREFIX, PaynowClient, PaynowError, parsePairs, type StatusResult } from './paynow.client';
 
 export const PAYNOW_FETCH = Symbol('PAYNOW_FETCH');
 /** A pending deposit is checked with Paynow at most this often when the player's page asks. */
@@ -106,7 +106,7 @@ export class PaymentsService {
       authCode: p.status === 'pending' ? p.authCode : null,
       authExpires: p.authExpires,
       // Settings problems are for staff only (they see the full text in admin → Payments).
-      error: p.error?.startsWith('Paynow refused the payment because') ? 'Online deposits are not available right now. Please try again later.' : p.error,
+      error: p.error?.startsWith(KEY_MISMATCH_PREFIX) ? 'Online deposits are not available right now. Please try again later.' : p.error,
       createdAt: p.createdAt.toISOString(),
       paidAt: p.paidAt?.toISOString() ?? null,
     };
@@ -161,7 +161,7 @@ export class PaymentsService {
       // A settings problem is for staff (shown in admin → Payments); players get a plain message.
       const configProblem = err instanceof PaynowError && err.config;
       const message = configProblem ? 'Online deposits are not available right now. Please try again later or contact support.' : detail;
-      await this.db.update(payments).set({ reference, status: 'failed', error: detail.slice(0, 300), updatedAt: new Date() }).where(eq(payments.id, row!.id));
+      await this.db.update(payments).set({ reference, status: 'failed', error: detail.slice(0, 600), updatedAt: new Date() }).where(eq(payments.id, row!.id));
       this.logger.warn(`Deposit ${reference} could not start: ${err instanceof Error ? err.message : err}`);
       throw new BadRequestException({ message, reason: configProblem ? 'payments_misconfigured' : 'paynow_error' });
     }

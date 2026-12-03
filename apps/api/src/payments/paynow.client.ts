@@ -37,7 +37,8 @@ export function paynowHash(pairs: Pairs, integrationKey: string, opts: { keyCase
 export type KeyCase = 'lower' | 'asis' | 'upper';
 export type AmountStyle = 'fixed' | 'plain' | 'float';
 export interface SignStyle { keyCase: KeyCase; amount: AmountStyle; encoded: boolean }
-const DEFAULT_STYLE: SignStyle = { keyCase: 'lower', amount: 'fixed', encoded: false };
+// Same as Paynow's official Node SDK: key lower-cased, amount written as a plain number ("10", "1.5").
+const DEFAULT_STYLE: SignStyle = { keyCase: 'lower', amount: 'plain', encoded: false };
 const withCase = (key: string, c: KeyCase) => (c === 'lower' ? key.toLowerCase() : c === 'upper' ? key.toUpperCase() : key);
 export const formatAmount = (cents: number, style: AmountStyle) => {
   const n = cents / 100;
@@ -85,8 +86,20 @@ export class PaynowError extends Error {
   }
 }
 
-export const KEY_MISMATCH_MESSAGE =
-  'Paynow refused the payment because the Integration Key does not match the Integration ID. In the admin panel → Keys & integrations, enter the Integration ID and Integration Key again, both from the same integration in Paynow → Settings → 3rd Party Integrations (the USD one), then press Test connection.';
+export const KEY_MISMATCH_PREFIX = 'Paynow refused the payment because the Integration Key does not match the Integration ID.';
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** What staff need to compare with Paynow (never the whole key). */
+export function keyMismatchMessage(integrationId: string, integrationKey: string): string {
+  const k = integrationKey.trim();
+  const shape = GUID.test(k)
+    ? ''
+    : ' A Paynow Integration Key normally looks like 1a2b3c4d-1a2b-1a2b-1a2b-1a2b3c4d5e6f (36 characters); the saved key does not, so it was probably copied wrongly.';
+  return (
+    `${KEY_MISMATCH_PREFIX} Saved now: Integration ID ${integrationId.trim()}, key of ${k.length} characters (${k.slice(0, 4)}…${k.slice(-4)}).${shape}` +
+    ' In Paynow → Settings → 3rd Party Integrations, open the USD integration with exactly this ID and check its key (Paynow can email you a new one). Paste it in admin → Keys & integrations, save, then press Test connection.'
+  ).slice(0, 600);
+}
 
 export interface PaynowConfig {
   integrationId: string;
@@ -162,11 +175,11 @@ export class PaynowClient {
     if (prefix) {
       // Find the signing variant Paynow expects from the start of the hash it told us.
       const match = ALL_STYLES.find((st) => paynowHash(build(st.amount), this.cfg.integrationKey, st).startsWith(prefix));
-      if (!match) throw new PaynowError(KEY_MISMATCH_MESSAGE, true);
+      if (!match) throw new PaynowError(keyMismatchMessage(this.cfg.integrationId, this.cfg.integrationKey), true);
       learned.set(this.styleKey, match);
       reply = await this.post(url, this.sign(build(match.amount), match));
       error = get(reply, 'error');
-      if (expectedHashPrefix(error)) throw new PaynowError(KEY_MISMATCH_MESSAGE, true);
+      if (expectedHashPrefix(error)) throw new PaynowError(keyMismatchMessage(this.cfg.integrationId, this.cfg.integrationKey), true);
     }
     const status = (get(reply, 'status') ?? '').toLowerCase();
     if (status !== 'ok') {
