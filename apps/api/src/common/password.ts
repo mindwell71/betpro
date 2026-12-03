@@ -47,7 +47,21 @@ export function passwordProblem(password: string): string | null {
   return null;
 }
 
-/** Random, readable password for new admin accounts (≈ 120 bits). */
+/** Letters and digits that can't be mistaken for each other (no 0/O/o, 1/l/I). */
+const READABLE = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+
+/**
+ * Random temporary password that is easy to read off a screen and type, e.g. "Kq7m-x4Pt-9hWz-Rb3n"
+ * (4 groups of 4, ≈ 92 bits). Always has letters and digits.
+ */
 export function generatePassword(): string {
-  return randomBytes(15).toString('base64url') + '9a';
+  for (;;) {
+    let out = '';
+    while (out.length < 16) {
+      // Rejection sampling: no bias towards the first characters of the alphabet.
+      for (const b of randomBytes(32)) if (b < 216 && out.length < 16) out += READABLE[b % 54];
+    }
+    const pw = out.match(/.{4}/g)!.join('-');
+    if (/[0-9]/.test(pw) && /[a-z]/i.test(pw)) return pw;
+  }
 }

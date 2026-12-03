@@ -155,7 +155,7 @@ describe('staff tools for player accounts', () => {
     expect((await req('GET', '/api/v1/me', { token: p.token })).statusCode).toBe(401); // signed out everywhere
     expect((await login('+263771800002', 'newpass123')).statusCode).toBe(200); // lock lifted too
     const temp = (await req('POST', `/api/admin/players/${p.id}/password`, { token: adminToken, body: {} })).json().temporaryPassword;
-    expect(temp).toMatch(/^[0-9a-f]{8}\d{2}$/);
+    expect(temp).toMatch(/^[A-HJ-NP-Za-km-np-z2-9]{4}(-[A-HJ-NP-Za-km-np-z2-9]{4}){3}$/);
     expect((await login('+263771800002', temp)).statusCode).toBe(200);
     expect((await login('+263771800002', 'newpass123')).statusCode).toBe(401);
   });

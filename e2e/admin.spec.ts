@@ -121,4 +121,8 @@ test('sign out ends the session', async ({ page }) => {
   await expect(page).toHaveURL(`${ADMIN}/login`);
   await page.goto(`${ADMIN}/`);
   await expect(page).toHaveURL(/\/login/);
+  // ...and signing in again works.
+  await signIn(page, OWNER);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, OWNER);
 });

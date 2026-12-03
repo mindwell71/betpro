@@ -14,7 +14,7 @@ import { agents, and, eq, gt, isNull, sql, userSessions, users, type DbHandle } 
 import { maskPhone, normalizePhone } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
-import { hashPassword, PLAYER_SCRYPT_N, verifyPassword } from '../common/password';
+import { generatePassword, hashPassword, PLAYER_SCRYPT_N, verifyPassword } from '../common/password';
 import { WindowCounter } from '../common/limiter';
 import { CodesService, TooManyRequests, type CheckResult } from './codes.service';
 
@@ -284,7 +284,7 @@ export class PlayersService {
   async staffSetPassword(userId: number, password: string | null): Promise<{ temporaryPassword: string | null }> {
     const [u] = await this.db.select({ id: users.id }).from(users).where(eq(users.id, userId));
     if (!u) throw new NotFoundException('Player not found');
-    const temporary = password === null ? `${randomBytes(4).toString('hex')}${Math.floor(10 + Math.random() * 89)}` : null;
+    const temporary = password === null ? generatePassword() : null;
     await this.db
       .update(users)
       .set({ passwordHash: await hashPassword(password ?? temporary!, PLAYER_SCRYPT_N), failedLogins: 0, lockedUntil: null })
