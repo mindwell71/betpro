@@ -47,9 +47,9 @@ describe('Big Friday', () => {
 });
 
 describe('free bets', () => {
-  it('a winning free bet pays net winnings minus 40% commission; the stake is not returned', () => {
-    // $5 free bet @ 3.00 → gross $15, net $10, commission $4 → $6 paid
-    expect(splitFreeBetWinnings(500, 1500, 4000)).toEqual({ grossCents: 1500, netWinningsCents: 1000, commissionCents: 400, payoutCents: 600 });
+  it('a winning free bet pays all of the net winnings; the stake is not returned', () => {
+    // $5 free bet @ 3.00 → gross $15, net $10 → $10 paid
+    expect(splitFreeBetWinnings(500, 1500)).toEqual({ grossCents: 1500, netWinningsCents: 1000, payoutCents: 1000 });
   });
 });
 

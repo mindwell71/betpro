@@ -171,6 +171,6 @@ describe('personal notifications', () => {
     await settlePushes();
     const titles = (await req('GET', '/api/v1/notifications', { token: p.token })).json().data.map((n: { title: string }) => n.title);
     expect(titles).toEqual(expect.arrayContaining(['Deposit received', 'You received a bonus', expect.stringMatching(/^Ticket #\d+ won!$/)]));
-    expect(push.sent.some((s) => /won!/.test(s.payload.title) && s.payload.body.startsWith('$22.00'))).toBe(true);
+    expect(push.sent.some((s) => /won!/.test(s.payload.title) && s.payload.body.startsWith('$30.00'))).toBe(true);
   });
 });

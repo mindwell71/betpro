@@ -61,7 +61,9 @@ test('the player sees the balance, places a bet, and the balance drops', async (
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
   await slip.getByPlaceholder(/Min/).fill('5');
-  await expect(slip).toContainText('$8.90'); // gross 5 × 2.30 = 11.50; net 6.50; 40% commission 2.60 → 8.90
+  await expect(slip).toContainText('$11.50'); // 5 × 2.30 = 11.50, paid in full
+  await expect(slip).toContainText('Stake × odds, paid in full');
+  await expect(slip).not.toContainText(/keeps|commission/i);
   await slip.getByRole('button', { name: 'Place bet $5.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
   await expect(page.getByRole('link', { name: 'Balance $15.00' })).toBeVisible();
@@ -70,7 +72,7 @@ test('the player sees the balance, places a bet, and the balance drops', async (
   const ticket = page.getByRole('article', { name: /Ticket \d+/ }).first();
   await expect(ticket).toContainText('Open');
   await expect(ticket).toContainText('Sample United');
-  await expect(ticket).toContainText('$8.90');
+  await expect(ticket).toContainText('$11.50');
 });
 
 test('a bet larger than the balance is refused', async ({ page }) => {
@@ -96,7 +98,7 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   expect((await res.json()).tickets).toBeGreaterThanOrEqual(1);
 
   await playerLogin(page);
-  await expect(page.getByRole('link', { name: 'Balance $23.90' })).toBeVisible(); // 15 + 8.90
+  await expect(page.getByRole('link', { name: 'Balance $26.50' })).toBeVisible(); // 15 + 11.50
   await page.goto('/my-bets?status=won');
   const won = page.getByRole('article', { name: /Ticket \d+/ }).first();
   await expect(won).toContainText('Won');
@@ -104,11 +106,16 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   const card = won.getByRole('listitem').first();
   await expect(card).toContainText(/1\. \d\d\/\d\d\/\d{4} \d\d:\d\d/);
   await expect(card).toContainText('Sample United - ');
-  await expect(card).toContainText('1X2');
+  await expect(card.locator('p.font-bold')).toHaveText('FT 1X2 - 1');
   await expect(card).toContainText('2.30');
+  // The win thumb stays in the corner.
+  await expect(card).toContainText('Won');
+  await expect(card.locator('svg.lucide-thumbs-up')).toBeVisible();
+  if (process.env.SHOT_DIR) await won.screenshot({ path: `${process.env.SHOT_DIR}/ticket-${test.info().project.name}.png` });
   await expect(card).toContainText('HT: 1-0 FT: 2-0');
   await expect(won).toContainText('Total odds');
-  await expect(won).toContainText('Return$8.90');
+  await expect(won).toContainText('Return$11.50');
+  await expect(won).not.toContainText(/commission/i);
   await expect(won).toContainText(/Settled \d{1,2} \w{3}, \d\d:\d\d Ticket/);
   await won.getByRole('button', { name: 'Ticket & barcode' }).click();
   const dialog = page.getByRole('dialog', { name: /Ticket BPS-\d{6}/ });
@@ -117,18 +124,18 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await expect(dialog).toBeHidden();
   await page.goto('/wallet');
   await expect(page.getByText('Winnings').first()).toBeVisible();
-  await expect(page.getByText('BetProStar commission').first()).toBeVisible();
+  await expect(page.getByText(/commission/i)).toHaveCount(0);
 });
 
-test('staff see the ticket on the Bets page and the commission report', async ({ page }) => {
+test('staff see the ticket on the Bets page; there is no company commission page', async ({ page }) => {
   await adminLogin(page);
   await page.goto(`${ADMIN}/bets`);
   await expect(page.locator('table')).toContainText('Sample United');
   await expect(page.locator('table')).toContainText('won');
-  await expect(page.locator('table')).toContainText('commission $2.60');
-  await page.goto(`${ADMIN}/commission?period=today`);
-  await expect(page.getByTestId('total-Company commission')).toHaveText('$2.60');
-  await expect(page.getByTestId('total-Paid to customers')).toHaveText('$8.90');
+  await expect(page.locator('table')).toContainText('$11.50');
+  await expect(page.locator('table')).not.toContainText(/commission/i);
+  await expect(page.getByRole('link', { name: 'Company commission' })).toHaveCount(0);
+  expect((await page.goto(`${ADMIN}/commission`))?.status()).toBe(404);
 });
 
 test('staff see deposits and profit on the Analytics page', async ({ page }) => {
@@ -137,11 +144,11 @@ test('staff see deposits and profit on the Analytics page', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
   await expect(page.getByTestId('tile-Total deposits')).toHaveText('$20.00');
   await expect(page.getByTestId('tile-Total withdrawals')).toHaveText('$0.00');
-  // $5 staked, $8.90 paid back on the winning ticket → sportsbook −$3.90
-  await expect(page.getByTestId('tile-Sportsbook profit')).toHaveText('-$3.90');
+  // $5 staked, $11.50 paid back on the winning ticket → sportsbook −$6.50
+  await expect(page.getByTestId('tile-Sportsbook profit')).toHaveText('-$6.50');
   await expect(page.getByTestId('tile-Casino profit')).toHaveText('$0.00');
-  await expect(page.getByTestId('tile-Site profit')).toHaveText('-$3.90');
-  await expect(page.getByTestId('tile-Company commission')).toHaveText('$2.60');
+  await expect(page.getByTestId('tile-Site profit')).toHaveText('-$6.50');
+  await expect(page.getByTestId('tile-Company commission')).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Sportsbook profit by period' })).toBeVisible();
   await page.getByText('Show as table').click();
   await expect(page.locator('details table')).toContainText('$20.00');

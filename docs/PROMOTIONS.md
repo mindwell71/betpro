@@ -55,7 +55,7 @@ Each alert has two buttons: **Not fraud** closes it and unfreezes the player onc
 ## Free bets (admin → Free bets)
 
 - A free bet is a stake paid by BetProStar. It must be used in full on one ticket, with total odds at or above its minimum, before it expires.
-- **If it wins**, the player receives the net winnings (gross − stake) less the 40% company commission. The stake is not paid.
+- **If it wins**, the player receives all of the net winnings (gross − stake). The stake is not paid. BetProStar takes no commission from winnings.
 - **If the ticket is voided**, the free bet becomes available again, or expired if its date has passed.
 - Free-bet tickets earn agents no commission.
 - Staff can give one to any player by phone number, and cancel an unused one.

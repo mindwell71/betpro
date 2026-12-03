@@ -81,8 +81,8 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await page.getByRole('button', { name: 'Test Rovers at 5.00' }).first().click(); // 2.30 × 5.00 = 11.50
   await slip.getByPlaceholder(/Min/).fill('4');
   await expect(slip).toContainText('Bonus $6.00');
-  // Stake not returned: 4 × 11.50 = 46, net 42, less 40% = $25.20 (max win $100)
-  await expect(slip).toContainText('$25.20');
+  // Stake not returned: 4 × 11.50 = 46, net winnings $42.00, all paid (max win $100)
+  await expect(slip).toContainText('Potential win$42.00');
   await slip.getByRole('button', { name: 'Place bonus bet $4.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
   await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible(); // main balance untouched

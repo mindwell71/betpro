@@ -486,14 +486,14 @@ export const tickets = pgTable(
     stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
     /** Combined odds × 1000 at placement (e.g. 2.300 × 3.400 = 7820). */
     totalOddsMilli: bigint('total_odds_milli', { mode: 'number' }).notNull(),
-    /** What the customer would receive if it wins, after BetProStar's commission on net winnings. */
+    /** What the customer would receive if it wins (stake × odds; free/bonus tickets: net winnings). */
     potentialPayoutCents: bigint('potential_payout_cents', { mode: 'number' }).notNull(),
-    /** Stake × odds before commission. */
+    /** Stake × odds. */
     potentialGrossCents: bigint('potential_gross_cents', { mode: 'number' }),
     status: ticketStatus('status').notNull().default('open'),
-    /** Amount actually paid to the customer (winnings after commission, or the refund). */
+    /** Amount actually paid to the customer (winnings, or the refund). */
     payoutCents: bigint('payout_cents', { mode: 'number' }),
-    /** For won tickets: gross return and BetProStar's commission (40% of net winnings). */
+    /** For won tickets: gross return. commissionCents is only set on old tickets from when BetProStar took a share of winnings. */
     grossPayoutCents: bigint('gross_payout_cents', { mode: 'number' }),
     commissionCents: bigint('commission_cents', { mode: 'number' }),
     placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
@@ -504,8 +504,8 @@ export const tickets = pgTable(
     clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
     /** Set when the stake came from a free bet (no money left the wallet; the stake is not returned on a win). */
     freeBetId: integer('free_bet_id'),
-    /** BetProStar's share of net winnings for THIS ticket, fixed when it was placed (basis points). */
-    commissionBp: integer('commission_bp').notNull().default(4000),
+    /** Old tickets only: the share of net winnings BetProStar used to take (basis points). Always 0 now. */
+    commissionBp: integer('commission_bp').notNull().default(0),
     /** Bonus ticket: the stake came from the bonus account (not returned on a win; winnings go to the main balance). */
     bonusStake: boolean('bonus_stake').notNull().default(false),
     /** Bonus ticket: the most it can pay (0 = no limit), fixed when placed. */

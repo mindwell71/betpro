@@ -72,7 +72,7 @@ test('the player sees promotions and bets with the free bet without paying', asy
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
   await slip.getByRole('combobox').selectOption({ label: '$5.00 (odds 1.50+)' });
-  await expect(slip).toContainText('$3.90'); // gross 11.50 − stake 5 = 6.50 winnings, minus 40% → 3.90
+  await expect(slip).toContainText('$6.50'); // gross 11.50 − free bet stake 5 = 6.50, all paid
   await slip.getByRole('button', { name: 'Place free bet $5.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
   await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible();

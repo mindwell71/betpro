@@ -102,15 +102,13 @@ export interface BetLimits {
   maxStakeCents: number;
   maxPayoutCents: number;
   maxSelections: number;
-  /** BetProStar's share of net winnings, in basis points (4000 = 40%). */
-  houseCommissionBp: number;
   /** False while staff have paused betting. */
   bettingEnabled?: boolean;
   combinedEnabled?: boolean;
   /** Bonus ticket rules (paid from the bonus account). */
   bonus?: { enabled: boolean; minSelections: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number };
 }
-const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30, houseCommissionBp: 4000 };
+const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30 };
 
 const BetSlipContext = createContext<BetSlipValue | null>(null);
 

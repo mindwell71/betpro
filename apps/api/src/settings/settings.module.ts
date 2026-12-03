@@ -50,7 +50,6 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       maxStakeCents: c.BET_MAX_STAKE_CENTS,
       maxPayoutCents: c.BET_MAX_PAYOUT_CENTS,
       maxSelections: c.BET_MAX_SELECTIONS,
-      houseCommissionBp: c.HOUSE_COMMISSION_BP,
       postponedVoidHours: c.POSTPONED_VOID_HOURS,
       liveBetDelaySeconds: c.LIVE_BET_DELAY_SECONDS,
       liveOddsMaxAgeSeconds: c.LIVE_ODDS_MAX_AGE_SECONDS,
@@ -169,7 +168,6 @@ const bettingPatch = z
     maxStakeUsd: usd,
     maxPayoutUsd: usd,
     maxSelections: z.number().int(),
-    houseCommissionPercent: z.number().min(0).max(100).multipleOf(0.01),
     postponedVoidHours: z.number(),
     liveBetDelaySeconds: z.number(),
     liveOddsMaxAgeSeconds: z.number().int(),
@@ -237,7 +235,6 @@ export class AdminSettingsController {
     if (v.maxStakeUsd !== undefined) changes.maxStakeCents = cents(v.maxStakeUsd);
     if (v.maxPayoutUsd !== undefined) changes.maxPayoutCents = cents(v.maxPayoutUsd);
     if (v.maxSelections !== undefined) changes.maxSelections = v.maxSelections;
-    if (v.houseCommissionPercent !== undefined) changes.houseCommissionBp = Math.round(v.houseCommissionPercent * 100);
     if (v.postponedVoidHours !== undefined) changes.postponedVoidHours = v.postponedVoidHours;
     if (v.liveBetDelaySeconds !== undefined) changes.liveBetDelaySeconds = v.liveBetDelaySeconds;
     if (v.liveOddsMaxAgeSeconds !== undefined) changes.liveOddsMaxAgeSeconds = v.liveOddsMaxAgeSeconds;

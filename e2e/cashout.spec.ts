@@ -44,15 +44,15 @@ test('a player cashes out an open ticket from My bets', async ({ page }) => {
 
   await page.goto('/my-bets');
   const ticket = page.getByRole('article', { name: /Ticket \d+/ }).first();
-  // $10 at 2.30 → potential $17.80; offer = 17.80 × (1 / 2.30) × 90% = $6.96
-  const button = ticket.getByRole('button', { name: 'Cash out $6.96' });
+  // $10 at 2.30 → potential $23.00; offer = 23.00 × (1 / 2.30) × 90% = $9.00
+  const button = ticket.getByRole('button', { name: 'Cash out $9.00' });
   await expect(button).toBeVisible();
   await button.click();
-  await expect(ticket).toContainText("Cash out for $6.96 now? This can't be undone.");
+  await expect(ticket).toContainText("Cash out for $9.00 now? This can't be undone.");
   await ticket.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Cashed out $6.96' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Cashed out $9.00' })).toBeVisible();
   await expect(ticket).toContainText('Cashed out');
-  await expect(page.getByRole('link', { name: 'Balance $16.96' })).toBeVisible(); // 20 − 10 + 6.96
+  await expect(page.getByRole('link', { name: 'Balance $19.00' })).toBeVisible(); // 20 − 10 + 9.00
   await page.goto('/wallet');
   await expect(page.getByText('Cash out').first()).toBeVisible();
 });

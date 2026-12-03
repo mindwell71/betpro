@@ -16,7 +16,7 @@ const KIND: Record<string, string> = {
   cashout: 'Cash out',
   refund: 'Refund',
   adjustment: 'Adjustment',
-  commission: 'BetProStar commission',
+  commission: 'Winnings deduction (old tickets)',
 };
 
 export default async function WalletPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

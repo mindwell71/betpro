@@ -69,8 +69,6 @@ const envSchema = z
   LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(20),
 
   /* Betting rules. */
-  /** BetProStar's commission on NET winnings of winning tickets, in basis points (4000 = 40%). */
-  HOUSE_COMMISSION_BP: z.coerce.number().int().min(0).max(10_000).default(4000),
   /** A selection whose match hasn't started this many hours after kick-off is voided. */
   POSTPONED_VOID_HOURS: z.coerce.number().min(0.25).max(240).default(2),
 

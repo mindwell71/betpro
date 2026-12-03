@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { CheckCircle2, Gift, ReceiptText, Trash2, X } from 'lucide-react';
-import { accumulatorOdds, formatOdds, formatUsd, payoutCents, potentialPayoutAfterCommission, splitFreeBetWinnings, toOddsMilli } from '@betpro/shared';
+import { accumulatorOdds, formatOdds, formatUsd, payoutCents, potentialPayout, splitFreeBetWinnings, toOddsMilli } from '@betpro/shared';
 import { placeBetAction } from '@/app/bets/actions';
 import { useBetSlip } from './context';
 
@@ -33,17 +33,17 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   // A free bet's stake is the free bet itself, used in full.
   const stakeCents = freeBet ? freeBet.amountCents : Math.round(Number(stake) * 100);
   const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
-  // Stake + 60% of net winnings: BetProStar keeps 40% of net winnings on winning tickets.
+  // Winning tickets pay the full stake × odds: BetProStar takes nothing from winnings.
   const legsMilli = unitOdds.map((o) => toOddsMilli(o));
-  // A free bet pays its winnings only (not the stake), less the same commission.
+  // A free bet (or bonus ticket) pays all of its winnings, but not the stake.
   const returns = !validStake || !count
     ? 0
     : freeBet || useBonus
       ? Math.min(
-          splitFreeBetWinnings(stakeCents, payoutCents(stakeCents, legsMilli), limits.houseCommissionBp).payoutCents,
+          splitFreeBetWinnings(stakeCents, payoutCents(stakeCents, legsMilli)).payoutCents,
           useBonus && bonusRules && bonusRules.maxWinCents > 0 ? bonusRules.maxWinCents : Infinity,
         )
-      : potentialPayoutAfterCommission(stakeCents, legsMilli, limits.houseCommissionBp).payoutCents;
+      : potentialPayout(stakeCents, legsMilli).payoutCents;
 
   let problem: string | null = null;
   if (limits.bettingEnabled === false) problem = 'Betting is paused for a short while. Please try again later.';
@@ -230,10 +230,10 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             </div>
             <p className="-mt-2 text-[11px] text-muted">
               {useBonus
-                ? `Bonus stake is not paid back; you win the winnings. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings.`
+                ? 'Bonus stake is not paid back; you keep all of the winnings.'
                 : freeBet
-                ? `Free bet stake ${formatUsd(freeBet.amountCents)} is not paid back; you win the winnings. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings.`
-                : `Includes your stake. BetProStar keeps ${limits.houseCommissionBp / 100}% of net winnings on winning tickets.`}
+                ? `Free bet stake ${formatUsd(freeBet.amountCents)} is not paid back; you keep all of the winnings.`
+                : 'Stake × odds, paid in full. Includes your stake.'}
             </p>
             {problem && <p className="text-sm text-amber-700">{problem}</p>}
             {signedIn ? (

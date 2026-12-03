@@ -112,17 +112,17 @@ describe('free bets', () => {
     return { ...p, freeBetId: g.json().freeBetId as number };
   }
 
-  it('staff grant a free bet; the player bets with it without touching the balance; a win pays net winnings minus 40%', async () => {
+  it('staff grant a free bet; the player bets with it without touching the balance; a win pays all of the net winnings', async () => {
     const p = await withFreeBet(5);
     const m = await match();
     const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId: p.freeBetId, clientRequestId: rid() } });
     expect(t.statusCode).toBe(201);
-    expect(t.json()).toMatchObject({ freeBetId: p.freeBetId, potentialPayoutCents: 600 }); // gross 15, net 10, 40% → 6
+    expect(t.json()).toMatchObject({ freeBetId: p.freeBetId, potentialPayoutCents: 1000 }); // gross 15, stake 5 not returned → 10
     expect(await wallet.balanceCents(p.id)).toBe(0);
     expect((await req('GET', '/api/v1/free-bets', { token: p.token })).json().data).toEqual([]);
     await finish(m.eventId, 1, 0);
-    expect(await wallet.balanceCents(p.id)).toBe(600);
-    expect((await req('GET', `/api/v1/tickets/${t.json().id}`, { token: p.token })).json()).toMatchObject({ status: 'won', grossPayoutCents: 1500, commissionCents: 400, payoutCents: 600 });
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    expect((await req('GET', `/api/v1/tickets/${t.json().id}`, { token: p.token })).json()).toMatchObject({ status: 'won', grossPayoutCents: 1500, commissionCents: null, payoutCents: 1000 });
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
@@ -168,14 +168,14 @@ describe('cashback and Big Friday', () => {
     await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: a.home.id, odds: 3 }], stake: 20, clientRequestId: rid() } });
     await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: b.home.id, odds: 3 }], stake: 5, clientRequestId: rid() } });
     await finish(a.eventId, 0, 1); // lost $20
-    await finish(b.eventId, 2, 0); // won: gross 15, commission 4, paid 11
+    await finish(b.eventId, 2, 0); // won: $5 × 3.00 = $15 paid
     // Move the tickets into last week (Wednesday of the previous Monday–Sunday week).
     await handle.sql`update tickets set placed_at = date_trunc('week', now() at time zone 'Africa/Harare') at time zone 'Africa/Harare' - interval '5 days'`;
     const before = await wallet.bonusBalanceCents(p.id);
     expect((await promos.runScheduled()).cashback).toBe(1);
     expect((await promos.runScheduled()).cashback).toBe(0); // never twice
-    // net loss = 25 staked − 11 paid back = $14 → 10% = $1.40, to the bonus account
-    expect((await wallet.bonusBalanceCents(p.id)) - before).toBe(140);
+    // net loss = 25 staked − 15 paid back = $10 → 10% = $1.00, to the bonus account
+    expect((await wallet.bonusBalanceCents(p.id)) - before).toBe(100);
   });
 
   it('Big Friday rewards players who staked enough on the last Friday', async () => {

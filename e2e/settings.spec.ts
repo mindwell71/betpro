@@ -38,20 +38,21 @@ test('staff change the limits and the rules; players see both right away', async
   await adminLogin(page);
   await page.getByRole('link', { name: 'Betting settings' }).click();
   await page.getByLabel('Minimum stake ($)').fill('2');
-  await page.getByLabel('Company commission (% of net winnings)').fill('35');
+  await expect(page.getByLabel(/commission/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status')).toContainText('Settings saved');
 
   await page.goto('/rules');
   await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeVisible();
   await expect(page.locator('article')).toContainText('Minimum stake per ticket: $2.00');
-  await expect(page.locator('article')).toContainText('BetProStar keeps 35% of the net winnings');
+  await expect(page.locator('article')).toContainText('BetProStar takes nothing from your winnings');
+  await expect(page.locator('article')).not.toContainText(/commission|keeps \d+%/i);
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
   await expect(slip.getByPlaceholder('Min $2.00')).toBeVisible();
-  await expect(slip).toContainText('BetProStar keeps 35%');
+  await expect(slip).not.toContainText(/keeps|commission/i);
 });
 
 test('pausing betting shows players a clear message', async ({ page }) => {
@@ -75,11 +76,11 @@ test('pausing betting shows players a clear message', async ({ page }) => {
 test('staff edit the rules text with placeholders, then reset it', async ({ page }) => {
   await adminLogin(page);
   await page.goto(`${ADMIN}/settings`);
-  await page.getByLabel(/Betting rules/).fill('Our house rules. Smallest stake is {minStake} and we keep {commission} of net winnings.');
+  await page.getByLabel(/Betting rules/).fill('Our house rules. Smallest stake is {minStake} and the most you can win is {maxWin}.');
   await page.getByRole('button', { name: 'Save rules' }).click();
   await expect(page.getByRole('status')).toContainText('Rules saved');
   await page.goto('/rules');
-  await expect(page.locator('article')).toContainText('Smallest stake is $0.50 and we keep 40% of net winnings.');
+  await expect(page.locator('article')).toContainText('Smallest stake is $0.50 and the most you can win is $5,000.00.');
   await page.goto(`${ADMIN}/settings`);
   await page.getByRole('button', { name: 'Reset to standard text' }).click();
   await expect(page.getByRole('status')).toContainText('Rules reset');

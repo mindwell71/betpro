@@ -3,7 +3,7 @@ import { bettingSettingsSchema, DEFAULT_BETTING_RULES, renderRules, type Betting
 
 const S: BettingSettings = {
   bettingEnabled: true, liveBettingEnabled: true, minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000,
-  maxSelections: 30, houseCommissionBp: 4000, postponedVoidHours: 2, liveBetDelaySeconds: 5, liveOddsMaxAgeSeconds: 20,
+  maxSelections: 30, postponedVoidHours: 2, liveBetDelaySeconds: 5, liveOddsMaxAgeSeconds: 20,
   liveGoalLockSeconds: 60, liveCutoffMinute: 85, cashoutEnabled: true, cashoutMarginBp: 1000, combinedEnabled: true, combinedMarginBp: 500,
   oneLossRefundEnabled: true, oneLossMinOddsMilli: 25_000, oneLossDivisorMilli: 25_000, oneLossMinStakeCents: 100, oneLossMaxRefundCents: 0,
   depositEcocash: true, depositOnemoney: true, depositInnbucks: true, depositCard: true, minDepositCents: 100, maxDepositCents: 100_000,
@@ -21,12 +21,33 @@ describe('betting settings', () => {
   });
 
   it('fills rule placeholders with the current settings and leaves unknown ones', () => {
-    const text = renderRules(DEFAULT_BETTING_RULES, { ...S, houseCommissionBp: 3500 });
+    const text = renderRules(DEFAULT_BETTING_RULES, S);
     expect(text).toContain('Minimum stake per ticket: $0.50');
-    expect(text).toContain('BetProStar keeps 35% of the net winnings');
-    expect(text).toContain('plus 65% of the net winnings');
-    expect(text).not.toMatch(/\{(minStake|commission|maxWin)\}/);
+    expect(text).toContain('you receive the full amount: your stake multiplied by the odds');
+    expect(text).not.toMatch(/commission|keeps \d+%/i);
+    expect(text).not.toMatch(/\{(minStake|maxWin)\}/);
     expect(renderRules('Hi {nope}', S)).toBe('Hi {nope}');
+  });
+
+  it('old saved rules that described a company commission are cleaned before players see them', () => {
+    const old = [
+      '- On a winning ticket you receive your stake back plus {customerShare} of the net winnings (winnings minus stake).',
+      '- BetProStar keeps {commission} of the net winnings. Nothing is ever taken from losing tickets or from your stake.',
+      '- Example: $10 at odds 3.00 returns $30, net winnings $20. You receive $10 + {customerShare} of $20.',
+      "- A winning free bet pays the net winnings (less BetProStar's {commission}); the free bet stake is not returned.",
+      "- If a bonus ticket wins, the winnings (without the bonus stake, less BetProStar's {commission}) go to your main balance.",
+      '- Our cut is {commission} always.',
+    ].join('\n');
+    const text = renderRules(old, S);
+    expect(text).toBe(
+      [
+        '- On a winning ticket you receive the full amount: your stake multiplied by the odds.',
+        '- BetProStar takes nothing from your winnings, your stake or losing tickets.',
+        '- Example: $10 at odds 3.00 pays you $30.',
+        '- A winning free bet pays the net winnings; the free bet stake is not returned.',
+        '- If a bonus ticket wins, the winnings (without the bonus stake) go to your main balance.',
+      ].join('\n'),
+    );
   });
 
   it('the rules explain the one losing match refund with the current numbers', () => {

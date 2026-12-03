@@ -101,35 +101,25 @@ export function evaluateTicket(stakeCents: number, legs: readonly { result: 'pen
   return { status: 'won', payoutCents: payoutCents(stakeCents, won) };
 }
 
-/* ---------------- company commission on winnings ---------------- */
-
-/** BetProStar keeps this share of NET winnings (winnings minus the stake) on winning tickets: 4000 = 40%. */
-export const HOUSE_COMMISSION_BP = 4000;
+/* ---------------- winnings ---------------- */
 
 export interface WinningsSplit {
-  /** stake × odds before commission */
+  /** stake × odds */
   grossCents: number;
   /** gross − stake */
   netWinningsCents: number;
-  /** BetProStar's share of the net winnings (rounded down, in the customer's favour) */
-  commissionCents: number;
-  /** What the customer receives: stake + the rest of the net winnings */
+  /** What the customer receives: the full stake × odds (BetProStar takes nothing from winnings). */
   payoutCents: number;
 }
 
-/**
- * Splits a winning ticket's gross return. Commission is taken only from net winnings, never from
- * the stake, and is 0 when there are no net winnings (e.g. odds that only return the stake).
- */
-export function splitWinnings(stakeCents: number, grossCents: number, commissionBp: number = HOUSE_COMMISSION_BP): WinningsSplit {
-  const net = Math.max(0, grossCents - stakeCents);
-  const commission = Math.floor((net * commissionBp) / 10_000);
-  return { grossCents, netWinningsCents: net, commissionCents: commission, payoutCents: grossCents - commission };
+/** A winning ticket pays the full stake × odds to the customer. */
+export function splitWinnings(stakeCents: number, grossCents: number): WinningsSplit {
+  return { grossCents, netWinningsCents: Math.max(0, grossCents - stakeCents), payoutCents: grossCents };
 }
 
-/** Potential payout shown on the bet slip and stored on the ticket (after commission). */
-export function potentialPayoutAfterCommission(stakeCents: number, oddsMilli: readonly number[], commissionBp: number = HOUSE_COMMISSION_BP): WinningsSplit {
-  return splitWinnings(stakeCents, payoutCents(stakeCents, oddsMilli), commissionBp);
+/** Potential payout shown on the bet slip and stored on the ticket: stake × odds. */
+export function potentialPayout(stakeCents: number, oddsMilli: readonly number[]): WinningsSplit {
+  return splitWinnings(stakeCents, payoutCents(stakeCents, oddsMilli));
 }
 
 export type LegResult = 'pending' | SelectionOutcome;

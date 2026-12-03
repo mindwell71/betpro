@@ -20,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -78,7 +78,6 @@ export class BettingService {
       minStakeCents: s.minStakeCents,
       maxStakeCents: s.maxStakeCents,
       maxPayoutCents: s.maxPayoutCents,
-      houseCommissionBp: s.houseCommissionBp,
       postponedVoidHours: s.postponedVoidHours,
       maxSelections: s.maxSelections,
       bettingEnabled: s.bettingEnabled,
@@ -286,14 +285,11 @@ export class BettingService {
               : null;
       if (problem) throw new BadRequestException({ message: problem, reason: 'bonus_rules' });
     }
-    // The commission rate is fixed on the ticket now; later changes in the admin panel don't affect it.
-    const commissionBp = this.settings.betting.houseCommissionBp;
-    // What the customer would receive: stake + 60% of net winnings (BetProStar keeps 40%).
-    // Free bets: the stake isn't returned, so only 60% of the net winnings.
-    // Free bets and bonus tickets: the stake isn't returned, so only 60% of the net winnings.
+    // What the customer would receive: the full stake × odds (BetProStar takes nothing from winnings).
+    // Free bets and bonus tickets: the stake isn't returned, so all of the net winnings.
     const split = input.freeBetId || input.useBonus
-      ? splitFreeBetWinnings(input.stakeCents, payoutCents(input.stakeCents, oddsList), commissionBp)
-      : potentialPayoutAfterCommission(input.stakeCents, oddsList, commissionBp);
+      ? splitFreeBetWinnings(input.stakeCents, payoutCents(input.stakeCents, oddsList))
+      : potentialPayout(input.stakeCents, oddsList);
     const bonusMaxWin = input.useBonus && b.bonusMaxWinCents > 0 ? b.bonusMaxWinCents : null;
     const potential = bonusMaxWin === null ? split.payoutCents : Math.min(split.payoutCents, bonusMaxWin);
     if (potential > L.maxPayoutCents) {
@@ -330,7 +326,7 @@ export class BettingService {
           potentialGrossCents: split.grossCents,
           clientRequestId: input.clientRequestId,
           freeBetId: input.freeBetId ?? null,
-          commissionBp,
+          commissionBp: 0,
           bonusStake: Boolean(input.useBonus),
           bonusMaxWinCents: input.useBonus ? (bonusMaxWin ?? 0) : null,
         })
@@ -486,8 +482,8 @@ export class BettingService {
         // accumulator and recalculate the remaining odds and potential payout.
         const live = legs.filter((l) => l.result !== 'void').map((l) => l.oddsMilli);
         const split = t.freeBetId || t.bonusStake
-          ? splitFreeBetWinnings(t.stakeCents, payoutCents(t.stakeCents, live), t.commissionBp)
-          : potentialPayoutAfterCommission(t.stakeCents, live, t.commissionBp);
+          ? splitFreeBetWinnings(t.stakeCents, payoutCents(t.stakeCents, live))
+          : potentialPayout(t.stakeCents, live);
         const potential = t.bonusStake && t.bonusMaxWinCents ? Math.min(split.payoutCents, t.bonusMaxWinCents) : split.payoutCents;
         await tx
           .update(tickets)
@@ -496,23 +492,20 @@ export class BettingService {
         return null;
       }
 
-      // Winning tickets: BetProStar keeps 40% of NET winnings; the stake is never touched.
-      // Lost and void tickets pay no commission.
-      // Free bets and bonus tickets: the stake isn't returned, only the net winnings.
+      // Winning tickets pay the full stake × odds: BetProStar takes nothing from winnings.
+      // Free bets and bonus tickets: the stake isn't returned, only (all of) the net winnings.
       const isFree = t.freeBetId !== null || t.bonusStake;
       const split =
         outcome.status === 'won'
           ? isFree
-            ? splitFreeBetWinnings(t.stakeCents, outcome.payoutCents, t.commissionBp)
-            : splitWinnings(t.stakeCents, outcome.payoutCents, t.commissionBp)
+            ? splitFreeBetWinnings(t.stakeCents, outcome.payoutCents)
+            : splitWinnings(t.stakeCents, outcome.payoutCents)
           : null;
-      // Bonus ticket: never more than its maximum win; the rest stays with BetProStar.
+      // Bonus ticket: never more than its maximum win (shown to the player before they bet).
       const capExcess = split && t.bonusStake && t.bonusMaxWinCents ? Math.max(0, split.payoutCents - t.bonusMaxWinCents) : 0;
-      const kept = split ? split.commissionCents + capExcess : 0;
       // Void free-bet / bonus ticket: nothing is paid; the free bet or bonus money is given back instead (below).
       const paid = split ? split.payoutCents - capExcess : isFree ? 0 : outcome.payoutCents;
-      // Money credited before the commission entry: gross for cash tickets, net winnings for free bets.
-      const credited = split ? (isFree ? split.netWinningsCents : split.grossCents) : paid;
+      const credited = paid;
       const wonLegs = legs.filter((l) => l.result === 'won').map((l) => l.oddsMilli);
 
       await tx
@@ -521,7 +514,7 @@ export class BettingService {
           status: outcome.status,
           payoutCents: paid,
           grossPayoutCents: split?.grossCents ?? null,
-          commissionCents: split ? kept : null,
+          commissionCents: null,
           ...(outcome.status === 'won' ? { totalOddsMilli: combinedOddsMilli(wonLegs) } : {}),
           settledAt: new Date(),
           voidReason: opts.voidReason ?? null,
@@ -558,17 +551,6 @@ export class BettingService {
             { accountId: playerAcc, amountCents: credited },
           ],
         });
-        if (split && kept > 0) {
-          await this.wallet.post(tx, {
-            kind: 'commission',
-            reference: `commission:ticket:${ticketId}`,
-            description: `BetProStar commission (${t.commissionBp / 100}% of net winnings ${formatUsd(split.netWinningsCents)})${capExcess ? ` and bonus maximum win (${formatUsd(capExcess)} over)` : ''} on ticket #${ticketId}`.slice(0, 200),
-            legs: [
-              { accountId: playerAcc, amountCents: -kept },
-              { accountId: house, amountCents: kept },
-            ],
-          });
-        }
       }
       // Won or lost tickets count towards an open wagering bonus (if they meet the bonus ticket rules).
       const wagering =
@@ -663,7 +645,7 @@ export class BettingService {
     return paid.cents;
   }
 
-  /** Staff cancel an open ticket (e.g. palpable error): stake refunded, commission reversed. */
+  /** Staff cancel an open ticket (e.g. palpable error): stake refunded, agent commission reversed. */
   async voidTicket(ticketId: number, reason: string): Promise<void> {
     const [t] = await this.db.select({ status: tickets.status }).from(tickets).where(eq(tickets.id, ticketId));
     if (!t) throw new NotFoundException('Ticket not found');
@@ -671,57 +653,6 @@ export class BettingService {
     await this.settleTicket(ticketId, { forceVoid: true, voidReason: reason });
   }
 
-  /** BetProStar's commission on winning tickets, for the admin "Company commission" page. */
-  async houseCommission(from: Date | null, to: Date | null, page: number, pageSize: number) {
-    const where = and(
-      eq(tickets.status, 'won'),
-      from ? sql`${tickets.settledAt} >= ${from.toISOString()}` : undefined,
-      to ? sql`${tickets.settledAt} < ${to.toISOString()}` : undefined,
-    );
-    const [[totals], rows, [count_]] = await Promise.all([
-      this.db
-        .select({
-          tickets: sql<number>`count(*)::int`,
-          stake: sql<number>`coalesce(sum(${tickets.stakeCents}), 0)::bigint`,
-          gross: sql<number>`coalesce(sum(${tickets.grossPayoutCents}), 0)::bigint`,
-          commission: sql<number>`coalesce(sum(${tickets.commissionCents}), 0)::bigint`,
-          paid: sql<number>`coalesce(sum(${tickets.payoutCents}), 0)::bigint`,
-        })
-        .from(tickets)
-        .where(where),
-      this.db
-        .select({
-          id: tickets.id,
-          userId: tickets.userId,
-          stakeCents: tickets.stakeCents,
-          grossPayoutCents: tickets.grossPayoutCents,
-          commissionCents: tickets.commissionCents,
-          payoutCents: tickets.payoutCents,
-          settledAt: tickets.settledAt,
-        })
-        .from(tickets)
-        .where(where)
-        .orderBy(desc(tickets.settledAt), desc(tickets.id))
-        .limit(pageSize)
-        .offset((page - 1) * pageSize),
-      this.db.select({ n: count() }).from(tickets).where(where),
-    ]);
-    return {
-      totals: {
-        winningTickets: Number(totals!.tickets),
-        stakeCents: Number(totals!.stake),
-        grossCents: Number(totals!.gross),
-        netWinningsCents: Number(totals!.gross) - Number(totals!.stake),
-        commissionCents: Number(totals!.commission),
-        paidCents: Number(totals!.paid),
-      },
-      ratePercent: this.settings.betting.houseCommissionBp / 100,
-      data: rows.map((r) => ({ ...r, netWinningsCents: (r.grossPayoutCents ?? 0) - r.stakeCents, settledAt: r.settledAt?.toISOString() ?? null })),
-      total: Number(count_!.n),
-      page,
-      pageSize,
-    };
-  }
 
   /* ---------------- reading ---------------- */
 

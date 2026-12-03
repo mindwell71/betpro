@@ -79,31 +79,21 @@ const bet = (token: string, selectionId: number, stake: number) =>
 describe('betting settings', () => {
   it('starts from the server defaults and staff changes apply at once', async () => {
     const limits = (await req('GET', '/api/v1/betting/limits')).json();
-    expect(limits).toMatchObject({ minStakeCents: 50, maxStakeCents: 50_000, houseCommissionBp: 4000, bettingEnabled: true, liveBettingEnabled: true });
-    const r = await patch({ minStakeUsd: 1, maxStakeUsd: 200, houseCommissionPercent: 30, postponedVoidHours: 3 });
+    expect(limits).toMatchObject({ minStakeCents: 50, maxStakeCents: 50_000, bettingEnabled: true, liveBettingEnabled: true });
+    expect(limits).not.toHaveProperty('houseCommissionBp');
+    const r = await patch({ minStakeUsd: 1, maxStakeUsd: 200, postponedVoidHours: 3 });
     expect(r.statusCode).toBe(200);
-    expect((await req('GET', '/api/v1/betting/limits')).json()).toMatchObject({ minStakeCents: 100, maxStakeCents: 20_000, houseCommissionBp: 3000, postponedVoidHours: 3 });
+    expect((await req('GET', '/api/v1/betting/limits')).json()).toMatchObject({ minStakeCents: 100, maxStakeCents: 20_000, postponedVoidHours: 3 });
 
     const p = await player('+263771200001');
     await deposit(p.id, 50);
     const m = await match();
     expect((await bet(p.token, m.home.id, 0.5)).json().reason).toBe('stake_too_low');
     expect((await bet(p.token, m.home.id, 300)).json().reason).toBe('stake_too_high');
-    expect((await bet(p.token, m.home.id, 10)).json()).toMatchObject({ potentialPayoutCents: 2400 }); // 10 + 70% of 20
+    expect((await bet(p.token, m.home.id, 10)).json()).toMatchObject({ potentialPayoutCents: 3000 }); // $10 × 3.00, paid in full
 
     const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data;
-    expect(audit.find((a: { action: string }) => a.action === 'settings.betting').details.houseCommissionBp).toEqual({ from: 4000, to: 3000 });
-  });
-
-  it('a ticket keeps the commission rate it was placed with', async () => {
-    const p = await player('+263771200001');
-    await deposit(p.id, 50);
-    const m = await match();
-    const t = (await bet(p.token, m.home.id, 10)).json(); // placed at 40%
-    await patch({ houseCommissionPercent: 20 });
-    await finish(m.eventId, 1, 0);
-    const done = (await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json();
-    expect(done).toMatchObject({ status: 'won', grossPayoutCents: 3000, commissionCents: 800, payoutCents: 2200 });
+    expect(audit.find((a: { action: string }) => a.action === 'settings.betting').details.minStakeCents).toEqual({ from: 50, to: 100 });
   });
 
   it('pausing betting refuses new tickets; reset goes back to defaults', async () => {
@@ -118,7 +108,7 @@ describe('betting settings', () => {
 
   it('rejects impossible combinations and unknown fields; viewers cannot change settings', async () => {
     expect((await patch({ minStakeUsd: 900 })).statusCode).toBe(400); // above the max stake
-    expect((await patch({ houseCommissionPercent: 150 })).statusCode).toBe(400);
+    expect((await patch({ houseCommissionPercent: 20 })).statusCode).toBe(400); // the company commission no longer exists
     expect((await patch({ hack: true })).statusCode).toBe(400);
     await handle.db.insert(adminUsers).values({ email: 'view@example.com', passwordHash: await hashPassword('view-pass-123456'), role: 'viewer' });
     const viewer = (await req('POST', '/api/admin/auth/login', { body: { email: 'view@example.com', password: 'view-pass-123456' } })).json().token;
@@ -131,16 +121,17 @@ describe('betting rules', () => {
   it('players read the rules with current values; staff can edit and reset them', async () => {
     let rules = (await req('GET', '/api/v1/rules')).json();
     expect(rules.text).toContain('Minimum stake per ticket: $0.50');
-    expect(rules.text).toContain('BetProStar keeps 40%');
+    expect(rules.text).toContain('BetProStar takes nothing from your winnings');
+    expect(rules.text).not.toMatch(/commission/i);
     await patch({ minStakeUsd: 2 });
     expect((await req('GET', '/api/v1/rules')).json().text).toContain('Minimum stake per ticket: $2.00');
 
-    const put = await req('PUT', '/api/admin/settings/rules', { token: adminToken, body: { text: 'House rules: minimum {minStake}, commission {commission}.' } });
+    const put = await req('PUT', '/api/admin/settings/rules', { token: adminToken, body: { text: 'House rules: minimum {minStake}, max {maxWin}.' } });
     expect(put.statusCode).toBe(200);
     rules = (await req('GET', '/api/v1/rules')).json();
-    expect(rules.text).toBe('House rules: minimum $2.00, commission 40%.');
+    expect(rules.text).toBe('House rules: minimum $2.00, max $5,000.00.');
     expect(rules.updatedAt).not.toBeNull();
-    expect((await req('GET', '/api/admin/settings', { token: adminToken })).json().rules).toMatchObject({ isDefault: false, text: 'House rules: minimum {minStake}, commission {commission}.' });
+    expect((await req('GET', '/api/admin/settings', { token: adminToken })).json().rules).toMatchObject({ isDefault: false, text: 'House rules: minimum {minStake}, max {maxWin}.' });
 
     await req('PUT', '/api/admin/settings/rules', { token: adminToken, body: { text: null } });
     expect((await req('GET', '/api/v1/rules')).json().text).toContain('1. General');

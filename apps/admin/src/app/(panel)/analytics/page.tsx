@@ -10,7 +10,7 @@ interface Analytics {
   period: { preset: string; fromDate: string | null; toDate: string | null; timeZone: string };
   money: { depositsCents: number; depositCount: number; depositors: number; withdrawalsCents: number; withdrawalCount: number; netDepositsCents: number; averageDepositCents: number };
   profit: { siteProfitCents: number; sportsbookProfitCents: number; casinoProfitCents: number; casinoAvailable: boolean; bonusesCents: number; agentCommissionCents: number; adjustmentsCents: number };
-  sportsbook: { stakesCents: number; payoutsCents: number; houseCommissionCents: number; refundsCents: number; paidToPlayersCents: number; marginBp: number; freeBetWinningsCents: number };
+  sportsbook: { stakesCents: number; payoutsCents: number; refundsCents: number; paidToPlayersCents: number; marginBp: number; freeBetWinningsCents: number };
   tickets: { placed: number; realMoney: number; freeBet: number; singles: number; multiples: number; open: number; won: number; lost: number; voided: number; winRateBp: number; averageStakeCents: number; biggestPayoutCents: number; bettors: number };
   promotions: { cashBonusesCents: number; bonusAccountGivenCents?: number; bonusAccountUnusedCents?: number; freeBetsGiven: number; freeBetsGivenCents: number; freeBetWinningsCents: number };
   agents: { totalCents: number; firstDepositCents: number; ticketsCents: number; competitionsCents: number };
@@ -68,10 +68,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <Tile label="Net deposits" value={signed(a.money.netDepositsCents)} note="Deposits − withdrawals" />
             <Tile label="Site profit" value={signed(a.profit.siteProfitCents)} note="After bonuses and agent commission" strong />
           </div>
-          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Tile label="Sportsbook profit" value={signed(a.profit.sportsbookProfitCents)} note={`Margin ${pct(a.sportsbook.marginBp)} of stakes`} />
             <Tile label="Casino profit" value={signed(a.profit.casinoProfitCents)} note={a.profit.casinoAvailable ? undefined : 'No casino games yet'} />
-            <Tile label="Company commission" value={formatUsd(a.sportsbook.houseCommissionCents)} note="40% of net winnings, kept" />
             <Tile label="Player balances now" value={formatUsd(a.players.balancesNowCents)} note={`Owed to players · ${a.players.fundedWallets} wallets with money`} />
           </div>
 
@@ -112,7 +111,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               rows={[
                 ['Real-money stakes', formatUsd(a.sportsbook.stakesCents)],
                 ['Refunded (void tickets)', formatUsd(a.sportsbook.refundsCents)],
-                ['Paid to players', formatUsd(a.sportsbook.paidToPlayersCents), `Gross winnings ${formatUsd(a.sportsbook.payoutsCents)} − company commission ${formatUsd(a.sportsbook.houseCommissionCents)}`],
+                ['Paid to players', formatUsd(a.sportsbook.paidToPlayersCents), `Winnings ${formatUsd(a.sportsbook.payoutsCents)} + cash outs`],
                 ['Of which free-bet winnings', formatUsd(a.sportsbook.freeBetWinningsCents)],
                 ['Profit margin', pct(a.sportsbook.marginBp)],
               ]}

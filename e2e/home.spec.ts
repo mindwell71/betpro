@@ -76,8 +76,8 @@ test.describe('with fixtures', () => {
     await expect(slip).toContainText('Multiple (2 legs)');
     await expect(slip).toContainText('11.89');
     await slip.getByPlaceholder(/Min/).fill('10');
-    // gross $118.90; net $108.90; BetProStar 40% = $43.56 → $75.34 potential win
-    await expect(slip).toContainText('$75.34');
+    // $10 × 11.89 = $118.90 potential win, paid in full
+    await expect(slip).toContainText('Potential win$118.90');
     await expect(slip.getByRole('link', { name: 'Log in to place bet' })).toBeVisible();
 
     // The slip survives a reload (saved in this browser only).

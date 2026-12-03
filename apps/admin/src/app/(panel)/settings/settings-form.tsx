@@ -41,7 +41,6 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
       {num('maxStakeUsd', 'Maximum stake ($)', usd(s.maxStakeCents), usd(d.maxStakeCents), { min: 0.01, step: 0.01 })}
       {num('maxPayoutUsd', 'Maximum win per ticket ($)', usd(s.maxPayoutCents), usd(d.maxPayoutCents), { min: 0.01, step: 0.01 })}
       {num('maxSelections', 'Most selections per ticket', s.maxSelections, d.maxSelections, { min: 1, max: 50, step: 1 })}
-      {num('houseCommissionPercent', 'Company commission (% of net winnings)', s.houseCommissionBp / 100, d.houseCommissionBp / 100, { min: 0, max: 100, step: 0.01 }, 'New tickets only')}
       {num('postponedVoidHours', 'Void a selection if not started after (hours)', s.postponedVoidHours, d.postponedVoidHours, { min: 0.25, max: 240, step: 0.25 })}
       {num('liveBetDelaySeconds', 'Live bet delay (seconds)', s.liveBetDelaySeconds, d.liveBetDelaySeconds, { min: 0, max: 30, step: 1 })}
       {num('liveOddsMaxAgeSeconds', 'Suspend live odds older than (seconds)', s.liveOddsMaxAgeSeconds, d.liveOddsMaxAgeSeconds, { min: 5, max: 600, step: 1 })}

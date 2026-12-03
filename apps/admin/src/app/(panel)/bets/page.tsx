@@ -16,7 +16,6 @@ interface Ticket {
   status: 'open' | 'won' | 'lost' | 'void' | 'cashed_out';
   payoutCents: number | null;
   grossPayoutCents: number | null;
-  commissionCents: number | null;
   refundCents?: number | null;
   placedAt: string;
   voidReason: string | null;
@@ -78,9 +77,6 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                   <td className="px-4 py-2.5 tabular-nums">{t.totalOdds.toFixed(2)}</td>
                   <td className="px-4 py-2.5 tabular-nums">
                     {formatUsd(t.status === 'open' ? t.potentialPayoutCents : (t.payoutCents ?? 0))}
-                    {t.status === 'won' && t.commissionCents != null && t.grossPayoutCents != null && (
-                      <span className="block text-xs text-muted">gross {formatUsd(t.grossPayoutCents)} · commission {formatUsd(t.commissionCents)}</span>
-                    )}
                     {t.status === 'lost' && t.refundCents ? <span className="block text-xs font-semibold text-green-700">one-loss refund {formatUsd(t.refundCents)}</span> : null}
                   </td>
                   <td className="px-4 py-2.5">

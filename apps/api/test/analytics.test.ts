@@ -80,31 +80,32 @@ describe('analytics', () => {
     const [a, b] = [await match('A'), await match('B')];
     await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: a.home.id, odds: 3 }], stake: 10, clientRequestId: rid() } });
     await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: b.home.id, odds: 3 }], stake: 5, clientRequestId: rid() } });
-    await finish(a.eventId, 1, 0); // won: gross $30, commission 40% of $20 = $8, paid $22
+    await finish(a.eventId, 1, 0); // won: $10 × 3.00 = $30 paid in full
     await finish(b.eventId, 0, 2); // lost
 
     const r = await req('GET', '/api/admin/analytics?period=today', { token: adminToken });
     expect(r.statusCode).toBe(200);
     const d = r.json();
     expect(d.money).toMatchObject({ depositsCents: 3000, depositCount: 1, depositors: 1, withdrawalsCents: 0, netDepositsCents: 3000 });
-    expect(d.sportsbook).toMatchObject({ stakesCents: 1500, payoutsCents: 3000, houseCommissionCents: 800, paidToPlayersCents: 2200 });
-    // sportsbook profit = 15 staked − 22 paid = −$7
+    expect(d.sportsbook).toMatchObject({ stakesCents: 1500, payoutsCents: 3000, paidToPlayersCents: 3000 });
+    expect(d.sportsbook).not.toHaveProperty('houseCommissionCents');
+    // sportsbook profit = 15 staked − 30 paid = −$15
     expect(d.profit).toMatchObject({
-      sportsbookProfitCents: -700,
+      sportsbookProfitCents: -1500,
       casinoProfitCents: 0,
       casinoAvailable: false,
       // Bonuses now go to the bonus account: their cost shows when a bonus ticket wins, not when given.
       bonusesCents: 0,
       agentCommissionCents: 300 + 300 + 150,
       adjustmentsCents: 100,
-      siteProfitCents: -700 - 750 - 100,
+      siteProfitCents: -1500 - 750 - 100,
     });
     expect(d.promotions).toMatchObject({ bonusAccountGivenCents: 300, bonusAccountUnusedCents: 300 });
-    expect(d.tickets).toMatchObject({ placed: 2, won: 1, lost: 1, open: 0, winRateBp: 5000, averageStakeCents: 750, biggestPayoutCents: 2200, bettors: 1 });
-    expect(d.players).toMatchObject({ newPlayers: 2, viaAgents: 1, firstDepositors: 1, balancesNowCents: 3000 + 100 - 1500 + 2200 });
+    expect(d.tickets).toMatchObject({ placed: 2, won: 1, lost: 1, open: 0, winRateBp: 5000, averageStakeCents: 750, biggestPayoutCents: 3000, bettors: 1 });
+    expect(d.players).toMatchObject({ newPlayers: 2, viaAgents: 1, firstDepositors: 1, balancesNowCents: 3000 + 100 - 1500 + 3000 });
     expect(d.series.unit).toBe('day');
     expect(d.series.rows).toHaveLength(1);
-    expect(d.series.rows[0]).toMatchObject({ depositsCents: 3000, sportsbookProfitCents: -700 });
+    expect(d.series.rows[0]).toMatchObject({ depositsCents: 3000, sportsbookProfitCents: -1500 });
     expect(d.period.timeZone).toBe('Africa/Harare');
   });
 

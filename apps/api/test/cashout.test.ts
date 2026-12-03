@@ -118,24 +118,24 @@ describe('cash out', () => {
   it('offers the value at current odds minus 10%, pays it into the wallet, and the ticket is closed', async () => {
     const m = await match();
     const { p, t } = await ticketOn(m.home.id, 2);
-    expect(t.potentialPayoutCents).toBe(1600); // $10 at 2.00: $20 gross, $10 net winnings, 40% commission
-    expect(await quote(p.token, t.id)).toEqual({ available: true, amountCents: 720 }); // 1600 × ½ × 90%
+    expect(t.potentialPayoutCents).toBe(2000); // $10 at 2.00 = $20, paid in full
+    expect(await quote(p.token, t.id)).toEqual({ available: true, amountCents: 900 }); // 2000 × ½ × 90%
     const listed = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data[0];
-    expect(listed.cashout).toEqual({ available: true, amountCents: 720 });
+    expect(listed.cashout).toEqual({ available: true, amountCents: 900 });
 
     const before = await wallet.balanceCents(p.id);
-    const r = await accept(p.token, t.id, 720);
+    const r = await accept(p.token, t.id, 900);
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ amountCents: 720 });
-    expect((await wallet.balanceCents(p.id)) - before).toBe(720);
+    expect(r.json()).toMatchObject({ amountCents: 900 });
+    expect((await wallet.balanceCents(p.id)) - before).toBe(900);
     const done = (await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json();
-    expect(done).toMatchObject({ status: 'cashed_out', payoutCents: 720 });
+    expect(done).toMatchObject({ status: 'cashed_out', payoutCents: 900 });
     expect(done.cashout).toBeUndefined();
-    expect((await accept(p.token, t.id, 720)).json().reason).toBe('cashout_unavailable');
+    expect((await accept(p.token, t.id, 900)).json().reason).toBe('cashout_unavailable');
 
     // The match ends later: nothing more is paid.
     await finish(m.eventId, 1, 0);
-    expect((await wallet.balanceCents(p.id)) - before).toBe(720);
+    expect((await wallet.balanceCents(p.id)) - before).toBe(900);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
     const titles = (await req('GET', '/api/v1/notifications', { token: p.token })).json().data.map((n: { title: string }) => n.title);
     expect(titles).toContain(`Ticket #${t.id} cashed out`);
@@ -144,14 +144,14 @@ describe('cash out', () => {
   it('never pays more than the player accepted, and refuses when the offer went down', async () => {
     const m = await match();
     const { p, t } = await ticketOn(m.home.id, 2);
-    await setOdds(m.home.id, '3.000'); // the selection drifted: offer falls to 1600 × ⅓ × 90% = 479.99 → 479 (rounded down)
-    const worse = await accept(p.token, t.id, 720);
+    await setOdds(m.home.id, '3.000'); // the selection drifted: offer falls to 2000 × ⅔ ÷ 2 × 90% = 600
+    const worse = await accept(p.token, t.id, 900);
     expect(worse.statusCode).toBe(409);
-    expect(worse.json()).toMatchObject({ reason: 'cashout_changed', amountCents: 479 });
-    await setOdds(m.home.id, '1.500'); // shortened: offer would be 960, but the player accepted 720
+    expect(worse.json()).toMatchObject({ reason: 'cashout_changed', amountCents: 600 });
+    await setOdds(m.home.id, '1.500'); // shortened: offer would be 1200, but the player accepted 900
     const before = await wallet.balanceCents(p.id);
-    expect((await accept(p.token, t.id, 720)).json().amountCents).toBe(720);
-    expect((await wallet.balanceCents(p.id)) - before).toBe(720);
+    expect((await accept(p.token, t.id, 900)).json().amountCents).toBe(900);
+    expect((await wallet.balanceCents(p.id)) - before).toBe(900);
   });
 
   it('is refused whenever anything is not normal in a live game', async () => {
@@ -208,9 +208,9 @@ describe('cash out', () => {
   it('analytics count cash outs as money paid to players', async () => {
     const m = await match();
     const { p, t } = await ticketOn(m.home.id, 2);
-    await accept(p.token, t.id, 720);
+    await accept(p.token, t.id, 900);
     const a = (await req('GET', '/api/admin/analytics?period=today', { token: adminToken })).json();
-    expect(a.sportsbook).toMatchObject({ stakesCents: 1000, cashoutsCents: 720, paidToPlayersCents: 720 });
-    expect(a.profit.sportsbookProfitCents).toBe(280);
+    expect(a.sportsbook).toMatchObject({ stakesCents: 1000, cashoutsCents: 900, paidToPlayersCents: 900 });
+    expect(a.profit.sportsbookProfitCents).toBe(100);
   });
 });

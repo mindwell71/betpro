@@ -60,24 +60,17 @@ describe('evaluating tickets', () => {
   });
 });
 
-import { potentialPayoutAfterCommission, splitWinnings } from './betting';
+import { potentialPayout, splitWinnings } from './betting';
 
-describe('company commission: 40% of net winnings', () => {
-  it('customer gets stake + 60% of net winnings', () => {
-    // $10 @ 2.30 → gross $23, net $13, commission $5.20, customer $17.80
-    expect(splitWinnings(1000, 2300)).toEqual({ grossCents: 2300, netWinningsCents: 1300, commissionCents: 520, payoutCents: 1780 });
+describe('winnings: the customer gets the full stake × odds', () => {
+  it('pays everything, nothing is kept by BetProStar', () => {
+    // $10 @ 2.30 → $23 paid
+    expect(splitWinnings(1000, 2300)).toEqual({ grossCents: 2300, netWinningsCents: 1300, payoutCents: 2300 });
+    expect(splitWinnings(1000, 1000)).toMatchObject({ netWinningsCents: 0, payoutCents: 1000 });
   });
-  it('never touches the stake: no commission when there are no net winnings', () => {
-    expect(splitWinnings(1000, 1000)).toMatchObject({ commissionCents: 0, payoutCents: 1000 });
-    expect(splitWinnings(1000, 0)).toMatchObject({ commissionCents: 0 });
-  });
-  it('rounds commission down (in the customer’s favour)', () => {
-    // net 333¢ × 40% = 133.2¢ → 133¢
-    expect(splitWinnings(100, 433)).toMatchObject({ commissionCents: 133, payoutCents: 300 });
-  });
-  it('applies to accumulators', () => {
-    // $5 @ 2.00 × 1.80 = $18 gross, net $13, commission $5.20, customer $12.80
-    expect(potentialPayoutAfterCommission(500, [2000, 1800])).toMatchObject({ grossCents: 1800, commissionCents: 520, payoutCents: 1280 });
+  it('multiples: stake × all odds', () => {
+    // $5 @ 2.00 × 1.80 = $18
+    expect(potentialPayout(500, [2000, 1800])).toEqual({ grossCents: 1800, netWinningsCents: 1300, payoutCents: 1800 });
   });
 });
 

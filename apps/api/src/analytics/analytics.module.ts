@@ -122,6 +122,8 @@ export class AnalyticsService {
 
     const stakes = n(money!.stakes);
     const payouts = n(money!.payouts);
+    // Old tickets (from before BetProStar stopped taking a share of winnings) had a 'commission'
+    // entry taken back from the player; count only what the player actually kept.
     const houseCommission = n(money!.house_commission);
     const refunds = n(money!.refunds);
     const cashouts = n(money!.cashouts);
@@ -156,8 +158,7 @@ export class AnalyticsService {
       },
       sportsbook: {
         stakesCents: stakes,
-        payoutsCents: payouts,
-        houseCommissionCents: houseCommission,
+        payoutsCents: payouts - houseCommission,
         refundsCents: refunds,
         paidToPlayersCents: payouts - houseCommission + cashouts,
         cashoutsCents: cashouts,

@@ -13,7 +13,6 @@ export interface TicketView {
   cashout?: { available: true; amountCents: number } | { available: false; reason: string };
   payoutCents: number | null;
   grossPayoutCents?: number | null;
-  commissionCents?: number | null;
   placedAt: string;
   settledAt: string | null;
   voidReason?: string | null;
@@ -58,10 +57,17 @@ const shortWhen = (iso: string) => {
   return `${p.day} ${p.month}, ${p.hour}:${p.minute}`;
 };
 
-const MARKET_SHORT: Record<string, string> = { '1x2': '1X2', double_chance: 'Double chance', over_under_1_5: 'Total goals 1.5', over_under_2_5: 'Total goals 2.5', over_under_3_5: 'Total goals 3.5', over_under_4_5: 'Total goals 4.5', btts: 'Both teams to score' };
-const marketLabel = (l: Leg) => (l.marketKey && MARKET_SHORT[l.marketKey]) || l.marketName;
-/** "1 · Aston Villa"; "Over 2.5"; "Yes" */
-const pickText = (l: Leg) => (l.label && !l.selectionName.toLowerCase().includes(l.label.toLowerCase()) ? `${l.label} · ${l.selectionName}` : l.selectionName);
+/** "FT 1X2 - 1", "Double Chance - 1X", "Under/Over - over 1.5", "GG/NG - GG"; other markets "Market - pick". */
+function betLine(l: Leg): string {
+  const k = l.marketKey ?? '';
+  const lab = l.label ?? '';
+  if (k === '1x2' && lab) return `FT 1X2 - ${lab}`;
+  if (k === 'double_chance' && lab) return `Double Chance - ${lab}`;
+  const ou = /^over_under_(\d+)_(\d+)$/.exec(k);
+  if (ou && lab) return `Under/Over - ${lab.toLowerCase()} ${ou[1]}.${ou[2]}`;
+  if (k === 'btts' && lab) return `GG/NG - ${lab === 'Yes' ? 'GG' : 'NG'}`;
+  return `${l.marketName} - ${l.selectionName}`;
+}
 const teams = (l: Leg) => l.eventName.replace(' vs ', ' - ');
 const league = (l: Leg) => [l.countryName, l.competitionName].filter(Boolean).join(' - ');
 
@@ -88,8 +94,8 @@ function Badge({ result, live }: { result: Leg['result']; live: boolean }) {
             ? { text: 'Live', cls: 'bg-red-500', Icon: Radio }
             : { text: 'Open', cls: 'bg-brand-600', Icon: Clock };
   return (
-    <span className={`absolute right-0 top-0 flex items-center gap-1.5 rounded-bl-2xl rounded-tr-2xl px-4 py-2 text-sm font-black uppercase tracking-wide text-white ${cfg.cls}`}>
-      <cfg.Icon className="size-4.5 fill-white/90" aria-hidden /> {cfg.text}
+    <span className={`absolute right-0 top-0 flex items-center gap-1.5 rounded-bl-xl rounded-tr-xl px-3 py-1.5 text-xs font-black uppercase tracking-wide text-white ${cfg.cls}`}>
+      <cfg.Icon className="size-4 fill-white/90" aria-hidden /> {cfg.text}
     </span>
   );
 }
@@ -132,7 +138,7 @@ export function TicketCard({ t }: { t: TicketView }) {
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${s.cls}`}>{s.label}</span>
       </header>
 
-      <ol className="space-y-3 p-3">
+      <ol className="space-y-2.5 p-3">
         {gs.map((g, n) => {
           const first = g.legs[0]!;
           const live = first.eventStatus === 'live';
@@ -140,41 +146,40 @@ export function TicketCard({ t }: { t: TicketView }) {
           if (g.combo) {
             const result = comboResult(g.legs);
             return (
-              <li key={`c${g.combo}`} className="relative rounded-2xl bg-[#eef0fb] p-4 pr-3" aria-label={`COMBINED, ${g.legs.length} Selections`}>
+              <li key={`c${g.combo}`} className="relative rounded-xl bg-[#e4e5e9] px-4 py-3.5 text-[15px] leading-snug text-navy-900" aria-label={`COMBINED, ${g.legs.length} Selections`}>
                 <Badge result={result} live={live} />
-                <p className="pr-24 text-[15px]"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
-                {league(first) && <p className="mt-2 text-muted">{league(first)}</p>}
-                <p className="text-muted">{teams(first)}</p>
-                <p className="mt-2 text-sm font-semibold text-muted">COMBINED · {g.legs.length} Selections</p>
+                <p className="pr-28"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
+                {league(first) && <p className="mt-2">{league(first)}</p>}
+                <p>{teams(first)}</p>
+                <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">COMBINED · {g.legs.length} Selections</p>
                 <div className="flex items-start justify-between gap-3">
-                  <ul className="min-w-0 space-y-0.5">
+                  <ul className="min-w-0">
                     {g.legs.map((l, j) => (
                       <li key={j} className="flex items-center gap-1.5">
                         <span className={`size-2 shrink-0 rounded-full ${l.result === 'won' ? 'bg-green-600' : l.result === 'lost' ? 'bg-red-600' : 'bg-brand-600'}`} aria-hidden />
-                        <span className="truncate text-lg font-bold text-navy-900">{pickText(l)}</span>
+                        <span className="font-bold">{betLine(l)}</span>
                         <span className="sr-only">{RESULT_TEXT[l.result]}</span>
                       </li>
                     ))}
                   </ul>
-                  <span className="shrink-0 text-xl tabular-nums tracking-wider">{(first.comboOdds ?? 0).toFixed(2)}</span>
+                  <span className="shrink-0 font-bold tabular-nums">{(first.comboOdds ?? 0).toFixed(2)}</span>
                 </div>
-                {score && <p className="mt-1 text-muted">{score}</p>}
+                {score && <p className="mt-1">{score}</p>}
                 {first.voidReason && <p className="mt-1 text-sm font-semibold text-amber-700">{first.voidReason}</p>}
               </li>
             );
           }
           return (
-            <li key={n} className="relative rounded-2xl bg-[#eef0fb] p-4 pr-3">
+            <li key={n} className="relative rounded-xl bg-[#e4e5e9] px-4 py-3.5 text-[15px] leading-snug text-navy-900">
               <Badge result={first.result} live={live} />
-              <p className="pr-24 text-[15px]"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
-              {league(first) && <p className="mt-2 text-muted">{league(first)}</p>}
-              <p className="text-muted">{teams(first)}</p>
-              <p className="mt-2 text-sm font-semibold text-muted">{marketLabel(first)}</p>
+              <p className="pr-28"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
+              {league(first) && <p className="mt-2">{league(first)}</p>}
+              <p>{teams(first)}</p>
               <div className="flex items-baseline justify-between gap-3">
-                <p className="min-w-0 truncate text-xl font-bold text-navy-900">{pickText(first)}</p>
-                <span className="shrink-0 text-xl tabular-nums tracking-wider">{first.odds.toFixed(2)}</span>
+                <p className="min-w-0 font-bold">{betLine(first)}</p>
+                <span className="shrink-0 font-bold tabular-nums">{first.odds.toFixed(2)}</span>
               </div>
-              {score && <p className="mt-1 text-muted">{score}</p>}
+              {score && <p>{score}</p>}
               {first.voidReason && <p className="mt-1 text-sm font-semibold text-amber-700">{first.voidReason}</p>}
             </li>
           );
@@ -190,11 +195,6 @@ export function TicketCard({ t }: { t: TicketView }) {
             <p className={`text-lg font-bold tabular-nums ${t.status === 'won' || refund ? 'text-green-700' : ''}`}>{formatUsd(t.status === 'open' ? t.potentialPayoutCents : refund ? refund : (t.payoutCents ?? 0))}</p>
           </div>
         </div>
-        {t.status === 'won' && t.grossPayoutCents != null && t.commissionCents != null && (
-          <p className="mt-2 px-1 text-xs text-muted">
-            Winnings {formatUsd(t.grossPayoutCents)} − BetProStar commission {formatUsd(t.commissionCents)} (40% of net winnings {formatUsd(t.grossPayoutCents - t.stakeCents)}) = {formatUsd(t.payoutCents ?? 0)} paid
-          </p>
-        )}
         {refund ? (
           <p className="mt-2 rounded-lg bg-green-50 px-2 py-1.5 text-sm font-semibold text-green-800">
             One losing match refund: {formatUsd(refund)} added to your balance

@@ -145,14 +145,14 @@ describe('bonus account', () => {
     // 3 selections at 2.00 = total 8.00
     const t = await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 5);
     expect(t.statusCode).toBe(201);
-    // Stake not returned: net winnings 40 − 5 = 35, less 40% commission (14) = $21.00
-    expect(t.json()).toMatchObject({ bonusStake: true, potentialPayoutCents: 2100 });
+    // Stake not returned: all of the net winnings, 40 − 5 = $35.00
+    expect(t.json()).toMatchObject({ bonusStake: true, potentialPayoutCents: 3500 });
     expect(await wallet.bonusBalanceCents(p.id)).toBe(500);
     expect(await wallet.balanceCents(p.id)).toBe(0);
     for (const m of ms) await finish(m.eventId, 1, 0);
     const done = (await req('GET', `/api/v1/tickets/${t.json().id}`, { token: p.token })).json();
-    expect(done).toMatchObject({ status: 'won', payoutCents: 2100 });
-    expect(await wallet.balanceCents(p.id)).toBe(2100); // real money, can be withdrawn
+    expect(done).toMatchObject({ status: 'won', payoutCents: 3500 });
+    expect(await wallet.balanceCents(p.id)).toBe(3500); // real money, can be withdrawn
     expect(await wallet.bonusBalanceCents(p.id)).toBe(500);
     // No cash out, no agent commission on bonus tickets.
     expect(await wallet.ledgerIsBalanced()).toBe(true);
@@ -170,7 +170,7 @@ describe('bonus account', () => {
     for (const m of ms) await finish(m.eventId, 2, 1);
     expect(await wallet.balanceCents(p.id)).toBe(1000);
     const done = (await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json();
-    expect(done).toMatchObject({ payoutCents: 1000, commissionCents: 1400 + 1100 });
+    expect(done).toMatchObject({ payoutCents: 1000, commissionCents: null });
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
@@ -276,16 +276,16 @@ describe('100% deposit bonus: 3x wagering', () => {
     let o = await overview(p.token);
     expect(o.wagering).toEqual([expect.objectContaining({ bonusCents: 1000, winningsCents: 0, requiredCents: 3000, wageredCents: 0 })]);
 
-    // A winning bonus ticket: $5 at 8.00 → $21.00, kept in the bonus account.
+    // A winning bonus ticket: $5 at 8.00 → $35.00 (stake not returned), kept in the bonus account.
     const t1 = await three();
     await placeBonus(p.token, t1.legs, 5);
     await finishAll(t1.ms, 1, 0);
     expect(await wallet.balanceCents(p.id)).toBe(4000);
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(500 + 2100);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(500 + 3500);
     o = await overview(p.token);
-    expect(o.wagering[0]).toMatchObject({ bonusCents: 500, winningsCents: 2100, wageredCents: 500 });
+    expect(o.wagering[0]).toMatchObject({ bonusCents: 500, winningsCents: 3500, wageredCents: 500 });
     const [won] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'ticket_won'`;
-    expect(won!.body).toBe('$21.00 is in your bonus account until your bonus wagering is complete.');
+    expect(won!.body).toBe('$35.00 is in your bonus account until your bonus wagering is complete.');
 
     // A single at 2.00 doesn't meet the bonus ticket rules: it doesn't count.
     const single = await match('S');
@@ -301,12 +301,12 @@ describe('100% deposit bonus: 3x wagering', () => {
     const t3 = await three();
     await cash(p.token, t3.legs, 10);
     await finishAll(t3.ms, 0, 1);
-    // 40 − 5 (single) − 15 − 10 = 10, plus the released 5 + 21 = $36.00
-    expect(await wallet.balanceCents(p.id)).toBe(1000 + 2600);
+    // 40 − 5 (single) − 15 − 10 = 10, plus the released 5 + 35 = $50.00
+    expect(await wallet.balanceCents(p.id)).toBe(1000 + 4000);
     expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
     expect((await overview(p.token)).wagering).toEqual([]);
     const [done] = await handle.sql`select body from notifications where user_id = ${p.id} and title = 'Bonus wagering complete'`;
-    expect(done!.body).toBe('$26.00 from your bonus has moved to your main balance and can be withdrawn.');
+    expect(done!.body).toBe('$40.00 from your bonus has moved to your main balance and can be withdrawn.');
     expect(await bonus.consistent()).toBe(true);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
@@ -317,12 +317,12 @@ describe('100% deposit bonus: 3x wagering', () => {
     await deposit(p.id, 40);
     const t1 = await three();
     await placeBonus(p.token, t1.legs, 5);
-    await finishAll(t1.ms, 2, 1); // $21 locked
+    await finishAll(t1.ms, 2, 1); // $35 locked
     const body = { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 20 };
     const warn = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, clientRequestId: rid() } });
     expect(warn.statusCode).toBe(409);
-    expect(warn.json()).toMatchObject({ reason: 'active_bonus', bonusCents: 500, winningsCents: 2100, wageringLeftCents: 2500 });
-    expect(warn.json().message).toBe('Your bonus wagering is not complete ($25.00 left to bet). Withdrawing now cancels your $5.00 bonus and $21.00 bonus winnings.');
+    expect(warn.json()).toMatchObject({ reason: 'active_bonus', bonusCents: 500, winningsCents: 3500, wageringLeftCents: 2500 });
+    expect(warn.json().message).toBe('Your bonus wagering is not complete ($25.00 left to bet). Withdrawing now cancels your $5.00 bonus and $35.00 bonus winnings.');
     expect(await wallet.balanceCents(p.id)).toBe(4000); // nothing happened
 
     const ok = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, clientRequestId: rid(), cancelBonus: true } });
@@ -344,7 +344,7 @@ describe('100% deposit bonus: 3x wagering', () => {
     const t = await three();
     await placeBonus(p.token, t.legs, 5);
     await finishAll(t.ms, 1, 0);
-    expect(await wallet.balanceCents(p.id)).toBe(2100);
+    expect(await wallet.balanceCents(p.id)).toBe(3500);
     expect((await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 5, clientRequestId: rid() } })).statusCode).toBe(201);
   });
 });

@@ -10,7 +10,6 @@ export const bettingSettingsSchema = z
     maxStakeCents: z.number().int().min(1).max(100_000_000),
     maxPayoutCents: z.number().int().min(1).max(1_000_000_000),
     maxSelections: z.number().int().min(1).max(50),
-    houseCommissionBp: z.number().int().min(0).max(10_000),
     postponedVoidHours: z.number().min(0.25).max(240),
     liveBetDelaySeconds: z.number().min(0).max(30),
     liveOddsMaxAgeSeconds: z.number().int().min(5).max(600),
@@ -80,7 +79,6 @@ export const BETTING_SETTING_KEYS = [
   'maxStakeCents',
   'maxPayoutCents',
   'maxSelections',
-  'houseCommissionBp',
   'postponedVoidHours',
   'liveBetDelaySeconds',
   'liveOddsMaxAgeSeconds',
@@ -128,8 +126,6 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     maxStake: formatUsd(s.maxStakeCents),
     maxWin: formatUsd(s.maxPayoutCents),
     maxSelections: String(s.maxSelections),
-    commission: pct(s.houseCommissionBp),
-    customerShare: pct(10_000 - s.houseCommissionBp),
     postponedHours: String(s.postponedVoidHours),
     liveDelay: String(s.liveBetDelaySeconds),
     goalLock: String(s.liveGoalLockSeconds),
@@ -150,9 +146,26 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
   };
 }
 
+/**
+ * BetProStar no longer takes any share of winnings. Rules saved before that change may still
+ * describe a commission: those sentences are rewritten (or dropped) so players never see them.
+ */
+export function withoutCommission(text: string): string {
+  return text
+    .split('\n')
+    .flatMap((line) => {
+      if (/receive your stake back plus \{customerShare\}/.test(line)) return ['- On a winning ticket you receive the full amount: your stake multiplied by the odds.'];
+      if (/BetProStar keeps \{commission\}/.test(line)) return ['- BetProStar takes nothing from your winnings, your stake or losing tickets.'];
+      if (/You receive \$10 \+ \{customerShare\}/.test(line)) return ['- Example: $10 at odds 3.00 pays you $30.'];
+      const cleaned = line.replace(/, less BetProStar's \{commission\}/g, '').replace(/ ?\(less BetProStar's \{commission\}\)/g, '');
+      return /\{(commission|customerShare)\}/.test(cleaned) ? [] : [cleaned];
+    })
+    .join('\n');
+}
+
 export const renderRules = (text: string, s: BettingSettings) => {
   const values = rulesPlaceholders(s);
-  return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
+  return withoutCommission(text).replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
 };
 
 export const DEFAULT_BETTING_RULES = `1. General
@@ -166,9 +179,9 @@ export const DEFAULT_BETTING_RULES = `1. General
 - Up to {maxSelections} selections per ticket. All selections on a multiple must win for the ticket to win.
 
 3. How winning tickets are paid
-- On a winning ticket you receive your stake back plus {customerShare} of the net winnings (winnings minus stake).
-- BetProStar keeps {commission} of the net winnings. Nothing is ever taken from losing tickets or from your stake.
-- Example: $10 at odds 3.00 returns $30, net winnings $20. You receive $10 + {customerShare} of $20.
+- On a winning ticket you receive the full amount: your stake multiplied by the odds.
+- BetProStar takes nothing from your winnings, your stake or losing tickets.
+- Example: $10 at odds 3.00 pays you $30.
 
 4. Settlement
 - Football markets are settled on the result after 90 minutes plus stoppage time. Extra time and penalties do not count.
@@ -198,7 +211,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 9. Free bets and promotions
 - A free bet must be used in full on one ticket and meet its minimum odds before it expires.
-- A winning free bet pays the net winnings (less BetProStar's {commission}); the free bet stake is not returned.
+- A winning free bet pays all of the net winnings (winnings minus the free bet stake); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
 
 10. One losing match refund
@@ -211,7 +224,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 11. Bonus account and bonus tickets
 - Bonuses go to your bonus account, not your main balance. Bonus money can only be used to place bonus tickets, and expires {bonusExpiryDays} days after you receive it.
 - A bonus ticket needs at least {bonusMinSelections} selections, each at odds of {bonusMinOdds} or more, and total odds of at least {bonusMinTotalOdds}.
-- If a bonus ticket wins, the winnings (without the bonus stake, less BetProStar's {commission}) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
+- If a bonus ticket wins, the winnings (without the bonus stake) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
 - Bonus tickets can't be cashed out and don't count for the one losing match refund. If a bonus ticket is void, the bonus money goes back to your bonus account.
 
 12. 100% deposit bonus: wagering

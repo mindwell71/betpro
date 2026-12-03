@@ -72,6 +72,8 @@ test('COMBINED tables: one tap on "1&O" makes ONE selection with one price', asy
   await page.goto('/my-bets');
   const ticket = page.getByRole('article', { name: /Ticket \d+/ }).first();
   await expect(ticket.getByRole('listitem', { name: 'COMBINED, 2 Selections' })).toBeVisible();
+  await expect(ticket).toContainText('FT 1X2 - 1');
+  await expect(ticket).toContainText('Under/Over - over 2.5');
   await expect(ticket).toContainText(odds.toFixed(2));
   await expect(ticket).toContainText('Cash out is not available on COMBINED bets');
 });
