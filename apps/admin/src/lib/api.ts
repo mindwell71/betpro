@@ -182,5 +182,5 @@ export interface IntegrationKey {
 }
 export interface IntegrationsResponse {
   keys: IntegrationKey[];
-  status: { sports: { ready: boolean }; sms: { ready: boolean; provider: string }; push: { ready: boolean }; payments?: { ready: boolean } };
+  status: { sports: { ready: boolean }; sms: { ready: boolean; provider: string }; push: { ready: boolean }; payments?: { ready: boolean; resultUrl?: string | null; returnUrl?: string | null } };
 }

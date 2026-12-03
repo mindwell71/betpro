@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, CheckCircle2, Clock, Loader2, ShieldCheck, Smartphone, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Clock, Loader2, ShieldCheck, Smartphone, X, XCircle, Zap } from 'lucide-react';
 import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, QUICK_AMOUNTS_USD, type PaymentMethod } from '@betpro/shared';
+import { BRAND, BrandBadge, BrandMark } from './pay-brand';
 import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, type DepositView, type WithdrawalView } from './actions';
 
 /** An unfinished wagering bonus (100% deposit bonus rules). */
@@ -20,13 +21,12 @@ export interface CashierOptions {
   maxWithdrawalCents: number;
 }
 
-const TILE: Record<PaymentMethod, string> = {
-  ecocash: 'from-red-500 to-red-700',
-  onemoney: 'from-green-500 to-green-700',
-  innbucks: 'from-violet-500 to-violet-800',
-  card: 'from-indigo-800 to-navy-900',
-};
 const ALL: PaymentMethod[] = ['ecocash', 'onemoney', 'innbucks', 'card'];
+/** Shown so players know they are coming; they can't be chosen yet. */
+const SOON = [
+  { id: 'omari', name: "O'mari" },
+  { id: 'usdt', name: 'USDT (crypto)' },
+] as const;
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 /** 0771234567 → 077 123 4567 */
 const prettyLocal = (local: string) => local.replace(/^(\d{3})(\d{3})(\d+)$/, '$1 $2 $3');
@@ -198,7 +198,7 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
         </button>
         <div className="rounded-3xl bg-white p-5 ring-1 ring-brand-100">
           <div className="flex items-center gap-3">
-            <span className={`grid size-12 place-items-center rounded-2xl bg-gradient-to-br text-lg font-black text-white ${TILE[method]}`}>{info.short}</span>
+            <BrandBadge id={method} />
             <div>
               <p className="text-sm text-muted">Deposit with {info.name}</p>
               <p className="text-3xl font-black tabular-nums text-navy-900">{formatUsd(cents)}</p>
@@ -233,7 +233,8 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
 
   return (
     <div className="mt-6">
-      <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-3 gap-3">
+      <p className="mb-2.5 text-sm font-bold uppercase tracking-wider text-navy-900/60">Choose how to pay</p>
+      <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {ALL.filter((m) => available.includes(m)).map((m) => {
           const info = PAYMENT_METHOD_INFO[m];
           const on = method === m;
@@ -243,20 +244,38 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
               type="button"
               role="radio"
               aria-checked={on}
+              aria-label={`${info.name}, ${info.speed}`}
               onClick={() => setMethod(m)}
-              className={`relative flex min-h-36 flex-col items-center justify-center gap-2 rounded-3xl border-[3px] px-1 py-4 text-center ${on ? 'border-brand-600 bg-brand-50' : 'border-brand-100 bg-white'}`}
+              className={`group relative h-[104px] overflow-hidden rounded-[22px] bg-gradient-to-br p-3.5 text-left shadow-[0_8px_24px_-10px_rgba(10,20,60,0.55)] transition duration-200 active:scale-[0.97] ${BRAND[m].bg} ${on ? `ring-4 ring-offset-2 ring-offset-[#f3f5fe] ${BRAND[m].ring} -translate-y-0.5` : 'hover:-translate-y-0.5'}`}
             >
-              {on && (
-                <span className="absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-brand-600 text-white">
-                  <Check className="size-4" strokeWidth={3} aria-hidden />
+              <span className={`pointer-events-none absolute -right-6 -top-8 size-24 rounded-full opacity-45 blur-2xl ${BRAND[m].glow}`} aria-hidden />
+              <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.14)_1px,transparent_0)] [background-size:12px_12px]" aria-hidden />
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" aria-hidden />
+              <span className="relative flex h-full flex-col justify-between">
+                <BrandMark id={m} />
+                <span className="flex items-center justify-between gap-1">
+                  <span className="sr-only">{info.name}</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm">
+                    <Zap className="size-3 fill-current" aria-hidden /> {info.speed}
+                  </span>
+                  <span className={`grid size-6 place-items-center rounded-full border-2 transition ${on ? 'border-white bg-white text-navy-900' : 'border-white/60 bg-white/10'}`}>
+                    {on && <Check className="size-3.5" strokeWidth={3.5} aria-hidden />}
+                  </span>
                 </span>
-              )}
-              <span className={`grid size-14 place-items-center rounded-2xl bg-gradient-to-br text-lg font-black text-white shadow ${TILE[m]}`}>{info.short}</span>
-              <span className="text-[15px] font-bold leading-tight text-navy-900">{info.name}</span>
-              <span className="text-sm font-semibold text-green-700">{info.speed}</span>
+              </span>
             </button>
           );
         })}
+        {SOON.map((s) => (
+          <div key={s.id} aria-disabled="true" className={`relative h-[104px] overflow-hidden rounded-[22px] bg-gradient-to-br p-3.5 opacity-60 grayscale-[35%] ${BRAND[s.id].bg}`}>
+            <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.12)_1px,transparent_0)] [background-size:12px_12px]" aria-hidden />
+            <span className="relative flex h-full flex-col justify-between">
+              <BrandMark id={s.id} />
+              <span className="self-start rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-black uppercase tracking-wide text-navy-900">Coming soon</span>
+            </span>
+            <span className="sr-only">{s.name}: coming soon</span>
+          </div>
+        ))}
       </div>
 
       <label htmlFor="amount" className="mt-7 block text-lg font-semibold text-navy-900/80">Enter amount (USD)</label>
@@ -454,7 +473,7 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
           }}
         >
           <div className="flex items-center gap-3">
-            <span className={`grid size-12 place-items-center rounded-2xl bg-gradient-to-br text-lg font-black text-white ${TILE.ecocash}`}>EC</span>
+            <BrandBadge id="ecocash" />
             <p className="text-sm text-muted">Withdraw to your EcoCash wallet. Available: <b className="text-navy-900">{formatUsd(balanceCents)}</b></p>
           </div>
           <label className="block text-sm font-semibold text-navy-900/80">

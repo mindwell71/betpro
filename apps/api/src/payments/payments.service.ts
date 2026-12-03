@@ -105,7 +105,8 @@ export class PaymentsService {
       instructions: p.instructions,
       authCode: p.status === 'pending' ? p.authCode : null,
       authExpires: p.authExpires,
-      error: p.error,
+      // Settings problems are for staff only (they see the full text in admin → Payments).
+      error: p.error?.startsWith('Paynow refused the payment because') ? 'Online deposits are not available right now. Please try again later.' : p.error,
       createdAt: p.createdAt.toISOString(),
       paidAt: p.paidAt?.toISOString() ?? null,
     };
@@ -156,10 +157,13 @@ export class PaymentsService {
         .returning();
       return this.view(saved!);
     } catch (err) {
-      const message = err instanceof PaynowError ? err.message : 'Paynow could not be reached. Please try again.';
-      await this.db.update(payments).set({ reference, status: 'failed', error: message.slice(0, 300), updatedAt: new Date() }).where(eq(payments.id, row!.id));
+      const detail = err instanceof PaynowError ? err.message : 'Paynow could not be reached. Please try again.';
+      // A settings problem is for staff (shown in admin → Payments); players get a plain message.
+      const configProblem = err instanceof PaynowError && err.config;
+      const message = configProblem ? 'Online deposits are not available right now. Please try again later or contact support.' : detail;
+      await this.db.update(payments).set({ reference, status: 'failed', error: detail.slice(0, 300), updatedAt: new Date() }).where(eq(payments.id, row!.id));
       this.logger.warn(`Deposit ${reference} could not start: ${err instanceof Error ? err.message : err}`);
-      throw new BadRequestException({ message, reason: 'paynow_error' });
+      throw new BadRequestException({ message, reason: configProblem ? 'payments_misconfigured' : 'paynow_error' });
     }
   }
 
@@ -290,7 +294,7 @@ export class PaymentsService {
       await client.initiate({ reference: `BPSTEST${Date.now()}`, amountCents: 100, method: 'card', resultUrl: `${site}/api/v1/payments/paynow/result`, returnUrl: `${site}/deposit` });
       return { ok: true, message: 'Paynow accepted your keys. (A $1 test payment link was created and will simply expire unpaid.)' };
     } catch (err) {
-      return { ok: false, message: err instanceof Error ? `Paynow: ${err.message}` : 'Paynow could not be reached' };
+      return { ok: false, message: err instanceof PaynowError && err.config ? err.message : err instanceof Error ? `Paynow: ${err.message}` : 'Paynow could not be reached' };
     }
   }
 
@@ -435,7 +439,7 @@ export class PaymentsService {
       this.db.select({ n: count() }).from(payments).where(where),
     ]);
     return {
-      data: rows.map((r) => ({ ...this.view(r.p), userId: r.p.userId, playerName: r.playerName, playerPhone: r.playerPhone, providerStatus: r.p.providerStatus, paynowReference: r.p.paynowReference })),
+      data: rows.map((r) => ({ ...this.view(r.p), error: r.p.error, userId: r.p.userId, playerName: r.playerName, playerPhone: r.playerPhone, providerStatus: r.p.providerStatus, paynowReference: r.p.paynowReference })),
       total: Number(total!.n),
       page,
       pageSize,

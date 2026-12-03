@@ -9,7 +9,7 @@ import { SettingsService } from '../src/settings/settings.module';
 import { BettingService } from '../src/betting/betting.service';
 import { PaymentsService } from '../src/payments/payments.service';
 import { SecretsService } from '../src/secrets/secrets.service';
-import { paynowHash, parsePairs } from '../src/payments/paynow.client';
+import { forgetSignStyles, formatAmount, paynowHash, parsePairs, type SignStyle } from '../src/payments/paynow.client';
 import { WalletService } from '../src/wallet/wallet.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
@@ -113,6 +113,9 @@ class FakePaynow {
   status = 'Sent';
   paidAmount: string | null = null;
   badHash = false;
+  /** How this Paynow account computes hashes (the SDKs differ), and whether our key is simply wrong. */
+  style: Pick<SignStyle, 'keyCase' | 'amount'> = { keyCase: 'lower', amount: 'fixed' };
+  key = KEY;
   fetch = async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     const pairs = parsePairs(String(init?.body ?? ''));
@@ -120,7 +123,10 @@ class FakePaynow {
     let reply: string;
     if (u.endsWith('/interface/remotetransaction') || u.endsWith('/interface/initiatetransaction')) {
       // Paynow refuses requests whose hash is wrong.
-      if (pairs.find(([k]) => k === 'hash')?.[1] !== paynowHash(pairs, KEY)) reply = 'status=Error&error=Invalid+hash';
+      const cents = Math.round(Number(pairs.find(([k]) => k === 'amount')![1]) * 100);
+      const seen = pairs.map(([k, v]): [string, string] => [k, k === 'amount' ? formatAmount(cents, this.style.amount) : v]);
+      const want = paynowHash(seen, this.key, { keyCase: this.style.keyCase });
+      if (pairs.find(([k]) => k === 'hash')?.[1] !== want) reply = new URLSearchParams({ status: 'Error', error: `Invalid Hash. Hash should start with: ${want.slice(0, 6)}` }).toString();
       else if (u.endsWith('remotetransaction')) reply = sign([['status', 'Ok'], ['instructions', 'Dial *151*2*4# and enter your PIN'], ['paynowreference', '998877'], ['pollurl', POLL]]);
       else reply = sign([['status', 'Ok'], ['browserurl', 'https://www.paynow.co.zw/Payment/ConfirmPayment/998877'], ['pollurl', POLL]]);
     } else if (u === POLL) {
@@ -148,6 +154,7 @@ async function keys() {
   await app.get(SecretsService).setMany({ PAYNOW_INTEGRATION_ID: '12345', PAYNOW_INTEGRATION_KEY: KEY, PAYNOW_AUTH_EMAIL: 'merchant@bet.example' }, a!.id);
 }
 beforeEach(async () => {
+  forgetSignStyles();
   fake = new FakePaynow();
   pay = app.get(PaymentsService);
   (pay as unknown as { fetchFn: typeof fetch }).fetchFn = fake.fetch as typeof fetch;
@@ -225,6 +232,31 @@ describe('Paynow deposits', () => {
     expect(await wallet.balanceCents(p.id)).toBe(0);
   });
 
+  it('"Invalid Hash": finds the signing style Paynow expects from its hint, and remembers it', async () => {
+    fake.style = { keyCase: 'asis', amount: 'plain' };
+    fake.key = KEY.toUpperCase();
+    await app.get(SecretsService).setMany({ PAYNOW_INTEGRATION_KEY: KEY.toUpperCase() }, (await handle.sql`select id from admin_users limit 1`)[0]!.id);
+    const p = await player('+263771400009');
+    const d = await startDeposit(p.token, { method: 'ecocash', amountUsd: 10, phone: '0771234567' });
+    expect(d.statusCode).toBe(201);
+    expect(fake.requests.filter((r) => r.url.includes('/interface/'))).toHaveLength(2); // refused once, then accepted
+    expect(Object.fromEntries(fake.lastStart().pairs).amount).toBe('10');
+    await startDeposit(p.token, { method: 'ecocash', amountUsd: 2, phone: '0771234567' });
+    expect(fake.requests.filter((r) => r.url.includes('/interface/'))).toHaveLength(3); // learned: right first time
+  });
+
+  it('a wrong Integration Key: players get a plain message, staff see what to fix', async () => {
+    fake.key = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const p = await player('+263771400010');
+    const r = await startDeposit(p.token, { method: 'ecocash', amountUsd: 1, phone: '0771234567' });
+    expect(r.json()).toMatchObject({ reason: 'payments_misconfigured', message: expect.stringContaining('not available right now') });
+    const admin = (await req('GET', '/api/admin/payments/deposits', { token: adminToken })).json();
+    expect(admin.data[0].error).toContain('Integration Key does not match the Integration ID');
+    const t = (await req('POST', '/api/admin/integrations/test/payments', { token: adminToken })).json();
+    expect(t.ok).toBe(false);
+    expect(t.message).toContain('Keys & integrations');
+  });
+
   it('card payments open the Paynow checkout page', async () => {
     const p = await player('+263771400004');
     const d = (await startDeposit(p.token, { method: 'card', amountUsd: 25 })).json();
@@ -254,15 +286,16 @@ describe('Paynow deposits', () => {
     expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json().reason).toBe('payments_not_ready');
   });
 
-  it('a refused request (e.g. wrong key) is shown to the player and nothing is pending', async () => {
+  it('a refused request (e.g. wrong key) fails cleanly and nothing is pending', async () => {
     const [a] = await handle.sql`select id from admin_users limit 1`;
     await app.get(SecretsService).setMany({ PAYNOW_INTEGRATION_KEY: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }, a!.id);
     const p = await player('+263771400006');
     const r = await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' });
     expect(r.statusCode).toBe(400);
-    expect(r.json().message).toBe('Invalid hash');
-    const [row] = await handle.sql`select status from payments`;
+    expect(r.json().reason).toBe('payments_misconfigured');
+    const [row] = await handle.sql`select status, error from payments`;
     expect(row!.status).toBe('failed');
+    expect(row!.error).toContain('Integration Key does not match');
   });
 });
 

@@ -12,6 +12,7 @@ import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
 import { SMS_SENDER, type SmsSender } from '../sms/sms';
 import { SecretsService } from './secrets.service';
+import { APP_CONFIG, type AppConfig } from '../config';
 
 const phoneBody = z.object({ phone: z.string().trim().min(4).max(40) });
 
@@ -27,6 +28,7 @@ export class AdminIntegrationsController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(ModuleRef) private readonly moduleRef: ModuleRef,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   private sms() {
@@ -34,6 +36,7 @@ export class AdminIntegrationsController {
   }
 
   private async status() {
+    const site = this.config.PUBLIC_SITE_URL?.replace(/\/$/, '') ?? null;
     const sms = this.sms() as SmsSender & { ready?: boolean };
     const { API_FOOTBALL_CLIENT } = await import('../sports-data/sports-sync.service');
     const af = this.moduleRef.get<{ current(): unknown }>(API_FOOTBALL_CLIENT, { strict: false });
@@ -41,7 +44,12 @@ export class AdminIntegrationsController {
       sports: { ready: Boolean(af.current()) },
       sms: { ready: sms.ready ?? sms.name !== 'log', provider: sms.name },
       push: { ready: Boolean(this.secrets.get('VAPID_PUBLIC_KEY') && this.secrets.get('VAPID_PRIVATE_KEY') && this.secrets.get('VAPID_SUBJECT')) },
-      payments: { ready: Boolean(this.secrets.get('PAYNOW_INTEGRATION_ID') && this.secrets.get('PAYNOW_INTEGRATION_KEY') && this.secrets.get('PAYNOW_AUTH_EMAIL')) },
+      payments: {
+        ready: Boolean(this.secrets.get('PAYNOW_INTEGRATION_ID') && this.secrets.get('PAYNOW_INTEGRATION_KEY') && this.secrets.get('PAYNOW_AUTH_EMAIL') && this.config.PUBLIC_SITE_URL),
+        // Sent to Paynow with every payment; also safe to paste into Paynow's integration settings.
+        resultUrl: site ? `${site}/api/v1/payments/paynow/result` : null,
+        returnUrl: site ? `${site}/deposit` : null,
+      },
     };
   }
 

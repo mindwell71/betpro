@@ -21,9 +21,42 @@ export const PAYNOW_FAILED = new Set(['cancelled', 'failed', 'disputed', 'refund
 
 export type Pairs = [string, string][];
 
-export function paynowHash(pairs: Pairs, integrationKey: string): string {
-  const joined = pairs.filter(([k]) => k.toLowerCase() !== 'hash').map(([, v]) => v).join('');
-  return createHash('sha512').update(joined + integrationKey.toLowerCase(), 'utf8').digest('hex').toUpperCase();
+export function paynowHash(pairs: Pairs, integrationKey: string, opts: { keyCase?: KeyCase; encoded?: boolean } = {}): string {
+  const joined = pairs
+    .filter(([k]) => k.toLowerCase() !== 'hash')
+    .map(([, v]) => (opts.encoded ? encodeURIComponent(v) : v))
+    .join('');
+  return createHash('sha512').update(joined + withCase(integrationKey.trim(), opts.keyCase ?? 'lower'), 'utf8').digest('hex').toUpperCase();
+}
+
+/**
+ * The official Paynow SDKs differ slightly (key lower-cased or not, amount "10.00" / "10" / "10.0").
+ * When Paynow refuses a hash it says what the hash should start with, so we can find the variant it
+ * expects and remember it. If no variant matches, the Integration ID and Key don't belong together.
+ */
+export type KeyCase = 'lower' | 'asis' | 'upper';
+export type AmountStyle = 'fixed' | 'plain' | 'float';
+export interface SignStyle { keyCase: KeyCase; amount: AmountStyle; encoded: boolean }
+const DEFAULT_STYLE: SignStyle = { keyCase: 'lower', amount: 'fixed', encoded: false };
+const withCase = (key: string, c: KeyCase) => (c === 'lower' ? key.toLowerCase() : c === 'upper' ? key.toUpperCase() : key);
+export const formatAmount = (cents: number, style: AmountStyle) => {
+  const n = cents / 100;
+  if (style === 'fixed') return n.toFixed(2);
+  if (style === 'plain') return String(n);
+  return Number.isInteger(n) ? n.toFixed(1) : String(n);
+};
+/** Signing style that worked, per integration (kept for the life of the process). */
+const learned = new Map<string, SignStyle>();
+/** Tests only. */
+export const forgetSignStyles = () => learned.clear();
+const ALL_STYLES: SignStyle[] = (['lower', 'asis', 'upper'] as KeyCase[]).flatMap((keyCase) =>
+  (['fixed', 'plain', 'float'] as AmountStyle[]).flatMap((amount) => [false, true].map((encoded) => ({ keyCase, amount, encoded }))),
+);
+
+/** Paynow's "Invalid Hash. Hash should start with: D9A6B9" → "D9A6B9". */
+export function expectedHashPrefix(error: string | undefined): string | null {
+  const m = /invalid hash.*start with:?\s*([0-9a-f]{4,})/i.exec(error ?? '');
+  return m ? m[1]!.toUpperCase() : null;
 }
 
 /** Parses a URL-encoded Paynow message, keeping the order (needed for the hash). */
@@ -35,15 +68,25 @@ export function parsePairs(body: string): Pairs {
 export function verifyPairs(pairs: Pairs, integrationKey: string): boolean {
   const got = pairs.find(([k]) => k.toLowerCase() === 'hash')?.[1];
   if (!got) return false;
-  const want = paynowHash(pairs, integrationKey);
   const a = Buffer.from(got.toUpperCase());
-  const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b);
+  // The same secret written in lower/upper case: accept whichever way Paynow signed it.
+  return (['lower', 'asis', 'upper'] as KeyCase[]).some((keyCase) => {
+    const b = Buffer.from(paynowHash(pairs, integrationKey, { keyCase }));
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
 }
 
 const get = (pairs: Pairs, key: string) => pairs.find(([k]) => k.toLowerCase() === key)?.[1];
 
-export class PaynowError extends Error {}
+export class PaynowError extends Error {
+  /** True when the cause is our Paynow settings (wrong key/ID), not the player or the network. */
+  constructor(message: string, readonly config = false) {
+    super(message);
+  }
+}
+
+export const KEY_MISMATCH_MESSAGE =
+  'Paynow refused the payment because the Integration Key does not match the Integration ID. In the admin panel → Keys & integrations, enter the Integration ID and Integration Key again, both from the same integration in Paynow → Settings → 3rd Party Integrations (the USD one), then press Test connection.';
 
 export interface PaynowConfig {
   integrationId: string;
@@ -76,8 +119,12 @@ export class PaynowClient {
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  private sign(pairs: Pairs): Pairs {
-    return [...pairs, ['hash', paynowHash(pairs, this.cfg.integrationKey)]];
+  private get styleKey() {
+    return `${this.cfg.integrationId}:${this.cfg.integrationKey.trim()}`;
+  }
+
+  private sign(pairs: Pairs, style: SignStyle): Pairs {
+    return [...pairs, ['hash', paynowHash(pairs, this.cfg.integrationKey, style)]];
   }
 
   private async post(url: string, pairs: Pairs | null): Promise<Pairs> {
@@ -93,23 +140,40 @@ export class PaynowClient {
 
   /** Starts a payment. Mobile methods send a prompt to the player's phone; card returns a Paynow page to open. */
   async initiate(p: { reference: string; amountCents: number; resultUrl: string; returnUrl: string; method: 'ecocash' | 'onemoney' | 'innbucks' | 'card'; phone?: string }): Promise<InitiateResult> {
-    const amount = (p.amountCents / 100).toFixed(2);
-    const base: Pairs = [
-      ['resulturl', p.resultUrl],
-      ['returnurl', p.returnUrl],
-      ['reference', p.reference],
-      ['amount', amount],
-      ['id', this.cfg.integrationId],
-      ['additionalinfo', `BetProStar-deposit-${p.reference}`],
-      ['authemail', this.cfg.authEmail],
-    ];
     const mobile = p.method !== 'card';
     if (mobile && !p.phone) throw new PaynowError('A phone number is needed for mobile money');
-    const pairs: Pairs = mobile ? [...base, ['phone', p.phone!], ['method', p.method], ['status', 'Message']] : [...base, ['status', 'Message']];
-    const reply = await this.post(mobile ? PAYNOW_MOBILE_URL : PAYNOW_WEB_URL, this.sign(pairs));
+    const build = (amountStyle: AmountStyle): Pairs => {
+      const base: Pairs = [
+        ['resulturl', p.resultUrl],
+        ['returnurl', p.returnUrl],
+        ['reference', p.reference],
+        ['amount', formatAmount(p.amountCents, amountStyle)],
+        ['id', this.cfg.integrationId.trim()],
+        ['additionalinfo', `BetProStar-deposit-${p.reference}`],
+        ['authemail', this.cfg.authEmail.trim()],
+      ];
+      return mobile ? [...base, ['phone', p.phone!], ['method', p.method], ['status', 'Message']] : [...base, ['status', 'Message']];
+    };
+    const url = mobile ? PAYNOW_MOBILE_URL : PAYNOW_WEB_URL;
+    const style = learned.get(this.styleKey) ?? DEFAULT_STYLE;
+    let reply = await this.post(url, this.sign(build(style.amount), style));
+    let error = get(reply, 'error');
+    const prefix = (get(reply, 'status') ?? '').toLowerCase() !== 'ok' ? expectedHashPrefix(error) : null;
+    if (prefix) {
+      // Find the signing variant Paynow expects from the start of the hash it told us.
+      const match = ALL_STYLES.find((st) => paynowHash(build(st.amount), this.cfg.integrationKey, st).startsWith(prefix));
+      if (!match) throw new PaynowError(KEY_MISMATCH_MESSAGE, true);
+      learned.set(this.styleKey, match);
+      reply = await this.post(url, this.sign(build(match.amount), match));
+      error = get(reply, 'error');
+      if (expectedHashPrefix(error)) throw new PaynowError(KEY_MISMATCH_MESSAGE, true);
+    }
     const status = (get(reply, 'status') ?? '').toLowerCase();
-    if (status !== 'ok') throw new PaynowError(get(reply, 'error') || 'Paynow could not start the payment');
-    if (!verifyPairs(reply, this.cfg.integrationKey)) throw new PaynowError('Paynow reply could not be verified (check the integration key)');
+    if (status !== 'ok') {
+      const config = /integration|invalid id|merchant/i.test(error ?? '');
+      throw new PaynowError(error || 'Paynow could not start the payment', config);
+    }
+    if (!verifyPairs(reply, this.cfg.integrationKey)) throw new PaynowError('Paynow reply could not be verified (check the integration key)', true);
     const pollUrl = get(reply, 'pollurl');
     if (!pollUrl || !/^https:\/\/([a-z0-9-]+\.)*paynow\.co\.zw\//i.test(pollUrl)) throw new PaynowError('Paynow did not return a valid status link');
     return {

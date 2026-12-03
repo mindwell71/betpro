@@ -67,6 +67,8 @@ test('the owner enters the Paynow details in the admin panel', async ({ page }) 
   await box.getByRole('button', { name: 'Save' }).click();
   await expect(box).toContainText('Working');
   await expect(box.getByLabel('Paynow Integration Key')).toHaveValue(''); // never shown again
+  await expect(box).toContainText('/api/v1/payments/paynow/result'); // result URL to give Paynow
+  await expect(box).toContainText('Return URL');
 });
 
 test('deposit sheet: pick a method and amount, then review with the mobile money number', async ({ page }) => {
@@ -75,7 +77,14 @@ test('deposit sheet: pick a method and amount, then review with the mobile money
   await expect(page).toHaveURL(/\/deposit/);
   const methods = page.getByRole('radiogroup', { name: 'Payment method' });
   await expect(methods.getByRole('radio')).toHaveText([/EcoCash.*Instant/, /OneMoney.*Instant/, /InnBucks.*Instant/, /Visa \/ Mastercard.*1–2 min/]);
+  await expect(methods.getByText("O'mari: coming soon")).toBeAttached();
+  await expect(methods.getByText('USDT (crypto): coming soon')).toBeAttached();
   await expect(methods.getByRole('radio', { name: /EcoCash/ })).toHaveAttribute('aria-checked', 'true');
+  if (process.env.SHOT_DIR) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/deposit-methods.png` });
+    await page.setViewportSize({ width: 1366, height: 900 });
+  }
   await expect(page.getByLabel('Enter amount (USD)')).toHaveValue('50');
   await page.getByRole('button', { name: '$25', exact: true }).click();
   await expect(page.getByLabel('Enter amount (USD)')).toHaveValue('25');
