@@ -44,11 +44,11 @@ export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full flex-col items-center gap-1.5 pb-2 text-[13px] font-medium text-white/70"
+        className="flex w-full flex-col items-center gap-0.5 pb-1 text-[11px] font-medium text-white/70"
         aria-label="Open menu"
         aria-expanded={open}
       >
-        <Menu className="size-7" aria-hidden />
+        <Menu className="size-6" aria-hidden />
         <span aria-hidden>Menu</span>
       </button>
       {open && (

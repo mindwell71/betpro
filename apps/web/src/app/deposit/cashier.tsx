@@ -285,7 +285,7 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
         ))}
       </div>
 
-      <div className="sticky bottom-24 mt-6 lg:bottom-4">
+      <div className="sticky bottom-[92px] mt-6 lg:bottom-4">
         <button
           type="button"
           onClick={() => setStep(2)}

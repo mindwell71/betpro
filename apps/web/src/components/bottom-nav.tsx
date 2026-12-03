@@ -57,11 +57,11 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 bg-green-500 lg:hidden">
       {n === 0 ? (
-        <p className="py-2 text-center text-[15px] font-medium text-navy-900">Tap any odds to build your bet slip</p>
+        <p className="py-1 text-center text-[13px] font-medium text-navy-900">Tap any odds to build your bet slip</p>
       ) : (
         <button
           onClick={() => setOpen(true)}
-          className="flex w-full items-center justify-center gap-1.5 py-2 text-[15px] font-semibold text-navy-900"
+          className="flex w-full items-center justify-center gap-1.5 py-1 text-[13px] font-semibold text-navy-900"
         >
           {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds([...selections.map((s) => s.odds), ...combos.map((c) => c.odds)]))}
           <ChevronUp className="size-4" aria-hidden />
@@ -70,7 +70,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
 
       <nav className="pb-safe relative" aria-label="Primary">
         <NavBackground />
-        <ul className="relative mx-auto grid h-[88px] max-w-lg grid-cols-5 grid-rows-[88px] items-end">
+        <ul className="relative mx-auto grid h-[60px] max-w-lg grid-cols-5 grid-rows-[60px] items-end">
           {ITEMS.map((item) => {
             if (item === 'menu') {
               return (
@@ -85,18 +85,18 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
                   <button
                     type="button"
                     onClick={() => setOpen(true)}
-                    className="relative flex flex-col items-center gap-1.5 pb-2"
+                    className="relative flex flex-col items-center gap-0 pb-1"
                     aria-label={`Open bet slip, ${n} selections`}
                   >
-                    <span className="block size-14 rounded-full shadow-md shadow-black/30">
+                    <span className="block size-11 rounded-full shadow-md shadow-black/30">
                       <ChipIcon />
                     </span>
                     {n > 0 && (
-                      <span className="absolute -right-1 -top-1 grid min-w-6 place-items-center rounded-full bg-red-500 px-1.5 text-xs font-bold text-white ring-2 ring-white">
+                      <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-xs font-bold text-white ring-2 ring-white">
                         {n}
                       </span>
                     )}
-                    <span className="text-[13px] font-medium text-white/70">Bet Slip</span>
+                    <span className="text-[11px] font-medium text-white/70">Bet Slip</span>
                   </button>
                 </li>
               );
@@ -107,10 +107,10 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`flex flex-col items-center gap-1.5 pb-2 text-[13px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
+                  className={`flex flex-col items-center gap-0.5 pb-1 text-[11px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <Icon className="size-7" />
+                  <Icon className="size-6" />
                   {item.label}
                 </Link>
               </li>
@@ -130,10 +130,10 @@ function NavBackground() {
   return (
     <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
       <div className="flex-1 bg-brand-700" />
-      <div className="-mx-px flex w-[160px] shrink-0 flex-col">
-        <svg width="160" height="88" viewBox="0 0 160 88" className="block shrink-0 fill-brand-700">
+      <div className="-mx-px flex w-[126px] shrink-0 flex-col">
+        <svg width="126" height="60" viewBox="0 0 160 76" className="block shrink-0 fill-brand-700">
           {/* Notch: circle centred at (80, 28), r = 33, joined to the edges by S-curves. */}
-          <path d="M0 0 C25 0 39.4 23.7 51.4 44.5 A33 33 0 0 0 108.6 44.5 C120.6 23.7 135 0 160 0 V88 H0 Z" />
+          <path d="M0 0 C25 0 39.4 19.7 51.4 40.5 A33 33 0 0 0 108.6 40.5 C120.6 19.7 135 0 160 0 V88 H0 Z" />
         </svg>
         <div className="-mt-px flex-1 bg-brand-700" />
       </div>

@@ -78,7 +78,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} unread={unread?.ok ? unread.data.unread : 0} />
           <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
             <DesktopSidebar sports={sportList} />
-            <main className="min-h-[60vh] pb-48 lg:pb-0">
+            <main className="min-h-[60vh] pb-32 lg:pb-0">
               {player && <AppBanner />}
               {children}
               <Footer />

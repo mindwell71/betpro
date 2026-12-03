@@ -34,7 +34,7 @@ export function ChatButton() {
     <Link
       href="/chat"
       aria-label={n > 0 ? `Chat, ${n} unread` : 'Chat'}
-      className="fixed bottom-36 right-3 z-30 grid size-12 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 lg:bottom-6 lg:right-6"
+      className="fixed bottom-28 right-3 z-30 grid size-12 place-items-center rounded-full bg-brand-600 text-white shadow-lg shadow-brand-600/30 hover:bg-brand-700 lg:bottom-6 lg:right-6"
     >
       <MessageCircle className="size-6" aria-hidden />
       {badge(n)}
