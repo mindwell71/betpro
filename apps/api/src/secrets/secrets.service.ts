@@ -43,7 +43,7 @@ export const SECRETS: SecretDef[] = [
   },
   { name: 'SMS_BRAND', group: 'sms', label: 'Name in SMS messages', secret: false, help: 'e.g. BetProStar', pattern: /^[\p{L}\p{N} .&'-]{1,20}$/u, patternMessage: 'Up to 20 letters, numbers and spaces' },
   { name: 'AT_USERNAME', group: 'sms', label: "Africa's Talking username", secret: false, help: 'Your app username (not your email)', pattern: /^[A-Za-z0-9_.-]{1,60}$/, patternMessage: 'Letters, numbers, dots, dashes or underscores', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
-  { name: 'AT_API_KEY', group: 'sms', label: "Africa's Talking API key", secret: true, help: 'Settings → API Key', pattern: /^[A-Za-z0-9]{20,128}$/, patternMessage: 'This does not look like an API key', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
+  { name: 'AT_API_KEY', group: 'sms', label: "Africa's Talking API key", secret: true, help: 'Settings → API Key (new keys start with atsk_)', pattern: /^[A-Za-z0-9_-]{20,200}$/, patternMessage: 'This does not look like an API key', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
   { name: 'AT_SENDER_ID', group: 'sms', label: 'Sender ID (optional)', secret: false, help: 'An approved sender name or short code', pattern: /^([A-Za-z0-9 ]{1,11}|\d{3,15})$/, patternMessage: 'Up to 11 letters/numbers, or a short code', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
   {
     name: 'AT_SANDBOX',

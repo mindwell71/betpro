@@ -159,10 +159,10 @@ describe('SMS keys from the admin panel', () => {
     try {
       const sms = real.get(SMS_SENDER);
       expect(sms.name).toBe('log'); // development fallback while nothing is set
-      await put({ SMS_PROVIDER: 'africastalking', AT_USERNAME: 'betpro', AT_API_KEY: 'atsk' + 'a'.repeat(40), SMS_BRAND: 'BetProStar' });
+      await put({ SMS_PROVIDER: 'africastalking', AT_USERNAME: 'betpro', AT_API_KEY: 'atsk_' + '0123456789abcdef'.repeat(5), SMS_BRAND: 'BetProStar' });
       await real.get(SecretsService).refresh(); // the other app reads within 15 s; force it here
       const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
-        expect((init.headers as Record<string, string>).apiKey).toBe('atsk' + 'a'.repeat(40));
+        expect((init.headers as Record<string, string>).apiKey).toBe('atsk_' + '0123456789abcdef'.repeat(5));
         return new Response(JSON.stringify({ SMSMessageData: { Recipients: [{ status: 'Success', statusCode: 101 }] } }), { headers: { 'content-type': 'application/json' } });
       });
       vi.stubGlobal('fetch', fetchMock);
