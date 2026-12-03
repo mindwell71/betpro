@@ -10,6 +10,7 @@ import { BonusService } from '../wallet/bonus.service';
 import { CommissionService } from '../agents/commission.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FraudService, frozenError } from '../fraud/fraud.service';
 import { PaynowClient, PaynowError, parsePairs, type StatusResult } from './paynow.client';
 
 export const PAYNOW_FETCH = Symbol('PAYNOW_FETCH');
@@ -53,6 +54,7 @@ export class PaymentsService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(PAYNOW_FETCH) private readonly fetchFn: typeof fetch,
     @Inject(BonusService) private readonly bonus: BonusService,
+    @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
 
   private get db() {
@@ -321,6 +323,8 @@ export class PaymentsService {
 
     const existing = await this.db.select().from(withdrawals).where(and(eq(withdrawals.userId, userId), eq(withdrawals.clientRequestId, input.clientRequestId)));
     if (existing[0]) return this.withdrawalView(existing[0]);
+    await this.fraud.assertNotFrozen(userId);
+    if (await this.fraud.checkWithdrawal(userId, number.e164, amountCents)) throw frozenError();
     // 100% deposit bonus rules: withdrawing before wagering is complete cancels the remaining bonus and its winnings.
     const open = await this.bonus.wageringSummary(userId);
     if (open.length && !input.cancelBonus) {

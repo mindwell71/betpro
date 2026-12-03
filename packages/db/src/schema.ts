@@ -260,10 +260,16 @@ export const users = pgTable(
     chatMutedUntil: timestamp('chat_muted_until', { withTimezone: true }),
     chatBanned: boolean('chat_banned').notNull().default(false),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    /** Anti-fraud: a frozen player can log in but cannot bet, withdraw or claim promotions. */
+    frozenAt: timestamp('frozen_at', { withTimezone: true }),
+    frozenReason: varchar('frozen_reason', { length: 200 }),
+    /** Network address the account was created from (anti-fraud: many accounts from one place). */
+    signupIp: varchar('signup_ip', { length: 64 }),
     ...timestamps,
   },
   (t) => [
     index('users_status_idx').on(t.status),
+    index('users_signup_ip_idx').on(t.signupIp, t.createdAt),
     index('users_created_idx').on(t.createdAt),
     index('users_referred_by_idx').on(t.referredByAgentId, t.createdAt),
   ],
@@ -584,7 +590,7 @@ export const syncRuns = pgTable(
 /* Promotions & free bets                                              */
 /* ------------------------------------------------------------------ */
 
-export const promotionType = pgEnum('promotion_type', ['deposit', 'cashback', 'big_friday']);
+export const promotionType = pgEnum('promotion_type', ['deposit', 'cashback', 'big_friday', 'offer']);
 
 /** A promotion configured by staff. `rules` is validated per type by the API. */
 export const promotions = pgTable('promotions', {
@@ -643,9 +649,11 @@ export const promotionGrants = pgTable(
     baseAmountCents: bigint('base_amount_cents', { mode: 'number' }).notNull(),
     freeBetId: integer('free_bet_id').references(() => freeBets.id, { onDelete: 'set null' }),
     note: varchar('note', { length: 200 }),
+    /** Network address of a claim (anti-fraud: one claim per household/network). */
+    ip: varchar('ip', { length: 64 }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('promotion_grants_promo_idx').on(t.promotionId, t.createdAt), index('promotion_grants_user_idx').on(t.userId)],
+  (t) => [index('promotion_grants_ip_idx').on(t.promotionId, t.ip), index('promotion_grants_promo_idx').on(t.promotionId, t.createdAt), index('promotion_grants_user_idx').on(t.userId)],
 );
 
 /* ------------------------------------------------------------------ */
@@ -993,4 +1001,34 @@ export const freeSpins = pgTable(
     index('free_spins_user_idx').on(t.userId, t.status),
     check('free_spins_counts', sql`${t.spins} > 0 and ${t.spinsUsed} >= 0 and ${t.spinsUsed} <= ${t.spins} and ${t.spinValueCents} > 0`),
   ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Anti-fraud                                                          */
+/* ------------------------------------------------------------------ */
+
+export const fraudAlertStatus = pgEnum('fraud_alert_status', ['open', 'cleared', 'confirmed']);
+
+/**
+ * Something suspicious the anti-fraud checks found. `reference` is unique so the same finding is
+ * recorded once. `action` is what was done automatically (flag only, freeze or suspend).
+ */
+export const fraudAlerts = pgTable(
+  'fraud_alerts',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    rule: varchar('rule', { length: 40 }).notNull(),
+    action: varchar('action', { length: 10 }).notNull(),
+    details: varchar('details', { length: 300 }).notNull(),
+    reference: varchar('reference', { length: 120 }).notNull(),
+    status: fraudAlertStatus('status').notNull().default('open'),
+    reviewedByAdminId: integer('reviewed_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    note: varchar('note', { length: 200 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('fraud_alerts_reference_uq').on(t.reference), index('fraud_alerts_status_idx').on(t.status, t.createdAt), index('fraud_alerts_user_idx').on(t.userId)],
 );

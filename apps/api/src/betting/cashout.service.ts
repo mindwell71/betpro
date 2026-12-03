@@ -5,6 +5,7 @@ import { DB } from '../db/db.module';
 import { SettingsService } from '../settings/settings.module';
 import { WalletService } from '../wallet/wallet.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FraudService } from '../fraud/fraud.service';
 
 export type CashoutQuote = { available: true; amountCents: number } | { available: false; reason: string };
 
@@ -23,6 +24,7 @@ export class CashoutService {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
 
   private get db() {
@@ -102,6 +104,7 @@ export class CashoutService {
    * down or anything locked in the meantime, nothing is paid and the player sees why.
    */
   async cashout(userId: number, ticketId: number, acceptedCents: number) {
+    await this.fraud.assertNotFrozen(userId);
     const first = await this.quote(userId, ticketId);
     if (!first.available) throw new ConflictException({ message: first.reason, reason: 'cashout_unavailable' });
     if (first.amountCents < acceptedCents) throw new ConflictException({ message: `The cash-out offer changed to ${formatUsd(first.amountCents)}`, reason: 'cashout_changed', amountCents: first.amountCents });

@@ -17,6 +17,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { SmsModule } from './sms/sms.module';
 import { PaymentsModule } from './payments/payments.module';
+import { FraudModule } from './fraud/fraud.module';
 
 @Module({})
 export class AppModule {
@@ -30,6 +31,7 @@ export class AppModule {
         SettingsModule,
         SecretsModule,
         NotificationsModule,
+        FraudModule,
         SportsModule,
         AdminModule,
         SmsModule,

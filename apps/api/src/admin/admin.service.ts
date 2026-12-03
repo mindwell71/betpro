@@ -294,6 +294,8 @@ export class AdminService {
           phoneVerifiedAt: users.phoneVerifiedAt,
           lastLoginAt: users.lastLoginAt,
           lockedUntil: users.lockedUntil,
+          frozenAt: users.frozenAt,
+          frozenReason: users.frozenReason,
           createdAt: users.createdAt,
         })
         .from(users)
@@ -306,7 +308,7 @@ export class AdminService {
     ]);
     const iso = (d: Date | null) => d?.toISOString() ?? null;
     return {
-      data: rows.map((r) => ({ ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), createdAt: r.createdAt.toISOString() })),
+      data: rows.map((r) => ({ ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() })),
       total: Number(total!.n),
       page: q.page,
       pageSize: q.pageSize,
@@ -316,12 +318,12 @@ export class AdminService {
 
   async getPlayer(id: number) {
     const [r] = await this.db
-      .select({ id: users.id, phone: users.phone, fullName: users.fullName, countryCode: users.countryCode, status: users.status, phoneVerifiedAt: users.phoneVerifiedAt, lastLoginAt: users.lastLoginAt, lockedUntil: users.lockedUntil, createdAt: users.createdAt })
+      .select({ id: users.id, phone: users.phone, fullName: users.fullName, countryCode: users.countryCode, status: users.status, phoneVerifiedAt: users.phoneVerifiedAt, lastLoginAt: users.lastLoginAt, lockedUntil: users.lockedUntil, frozenAt: users.frozenAt, frozenReason: users.frozenReason, signupIp: users.signupIp, createdAt: users.createdAt })
       .from(users)
       .where(eq(users.id, id));
     if (!r) throw new NotFoundException('Player not found');
     const iso = (d: Date | null) => d?.toISOString() ?? null;
-    return { ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), createdAt: r.createdAt.toISOString() };
+    return { ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() };
   }
 
   /** Suspend (signs the player out everywhere) or reactivate a verified player. */

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Percent, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
@@ -15,6 +15,7 @@ const MAIN = [
   { href: '/users', label: 'Players', icon: Users },
   { href: '/agents', label: 'Agents', icon: Handshake },
   { href: '/bets', label: 'Bets', icon: ReceiptText },
+  { href: '/fraud', label: 'Anti-fraud', icon: ShieldCheck },
   { href: '/support', label: 'Support inbox', icon: Headset },
   { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },

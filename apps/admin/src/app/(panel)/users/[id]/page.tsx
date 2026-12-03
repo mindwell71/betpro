@@ -7,6 +7,8 @@ import { Card, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { MoneyForm } from './money-form';
 import { PasswordForm, ProfileForm, StaffViewButton } from './account-tools';
+import { setPlayerFrozenAction } from '../../../actions';
+import { ActionButton } from '@/components/action-button';
 
 export const metadata = { title: 'Player' };
 
@@ -31,6 +33,16 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       <PageHeader title={player.fullName ?? `Player #${id}`} subtitle={`${player.phone} · ${player.status}`}>
         <Link href={`/bets?player=${id}`} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">View tickets</Link>
       </PageHeader>
+      {player.frozenAt && player.status !== 'suspended' && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-900 ring-1 ring-blue-200">
+          <span><b>Frozen</b> since <LocalTime iso={player.frozenAt} />{player.frozenReason ? ` — ${player.frozenReason}` : ''}. The player cannot bet, cash out, withdraw or claim offers.</span>
+          {writable && (
+            <form action={setPlayerFrozenAction.bind(null, player.id, false)} className="ml-auto">
+              <ActionButton>Unfreeze</ActionButton>
+            </form>
+          )}
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-4">
           <p className="text-sm text-muted">Balance</p>
@@ -48,6 +60,12 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             <div className="mt-4 space-y-4 border-t border-line pt-4">
               <h2 className="font-bold">Account</h2>
               {player.status === 'active' && <StaffViewButton playerId={Number(id)} />}
+              {player.status === 'active' && !player.frozenAt && (
+                <form action={setPlayerFrozenAction.bind(null, player.id, true)}>
+                  <ActionButton title="Block betting, withdrawals and offers (player can still log in)">Freeze account</ActionButton>
+                </form>
+              )}
+              {player.signupIp && <p className="text-xs text-muted">Signed up from network address {player.signupIp}</p>}
               <ProfileForm playerId={Number(id)} fullName={player.fullName} phone={player.phone} />
               <PasswordForm playerId={Number(id)} />
             </div>

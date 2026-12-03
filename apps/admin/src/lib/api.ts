@@ -95,7 +95,14 @@ export const canWrite = (role: Role) => role === 'owner' || role === 'admin';
 export interface AdminPlayer {
   id: number; phone: string; fullName: string | null; countryCode: string; status: 'pending' | 'active' | 'suspended';
   phoneVerifiedAt: string | null; lastLoginAt: string | null; lockedUntil: string | null; createdAt: string;
+  frozenAt: string | null; frozenReason: string | null; signupIp?: string | null;
 }
+export interface FraudAlert {
+  id: number; userId: number; rule: string; ruleName: string; action: 'off' | 'flag' | 'freeze' | 'suspend'; details: string;
+  status: 'open' | 'cleared' | 'confirmed'; note: string | null; createdAt: string; reviewedAt: string | null;
+  phone: string; fullName: string | null; playerStatus: AdminPlayer['status']; frozen: boolean;
+}
+export interface FraudAlertsPage extends Paged<FraudAlert> { open: number }
 export interface PlayersPage extends Paged<AdminPlayer> { counts: Partial<Record<AdminPlayer['status'], number>> }
 export interface AdminAgent {
   id: number; code: string; displayName: string; status: 'active' | 'suspended';
@@ -103,7 +110,7 @@ export interface AdminAgent {
   createdAt: string; userId?: number; phone: string; clicks: number; signups: number; commissionCents: number;
 }
 
-export type PromotionType = 'deposit' | 'cashback' | 'big_friday';
+export type PromotionType = 'deposit' | 'cashback' | 'big_friday' | 'offer';
 export interface AdminPromotion {
   id: number; type: PromotionType; name: string; description: string | null; active: boolean; rules: Record<string, unknown>;
   startsAt: string | null; endsAt: string | null; createdAt: string; grants: number; grantedCents: number; summary: string;

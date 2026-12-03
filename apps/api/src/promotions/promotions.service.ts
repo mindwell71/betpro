@@ -1,10 +1,14 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   and,
+  bonusGrants,
   count,
   desc,
   eq,
   freeBets,
+  inArray,
+  isNull,
+  like,
   lt,
   promotionGrants,
   promotions,
@@ -24,6 +28,8 @@ import {
   type BigFridayRules,
   type CashbackRules,
   type DepositRules,
+  type OfferRules,
+  offerTargetText,
   type PromotionType,
   formatUsd,
 } from '@betpro/shared';
@@ -53,9 +59,13 @@ export interface GrantInput {
   adminId?: number;
   /** Cash bonus that must be wagered this much before it can be withdrawn (deposit bonuses). */
   wageringRequiredCents?: number;
+  /** Fixed end date for the reward (claimable offers: the admin's "use by" time). */
+  expiresAt?: Date;
+  /** Network address of the claim, for the anti-fraud check. */
+  ip?: string;
 }
 
-const TYPE_LABEL: Record<PromotionType, string> = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday' };
+const TYPE_LABEL: Record<PromotionType, string> = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday', offer: 'Offer' };
 
 /**
  * Promotions (deposit bonus, cashback, Big Friday) and free bets. Every reward goes through
@@ -104,6 +114,7 @@ export class PromotionsService {
           amountCents: g.amountCents,
           baseAmountCents: g.baseAmountCents,
           note: g.note ?? null,
+          ip: g.ip?.slice(0, 64) ?? null,
         })
         .onConflictDoNothing()
         .returning({ id: promotionGrants.id });
@@ -111,19 +122,19 @@ export class PromotionsService {
 
       if (g.spec.reward === 'cash') {
         // Cash bonuses go to the player's bonus account (used on bonus tickets), not the main balance.
-        await this.bonus.credit(tx, { userId: g.userId, amountCents: g.amountCents, source: g.source, reference: `promo:${g.reference}`, adminId: g.adminId, wageringRequiredCents: g.wageringRequiredCents });
+        await this.bonus.credit(tx, { userId: g.userId, amountCents: g.amountCents, source: g.source, reference: `promo:${g.reference}`, adminId: g.adminId, wageringRequiredCents: g.wageringRequiredCents, expiresAt: g.expiresAt });
         return { granted: true };
       }
-      const freeBetId = await this.createFreeBet(tx, g.userId, g.amountCents, g.spec.freeBetMinOddsMilli, g.spec.freeBetExpiryDays, g.source, g.adminId);
+      const freeBetId = await this.createFreeBet(tx, g.userId, g.amountCents, g.spec.freeBetMinOddsMilli, g.spec.freeBetExpiryDays, g.source, g.adminId, g.expiresAt);
       await tx.update(promotionGrants).set({ freeBetId }).where(eq(promotionGrants.id, row.id));
       return { granted: true, freeBetId };
     });
   }
 
-  private async createFreeBet(tx: Tx, userId: number, amountCents: number, minOddsMilli: number, expiryDays: number, source: string, adminId?: number) {
+  private async createFreeBet(tx: Tx, userId: number, amountCents: number, minOddsMilli: number, expiryDays: number, source: string, adminId?: number, expiresAt?: Date) {
     const [fb] = await tx
       .insert(freeBets)
-      .values({ userId, amountCents, minOddsMilli, expiresAt: new Date(Date.now() + expiryDays * 86_400_000), source: source.slice(0, 120), createdByAdminId: adminId ?? null })
+      .values({ userId, amountCents, minOddsMilli, expiresAt: expiresAt ?? new Date(Date.now() + expiryDays * 86_400_000), source: source.slice(0, 120), createdByAdminId: adminId ?? null })
       .returning({ id: freeBets.id });
     return fb!.id;
   }
@@ -193,6 +204,7 @@ export class PromotionsService {
     const rows = await this.db.select().from(promotions).where(eq(promotions.active, true)).orderBy(promotions.id);
     return rows
       .filter((p) => (!p.startsAt || p.startsAt <= now) && (!p.endsAt || p.endsAt > now))
+      .filter((p) => p.type !== 'offer' || new Date((p.rules as OfferRules).useBy) > now)
       .map((p) => ({ id: p.id, type: p.type, typeLabel: TYPE_LABEL[p.type], name: p.name, description: p.description, summary: describePromotion(p.type, p.rules), endsAt: p.endsAt?.toISOString() ?? null }));
   }
 
@@ -407,6 +419,185 @@ export class PromotionsService {
   async cancelFreeBet(id: number) {
     const rows = await this.db.update(freeBets).set({ status: 'cancelled' }).where(and(eq(freeBets.id, id), eq(freeBets.status, 'available'))).returning({ id: freeBets.id });
     if (rows.length === 0) throw new ConflictException({ message: 'Only unused free bets can be cancelled', reason: 'not_available' });
+  }
+
+  /* ---------------- claimable offers ---------------- */
+
+  private offerRef(promotionId: number, userId: number) {
+    return `offer:${promotionId}:${userId}`;
+  }
+
+  /** What the player has done towards the offer's target since the offer started. */
+  async offerProgress(userId: number, p: { startsAt: Date | null; createdAt: Date; rules: unknown }): Promise<number> {
+    const r = p.rules as OfferRules;
+    const from = (p.startsAt ?? p.createdAt).toISOString();
+    if (r.target === 'none') return 0;
+    if (r.target === 'stakes' || r.target === 'tickets') {
+      const [row] = await this.db.execute<{ stake: string; n: string }>(sql`
+        select coalesce(sum(stake_cents), 0) as stake, count(*) as n from tickets
+        where user_id = ${userId} and free_bet_id is null and not bonus_stake and status <> 'void' and placed_at >= ${from}`);
+      return r.target === 'stakes' ? Number(row?.stake ?? 0) : Number(row?.n ?? 0);
+    }
+    const [row] = await this.db.execute<{ total: string }>(sql`
+      select coalesce(sum(e.amount_cents), 0) as total
+      from ledger_transactions t
+      join ledger_entries e on e.transaction_id = t.id
+      join wallet_accounts a on a.id = e.account_id
+      where t.kind = 'deposit' and a.user_id = ${userId} and a.kind = 'player' and e.amount_cents > 0 and t.created_at >= ${from}`);
+    return Number(row?.total ?? 0);
+  }
+
+  private offerView(p: typeof promotions.$inferSelect, progress: number, claimed: boolean, now: Date) {
+    const r = p.rules as OfferRules;
+    const started = !p.startsAt || p.startsAt <= now;
+    const open = started && (!p.endsAt || p.endsAt > now) && new Date(r.useBy) > now;
+    const reached = r.target === 'none' || progress >= r.targetValue;
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      summary: describePromotion('offer', r),
+      reward: r.reward,
+      amountCents: r.amountCents,
+      target: r.target,
+      targetValue: r.targetValue,
+      targetText: offerTargetText(r),
+      progress,
+      reached,
+      claimed,
+      canClaim: open && reached && !claimed,
+      startsAt: p.startsAt?.toISOString() ?? null,
+      endsAt: p.endsAt?.toISOString() ?? null,
+      useBy: r.useBy,
+    };
+  }
+
+  /** Offers the player can see right now (started, not ended), with their progress. */
+  async playerOffers(userId: number) {
+    const now = new Date();
+    const rows = (await this.activeOf('offer')).filter((p) => this.inWindow(p, now)).sort((a, b) => a.id - b.id);
+    if (rows.length === 0) return [];
+    const claimed = await this.db
+      .select({ promotionId: promotionGrants.promotionId })
+      .from(promotionGrants)
+      .where(and(eq(promotionGrants.userId, userId), inArray(promotionGrants.promotionId, rows.map((r) => r.id))));
+    const done = new Set(claimed.map((c) => c.promotionId));
+    const out = [];
+    for (const p of rows) out.push(this.offerView(p, await this.offerProgress(userId, p), done.has(p.id), now));
+    return out;
+  }
+
+  private async offerOrThrow(id: number) {
+    const [p] = await this.db.select().from(promotions).where(eq(promotions.id, id));
+    if (!p || p.type !== 'offer') throw new NotFoundException({ message: 'Offer not found', reason: 'not_found' });
+    return p;
+  }
+
+  /** A player claims an offer once they have reached its target. */
+  async claimOffer(userId: number, id: number, ip: string, fraud: { assertNotFrozen(userId: number): Promise<void>; checkPromoClaim(userId: number, promotionId: number, ip: string): Promise<boolean> }) {
+    const p = await this.offerOrThrow(id);
+    const now = new Date();
+    const r = p.rules as OfferRules;
+    if (!p.active) throw new ConflictException({ message: 'This offer is not available', reason: 'offer_closed' });
+    if (p.startsAt && p.startsAt > now) throw new ConflictException({ message: 'This offer has not started yet', reason: 'offer_not_started' });
+    if ((p.endsAt && p.endsAt <= now) || new Date(r.useBy) <= now) throw new ConflictException({ message: 'This offer has ended', reason: 'offer_ended' });
+    const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, userId));
+    if (u?.status !== 'active') throw new BadRequestException({ message: 'Your account must be active to claim offers', reason: 'not_active' });
+    await fraud.assertNotFrozen(userId);
+    const [already] = await this.db.select({ id: promotionGrants.id }).from(promotionGrants).where(eq(promotionGrants.reference, this.offerRef(id, userId)));
+    if (already) throw new ConflictException({ message: 'You have already claimed this offer', reason: 'already_claimed' });
+    const progress = await this.offerProgress(userId, p);
+    if (r.target !== 'none' && progress < r.targetValue) {
+      throw new ConflictException({ message: `Not yet: ${offerTargetText(r)} to claim this offer.`, reason: 'target_not_reached', progress, targetValue: r.targetValue });
+    }
+    if (await fraud.checkPromoClaim(userId, id, ip)) {
+      throw new ForbiddenException({ message: 'This offer cannot be claimed from this account. Please contact support.', reason: 'claim_blocked' });
+    }
+    const res = await this.grant(this.offerGrant(p, userId, { ip, note: 'Claimed by player' }));
+    if (!res.granted) throw new ConflictException({ message: 'You have already claimed this offer', reason: 'already_claimed' });
+    return { claimed: true, reward: r.reward, amountCents: r.amountCents, useBy: r.useBy, freeBetId: res.freeBetId ?? null };
+  }
+
+  private offerGrant(p: typeof promotions.$inferSelect, userId: number, extra: { ip?: string; note: string; adminId?: number }): GrantInput {
+    const r = p.rules as OfferRules;
+    return {
+      promotionId: p.id,
+      userId,
+      reference: this.offerRef(p.id, userId),
+      amountCents: r.amountCents,
+      baseAmountCents: r.amountCents,
+      spec: { reward: r.reward, freeBetMinOddsMilli: r.freeBetMinOddsMilli, freeBetExpiryDays: 1 },
+      source: `${p.name} (offer)`.slice(0, 120),
+      note: extra.note,
+      adminId: extra.adminId,
+      ip: extra.ip,
+      expiresAt: new Date(r.useBy),
+    };
+  }
+
+  private readonly givingAll = new Set<number>();
+
+  /**
+   * Gives the offer to every active player who isn't frozen and hasn't got it yet (no target needed).
+   * Runs in the background; players already rewarded are skipped, so running it again is safe.
+   */
+  async giveOfferToAll(id: number, adminId: number) {
+    const p = await this.offerOrThrow(id);
+    if (new Date((p.rules as OfferRules).useBy) <= new Date()) throw new ConflictException({ message: 'The "use by" time has passed. Change it first.', reason: 'offer_ended' });
+    if (this.givingAll.has(id)) throw new ConflictException({ message: 'This offer is already being given to all players', reason: 'in_progress' });
+    const players = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.status, 'active'), isNull(users.frozenAt), sql`not exists (select 1 from promotion_grants g where g.promotion_id = ${id} and g.user_id = "users"."id")`))
+      .orderBy(users.id);
+    this.givingAll.add(id);
+    const done = (async () => {
+      let given = 0;
+      try {
+        for (const u of players) {
+          const r = await this.grant(this.offerGrant(p, u.id, { note: 'Given to all players', adminId })).catch((e) => {
+            this.logger.error(`offer ${id} for player ${u.id}: ${(e as Error).message}`);
+            return { granted: false };
+          });
+          if (r.granted) given++;
+        }
+        this.logger.log(`offer ${id} given to ${given} players`);
+      } finally {
+        this.givingAll.delete(id);
+      }
+      return given;
+    })();
+    this.lastGiveAll = done;
+    return { players: players.length };
+  }
+
+  /** For tests: resolves when the last "give to all" run has finished. */
+  lastGiveAll: Promise<number> = Promise.resolve(0);
+
+  /**
+   * Takes back every unused reward of this offer now: the unspent part of its bonuses and its
+   * unused free bets. Money already won with them stays with the player.
+   */
+  async takeBackOffer(id: number) {
+    await this.offerOrThrow(id);
+    const now = new Date();
+    const bonuses = await this.db
+      .update(bonusGrants)
+      .set({ expiresAt: now, updatedAt: now })
+      .where(and(eq(bonusGrants.status, 'active'), like(bonusGrants.reference, `promo:offer:${id}:%`), isNull(bonusGrants.parentGrantId)))
+      .returning({ id: bonusGrants.id, remaining: bonusGrants.remainingCents });
+    if (bonuses.length) while ((await this.bonus.expire()).bonuses >= 500);
+    const fbs = await this.db
+      .update(freeBets)
+      .set({ status: 'expired' })
+      .where(and(eq(freeBets.status, 'available'), sql`${freeBets.id} in (select free_bet_id from promotion_grants where promotion_id = ${id} and free_bet_id is not null)`))
+      .returning({ id: freeBets.id, amountCents: freeBets.amountCents });
+    return {
+      bonuses: bonuses.length,
+      bonusCents: bonuses.reduce((a, b) => a + b.remaining, 0),
+      freeBets: fbs.length,
+      freeBetCents: fbs.reduce((a, b) => a + b.amountCents, 0),
+    };
   }
 
   /** Promotion stats for the admin dashboard. */

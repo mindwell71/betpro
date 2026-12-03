@@ -21,6 +21,8 @@ export interface Player {
   createdAt: string;
   fullName: string | null;
   isAgent: boolean;
+  /** Under anti-fraud review: no betting, withdrawals or offers until staff clear it. */
+  frozen?: boolean;
   /** Staff opened this session from the admin panel ("Log in as player"): look-only. */
   staffView?: boolean;
 }

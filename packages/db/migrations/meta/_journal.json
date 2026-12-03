@@ -176,6 +176,13 @@
       "when": 1796268536301,
       "tag": "0024_league_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796284834834,
+      "tag": "0025_fraud_and_offers",
+      "breakpoints": true
     }
   ]
 }

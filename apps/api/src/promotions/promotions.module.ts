@@ -13,6 +13,7 @@ import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
 import type { PlayerIdentity } from '../auth/players.service';
 import { WalletModule } from '../wallet/wallet.module';
 import { PromotionsService } from './promotions.service';
+import { FraudService } from '../fraud/fraud.service';
 
 const page = z.coerce.number().int().min(1).max(10_000).default(1);
 const pageSize = z.coerce.number().int().min(1).max(100).default(25);
@@ -24,7 +25,7 @@ const dateOrNull = z
   .transform((v) => (v ? new Date(v) : v === null ? null : undefined));
 
 const createSchema = z.object({
-  type: z.enum(['deposit', 'cashback', 'big_friday']),
+  type: z.enum(['deposit', 'cashback', 'big_friday', 'offer']),
   name: z.string().trim().min(2).max(80),
   description: z.string().trim().max(300).optional(),
   rules: z.record(z.unknown()),
@@ -50,6 +51,26 @@ export class PublicPromotionsController {
   @Get()
   async list() {
     return { data: await this.promos.publicList() };
+  }
+}
+
+@Controller({ path: 'offers', version: '1' })
+@UseGuards(PlayerGuard)
+export class PlayerOffersController {
+  constructor(
+    @Inject(PromotionsService) private readonly promos: PromotionsService,
+    @Inject(FraudService) private readonly fraud: FraudService,
+  ) {}
+
+  @Get()
+  async list(@CurrentPlayer() p: PlayerIdentity) {
+    return { data: await this.promos.playerOffers(p.id) };
+  }
+
+  @Post(':id/claim')
+  @HttpCode(200)
+  claim(@Param('id', ParseIntPipe) id: number, @CurrentPlayer() p: PlayerIdentity, @ClientIp() ip: string) {
+    return this.promos.claimOffer(p.id, id, ip, this.fraud);
   }
 }
 
@@ -99,6 +120,26 @@ export class AdminPromotionsController {
     const row = await this.promos.update(id, v);
     await this.audit.record({ adminId: admin.id, action: 'promotion.update', entity: 'promotion', entityId: id, details: v, ip });
     return row;
+  }
+
+  /** Give a claimable offer to every active player now (no target needed). */
+  @Post(':id/give-all')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async giveAll(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.promos.giveOfferToAll(id, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'promotion.give_all', entity: 'promotion', entityId: id, details: r, ip });
+    return r;
+  }
+
+  /** Take back the unused part of this offer's rewards from every player, now. */
+  @Post(':id/take-back')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async takeBack(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.promos.takeBackOffer(id);
+    await this.audit.record({ adminId: admin.id, action: 'promotion.take_back', entity: 'promotion', entityId: id, details: r, ip });
+    return r;
   }
 
   /** Run cashback / Big Friday / free-bet expiry now (the worker also runs it every 10 minutes). */
@@ -161,7 +202,7 @@ export class AdminFreeBetsController {
 
 @Module({
   imports: [AdminModule, AuthModule, WalletModule],
-  controllers: [PublicPromotionsController, PlayerFreeBetsController, AdminPromotionsController, AdminFreeBetsController],
+  controllers: [PublicPromotionsController, PlayerFreeBetsController, PlayerOffersController, AdminPromotionsController, AdminFreeBetsController],
   providers: [PromotionsService],
   exports: [PromotionsService],
 })

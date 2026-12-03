@@ -200,15 +200,28 @@ const isoOrNull = (v: FormDataEntryValue | null) => {
 
 export async function createPromotionAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
   const type = String(form.get('type'));
-  if (!['deposit', 'cashback', 'big_friday'].includes(type)) return { error: 'Choose a promotion type' };
+  if (!['deposit', 'cashback', 'big_friday', 'offer'].includes(type)) return { error: 'Choose a promotion type' };
   const reward = form.get('reward') === 'free_bet' ? 'free_bet' : 'cash';
   const base = {
     reward,
     freeBetMinOddsMilli: Math.max(1000, Math.round(Number(form.get('freeBetMinOdds') || 1) * 1000)),
     freeBetExpiryDays: Math.max(1, Math.round(Number(form.get('freeBetExpiryDays') || 7))),
   };
+  const target = String(form.get('target') ?? 'none');
+  const useBy = isoOrNull(form.get('useBy'));
+  if (type === 'offer' && !useBy) return { error: 'Set the "use by" date and time' };
   const rules =
-    type === 'deposit'
+    type === 'offer'
+      ? {
+          reward,
+          amountCents: cents(form, 'amountUsd'),
+          freeBetMinOddsMilli: base.freeBetMinOddsMilli,
+          target,
+          // Money targets are entered in dollars, ticket targets as a number of tickets.
+          targetValue: target === 'tickets' ? Math.round(Number(form.get('targetValue') || 0)) : target === 'none' ? 0 : cents(form, 'targetValue'),
+          useBy,
+        }
+      : type === 'deposit'
       ? { ...base, firstDepositOnly: form.get('firstDepositOnly') === 'on', percentBp: bp(form, 'percent'), maxBonusCents: cents(form, 'maxUsd'), minDepositCents: cents(form, 'minUsd') }
       : type === 'cashback'
         ? { ...base, period: form.get('period') === 'daily' ? 'daily' : 'weekly', percentBp: bp(form, 'percent'), minLossCents: cents(form, 'minUsd'), maxCashbackCents: cents(form, 'maxUsd') }
@@ -644,4 +657,59 @@ export async function staffViewAction(playerId: number): Promise<{ ok: true; url
     unstable_rethrow(err);
     return { ok: false, message: errorMessage(err, 'Could not open the player view') };
   }
+}
+
+export async function giveOfferToAllAction(promotionId: number): Promise<void> {
+  try {
+    await apiRequest(`/promotions/${id(promotionId)}/give-all`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/promotions');
+}
+
+export async function takeBackOfferAction(promotionId: number): Promise<void> {
+  try {
+    await apiRequest(`/promotions/${id(promotionId)}/take-back`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/promotions');
+}
+
+/* ---------------- anti-fraud ---------------- */
+
+export async function reviewFraudAlertAction(alertId: number, decision: 'clear' | 'confirm'): Promise<void> {
+  if (decision !== 'clear' && decision !== 'confirm') throw new Error('Invalid decision');
+  await apiRequest(`/fraud/alerts/${id(alertId)}/${decision}`, { method: 'POST', body: {} });
+  revalidatePath('/fraud');
+  revalidatePath('/users');
+}
+
+export async function setPlayerFrozenAction(playerId: number, frozen: boolean): Promise<void> {
+  await apiRequest(`/fraud/players/${id(playerId)}/freeze`, { method: 'POST', body: { frozen: Boolean(frozen), ...(frozen ? { reason: 'Frozen by staff' } : {}) } });
+  revalidatePath('/users');
+  revalidatePath(`/users/${id(playerId)}`);
+  revalidatePath('/fraud');
+}
+
+export async function saveFraudSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const act = (k: string) => String(form.get(`${k}.action`) ?? 'flag');
+  const num = (k: string) => Math.round(Number(form.get(k) ?? 0));
+  const body = {
+    enabled: form.get('enabled') === 'on',
+    multiAccount: { action: act('multiAccount'), maxAccountsPerIp: num('multiAccount.maxAccountsPerIp'), windowHours: num('multiAccount.windowHours') },
+    sharedWithdrawalNumber: { action: act('sharedWithdrawalNumber') },
+    quickWithdrawal: { action: act('quickWithdrawal'), minStakePercent: num('quickWithdrawal.minStakePercent') },
+    betVelocity: { action: act('betVelocity'), maxTicketsPerMinute: num('betVelocity.maxTicketsPerMinute') },
+    promoAbuse: { action: act('promoAbuse') },
+  };
+  try {
+    await apiRequest('/fraud/settings', { method: 'PUT', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the anti-fraud settings') };
+  }
+  revalidatePath('/fraud');
+  return { ok: 'Anti-fraud settings saved.' };
 }

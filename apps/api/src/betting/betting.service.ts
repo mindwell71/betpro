@@ -28,6 +28,7 @@ import { BonusService } from '../wallet/bonus.service';
 import { CommissionService } from '../agents/commission.service';
 import { SettingsService } from '../settings/settings.module';
 import { NotificationsService } from '../notifications/notifications.service';
+import { FraudService, frozenError } from '../fraud/fraud.service';
 
 export interface PlaceTicketInput {
   selections: { selectionId: number; odds: number }[];
@@ -64,6 +65,7 @@ export class BettingService {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(BonusService) private readonly bonus: BonusService,
+    @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
 
   private get db() {
@@ -254,6 +256,8 @@ export class BettingService {
       .from(tickets)
       .where(and(eq(tickets.userId, userId), eq(tickets.clientRequestId, input.clientRequestId)));
     if (existing) return this.ticket(userId, existing.id);
+    await this.fraud.assertNotFrozen(userId);
+    if (await this.fraud.checkBetVelocity(userId)) throw frozenError();
 
     let { legs, combos } = await this.validateLegs(input);
     if (legs.some((l) => l.row.status === 'live') && this.settings.betting.liveBetDelaySeconds > 0) {

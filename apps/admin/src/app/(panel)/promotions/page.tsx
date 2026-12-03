@@ -1,6 +1,6 @@
 import { apiRequest, canWrite, type AdminPromotion, type Me, type Paged, type PromotionGrant } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
-import { runPromotionsAction, setPromotionActive } from '../../actions';
+import { giveOfferToAllAction, runPromotionsAction, setPromotionActive, takeBackOfferAction } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -8,7 +8,7 @@ import { PromotionForm } from './promotion-form';
 
 export const metadata = { title: 'Promotions' };
 
-const TYPE = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday' } as const;
+const TYPE = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday', offer: 'Offer (players claim)' } as const;
 
 export default async function PromotionsPage() {
   const [me, { data }, grants] = await Promise.all([
@@ -20,7 +20,7 @@ export default async function PromotionsPage() {
   const totalCents = data.reduce((a, p) => a + p.grantedCents, 0);
   return (
     <>
-      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback and Big Friday. Every reward is paid once, automatically, and recorded below.">
+      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback, Big Friday and offers players claim. Every reward is paid once and recorded below.">
         <form action={runPromotionsAction}>
           <ActionButton disabled={!writable} title="Pay due cashback and Big Friday rewards, and expire old free bets, now. This also runs every 10 minutes.">Run now</ActionButton>
         </form>
@@ -50,7 +50,19 @@ export default async function PromotionsPage() {
                   <td className="px-4 py-2.5 text-xs text-muted">
                     {p.startsAt ? <LocalTime iso={p.startsAt} /> : 'Any time'} – {p.endsAt ? <LocalTime iso={p.endsAt} /> : 'no end'}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums">{p.grants} · {formatUsd(p.grantedCents)}</td>
+                  <td className="px-4 py-2.5 tabular-nums">
+                    {p.grants} · {formatUsd(p.grantedCents)}
+                    {p.type === 'offer' && (
+                      <span className="mt-1 flex flex-wrap gap-1">
+                        <form action={giveOfferToAllAction.bind(null, p.id)}>
+                          <ActionButton variant="primary" disabled={!writable} title="Give this reward to every active player now (no target needed). Players who already have it are skipped.">Give to all players</ActionButton>
+                        </form>
+                        <form action={takeBackOfferAction.bind(null, p.id)}>
+                          <ActionButton variant="danger" disabled={!writable} title="Remove the unused part of this offer's bonuses and unused free bets from every player now.">Take back unused</ActionButton>
+                        </form>
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5 text-right">
                     <form action={setPromotionActive.bind(null, p.id, !p.active)} className="inline-flex items-center gap-2">
                       <span className={`text-xs font-semibold ${p.active ? 'text-green-700' : 'text-muted'}`}>{p.active ? 'Active' : 'Off'}</span>

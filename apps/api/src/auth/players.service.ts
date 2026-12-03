@@ -17,6 +17,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { generatePassword, hashPassword, PLAYER_SCRYPT_N, verifyPassword } from '../common/password';
 import { WindowCounter } from '../common/limiter';
 import { CodesService, TooManyRequests, type CheckResult } from './codes.service';
+import { FraudService } from '../fraud/fraud.service';
 
 export interface PlayerIdentity {
   id: number;
@@ -54,6 +55,7 @@ export class PlayersService {
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CodesService) private readonly codes: CodesService,
+    @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
 
   private get db() {
@@ -98,9 +100,9 @@ export class PlayersService {
     const passwordHash = await hashPassword(password, PLAYER_SCRYPT_N);
     if (existing) {
       // An old sign-up that was never finished (from when SMS codes were required): replace it.
-      await this.db.update(users).set({ passwordHash, countryCode: phone.country, fullName }).where(eq(users.id, existing.id));
+      await this.db.update(users).set({ passwordHash, countryCode: phone.country, fullName, signupIp: ip.slice(0, 64) }).where(eq(users.id, existing.id));
     } else {
-      await this.db.insert(users).values({ phone: phone.e164, countryCode: phone.country, fullName, passwordHash }).onConflictDoNothing();
+      await this.db.insert(users).values({ phone: phone.e164, countryCode: phone.country, fullName, passwordHash, signupIp: ip.slice(0, 64) }).onConflictDoNothing();
     }
     if (referralCode) await this.attributeToAgent(phone.e164, referralCode);
     const [user] = await this.db
@@ -109,6 +111,10 @@ export class PlayersService {
       .where(and(eq(users.phone, phone.e164), eq(users.status, 'pending')))
       .returning();
     if (!user) throw new ConflictException({ message: 'This phone number is already registered. Log in instead.', reason: 'phone_taken' });
+    // Anti-fraud: many accounts from one network. A suspended account gets no session.
+    await this.fraud.checkSignup(user.id, ip);
+    const [after] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, user.id));
+    if (after?.status === 'suspended') throw new ForbiddenException({ message: 'This account is suspended. Please contact support.', reason: 'suspended' });
     const s = await this.createSession(user.id, ip, ua);
     return { ...s, player: { id: user.id, phone: user.phone, countryCode: user.countryCode } };
   }
@@ -129,12 +135,12 @@ export class PlayersService {
 
   async profile(userId: number) {
     const [row] = await this.db
-      .select({ fullName: users.fullName, agentId: agents.id })
+      .select({ fullName: users.fullName, agentId: agents.id, frozenAt: users.frozenAt })
       .from(users)
       .leftJoin(agents, eq(agents.userId, users.id))
       .where(eq(users.id, userId))
       .limit(1);
-    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId) };
+    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId), frozen: Boolean(row?.frozenAt) };
   }
 
   /** Resend a password-reset code. Never reveals whether the number is registered. */

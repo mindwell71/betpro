@@ -4,13 +4,14 @@ import { useActionState, useState } from 'react';
 import { createPromotionAction, type SimpleState } from '../../actions';
 import { DateTimeField, FormMessages, inputCls } from '@/components/form-bits';
 
-type Type = 'deposit' | 'cashback' | 'big_friday';
+type Type = 'deposit' | 'cashback' | 'big_friday' | 'offer';
 
 export function PromotionForm({ disabled }: { disabled: boolean }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(createPromotionAction, {});
   const [type, setType] = useState<Type>('deposit');
   const [reward, setReward] = useState<'cash' | 'free_bet'>('cash');
   const [mode, setMode] = useState<'fixed' | 'percent'>('fixed');
+  const [target, setTarget] = useState<'none' | 'stakes' | 'deposits' | 'tickets'>('stakes');
   const field = (name: string, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="text-sm font-semibold">
       {label}
@@ -26,6 +27,7 @@ export function PromotionForm({ disabled }: { disabled: boolean }) {
           <option value="deposit">Deposit bonus</option>
           <option value="cashback">Cashback</option>
           <option value="big_friday">Big Friday</option>
+          <option value="offer">Offer players claim</option>
         </select>
       </label>
       <label className="text-sm font-semibold lg:col-span-2">Name (players see it)<input name="name" required minLength={2} maxLength={80} className={inputCls} /></label>
@@ -79,14 +81,34 @@ export function PromotionForm({ disabled }: { disabled: boolean }) {
           )}
         </>
       )}
+      {type === 'offer' && (
+        <>
+          {field('amountUsd', 'Reward amount $', { min: 0.01, defaultValue: 2 })}
+          <label className="text-sm font-semibold">
+            Claim target
+            <select name="target" value={target} onChange={(e) => setTarget(e.target.value as typeof target)} className={inputCls}>
+              <option value="stakes">Bet at least $ (stakes)</option>
+              <option value="deposits">Deposit at least $</option>
+              <option value="tickets">Place at least N tickets</option>
+              <option value="none">No target (anyone can claim)</option>
+            </select>
+          </label>
+          {target !== 'none' &&
+            field('targetValue', target === 'tickets' ? 'Target (number of tickets)' : 'Target amount $', target === 'tickets' ? { min: 1, step: 1, defaultValue: 5 } : { min: 0.01, defaultValue: 10 })}
+          <DateTimeField name="useBy" label="Unused rewards taken back at" required />
+          <p className="text-xs text-muted sm:col-span-2 lg:col-span-4">
+            Players see the offer between the start and end time. Bets/deposits made after the start count towards the target. When the target is reached they press Claim. Whatever is still unused at the “taken back at” time is removed automatically.
+          </p>
+        </>
+      )}
       {reward === 'free_bet' && (
         <>
           {field('freeBetMinOdds', 'Free bet minimum odds', { min: 1, step: 0.01, defaultValue: 1.5 })}
-          {field('freeBetExpiryDays', 'Free bet expires after (days)', { min: 1, max: 365, step: 1, defaultValue: 7 })}
+          {type !== 'offer' && field('freeBetExpiryDays', 'Free bet expires after (days)', { min: 1, max: 365, step: 1, defaultValue: 7 })}
         </>
       )}
-      <DateTimeField name="startsAt" label="Starts (optional)" />
-      <DateTimeField name="endsAt" label="Ends (optional)" />
+      <DateTimeField name="startsAt" label={type === 'offer' ? 'Claiming starts' : 'Starts (optional)'} required={type === 'offer'} />
+      <DateTimeField name="endsAt" label={type === 'offer' ? 'Claiming ends' : 'Ends (optional)'} required={type === 'offer'} />
       <label className="text-sm font-semibold sm:col-span-2">Description (optional)<input name="description" maxLength={300} className={inputCls} /></label>
       <label className="flex items-end gap-2 pb-2 text-sm font-semibold"><input type="checkbox" name="active" defaultChecked /> Active now</label>
       <div className="flex items-end">

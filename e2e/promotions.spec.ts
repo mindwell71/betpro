@@ -98,3 +98,47 @@ test('staff create an agent competition and see its standings', async ({ page })
   await row.getByRole('link', { name: 'December push' }).click();
   await expect(page.getByRole('heading', { name: 'December push' })).toBeVisible();
 });
+
+test('staff create an offer players claim; the player claims it on the Promotions page', async ({ page, browser }) => {
+  const local = (ms: number) => {
+    const d = new Date(Date.now() + ms);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  };
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/promotions`);
+  await page.getByLabel('Type').selectOption('offer');
+  await page.getByLabel('Name (players see it)').fill('Claim me now');
+  await page.getByLabel('Reward amount $').fill('2');
+  await page.getByLabel('Claim target').selectOption('none');
+  await page.getByLabel('Unused rewards taken back at').fill(local(3 * 86_400_000));
+  await page.getByLabel('Claiming starts').fill(local(-3_600_000));
+  await page.getByLabel('Claiming ends').fill(local(86_400_000));
+  await page.getByRole('button', { name: 'Create promotion' }).click();
+  await expect(page.getByRole('status')).toContainText('Promotion saved');
+  const row = page.getByRole('row', { name: /Claim me now/ });
+  await expect(row).toContainText('Offer (players claim)');
+  await expect(row.getByRole('button', { name: 'Give to all players' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Take back unused' })).toBeVisible();
+
+  // Anti-fraud page loads with its rules.
+  await page.getByRole('link', { name: 'Anti-fraud' }).click();
+  await expect(page.getByRole('heading', { name: 'Anti-fraud' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save rules' }).click();
+  await expect(page.getByRole('status')).toContainText('Anti-fraud settings saved');
+
+  const player = await browser.newPage();
+  await player.goto('/login');
+  await player.getByLabel('Phone number').fill(LOCAL);
+  await player.getByLabel('Password', { exact: true }).fill('promopass1');
+  await player.getByRole('button', { name: 'Log in' }).click();
+  await expect(player.getByRole('link', { name: /^Balance/ })).toBeVisible();
+  await player.goto('/promotions');
+  const offers = player.getByRole('region', { name: 'Offers to claim' });
+  await expect(offers.getByRole('heading', { name: 'Claim me now' })).toBeVisible();
+  await offers.getByRole('button', { name: 'Claim' }).click();
+  await expect(offers.getByRole('status')).toContainText(/Claimed.*bonus account/i);
+  await expect(offers.getByRole('button', { name: 'Claim' })).toHaveCount(0);
+  await player.reload();
+  await expect(player.getByRole('region', { name: 'Offers to claim' }).getByRole('status')).toContainText('Claimed — the bonus is in your bonus account');
+  await player.close();
+});

@@ -3,20 +3,31 @@ import { Gift } from 'lucide-react';
 import { formatOdds, formatUsd } from '@betpro/shared';
 import { apiCall, getToken } from '@/lib/auth';
 import type { FreeBet } from '@/components/bet-slip/context';
+import { ClaimButton } from './claim-button';
 
 export const metadata = { title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.', alternates: { canonical: '/promotions' }, openGraph: { url: '/promotions', title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.' } };
 
+interface Offer {
+  id: number; name: string; description: string | null; summary: string; reward: 'cash' | 'free_bet'; amountCents: number;
+  target: 'none' | 'stakes' | 'deposits' | 'tickets'; targetValue: number; targetText: string; progress: number;
+  reached: boolean; claimed: boolean; canClaim: boolean; endsAt: string | null; useBy: string;
+}
 interface PublicPromotion { id: number; type: string; typeLabel: string; name: string; description: string | null; summary: string; endsAt: string | null }
 
 export default async function PromotionsPage() {
   const token = await getToken();
-  const [promos, freeBets] = await Promise.all([
+  const [promos, freeBets, offerRes] = await Promise.all([
     apiCall<{ data: PublicPromotion[] }>('/promotions'),
     token ? apiCall<{ data: FreeBet[] }>('/free-bets', { token }) : null,
+    token ? apiCall<{ data: Offer[] }>('/offers', { token }) : null,
   ]);
-  const list = promos.ok ? promos.data.data : [];
+  const offers = offerRes?.ok ? offerRes.data.data : [];
+  // Signed-in players see offers below with their progress and a Claim button.
+  const list = promos.ok ? promos.data.data.filter((p) => !(offerRes?.ok && p.type === 'offer')) : [];
   const mine = freeBets?.ok ? freeBets.data.data : [];
   const date = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Harare' }).format(new Date(iso));
+  const dateTime = (iso: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' }).format(new Date(iso));
+  const progressText = (o: Offer) => (o.target === 'tickets' ? `${Math.min(o.progress, o.targetValue)} of ${o.targetValue} tickets` : `${formatUsd(Math.min(o.progress, o.targetValue))} of ${formatUsd(o.targetValue)}`);
   return (
     <div className="space-y-3 px-4 pt-4 lg:px-0 lg:pt-0">
       <h1 className="text-xl font-bold">Promotions</h1>
@@ -32,6 +43,39 @@ export default async function PromotionsPage() {
             ))}
           </ul>
           <p className="mt-2 text-xs text-white/80">Add selections, then choose the free bet in your bet slip. If it wins you get the winnings; the free bet stake is not paid back.</p>
+        </section>
+      )}
+      {offers.length > 0 && (
+        <section aria-labelledby="offers-title" className="space-y-2.5">
+          <h2 id="offers-title" className="font-bold">Offers to claim</h2>
+          <ul className="space-y-2.5">
+            {offers.map((o) => (
+              <li key={o.id} className="rounded-2xl bg-white p-4 ring-1 ring-line">
+                <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-go-700">{o.reward === 'cash' ? `${formatUsd(o.amountCents)} bonus` : `${formatUsd(o.amountCents)} free bet`}</span>
+                <h3 className="mt-1.5 text-lg font-bold">{o.name}</h3>
+                {o.description && <p className="text-sm">{o.description}</p>}
+                <p className="mt-1 text-sm text-muted">{o.summary}</p>
+                {o.target !== 'none' && !o.claimed && (
+                  <div className="mt-2">
+                    <div className="flex justify-between text-xs font-semibold"><span>Your progress</span><span className="tabular-nums">{progressText(o)}</span></div>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-brand-50" role="progressbar" aria-label={`Progress for ${o.name}`} aria-valuemin={0} aria-valuemax={o.targetValue} aria-valuenow={Math.min(o.progress, o.targetValue)}>
+                      <div className="h-full rounded-full bg-go-600" style={{ width: `${Math.min(100, (o.progress / Math.max(1, o.targetValue)) * 100)}%` }} />
+                    </div>
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-muted">
+                  {o.endsAt && <>Claim by {dateTime(o.endsAt)} · </>}Use by {dateTime(o.useBy)} — anything unused is taken back then.
+                </p>
+                {o.claimed ? (
+                  <p role="status" className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-center text-sm font-semibold text-green-800">
+                    Claimed — {o.reward === 'cash' ? 'the bonus is in your bonus account' : 'your free bet is ready in the bet slip'}
+                  </p>
+                ) : (
+                  <ClaimButton offerId={o.id} canClaim={o.canClaim} label={o.reached ? 'Claim' : 'Reach the target to claim'} />
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {!promos.ok ? (

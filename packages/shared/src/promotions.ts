@@ -41,12 +41,39 @@ export const bigFridayRulesSchema = rewardSchema.extend({
   maxRewardCents: cents.min(1),
 });
 
+/**
+ * A promotion players claim themselves (or staff give to everyone): reach the target between the
+ * start and end of the promotion, press Claim, and receive the reward. Whatever is not used by
+ * `useBy` is taken back automatically.
+ */
+export const OFFER_TARGETS = ['none', 'stakes', 'deposits', 'tickets'] as const;
+export type OfferTarget = (typeof OFFER_TARGETS)[number];
+export const offerRulesSchema = z
+  .object({
+    /** cash = paid to the bonus account; free_bet = a free bet */
+    reward: z.enum(['cash', 'free_bet']),
+    amountCents: cents.min(1),
+    freeBetMinOddsMilli: z.number().int().min(1000).max(100_000).default(1000),
+    /** What the player must do between the start and end to be able to claim. */
+    target: z.enum(OFFER_TARGETS),
+    /** Stakes or deposits in cents; tickets as a count. Ignored for 'none'. */
+    targetValue: z.number().int().min(0).max(100_000_000).default(0),
+    /** Unused rewards are taken back at this time (ISO date-time). */
+    useBy: z.string().datetime({ offset: true }),
+  })
+  .refine((r) => r.target === 'none' || r.targetValue > 0, { message: 'Set the target amount', path: ['targetValue'] });
+export type OfferRules = z.infer<typeof offerRulesSchema>;
+
+/** The player's progress towards an offer's target (amount in cents, or ticket count). */
+export const offerTargetText = (r: Pick<OfferRules, 'target' | 'targetValue'>) =>
+  r.target === 'none' ? 'No target: just claim it' : r.target === 'stakes' ? `Bet ${formatUsd(r.targetValue)} in total` : r.target === 'deposits' ? `Deposit ${formatUsd(r.targetValue)} in total` : `Place ${r.targetValue} ticket${r.targetValue === 1 ? '' : 's'}`;
+
 export type DepositRules = z.infer<typeof depositRulesSchema>;
 export type CashbackRules = z.infer<typeof cashbackRulesSchema>;
 export type BigFridayRules = z.infer<typeof bigFridayRulesSchema>;
-export type PromotionType = 'deposit' | 'cashback' | 'big_friday';
+export type PromotionType = 'deposit' | 'cashback' | 'big_friday' | 'offer';
 
-export const PROMOTION_RULES = { deposit: depositRulesSchema, cashback: cashbackRulesSchema, big_friday: bigFridayRulesSchema } as const;
+export const PROMOTION_RULES = { deposit: depositRulesSchema, cashback: cashbackRulesSchema, big_friday: bigFridayRulesSchema, offer: offerRulesSchema } as const;
 
 const pct = (b: number) => `${(b / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 
@@ -92,6 +119,12 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
       const r = bigFridayRulesSchema.parse(rules);
       const what = r.mode === 'fixed' ? formatUsd(r.amountCents) : `${pct(r.percentBp)} of your Friday stakes (up to ${formatUsd(r.maxRewardCents)})`;
       return `Stake ${formatUsd(r.minStakeCents)} or more on Friday and get ${what}, ${rewardText(r)}.`;
+    }
+    case 'offer': {
+      const r = offerRulesSchema.parse(rules);
+      const what = r.reward === 'cash' ? `${formatUsd(r.amountCents)} in your bonus account` : `a ${formatUsd(r.amountCents)} free bet${r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : ''}`;
+      const target = r.target === 'none' ? 'Claim' : `${offerTargetText(r)}, then claim`;
+      return `${target} ${what}. Use it by ${new Date(r.useBy).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' })} or it is taken back.`;
     }
   }
 }

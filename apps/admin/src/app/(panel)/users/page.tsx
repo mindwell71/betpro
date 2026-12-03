@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { apiRequest, canWrite, type Me, type PlayersPage } from '@/lib/api';
-import { setPlayerStatus } from '../../actions';
+import { setPlayerFrozenAction, setPlayerStatus } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -64,11 +64,19 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
                     <td className="px-4 py-2.5">{names.of(p.countryCode) ?? p.countryCode}</td>
                     <td className="px-4 py-2.5">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+                      {p.frozenAt && p.status !== 'suspended' && <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800" title={p.frozenReason ?? undefined}>Frozen</span>}
                       {p.lockedUntil && new Date(p.lockedUntil) > new Date() && <span className="ml-1 text-xs text-red-600">locked</span>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5"><LocalTime iso={p.createdAt} /></td>
                     <td className="whitespace-nowrap px-4 py-2.5">{p.lastLoginAt ? <LocalTime iso={p.lastLoginAt} /> : <span className="text-muted">—</span>}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="space-x-1 whitespace-nowrap px-4 py-2.5 text-right">
+                      {p.status === 'active' && (
+                        <form action={setPlayerFrozenAction.bind(null, p.id, !p.frozenAt)} className="inline">
+                          <ActionButton disabled={!writable} title={p.frozenAt ? 'Allow betting, withdrawals and offers again' : 'Block betting, withdrawals and offers (player can still log in)'}>
+                            {p.frozenAt ? 'Unfreeze' : 'Freeze'}
+                          </ActionButton>
+                        </form>
+                      )}
                       {p.status !== 'pending' && (
                         <form action={setPlayerStatus.bind(null, p.id, p.status === 'active' ? 'suspended' : 'active')} className="inline">
                           <ActionButton variant={p.status === 'active' ? 'danger' : 'default'} disabled={!writable}>

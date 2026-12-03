@@ -17,6 +17,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4 px-4 pt-5 lg:px-0 lg:pt-0">
       {sp.welcome && <p role="status" className="flex items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800"><CheckCircle2 className="size-5" /> Your account is ready. Welcome to BetProStar!</p>}
+      {player.frozen && (
+        <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900 ring-1 ring-amber-200">
+          Your account is under review, so betting, withdrawals and promotions are paused. Please contact support.
+        </p>
+      )}
       {sp.reset && <p role="status" className="flex items-center gap-2 rounded-2xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800"><CheckCircle2 className="size-5" /> Your password was changed. Other devices were signed out.</p>}
       <div className="rounded-3xl border border-line bg-white p-5">
         <h1 className="text-2xl font-bold">My account</h1>
