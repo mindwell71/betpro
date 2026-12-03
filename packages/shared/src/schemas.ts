@@ -21,6 +21,10 @@ export const competitionSchema = z.object({
   sportSlug: z.string(),
   countryCode: z.string().nullable(),
   countryName: z.string().nullable(),
+  logoUrl: z.string().nullable().optional(),
+  countryFlagUrl: z.string().nullable().optional(),
+  /** Staff marked it a top league (its matches go to "Top matches"). */
+  top: z.boolean().optional(),
   eventCount: z.number().int().nonnegative(),
 });
 export type Competition = z.infer<typeof competitionSchema>;

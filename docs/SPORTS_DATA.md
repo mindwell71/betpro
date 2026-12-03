@@ -82,3 +82,24 @@ All intervals are environment variables (`SYNC_LIVE_ODDS_SECONDS`, `SYNC_LIVE_SC
 `SYNC_RESULTS_SECONDS`, `SYNC_ODDS_NEAR_MINUTES`, `SYNC_ODDS_FAR_MINUTES`,
 `SYNC_FIXTURES_MINUTES`, `API_FOOTBALL_DAYS_AHEAD`). To import only some leagues, set
 `API_FOOTBALL_LEAGUES` to their ids (e.g. `39,140,135,78,61,2,3`); this also reduces odds pages.
+
+## Countries, leagues and Top matches
+
+- Once a day (and with **Import now** on the Dashboard) every country and its current leagues and
+  cups are imported (`/leagues?current=true`, 1 request). Logos and flags come with them.
+- Fixtures are imported for today and the next 7 days (`API_FOOTBALL_DAYS_AHEAD`), with their odds.
+  **A match is only shown on the website when it has odds**: before kick-off at least one open
+  market, in play at least one market (it may show a padlock for a moment).
+- Admin → **Leagues**: search by league or country, filter by country, star a league to make it a
+  **top league**, and set its order. Matches in top leagues appear in **Top matches** on the home
+  page, together with matches starred on the Matches page.
+
+## Markets
+
+Every market that can be settled from the 90-minute and half-time scores is imported: match result,
+double chance, draw no bet, both teams to score, all total-goals lines, team totals, 1st/2nd half
+markets, half-time/full-time, correct score, Asian handicap (whole and half lines), result combos,
+odd/even, clean sheet, win to nil, exact goals and highest scoring half. Markets that need other
+data (corners, cards, goal scorers, first to score) are never imported, because they could not be
+settled correctly. Half-time markets wait for the official half-time score; if it never arrives,
+the stake is returned. Players can search markets and switch between sections on the match page.

@@ -63,7 +63,7 @@ async function main() {
   // Intervals come from the 75,000-requests/day budget (docs/SPORTS_DATA.md); the budget planner
   // additionally pauses any job that gets ahead of its share before the 02:00 CAT reset.
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
-  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'leagues' | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
     // Deposits waiting for Paynow: credited as soon as Paynow confirms them as paid.
     { name: 'payments', seconds: 60, firstAfter: 15, timeoutSec: 120, run: () => paymentsSvc.checkPending() },
@@ -73,6 +73,8 @@ async function main() {
     // Cashback, Big Friday, free-bet expiry, and agent competition levels.
     { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },
     { name: 'competitions', seconds: 600, firstAfter: 120, run: () => comps.evaluateAll() },
+    // Every country and its leagues, once a day (1 request).
+    { name: 'leagues', seconds: 86_400, firstAfter: 5, run: () => sync.syncLeagues() },
     { name: 'fixtures', seconds: config.SYNC_FIXTURES_MINUTES * 60, firstAfter: 0, run: () => sync.syncFixtures() },
     { name: 'odds_near', seconds: config.SYNC_ODDS_NEAR_MINUTES * 60, firstAfter: 20, run: () => sync.syncOddsNear() },
     { name: 'odds_far', seconds: config.SYNC_ODDS_FAR_MINUTES * 60, firstAfter: 60, run: () => sync.syncOddsFar() },

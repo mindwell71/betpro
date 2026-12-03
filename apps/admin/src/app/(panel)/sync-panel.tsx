@@ -12,6 +12,7 @@ export interface SyncStatus {
   jobs: { job: string; share: number; usedToday: number; lastOkAt: string | null }[];
   runs: { job: string; startedAt: string; ok: boolean | null; requests: number; error: string | null }[];
   cleanup: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
+  leagues?: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
 }
 
 const CLEANUP_TEXT = (s: Record<string, number>) =>
@@ -70,6 +71,26 @@ export function SyncPanel({ s, writable }: { s: SyncStatus; writable: boolean })
       </table>
       {lastError && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Last error ({LABELS[lastError.job] ?? lastError.job}): {lastError.error}</p>}
       {!s.configured && <p className="mt-2 text-xs text-muted">Add the API-Football key under Keys &amp; integrations to start importing real matches and odds.</p>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-sm">
+        <span>
+          <span className="font-semibold">Countries &amp; leagues</span>{' '}
+          <span className="text-xs text-muted">
+            (every country and its leagues, once a day, 1 request) ·{' '}
+            {s.leagues?.finishedAt ? (
+              <>
+                last import <LocalTime iso={s.leagues.finishedAt} />
+                {s.leagues.ok === false ? <span className="text-red-600"> failed: {s.leagues.error}</span> : null}
+                {s.leagues.ok && s.leagues.summary ? ` · ${s.leagues.summary.leagues ?? 0} leagues in ${s.leagues.summary.countries ?? 0} countries` : null}
+              </>
+            ) : (
+              'not imported yet'
+            )}
+          </span>
+        </span>
+        <form action={runSyncAction.bind(null, 'leagues')}>
+          <ActionButton disabled={!writable || !s.configured}>Import now</ActionButton>
+        </form>
+      </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-sm">
         <span>
           <span className="font-semibold">Clean-up</span>{' '}

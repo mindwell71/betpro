@@ -8,6 +8,8 @@ export interface SlipSelection {
   eventName: string;
   marketName: string;
   label: string;
+  /** Short text on the price button when the label alone is not clear (e.g. "1 −1.5"). */
+  display?: string;
   selectionName: string;
   odds: number;
 }

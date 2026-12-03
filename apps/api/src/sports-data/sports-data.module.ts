@@ -31,8 +31,9 @@ export class AdminSyncController {
   @HttpCode(200)
   @Roles('owner', 'admin')
   async run(@Param('job') jobParam: string, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const job = parse(z.enum(['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results', 'cleanup']), jobParam);
+    const job = parse(z.enum(['leagues', 'fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results', 'cleanup']), jobParam);
     const runners = {
+      leagues: () => this.sync.syncLeagues(),
       fixtures: () => this.sync.syncFixtures(),
       odds_near: () => this.sync.syncOddsNear(),
       odds_far: () => this.sync.syncOddsFar(),

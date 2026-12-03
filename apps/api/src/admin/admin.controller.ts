@@ -22,6 +22,9 @@ const sportPatch = z
   .object({ active: z.boolean().optional(), sortOrder: z.number().int().min(0).max(1000).optional() })
   .refine((v) => v.active !== undefined || v.sortOrder !== undefined, 'Nothing to update');
 const activePatch = z.object({ active: z.boolean() });
+const competitionPatch = z
+  .object({ active: z.boolean().optional(), top: z.boolean().optional(), topOrder: z.number().int().min(0).max(999).optional() })
+  .refine((p) => Object.keys(p).length > 0, 'Nothing to change');
 const featuredPatch = z.object({ featured: z.boolean() });
 const openPatch = z.object({ open: z.boolean() });
 const playerQuery = z.object({
@@ -77,14 +80,25 @@ export class AdminController {
 
   @Get('competitions')
   async competitions(@Query() query: Record<string, unknown>) {
-    const q = parse(z.object({ sportId: id.optional() }), query);
-    return { data: await this.admin.listCompetitions(q.sportId) };
+    const q = parse(
+      z.object({
+        sportId: id.optional(),
+        search: z.string().trim().max(80).optional(),
+        country: z.string().trim().max(80).optional(),
+        top: z.enum(['1']).optional(),
+        withMatches: z.enum(['1']).optional(),
+        page: z.coerce.number().int().min(1).max(10_000).default(1),
+        pageSize: z.coerce.number().int().min(1).max(200).default(50),
+      }),
+      query,
+    );
+    return this.admin.listCompetitions({ ...q, top: q.top === '1', withMatches: q.withMatches === '1' });
   }
 
   @Patch('competitions/:id')
   @Roles(...WRITE_ROLES)
   updateCompetition(@Param('id', ParseIntPipe) cid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
-    return this.admin.updateCompetition(cid, parse(activePatch, body), { id: a.id, ip });
+    return this.admin.updateCompetition(cid, parse(competitionPatch, body), { id: a.id, ip });
   }
 
   @Get('events')

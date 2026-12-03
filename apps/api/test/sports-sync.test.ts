@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { createDb, events, markets, runMigrations, selections, syncRuns, type DbHandle } from '@betpro/db';
+import { competitions, createDb, events, markets, runMigrations, selections, syncRuns, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig, type AppConfig } from '../src/config';
 import { ApiFootballClient, ApiFootballError, mapStatus, parseLiveMarkets, parseMarkets, type AfFixture } from '../src/sports-data/api-football.client';
@@ -70,14 +70,31 @@ describe('mapping', () => {
     expect(parsed[1]!.selections.map((s) => s.label)).toEqual(['Over', 'Under']);
     expect(parseMarkets([{ id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '0.5' }, { value: 'Draw', odd: '3' }, { value: 'Away', odd: '3' }] }])).toEqual([]);
   });
-  it('takes double chance and the 1.5 to 4.5 goal lines (for the COMBINED tables)', () => {
+  it('takes double chance and every goal line', () => {
     const parsed = parseMarkets([
       { id: 5, name: 'Goals Over/Under', values: ['0.5', '1.5', '2.5', '3.5', '4.5', '5.5'].flatMap((l) => [{ value: `Over ${l}`, odd: '1.80' }, { value: `Under ${l}`, odd: '2.00' }]) },
       { id: 12, name: 'Double Chance', values: [{ value: 'Home/Draw', odd: '1.30' }, { value: 'Home/Away', odd: '1.25' }, { value: 'Draw/Away', odd: '2.10' }] },
     ]);
-    expect(parsed.map((m) => m.key)).toEqual(['over_under_1_5', 'over_under_2_5', 'over_under_3_5', 'over_under_4_5', 'double_chance']);
-    expect(parsed[2]).toMatchObject({ name: 'Total goals 3.5', selections: [{ label: 'Over', name: 'Over 3.5', odds: 1.8 }, { label: 'Under', name: 'Under 3.5', odds: 2 }] });
-    expect(parsed[4]!.selections.map((s) => [s.label, s.name, s.odds])).toEqual([['1X', 'Home or draw', 1.3], ['12', 'Home or away', 1.25], ['X2', 'Draw or away', 2.1]]);
+    expect(parsed.map((m) => m.key)).toEqual(['over_under_0_5', 'over_under_1_5', 'over_under_2_5', 'over_under_3_5', 'over_under_4_5', 'over_under_5_5', 'double_chance']);
+    expect(parsed[3]).toMatchObject({ name: 'Total goals 3.5', selections: [{ label: 'Over', name: 'Over 3.5', odds: 1.8 }, { label: 'Under', name: 'Under 3.5', odds: 2 }] });
+    expect(parsed[6]!.selections.map((s) => [s.label, s.name, s.odds])).toEqual([['1X', 'Home or draw', 1.3], ['12', 'Home or away', 1.25], ['X2', 'Draw or away', 2.1]]);
+  });
+  it('takes the other markets that can be settled from the score, and skips the rest', () => {
+    const v = (pairs: [string, string][]) => pairs.map(([value, odd]) => ({ value, odd }));
+    const parsed = parseMarkets([
+      { id: 2, name: 'Home/Away', values: v([['Home', '1.60'], ['Away', '2.30']]) },
+      { id: 13, name: 'First Half Winner', values: v([['Home', '2.80'], ['Draw', '2.00'], ['Away', '4.10']]) },
+      { id: 7, name: 'HT/FT Double', values: v([['Home/Home', '3.10'], ['Draw/Away', '9.50']]) },
+      { id: 10, name: 'Exact Score', values: v([['1:0', '7.00'], ['2:1', '8.50'], ['bad', '2']]) },
+      { id: 4, name: 'Asian Handicap', values: v([['Home -1.5', '2.40'], ['Away +1.5', '1.55'], ['Home -0.25', '1.90'], ['Away +0.25', '1.90'], ['Home +1', '1.30']]) },
+      { id: 6, name: 'Goals Over/Under First Half', values: v([['Over 0.5', '1.40'], ['Under 0.5', '2.75'], ['Over 1.5', '3.00']]) },
+      { id: 45, name: 'Corners Over Under', values: v([['Over 9.5', '1.90'], ['Under 9.5', '1.90']]) },
+      { id: 26, name: 'Results/Both Teams Score', values: v([['Home/Yes', '4.50'], ['Draw/No', '9.00']]) },
+    ]);
+    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'ah_m1_5', 'over_under_1h_0_5', 'result_btts']);
+    expect(parsed.find((m) => m.key === 'ah_m1_5')!.selections.map((s) => [s.label, s.odds])).toEqual([['1', 2.4], ['2', 1.55]]);
+    expect(parsed.find((m) => m.key === 'htft')!.selections.map((s) => s.label)).toEqual(['1/1', 'X/2']);
+    expect(parsed.find((m) => m.key === 'correct_score')!.selections.map((s) => s.label)).toEqual(['1:0', '2:1']);
   });
 });
 
@@ -127,6 +144,26 @@ describe('sync into the database', () => {
     expect(pub).toMatchObject({ home: { name: 'Northside FC' }, mainMarket: { key: '1x2' } });
     const runs = await handle.db.select().from(syncRuns);
     expect(runs.every((r) => r.ok)).toBe(true);
+  });
+
+  it('imports every country and its leagues, keeping staff choices on the next import', async () => {
+    const leagues = [
+      { league: { id: 39, name: 'Test Premier League', type: 'League', logo: 'https://media.api-sports.io/football/leagues/39.png' }, country: { name: 'Testland', code: 'TL', flag: 'https://media.api-sports.io/flags/tl.svg' } },
+      { league: { id: 45, name: 'Test Cup', type: 'Cup', logo: null }, country: { name: 'Testland', code: 'TL', flag: null } },
+      { league: { id: 1, name: 'Test World Cup', type: 'Cup', logo: null }, country: { name: 'World', code: null, flag: null } },
+    ];
+    fetchMock.mockResolvedValueOnce(json(page(leagues)));
+    expect(await sync.syncLeagues()).toEqual({ leagues: 3, countries: 2 });
+    expect(String(fetchMock.mock.calls[0]![0])).toContain('/leagues?current=true');
+    const rows = await handle.db.select().from(competitions);
+    expect(rows.find((c) => c.externalId === '39')).toMatchObject({ name: 'Test Premier League', countryName: 'Testland', countryCode: 'TL', leagueType: 'League', top: false });
+    expect(rows.find((c) => c.externalId === '1')!.countryName).toBeNull();
+
+    await handle.db.update(competitions).set({ top: true, active: false });
+    fetchMock.mockResolvedValueOnce(json(page(leagues)));
+    await sync.syncLeagues();
+    expect((await handle.db.select().from(competitions)).every((c) => c.top && !c.active)).toBe(true);
+    expect(await handle.db.select().from(competitions)).toHaveLength(3);
   });
 
   it('respects the league filter', async () => {

@@ -326,6 +326,21 @@ describe('settlement', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
+  it('settles half-time markets from the half-time score, waiting for it if needed', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    const [hm] = await handle.db.insert(markets).values({ eventId: m.eventId, key: '1h_1x2', name: '1st half result' }).returning();
+    const [ht1] = await handle.db.insert(selections).values({ marketId: hm!.id, label: '1', name: 'Home', odds: '3.000', sortOrder: 0 }).returning();
+    await deposit(p.id, 10);
+    expect((await place(p.token, [{ selectionId: ht1!.id, odds: 3 }], 5)).statusCode).toBe(201);
+    // Full-time score in, half-time score missing: the ticket waits.
+    expect(await finish(m.eventId, 2, 1)).toEqual({ selections: 0, tickets: 0, postponedVoids: 0 });
+    await handle.sql`update events set halftime_home_score = 0, halftime_away_score = 0 where id = ${m.eventId}`;
+    expect(await betting.settlePending()).toEqual({ selections: 1, tickets: 1, postponedVoids: 0 });
+    const t = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data[0];
+    expect(t.status).toBe('lost'); // 0-0 at half-time
+  });
+
   it('loses an accumulator as soon as one leg loses', async () => {
     const p = await player('+263771100001');
     const [a, b] = [await match('A'), await match('B')];

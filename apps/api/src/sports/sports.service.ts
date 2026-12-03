@@ -44,11 +44,19 @@ export class SportsService {
 
   /** Live matches, except ones frozen by the clean-up job (no data for hours). */
   private liveFilter() {
-    return and(eq(events.status, 'live'), sql`${events.providerStatus} is distinct from 'FROZEN'`);
+    return and(eq(events.status, 'live'), sql`${events.providerStatus} is distinct from 'FROZEN'`, this.hasOdds(false));
+  }
+
+  /**
+   * Only matches with odds are listed. Before kick-off a market must be open; in play a market may
+   * be locked for a moment (shown with a padlock) but must exist.
+   */
+  private hasOdds(openOnly: boolean) {
+    return sql`exists (select 1 from ${markets} m join ${selections} s on s.market_id = m.id where m.event_id = ${events.id}${openOnly ? sql` and m.open and s.open` : sql``})`;
   }
 
   private upcomingFilter() {
-    return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)));
+    return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)), this.hasOdds(true));
   }
 
   async listSports(): Promise<Sport[]> {
@@ -77,6 +85,9 @@ export class SportsService {
         sportSlug: sports.slug,
         countryCode: competitions.countryCode,
         countryName: competitions.countryName,
+        logoUrl: competitions.logoUrl,
+        countryFlagUrl: competitions.countryFlagUrl,
+        top: competitions.top,
         eventCount: sql<number>`count(${events.id})::int`,
       })
       .from(competitions)
@@ -84,7 +95,7 @@ export class SportsService {
       .innerJoin(events, and(eq(events.competitionId, competitions.id), this.openEventFilter()))
       .where(and(eq(competitions.active, true), sportSlug ? eq(sports.slug, sportSlug) : undefined))
       .groupBy(competitions.id, sports.slug)
-      .orderBy(asc(competitions.countryName), asc(competitions.name));
+      .orderBy(sql`${competitions.top} desc`, asc(competitions.topOrder), asc(competitions.countryName), asc(competitions.name));
     return rows;
   }
 
@@ -200,7 +211,8 @@ export class SportsService {
           statusFilter,
           eq(sports.active, true),
           q.sport ? eq(sports.slug, q.sport) : undefined,
-          q.featured !== undefined ? eq(events.featured, q.featured) : undefined,
+          // "Top matches": matches staff featured plus every match in a league marked as a top league.
+          q.featured === true ? or(eq(events.featured, true), eq(competitions.top, true)) : q.featured === false ? and(eq(events.featured, false), eq(competitions.top, false)) : undefined,
           q.competitionId ? eq(events.competitionId, q.competitionId) : undefined,
         ),
       )

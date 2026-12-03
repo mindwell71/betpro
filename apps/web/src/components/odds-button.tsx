@@ -23,7 +23,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         title="Locked for a moment"
         className={`flex w-full cursor-not-allowed items-center justify-between bg-surface text-muted ${sz.box}`}
       >
-        <span className={`font-semibold ${sz.label}`}>{selection.label}</span>
+        <span className={`min-w-0 truncate pr-1 font-semibold ${sz.label}`}>{selection.display ?? selection.label}</span>
         <Lock className="size-4" aria-hidden />
       </button>
     );
@@ -38,7 +38,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'
       }`}
     >
-      <span className={`font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.label}</span>
+      <span className={`min-w-0 truncate pr-1 font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.display ?? selection.label}</span>
       <span className={`font-bold tabular-nums ${sz.odds}`}>{formatOdds(selection.odds)}</span>
     </button>
   );

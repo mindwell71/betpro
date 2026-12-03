@@ -45,7 +45,7 @@ const envSchema = z
     .default('')
     .transform((v) => v.split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0)),
   API_FOOTBALL_DAYS_AHEAD: z.coerce.number().int().min(0).max(14).default(7),
-  API_FOOTBALL_MAX_ODDS_PAGES: z.coerce.number().int().min(1).max(500).default(150),
+  API_FOOTBALL_MAX_ODDS_PAGES: z.coerce.number().int().min(1).max(500).default(300),
   /** Daily quota of the plan (Mega = 75,000) and when it resets (00:00 UTC = 02:00 CAT). */
   API_FOOTBALL_DAILY_LIMIT: z.coerce.number().int().min(100).default(75_000),
   API_FOOTBALL_RESET_UTC_HOUR: z.coerce.number().int().min(0).max(23).default(0),

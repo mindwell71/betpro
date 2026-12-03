@@ -6,7 +6,9 @@ import {
   createDb,
   events,
   markets,
+  eq,
   runMigrations,
+  selections,
   sports,
   teams,
   type DbHandle,
@@ -153,6 +155,11 @@ describe('admin endpoints', () => {
       .values({ sportId: s!.id, competitionId: c!.id, homeTeamId: h!.id, awayTeamId: a!.id, startsAt: new Date(Date.now() + 3_600_000) })
       .returning();
     const [m] = await handle.db.insert(markets).values({ eventId: e!.id, key: '1x2', name: 'Match result', isMain: true }).returning();
+    await handle.db.insert(selections).values([
+      { marketId: m!.id, label: '1', name: 'Home', odds: '2.000', sortOrder: 0 },
+      { marketId: m!.id, label: 'X', name: 'Draw', odds: '3.000', sortOrder: 1 },
+      { marketId: m!.id, label: '2', name: 'Away', odds: '4.000', sortOrder: 2 },
+    ]);
     return { sport: s!, event: e!, market: m! };
   }
 
@@ -176,14 +183,17 @@ describe('admin endpoints', () => {
     await app.inject({ method: 'PATCH', url: `/api/admin/markets/${market.id}`, headers: auth(token), payload: { open: false } });
     const detail = (await app.inject({ method: 'GET', url: `/api/admin/events/${event.id}`, headers: auth(token) })).json();
     expect(detail.markets[0].open).toBe(false);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data[0].mainMarket).toBeNull();
+    // Its only market is suspended, so the match has no odds and is no longer listed.
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data).toHaveLength(0);
+    await app.inject({ method: 'PATCH', url: `/api/admin/markets/${market.id}`, headers: auth(token), payload: { open: true } });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data).toHaveLength(1);
 
     await app.inject({ method: 'PATCH', url: `/api/admin/sports/${sport.id}`, headers: auth(token), payload: { active: false } });
     expect((await app.inject({ method: 'GET', url: '/api/v1/sports' })).json().data).toHaveLength(0);
     expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data).toHaveLength(0);
 
     const audit = (await app.inject({ method: 'GET', url: '/api/admin/audit', headers: auth(token) })).json();
-    expect(audit.data.map((r: { action: string }) => r.action)).toEqual(['sport.update', 'market.suspend', 'event.update', 'auth.login']);
+    expect(audit.data.map((r: { action: string }) => r.action)).toEqual(['sport.update', 'market.open', 'market.suspend', 'event.update', 'auth.login']);
     expect(audit.data[0].adminEmail).toBe('ops@example.com');
   });
 
@@ -224,6 +234,29 @@ describe('admin endpoints', () => {
     expect(Object.fromEntries(sportsRes.map((s: { slug: string; eventCount: number }) => [s.slug, s.eventCount]))).toEqual({ football: 3, tennis: 0 });
     const comps = (await app.inject({ method: 'GET', url: '/api/admin/competitions', headers: auth(token) })).json().data;
     expect(Object.fromEntries(comps.map((c: { name: string; eventCount: number }) => [c.name, c.eventCount]))).toEqual({ 'Test League': 1, 'Second League': 2 });
+  });
+
+  it('top leagues: search leagues, star one, and its matches join Top matches', async () => {
+    await createAdmin('ops@example.com', 'admin');
+    const token = await tokenFor('ops@example.com');
+    const { event } = await seedMatch();
+    const [ev] = await handle.db.select().from(events).where(eq(events.id, event.id));
+    await handle.db.update(competitions).set({ countryName: 'Testland' }).where(eq(competitions.id, ev!.competitionId));
+    await handle.db.insert(competitions).values({ sportId: ev!.sportId, name: 'Other Cup', countryName: null });
+
+    const found = (await app.inject({ method: 'GET', url: '/api/admin/competitions?search=testl', headers: auth(token) })).json();
+    expect(found.data.map((c: { name: string }) => c.name)).toEqual(['Test League']);
+    expect(found.countries).toEqual(['International', 'Testland']);
+    const intl = (await app.inject({ method: 'GET', url: '/api/admin/competitions?country=International', headers: auth(token) })).json();
+    expect(intl.data.map((c: { name: string }) => c.name)).toEqual(['Other Cup']);
+
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?featured=true' })).json().data).toHaveLength(0);
+    const r = await app.inject({ method: 'PATCH', url: `/api/admin/competitions/${ev!.competitionId}`, headers: auth(token), payload: { top: true, topOrder: 1 } });
+    expect(r.json()).toMatchObject({ top: true, topOrder: 1 });
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?featured=true' })).json().data).toHaveLength(1);
+    const top = (await app.inject({ method: 'GET', url: '/api/admin/competitions?top=1', headers: auth(token) })).json();
+    expect(top.total).toBe(1);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/competitions' })).json().data[0]).toMatchObject({ name: 'Test League', top: true });
   });
 
   it('validates input and returns 404 for missing records', async () => {

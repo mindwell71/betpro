@@ -99,25 +99,48 @@ export class AdminService {
 
   /* ---------------- competitions ---------------- */
 
-  listCompetitions(sportId?: number) {
-    return this.db
-      .select({
-        id: competitions.id,
-        name: competitions.name,
-        countryName: competitions.countryName,
-        sportName: sports.name,
-        active: competitions.active,
-        provider: competitions.provider,
-        eventCount: sql<number>`(select count(*)::int from events e where e.competition_id = "competitions"."id")`,
-      })
-      .from(competitions)
-      .innerJoin(sports, eq(sports.id, competitions.sportId))
-      .where(sportId ? eq(competitions.sportId, sportId) : undefined)
-      .orderBy(asc(sports.sortOrder), asc(competitions.countryName), asc(competitions.name))
-      .limit(500);
+  /** Leagues for the admin Leagues page: search by league or country, top leagues first. */
+  async listCompetitions(q: { sportId?: number; search?: string; country?: string; top?: boolean; withMatches?: boolean; page: number; pageSize: number }) {
+    const upcoming = sql`(select count(*)::int from events e where e.competition_id = ${competitions.id} and e.status in ('scheduled', 'live'))`;
+    const where = and(
+      q.sportId ? eq(competitions.sportId, q.sportId) : undefined,
+      q.search ? or(ilike(competitions.name, `%${escapeLike(q.search)}%`), ilike(competitions.countryName, `%${escapeLike(q.search)}%`)) : undefined,
+      q.country ? (q.country === 'International' ? sql`${competitions.countryName} is null` : eq(competitions.countryName, q.country)) : undefined,
+      q.top ? eq(competitions.top, true) : undefined,
+      q.withMatches ? sql`${upcoming} > 0` : undefined,
+    );
+    const [rows, [total], countries] = await Promise.all([
+      this.db
+        .select({
+          id: competitions.id,
+          name: competitions.name,
+          countryName: competitions.countryName,
+          countryFlagUrl: competitions.countryFlagUrl,
+          logoUrl: competitions.logoUrl,
+          leagueType: competitions.leagueType,
+          sportName: sports.name,
+          active: competitions.active,
+          top: competitions.top,
+          topOrder: competitions.topOrder,
+          provider: competitions.provider,
+          eventCount: sql<number>`${upcoming}`,
+        })
+        .from(competitions)
+        .innerJoin(sports, eq(sports.id, competitions.sportId))
+        .where(where)
+        .orderBy(sql`${competitions.top} desc`, asc(competitions.topOrder), asc(sports.sortOrder), sql`${competitions.countryName} asc nulls first`, asc(competitions.name))
+        .limit(q.pageSize)
+        .offset((q.page - 1) * q.pageSize),
+      this.db.select({ n: count() }).from(competitions).where(where),
+      this.db
+        .selectDistinct({ name: competitions.countryName })
+        .from(competitions)
+        .orderBy(sql`${competitions.countryName} asc nulls first`),
+    ]);
+    return { data: rows, total: Number(total!.n), page: q.page, pageSize: q.pageSize, countries: countries.map((c) => c.name ?? 'International') };
   }
 
-  async updateCompetition(id: number, patch: { active: boolean }, actor: Actor) {
+  async updateCompetition(id: number, patch: { active?: boolean; top?: boolean; topOrder?: number }, actor: Actor) {
     const [row] = await this.db.update(competitions).set(patch).where(eq(competitions.id, id)).returning();
     if (!row) throw new NotFoundException('Competition not found');
     await this.audit.record({ adminId: actor.id, action: 'competition.update', entity: 'competition', entityId: id, details: patch, ip: actor.ip });

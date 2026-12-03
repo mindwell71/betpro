@@ -11,3 +11,4 @@ export * from './live';
 export * from './cashout';
 export * from './combined';
 export * from './payments';
+export * from './markets';

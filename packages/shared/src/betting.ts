@@ -1,3 +1,4 @@
+import { settleMarket } from './markets';
 /**
  * Betting maths and settlement rules, shared by the API and the website.
  *
@@ -76,33 +77,9 @@ export function decidedByScore(marketKey: string, home: number | null, away: num
  * Extra time and penalties do not count, as is standard for these markets.
  */
 export function settleSelection(marketKey: string, label: string, home: number, away: number): SelectionOutcome {
-  const line = ouLine(marketKey);
-  if (line !== null) {
-    const over = home + away > line;
-    if (label === 'Over') return over ? 'won' : 'lost';
-    if (label === 'Under') return over ? 'lost' : 'won';
-    return 'void';
-  }
-  switch (marketKey) {
-    case '1x2': {
-      const result = home > away ? '1' : home < away ? '2' : 'X';
-      return label === result ? 'won' : MARKETS['1x2'].labels.includes(label as '1') ? 'lost' : 'void';
-    }
-    case 'double_chance': {
-      const result = home > away ? '1' : home < away ? '2' : 'X';
-      if (!(MARKETS.double_chance.labels as readonly string[]).includes(label)) return 'void';
-      return label.includes(result) ? 'won' : 'lost';
-    }
-    case 'btts': {
-      const both = home > 0 && away > 0;
-      if (label === 'Yes') return both ? 'won' : 'lost';
-      if (label === 'No') return both ? 'lost' : 'won';
-      return 'void';
-    }
-    default:
-      // A market we don't know how to settle is never guessed: it is voided (stake returned).
-      return 'void';
-  }
+  // Full-time markets only; markets that need the half-time score go through settleMarket.
+  const r = settleMarket(marketKey, label, { home, away }, null);
+  return r === 'needs_ht' ? 'void' : r;
 }
 
 export type TicketOutcome =

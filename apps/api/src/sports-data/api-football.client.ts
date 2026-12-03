@@ -6,7 +6,7 @@
 
 export interface AfFixture {
   fixture: { id: number; date: string; status: { short: string; elapsed: number | null } };
-  league: { id: number; name: string; country: string | null; season: number };
+  league: { id: number; name: string; country: string | null; season: number; logo?: string | null; flag?: string | null };
   teams: { home: { id: number; name: string; logo: string | null }; away: { id: number; name: string; logo: string | null } };
   goals: { home: number | null; away: number | null };
   score: { halftime?: { home: number | null; away: number | null }; fulltime: { home: number | null; away: number | null } };
@@ -26,6 +26,12 @@ export interface AfLiveOddsItem {
   status?: { stopped?: boolean; blocked?: boolean; finished?: boolean };
   update?: string;
   odds: { id: number; name: string; values: { value: string; odd: string; handicap?: string | null; main?: boolean | null; suspended?: boolean }[] }[];
+}
+
+/** One league (or cup) from /leagues, with its country. */
+export interface AfLeague {
+  league: { id: number; name: string; type: string | null; logo: string | null };
+  country: { name: string | null; code: string | null; flag: string | null };
 }
 
 interface AfResponse<T> {
@@ -103,6 +109,11 @@ export class ApiFootballClient {
     return (await this.get<AfFixture>('fixtures', { ids: ids.slice(0, 20).join('-'), timezone: 'UTC' })).response;
   }
 
+  /** Every league and cup with a season running now, with its country — one request. */
+  async leagues(): Promise<AfLeague[]> {
+    return (await this.get<AfLeague>('leagues', { current: 'true' })).response;
+  }
+
   /** In-play odds for every live match, in one request. */
   async liveOdds(): Promise<AfLiveOddsItem[]> {
     return (await this.get<AfLiveOddsItem>('odds/live', {})).response;
@@ -152,7 +163,7 @@ export function mapStatus(short: string): EventStatus {
 }
 
 export interface ParsedMarket {
-  /** '1x2' | 'double_chance' | 'over_under_1_5' … 'over_under_4_5' | 'btts' */
+  /** e.g. '1x2', 'double_chance', 'over_under_2_5', 'correct_score', 'ah_m1_5' (see @betpro/shared markets.ts) */
   key: string;
   name: string;
   isMain: boolean;
@@ -162,53 +173,230 @@ export interface ParsedMarket {
 const MATCH_WINNER = 1;
 const GOALS_OVER_UNDER = 5;
 const BOTH_TEAMS_SCORE = 8;
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const DOUBLE_CHANCE = 12;
-/** Total-goals lines we take from the bookmaker. */
-const LINES = [1.5, 2.5, 3.5, 4.5];
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const DC_MAP: Record<string, [string, string, number]> = { homedraw: ['1X', 'Home or draw', 0], homeaway: ['12', 'Home or away', 1], drawaway: ['X2', 'Draw or away', 2], '1x': ['1X', 'Home or draw', 0], '12': ['12', 'Home or away', 1], x2: ['X2', 'Draw or away', 2] };
-const lineKey = (l: number) => `over_under_${Math.floor(l)}_5`;
+const lineKey = (prefix: string, l: number) => `${prefix}_${Math.floor(l)}_5`;
+/** Total-goals lines taken from in-play odds. */
+const LINES = [1.5, 2.5, 3.5, 4.5];
+const RESULT: Record<string, [string, string, number]> = { home: ['1', 'Home', 0], '1': ['1', 'Home', 0], draw: ['X', 'Draw', 1], x: ['X', 'Draw', 1], away: ['2', 'Away', 2], '2': ['2', 'Away', 2] };
+const fmtLine = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
 
-/** Picks the markets we offer from a bookmaker's bets. Odds below 1.01 are ignored. */
+type Value = { value: string; odd: string };
+type Out = ParsedMarket[];
+const odd = (v: string) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 1.01 && n <= 1000 ? Math.round(n * 1000) / 1000 : null;
+};
+
+function threeWay(key: string, name: string, values: Value[], out: Out, isMain = false) {
+  const sel = values.flatMap((v) => {
+    const m = RESULT[norm(v.value)];
+    const o = odd(v.odd);
+    return m && o ? [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }] : [];
+  });
+  if (sel.length === 3 && new Set(sel.map((s) => s.label)).size === 3) out.push({ key, name, isMain, selections: sel });
+}
+
+function doubleChance(key: string, name: string, values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const m = DC_MAP[norm(v.value)];
+    const o = odd(v.odd);
+    return m && o ? [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }] : [];
+  });
+  if (sel.length === 3 && new Set(sel.map((s) => s.label)).size === 3) out.push({ key, name, isMain: false, selections: sel });
+}
+
+function yesNo(key: string, name: string, values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const o = odd(v.odd);
+    const l = norm(v.value);
+    return o && (l === 'yes' || l === 'no') ? [{ label: l === 'yes' ? 'Yes' : 'No', name: l === 'yes' ? 'Yes' : 'No', odds: o, sortOrder: l === 'yes' ? 0 : 1 }] : [];
+  });
+  if (sel.length === 2 && sel[0]!.label !== sel[1]!.label) out.push({ key, name, isMain: false, selections: sel });
+}
+
+/** "Over 2.5" / "Under 2.5" values → one market per .5 line (both sides needed). */
+function overUnderLines(prefix: string, name: (line: number) => string, values: Value[], out: Out, maxLine = 9.5) {
+  const lines = new Map<number, ParsedMarket['selections']>();
+  for (const v of values) {
+    const m = /^(over|under)\s*(\d{1,2}(?:\.5))$/i.exec(v.value.trim());
+    const o = odd(v.odd);
+    if (!m || !o) continue;
+    const line = Number(m[2]);
+    if (line > maxLine) continue;
+    const side = m[1]!.toLowerCase() === 'over' ? 'Over' : 'Under';
+    const list = lines.get(line) ?? [];
+    if (!list.some((s) => s.label === side)) list.push({ label: side, name: `${side} ${line}`, odds: o, sortOrder: side === 'Over' ? 0 : 1 });
+    lines.set(line, list);
+  }
+  for (const [line, sel] of [...lines].sort((a, b) => a[0] - b[0])) if (sel.length === 2) out.push({ key: lineKey(prefix, line), name: name(line), isMain: false, selections: sel });
+}
+
+function exactScores(key: string, name: string, values: Value[], out: Out) {
+  const sel = values.flatMap((v, i) => {
+    const m = /^(\d{1,2}):(\d{1,2})$/.exec(v.value.trim());
+    const o = odd(v.odd);
+    return m && o ? [{ label: `${Number(m[1])}:${Number(m[2])}`, name: `${Number(m[1])}-${Number(m[2])}`, odds: o, sortOrder: i }] : [];
+  });
+  if (sel.length >= 2) out.push({ key, name, isMain: false, selections: sel });
+}
+
+function oddEven(key: string, name: string, values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const o = odd(v.odd);
+    const l = norm(v.value);
+    return o && (l === 'odd' || l === 'even') ? [{ label: l === 'odd' ? 'Odd' : 'Even', name: l === 'odd' ? 'Odd' : 'Even', odds: o, sortOrder: l === 'odd' ? 0 : 1 }] : [];
+  });
+  if (sel.length === 2 && sel[0]!.label !== sel[1]!.label) out.push({ key, name, isMain: false, selections: sel });
+}
+
+function htft(values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const [a, b] = v.value.split('/').map((x) => RESULT[norm(x)]);
+    const o = odd(v.odd);
+    return a && b && o ? [{ label: `${a[0]}/${b[0]}`, name: `${a[1]} / ${b[1]}`, odds: o, sortOrder: a[2] * 3 + b[2] }] : [];
+  });
+  if (sel.length >= 2) out.push({ key: 'htft', name: 'Half-time / full-time', isMain: false, selections: sel });
+}
+
+function resultBtts(values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const [a, b] = v.value.split('/');
+    const r = a ? RESULT[norm(a)] : undefined;
+    const yn = b ? norm(b) : '';
+    const o = odd(v.odd);
+    return r && o && (yn === 'yes' || yn === 'no') ? [{ label: `${r[0]}/${yn === 'yes' ? 'Yes' : 'No'}`, name: `${r[1]} & ${yn === 'yes' ? 'both score' : 'not both score'}`, odds: o, sortOrder: r[2] * 2 + (yn === 'yes' ? 0 : 1) }] : [];
+  });
+  if (sel.length >= 2) out.push({ key: 'result_btts', name: 'Result & both teams to score', isMain: false, selections: sel });
+}
+
+function resultTotal(values: Value[], out: Out) {
+  const lines = new Map<number, ParsedMarket['selections']>();
+  for (const v of values) {
+    const m = /^(home|draw|away)\s*\/\s*(over|under)\s*(\d{1,2}\.5)$/i.exec(v.value.trim());
+    const o = odd(v.odd);
+    if (!m || !o) continue;
+    const r = RESULT[norm(m[1]!)]!;
+    const side = m[2]!.toLowerCase() === 'over' ? 'Over' : 'Under';
+    const line = Number(m[3]);
+    const list = lines.get(line) ?? [];
+    list.push({ label: `${r[0]}/${side}`, name: `${r[1]} & ${side.toLowerCase()} ${line}`, odds: o, sortOrder: r[2] * 2 + (side === 'Over' ? 0 : 1) });
+    lines.set(line, list);
+  }
+  for (const [line, sel] of [...lines].sort((a, b) => a[0] - b[0])) if (sel.length >= 2) out.push({ key: lineKey('result_total', line), name: `Result & total goals ${line}`, isMain: false, selections: sel });
+}
+
+/** Asian handicap: "Home -1.5" with "Away +1.5". Only whole and half lines, and only when both sides agree. */
+function asianHandicap(values: Value[], out: Out) {
+  const lines = new Map<number, { home?: number; away?: number }>();
+  for (const v of values) {
+    const m = /^(home|away)\s*([+-]?\d{1,2}(?:\.\d{1,2})?)$/i.exec(v.value.trim());
+    const o = odd(v.odd);
+    if (!m || !o) continue;
+    const n = Number(m[2]);
+    if (Math.round(n * 2) !== n * 2) continue; // quarter lines (±0.25, ±0.75) are not offered
+    const home = m[1]!.toLowerCase() === 'home';
+    const homeLine = home ? n : -n;
+    const entry = lines.get(homeLine) ?? {};
+    entry[home ? 'home' : 'away'] = o;
+    lines.set(homeLine, entry);
+  }
+  for (const [hl, e] of [...lines].sort((a, b) => a[0] - b[0])) {
+    if (!e.home || !e.away || Math.abs(hl) > 5) continue;
+    const key = hl === 0 ? 'ah_0' : `ah_${hl < 0 ? 'm' : 'p'}${Math.floor(Math.abs(hl))}${Math.abs(hl) % 1 ? '_5' : ''}`;
+    out.push({
+      key,
+      name: `Asian handicap ${fmtLine(hl)}`,
+      isMain: false,
+      selections: [
+        { label: '1', name: `Home ${fmtLine(hl)}`, odds: e.home, sortOrder: 0 },
+        { label: '2', name: `Away ${fmtLine(-hl)}`, odds: e.away, sortOrder: 1 },
+      ],
+    });
+  }
+}
+
+function twoTeams(key: string, name: string, values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const l = norm(v.value);
+    const o = odd(v.odd);
+    return o && (l === 'home' || l === 'away') ? [{ label: l === 'home' ? '1' : '2', name: l === 'home' ? 'Home' : 'Away', odds: o, sortOrder: l === 'home' ? 0 : 1 }] : [];
+  });
+  if (sel.length === 2 && sel[0]!.label !== sel[1]!.label) out.push({ key, name, isMain: false, selections: sel });
+}
+
+function highestHalf(values: Value[], out: Out) {
+  const map: Record<string, [string, string, number]> = { '1sthalf': ['1H', '1st half', 0], '2ndhalf': ['2H', '2nd half', 1], draw: ['X', 'Equal', 2], equal: ['X', 'Equal', 2] };
+  const sel = values.flatMap((v) => {
+    const m = map[norm(v.value)];
+    const o = odd(v.odd);
+    return m && o ? [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }] : [];
+  });
+  if (sel.length === 3) out.push({ key: 'highest_half', name: 'Highest scoring half', isMain: false, selections: sel });
+}
+
+function exactGoals(values: Value[], out: Out) {
+  const sel = values.flatMap((v) => {
+    const m = /^(\d{1,2})$/.exec(v.value.trim());
+    const o = odd(v.odd);
+    return m && o ? [{ label: m[1]!, name: `${m[1]} goal${m[1] === '1' ? '' : 's'}`, odds: o, sortOrder: Number(m[1]) }] : [];
+  });
+  if (sel.length >= 2) out.push({ key: 'exact_goals', name: 'Exact number of goals', isMain: false, selections: sel });
+}
+
+/** Pre-match bets by (normalised) name; ids are used as a fallback for the long-standing ones. */
+const BETS: Record<string, (values: Value[], out: Out) => void> = {
+  matchwinner: (v, o) => threeWay('1x2', 'Match result', v, o, true),
+  homeaway: (v, o) => twoTeams('dnb', 'Draw no bet', v, o),
+  doublechance: (v, o) => doubleChance('double_chance', 'Double chance', v, o),
+  bothteamsscore: (v, o) => yesNo('btts', 'Both teams to score', v, o),
+  goalsoverunder: (v, o) => overUnderLines('over_under', (l) => `Total goals ${l}`, v, o),
+  goalsoverunderfirsthalf: (v, o) => overUnderLines('over_under_1h', (l) => `1st half total goals ${l}`, v, o, 5.5),
+  goalsoverundersecondhalf: (v, o) => overUnderLines('over_under_2h', (l) => `2nd half total goals ${l}`, v, o, 5.5),
+  firsthalfwinner: (v, o) => threeWay('1h_1x2', '1st half result', v, o),
+  secondhalfwinner: (v, o) => threeWay('2h_1x2', '2nd half result', v, o),
+  doublechancefirsthalf: (v, o) => doubleChance('1h_double_chance', '1st half double chance', v, o),
+  htftdouble: (v, o) => htft(v, o),
+  exactscore: (v, o) => exactScores('correct_score', 'Correct score', v, o),
+  correctscorefirsthalf: (v, o) => exactScores('1h_correct_score', '1st half correct score', v, o),
+  totalhome: (v, o) => overUnderLines('home_total', (l) => `Home team total goals ${l}`, v, o, 6.5),
+  totalaway: (v, o) => overUnderLines('away_total', (l) => `Away team total goals ${l}`, v, o, 6.5),
+  oddeven: (v, o) => oddEven('odd_even', 'Odd / even goals', v, o),
+  oddevenfirsthalf: (v, o) => oddEven('1h_odd_even', '1st half odd / even goals', v, o),
+  resultsbothteamsscore: (v, o) => resultBtts(v, o),
+  resulttotalgoals: (v, o) => resultTotal(v, o),
+  cleansheethome: (v, o) => yesNo('home_clean_sheet', 'Home team clean sheet', v, o),
+  cleansheetaway: (v, o) => yesNo('away_clean_sheet', 'Away team clean sheet', v, o),
+  wintonilhome: (v, o) => yesNo('home_win_to_nil', 'Home team to win to nil', v, o),
+  wintonilaway: (v, o) => yesNo('away_win_to_nil', 'Away team to win to nil', v, o),
+  winbothhalves: (v, o) => twoTeams('win_both_halves', 'To win both halves', v, o),
+  bothteamsscorefirsthalf: (v, o) => yesNo('1h_btts', '1st half both teams to score', v, o),
+  bothteamstoscorefirsthalf: (v, o) => yesNo('1h_btts', '1st half both teams to score', v, o),
+  bothteamstoscoresecondhalf: (v, o) => yesNo('2h_btts', '2nd half both teams to score', v, o),
+  bothteamsscoresecondhalf: (v, o) => yesNo('2h_btts', '2nd half both teams to score', v, o),
+  highestscoringhalf: (v, o) => highestHalf(v, o),
+  asianhandicap: (v, o) => asianHandicap(v, o),
+  exactgoalsnumber: (v, o) => exactGoals(v, o),
+};
+const BY_ID: Record<number, string> = { [MATCH_WINNER]: 'matchwinner', [GOALS_OVER_UNDER]: 'goalsoverunder', [BOTH_TEAMS_SCORE]: 'bothteamsscore', [DOUBLE_CHANCE]: 'doublechance' };
+
+/**
+ * Every market we can settle from a bookmaker's bets. A market is only kept when every outcome
+ * it needs is there with a valid price (1.01–1000); bets we can't settle are skipped.
+ */
 export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): ParsedMarket[] {
   const out: ParsedMarket[] = [];
-  const odd = (v: string) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 1.01 && n <= 1000 ? Math.round(n * 1000) / 1000 : null;
-  };
+  const seen = new Set<string>();
   for (const bet of bets) {
-    if (bet.id === MATCH_WINNER) {
-      const map: Record<string, [string, string, number]> = { Home: ['1', 'Home', 0], Draw: ['X', 'Draw', 1], Away: ['2', 'Away', 2] };
-      const sel = bet.values.flatMap((v) => {
-        const m = map[v.value];
-        const o = odd(v.odd);
-        return m && o ? [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }] : [];
-      });
-      if (sel.length === 3) out.push({ key: '1x2', name: 'Match result', isMain: true, selections: sel });
-    } else if (bet.id === GOALS_OVER_UNDER) {
-      for (const line of LINES) {
-        const sel = bet.values.flatMap((v) => {
-          const o = odd(v.odd);
-          if (!o) return [];
-          if (v.value === `Over ${line}`) return [{ label: 'Over', name: `Over ${line}`, odds: o, sortOrder: 0 }];
-          if (v.value === `Under ${line}`) return [{ label: 'Under', name: `Under ${line}`, odds: o, sortOrder: 1 }];
-          return [];
-        });
-        if (sel.length === 2) out.push({ key: lineKey(line), name: `Total goals ${line}`, isMain: false, selections: sel });
-      }
-    } else if (bet.id === DOUBLE_CHANCE) {
-      const sel = bet.values.flatMap((v) => {
-        const m = DC_MAP[norm(v.value)];
-        const o = odd(v.odd);
-        return m && o ? [{ label: m[0], name: m[1], odds: o, sortOrder: m[2] }] : [];
-      });
-      if (sel.length === 3) out.push({ key: 'double_chance', name: 'Double chance', isMain: false, selections: sel });
-    } else if (bet.id === BOTH_TEAMS_SCORE) {
-      const sel = bet.values.flatMap((v) => {
-        const o = odd(v.odd);
-        return o && (v.value === 'Yes' || v.value === 'No') ? [{ label: v.value, name: v.value, odds: o, sortOrder: v.value === 'Yes' ? 0 : 1 }] : [];
-      });
-      if (sel.length === 2) out.push({ key: 'btts', name: 'Both teams to score', isMain: false, selections: sel });
+    const reader = BETS[norm(bet.name ?? '')] ?? BETS[BY_ID[bet.id] ?? ''];
+    if (!reader) continue;
+    const found: ParsedMarket[] = [];
+    reader(bet.values, found);
+    for (const m of found) {
+      if (seen.has(m.key)) continue; // the same market listed twice: keep the first
+      seen.add(m.key);
+      out.push(m);
     }
   }
   return out;
@@ -260,7 +448,7 @@ export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket
           if (v.suspended) suspended.push(side);
           return [{ label: side, name: `${side} ${want}`, odds: o, sortOrder: side === 'Over' ? 0 : 1 }];
         });
-        if (sel.length === 2) out.push({ key: lineKey(want), name: `Total goals ${want}`, isMain: false, selections: sel, suspended });
+        if (sel.length === 2) out.push({ key: lineKey('over_under', want), name: `Total goals ${want}`, isMain: false, selections: sel, suspended });
       }
     } else if (LIVE_DC.has(name)) {
       const suspended: string[] = [];

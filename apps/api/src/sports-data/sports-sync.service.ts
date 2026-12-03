@@ -28,7 +28,7 @@ export const API_FOOTBALL_CLIENT = Symbol('API_FOOTBALL_CLIENT');
 export interface ApiFootballSource {
   current(): ApiFootballClient | null;
 }
-export type SyncJob = BudgetJob;
+export type SyncJob = BudgetJob | 'leagues';
 
 /**
  * Real fixtures, odds (pre-match and live) and results from API-Football into our catalogue,
@@ -107,8 +107,8 @@ export class SportsSyncService {
     const db = this.db;
     const [comp] = await db
       .insert(competitions)
-      .values({ sportId, name: f.league.name, countryName: f.league.country && f.league.country !== 'World' ? f.league.country : null, provider: PROVIDER, externalId: String(f.league.id) })
-      .onConflictDoUpdate({ target: [competitions.provider, competitions.externalId], set: { name: f.league.name } })
+      .values({ sportId, name: f.league.name, countryName: f.league.country && f.league.country !== 'World' ? f.league.country : null, provider: PROVIDER, externalId: String(f.league.id), logoUrl: f.league.logo ?? null, countryFlagUrl: f.league.flag ?? null })
+      .onConflictDoUpdate({ target: [competitions.provider, competitions.externalId], set: { name: f.league.name, ...(f.league.logo ? { logoUrl: f.league.logo } : {}), ...(f.league.flag ? { countryFlagUrl: f.league.flag } : {}) } })
       .returning({ id: competitions.id });
     const team = async (t: AfFixture['teams']['home']) => {
       const [row] = await db
@@ -173,18 +173,29 @@ export class SportsSyncService {
 
   private async writeMarkets(eventId: number, parsed: (ParsedMarket & { suspended?: string[] })[]) {
     const db = this.db;
-    for (const m of parsed) {
-      const [market] = await db
+    if (parsed.length) {
+      // One statement for the markets and one for their selections (a match can have 100+ markets).
+      const rows = await db
         .insert(markets)
-        .values({ eventId, key: m.key, name: m.name, isMain: m.isMain, open: true })
-        .onConflictDoUpdate({ target: [markets.eventId, markets.key], set: { name: m.name, isMain: m.isMain, open: true } })
-        .returning({ id: markets.id });
-      for (const s of m.selections) {
-        const open = !(m.suspended ?? []).includes(s.label);
+        .values(parsed.map((m) => ({ eventId, key: m.key, name: m.name, isMain: m.isMain, open: true })))
+        .onConflictDoUpdate({ target: [markets.eventId, markets.key], set: { name: sql`excluded.name`, isMain: sql`excluded.is_main`, open: true } })
+        .returning({ id: markets.id, key: markets.key });
+      const idByKey = new Map(rows.map((r) => [r.key, r.id]));
+      const sel = parsed.flatMap((m) =>
+        m.selections.map((s) => ({
+          marketId: idByKey.get(m.key)!,
+          label: s.label,
+          name: s.name,
+          odds: s.odds.toFixed(3),
+          sortOrder: s.sortOrder,
+          open: !(m.suspended ?? []).includes(s.label),
+        })),
+      );
+      for (let i = 0; i < sel.length; i += 1000) {
         await db
           .insert(selections)
-          .values({ marketId: market!.id, label: s.label, name: s.name, odds: s.odds.toFixed(3), sortOrder: s.sortOrder, open })
-          .onConflictDoUpdate({ target: [selections.marketId, selections.label], set: { odds: s.odds.toFixed(3), name: s.name, open } });
+          .values(sel.slice(i, i + 1000))
+          .onConflictDoUpdate({ target: [selections.marketId, selections.label], set: { odds: sql`excluded.odds`, name: sql`excluded.name`, open: sql`excluded.open` } });
       }
     }
     // Markets the bookmaker no longer offers are closed (never left with stale prices).
@@ -267,6 +278,37 @@ export class SportsSyncService {
   }
 
   /** Fixtures for today and the next API_FOOTBALL_DAYS_AHEAD days (1 request per day). */
+  /**
+   * Every country and its leagues and cups (seasons running now), once a day — a single request.
+   * Staff can then pick top leagues; matches are imported for them as soon as fixtures appear.
+   */
+  syncLeagues() {
+    return this.run('leagues', async () => {
+      const list = await this.call('fixtures', (c) => c.leagues());
+      if (!list) return { budgetPaused: true };
+      const sportId = await this.footballId();
+      let leagues = 0;
+      for (const l of list) {
+        if (!this.wantedLeague(l.league.id)) continue;
+        const country = l.country.name && l.country.name !== 'World' ? l.country.name.slice(0, 80) : null;
+        const values = {
+          name: l.league.name.slice(0, 120),
+          countryName: country,
+          countryCode: l.country.code?.slice(0, 8) ?? null,
+          countryFlagUrl: l.country.flag?.slice(0, 300) ?? null,
+          logoUrl: l.league.logo?.slice(0, 300) ?? null,
+          leagueType: l.league.type?.slice(0, 20) ?? null,
+        };
+        await this.db
+          .insert(competitions)
+          .values({ sportId, provider: PROVIDER, externalId: String(l.league.id), ...values })
+          .onConflictDoUpdate({ target: [competitions.provider, competitions.externalId], set: values });
+        leagues++;
+      }
+      return { leagues, countries: new Set(list.map((l) => l.country.name)).size };
+    });
+  }
+
   syncFixtures() {
     return this.run('fixtures', async () => {
       let fixtures = 0;
@@ -374,6 +416,12 @@ export class SportsSyncService {
         .orderBy(desc(syncRuns.id))
         .limit(1),
     ]);
+    const [leaguesRun] = await this.db
+      .select({ finishedAt: syncRuns.finishedAt, ok: syncRuns.ok, summary: syncRuns.summary, error: syncRuns.error })
+      .from(syncRuns)
+      .where(eq(syncRuns.job, 'leagues'))
+      .orderBy(desc(syncRuns.id))
+      .limit(1);
     const snap = this.budget.snapshot();
     const byJob = new Map(usage.map((u) => [u.job, u]));
     const usedToday = usage.reduce((a, u) => a + Number(u.requests), 0);
@@ -387,6 +435,7 @@ export class SportsSyncService {
       jobs: snap.jobs.map((j) => ({ job: j.job, share: j.share, usedToday: Number(byJob.get(j.job)?.requests ?? 0), lastOkAt: byJob.get(j.job)?.lastOkAt ?? null })),
       runs: rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
       cleanup: cleanup ? { finishedAt: cleanup.finishedAt?.toISOString() ?? null, ok: cleanup.ok, summary: cleanup.summary, error: cleanup.error } : null,
+      leagues: leaguesRun ? { finishedAt: leaguesRun.finishedAt?.toISOString() ?? null, ok: leaguesRun.ok, summary: leaguesRun.summary, error: leaguesRun.error } : null,
     };
   }
 }

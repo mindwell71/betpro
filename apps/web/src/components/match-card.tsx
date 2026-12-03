@@ -1,11 +1,16 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { pickName, type Market, type MatchSummary } from '@betpro/shared';
+import { pickName, withTeams, type Market, type MatchSummary } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { KickoffTime } from './kickoff-time';
 import { OddsButton } from './odds-button';
 import { TeamBadge } from './team-badge';
 import { CombinedButton } from './combined-builder';
+
+/** Markets whose button label ("1", "Over", "Yes"…) is already clear. */
+const SHORT_LABEL = /^(1x2|double_chance|btts|over_under_\d+_5|1h_1x2|2h_1x2|1h_double_chance|dnb|win_both_halves)$/;
+/** "Home −1.5" → "1 −1.5", "Draw / Away" → "X / 2". */
+const shortName = (name: string) => name.replace(/\bHome\b/g, '1').replace(/\bAway\b/g, '2').replace(/\bDraw\b/g, 'X');
 
 /** Bet-slip entries for a market, with each price's padlock state. */
 export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away'>, market: Market) {
@@ -15,9 +20,10 @@ export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away'>, market
       selectionId: s.id,
       eventId: match.id,
       eventName,
-      marketName: market.name,
+      marketName: withTeams(market.name, match.home.name, match.away.name),
       label: s.label,
-      selectionName: s.label === '1' ? match.home.name : s.label === '2' ? match.away.name : pickName(market.key, s.label, s.name, match.home.name, match.away.name),
+      ...(SHORT_LABEL.test(market.key) ? {} : { display: shortName(s.name) }),
+      selectionName: pickName(market.key, s.label, s.name, match.home.name, match.away.name),
       odds: s.odds,
     },
     locked: Boolean(s.locked),

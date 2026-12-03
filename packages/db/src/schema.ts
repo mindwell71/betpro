@@ -58,10 +58,18 @@ export const competitions = pgTable(
     provider: varchar('provider', { length: 40 }),
     externalId: varchar('external_id', { length: 80 }),
     active: boolean('active').notNull().default(true),
+    /** From the provider's league list: logo, country flag, "League" or "Cup". */
+    logoUrl: varchar('logo_url', { length: 300 }),
+    countryFlagUrl: varchar('country_flag_url', { length: 300 }),
+    leagueType: varchar('league_type', { length: 20 }),
+    /** Chosen by staff: its matches appear in "Top matches" on the home page (lower order first). */
+    top: boolean('top').notNull().default(false),
+    topOrder: integer('top_order').notNull().default(0),
     ...timestamps,
   },
   (t) => [
     index('competitions_sport_idx').on(t.sportId),
+    index('competitions_top_idx').on(t.top),
     uniqueIndex('competitions_provider_ext_uq').on(t.provider, t.externalId),
   ],
 );

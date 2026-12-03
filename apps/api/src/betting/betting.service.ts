@@ -20,7 +20,7 @@ import {
   tickets,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleSelection, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayoutAfterCommission, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -338,8 +338,8 @@ export class BettingService {
         oddsMilli,
         eventStartsAt: r.startsAt,
         eventName: `${r.homeName} vs ${r.awayName}`,
-        marketName: r.marketName,
-        selectionName: r.label === '1' ? r.homeName : r.label === '2' ? r.awayName : r.selectionName,
+        marketName: withTeams(r.marketName, r.homeName, r.awayName),
+        selectionName: pickName(r.marketKey, r.label, r.selectionName, r.homeName, r.awayName),
         comboGroup: combo?.group ?? null,
         comboOddsMilli: combo?.oddsMilli ?? null,
       });
@@ -396,6 +396,8 @@ export class BettingService {
         betKickoff: ticketSelections.eventStartsAt,
         home: events.regulationHomeScore,
         away: events.regulationAwayScore,
+        htHome: events.halftimeHomeScore,
+        htAway: events.halftimeAwayScore,
         marketKey: markets.key,
         label: selections.label,
       })
@@ -433,7 +435,16 @@ export class BettingService {
         result = 'void';
         voidReason = 'No official result received';
       } else if (p.home === null || p.away === null) continue; // finished but no final score yet: wait
-      else result = settleSelection(p.marketKey, p.label, p.home, p.away);
+      else {
+        const ht = p.htHome !== null && p.htAway !== null ? { home: p.htHome, away: p.htAway } : null;
+        const r = settleMarket(p.marketKey, p.label, { home: p.home, away: p.away }, ht);
+        if (r === 'needs_ht') {
+          // Half-time markets wait for the half-time score; if it never comes, the stake is returned.
+          if (p.betKickoff >= noResultCutoff) continue;
+          result = 'void';
+          voidReason = 'No official half-time result received';
+        } else result = r;
+      }
       const updated = await this.db
         .update(ticketSelections)
         .set({ result, voidReason, settledAt: new Date() })

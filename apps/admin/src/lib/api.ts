@@ -74,7 +74,10 @@ export interface Stats {
   newPlayers24h: number;
 }
 export interface AdminSport { id: number; slug: string; name: string; icon: string; sortOrder: number; active: boolean; eventCount: number }
-export interface AdminCompetition { id: number; name: string; countryName: string | null; sportName: string; active: boolean; provider: string | null; eventCount: number }
+export interface AdminCompetition {
+  id: number; name: string; countryName: string | null; countryFlagUrl: string | null; logoUrl: string | null; leagueType: string | null;
+  sportName: string; active: boolean; top: boolean; topOrder: number; provider: string | null; eventCount: number;
+}
 export interface AdminEventRow {
   id: number; startsAt: string; status: string; featured: boolean; homeScore: number | null; awayScore: number | null;
   provider: string | null; sportName: string; competitionName: string; homeName: string; awayName: string;

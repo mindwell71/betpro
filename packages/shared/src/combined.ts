@@ -250,7 +250,16 @@ function tableDefs(): TableDef[] {
 export function pickName(marketKey: string, label: string, fallback: string, home: string, away: string): string {
   if (marketKey === '1x2') return label === '1' ? home : label === '2' ? away : 'Draw';
   if (marketKey === 'double_chance') return label === '1X' ? `${home} or draw` : label === '12' ? `${home} or ${away}` : label === 'X2' ? `Draw or ${away}` : fallback;
-  return fallback;
+  return withTeams(fallback, home, away);
+}
+
+/** "Home −1.5" → "Liverpool −1.5", "Home team total goals 2.5" → "Liverpool total goals 2.5". */
+export function withTeams(text: string, home: string, away: string): string {
+  return text
+    .replace(/\bHome team\b/g, home)
+    .replace(/\bAway team\b/g, away)
+    .replace(/\bHome\b/g, home)
+    .replace(/\bAway\b/g, away);
 }
 
 /**

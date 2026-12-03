@@ -49,6 +49,20 @@ export async function setCompetitionActive(competitionId: number, active: boolea
   revalidatePath('/competitions');
 }
 
+/** Top league on/off: its matches show in "Top matches" on the home page. */
+export async function setCompetitionTop(competitionId: number, top: boolean) {
+  await apiRequest(`/competitions/${id(competitionId)}`, { method: 'PATCH', body: { top: Boolean(top) } });
+  revalidatePath('/competitions');
+}
+
+/** Order of top leagues (1 = first). */
+export async function setCompetitionTopOrder(competitionId: number, form: FormData) {
+  const n = Math.round(Number(form.get('topOrder')));
+  if (!Number.isFinite(n) || n < 0 || n > 999) throw new Error('Order must be 0–999');
+  await apiRequest(`/competitions/${id(competitionId)}`, { method: 'PATCH', body: { topOrder: n } });
+  revalidatePath('/competitions');
+}
+
 export async function setPlayerStatus(playerId: number, status: 'active' | 'suspended') {
   if (status !== 'active' && status !== 'suspended') throw new Error('Invalid status');
   await apiRequest(`/players/${id(playerId)}`, { method: 'PATCH', body: { status } });
@@ -142,7 +156,7 @@ export async function recordMoneyAction(playerId: number, _prev: SimpleState, fo
   }
 }
 
-const SYNC_JOBS = ['fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results', 'cleanup'] as const;
+const SYNC_JOBS = ['leagues', 'fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'results', 'cleanup'] as const;
 
 export async function runSyncAction(job: (typeof SYNC_JOBS)[number]): Promise<void> {
   if (!SYNC_JOBS.includes(job)) return;

@@ -33,7 +33,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const [sports, featured, promos, player] = await Promise.all([
     getSports(),
-    getMatches({ featured: true, limit: 10 }),
+    getMatches({ featured: true, limit: 20 }),
     // Active promotions become live banners automatically.
     apiCall<{ data: BannerPromotion[] }>('/promotions'),
     getPlayer(),

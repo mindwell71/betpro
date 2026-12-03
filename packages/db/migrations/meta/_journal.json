@@ -169,6 +169,13 @@
       "when": 1796199487076,
       "tag": "0023_bonus_wagering",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796268536301,
+      "tag": "0024_league_catalog",
+      "breakpoints": true
     }
   ]
 }
