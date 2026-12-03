@@ -63,7 +63,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       oneLossMinOddsMilli: 25_000,
       oneLossDivisorMilli: 25_000,
       oneLossMinStakeCents: 100,
-      oneLossMaxRefundCents: 0,
+      oneLossMaxRefundCents: 300,
       depositEcocash: true,
       depositOnemoney: true,
       depositInnbucks: true,

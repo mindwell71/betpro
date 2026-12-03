@@ -210,11 +210,11 @@ describe('ready-made COMBINED tables', () => {
   it('the match page gets the groups, and a cell is placed and settled as ONE COMBINED selection', async () => {
     const m = await tableMatch();
     const d = await detail(m.eventId);
-    expect(d.combinedTables.map((t: { title: string }) => t.title)).toEqual(['1X2 & Under/Over', 'Double chance & Under/Over', '1X2 & GG/NG', 'Double chance & GG/NG', 'GG & U/O 2.5']);
+    expect(d.combinedTables.map((t: { title: string }) => t.title)).toEqual(['Result + Goals', 'Double chance + Goals', 'Result + Both teams score', 'Double chance + Both teams score', 'Both teams score + Goals 2.5']);
     const dcOu = d.combinedTables[1];
     expect(dcOu.rows.map((r: { line: string }) => r.line)).toEqual(['2.5', '2.5', '3.5', '3.5']);
     const cell = dcOu.rows[2].cells[0]; // 1X & Under 3.5
-    expect(cell).toMatchObject({ label: '1X & U' });
+    expect(cell).toMatchObject({ label: '1X + Under' });
     expect(cell.legs.map((l: { selectionName: string }) => l.selectionName)).toEqual(['Bayern Home or draw', 'Under 3.5']);
     // The same price the bet slip would get.
     expect((await quote(cell.legs.map((l: { selectionId: number }) => l.selectionId))).odds).toBe(cell.odds);

@@ -10,11 +10,11 @@ type Tables = NonNullable<MatchDetail['combinedTables']>;
 type Cell = NonNullable<Tables[number]['rows'][number]['cells'][number]>;
 
 const HELP: Record<string, string> = {
-  '1x2_ou': '1 = home win, X = draw, 2 = away win, together with the total goals: U = under the line, O = over it. Both must win.',
-  dc_ou: 'Double chance (1X = home or draw, X2 = draw or away, 12 = home or away) together with the total goals: U = under the line, O = over it.',
-  '1x2_btts': 'The match result together with GG = both teams score, or NG = not both teams score.',
-  dc_btts: 'Double chance together with Y = both teams score, or N = not both teams score.',
-  btts_ou: 'GG = both teams score, NG = not both, together with U = under 2.5 goals or O = over 2.5 goals.',
+  '1x2_ou': 'Pick the result (1 = home win, X = draw, 2 = away win) and the goals: Under = fewer goals than the line, Over = more. Both must happen.',
+  dc_ou: 'Pick two of the three results (1X = home or draw, X2 = draw or away, 12 = home or away) and the goals: Under or Over the line.',
+  '1x2_btts': 'Pick the result and whether both teams score: Yes = both score, No = at least one team does not score.',
+  dc_btts: 'Pick two of the three results and whether both teams score: Yes or No.',
+  btts_ou: 'Pick whether both teams score (Yes or No) and the goals: Under or Over 2.5.',
 };
 
 /** The green "CO" (COMBINED) badge. */
@@ -27,7 +27,7 @@ function CoBadge() {
 }
 
 /**
- * Ready-made COMBINED bets for one match, grouped like "1X2 & Under/Over": each cell is ONE
+ * Ready-made COMBINED bets for one match, grouped like "Result + Goals": each cell is ONE
  * selection made of two picks from this match, with one price worked out by the server.
  */
 export function CombinedTables({ matchId, eventName, tables, onPicked }: { matchId: number; eventName: string; tables: Tables; onPicked?: () => void }) {
@@ -90,10 +90,10 @@ export function CombinedTables({ matchId, eventName, tables, onPicked }: { match
                               onClick={() => pick(c)}
                               aria-pressed={on}
                               aria-label={`${c.label} at ${formatOdds(c.odds)}: ${c.legs.map((l) => l.selectionName).join(' and ')}`}
-                              className={`flex h-12 w-full min-w-0 items-center justify-between gap-1 px-2 text-[15px] sm:px-3 ${on ? 'bg-brand-600 text-white' : 'text-navy-900 hover:bg-brand-50'}`}
+                              className={`flex h-12 w-full min-w-0 items-center justify-between gap-1 px-2 text-[13px] sm:px-3 sm:text-[15px] ${on ? 'bg-brand-600 text-white' : 'text-navy-900 hover:bg-brand-50'}`}
                             >
                               <span className="truncate">{c.label}</span>
-                              <span className="shrink-0 tabular-nums">{formatOdds(c.odds)}</span>
+                              <span className={`shrink-0 font-extrabold tabular-nums ${on ? 'text-white' : 'text-go-600'}`}>{formatOdds(c.odds)}</span>
                             </button>
                           </div>
                         );

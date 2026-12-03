@@ -73,8 +73,9 @@ async function main() {
     // Cashback, Big Friday, free-bet expiry, and agent competition levels.
     { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },
     { name: 'competitions', seconds: 600, firstAfter: 120, run: () => comps.evaluateAll() },
-    // Every country and its leagues, once a day (1 request).
-    { name: 'leagues', seconds: 86_400, firstAfter: 5, run: () => sync.syncLeagues() },
+    // Every country and its leagues, once a day (1 request). Checked hourly so a missing key or a
+    // failed try doesn't leave the list empty for a whole day.
+    { name: 'leagues', seconds: 3_600, firstAfter: 5, run: () => sync.syncLeaguesIfDue() },
     { name: 'fixtures', seconds: config.SYNC_FIXTURES_MINUTES * 60, firstAfter: 0, run: () => sync.syncFixtures() },
     { name: 'odds_near', seconds: config.SYNC_ODDS_NEAR_MINUTES * 60, firstAfter: 20, run: () => sync.syncOddsNear() },
     { name: 'odds_far', seconds: config.SYNC_ODDS_FAR_MINUTES * 60, firstAfter: 60, run: () => sync.syncOddsFar() },

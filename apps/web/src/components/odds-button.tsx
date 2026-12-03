@@ -39,7 +39,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
       }`}
     >
       <span className={`min-w-0 truncate pr-1 font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.display ?? selection.label}</span>
-      <span className={`font-bold tabular-nums ${sz.odds}`}>{formatOdds(selection.odds)}</span>
+      <span className={`font-extrabold tabular-nums ${sz.odds} ${active ? 'text-white' : 'text-go-600'}`}>{formatOdds(selection.odds)}</span>
     </button>
   );
 }

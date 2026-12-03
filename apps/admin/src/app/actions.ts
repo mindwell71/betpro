@@ -355,11 +355,6 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     cashoutPercent: Math.round(num('cashoutPercent') * 100) / 100,
     combinedEnabled: form.get('combinedEnabled') === 'on',
     combinedMarginPercent: Math.round(num('combinedMarginPercent') * 100) / 100,
-    oneLossRefundEnabled: form.get('oneLossRefundEnabled') === 'on',
-    oneLossMinOdds: Math.round(num('oneLossMinOdds') * 100) / 100,
-    oneLossDivisor: Math.round(num('oneLossDivisor') * 1000) / 1000,
-    oneLossMinStakeUsd: Math.round(num('oneLossMinStakeUsd') * 100) / 100,
-    oneLossMaxRefundUsd: Math.round(num('oneLossMaxRefundUsd') * 100) / 100,
     depositEcocash: form.get('depositEcocash') === 'on',
     depositOnemoney: form.get('depositOnemoney') === 'on',
     depositInnbucks: form.get('depositInnbucks') === 'on',
@@ -390,6 +385,37 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
   }
   revalidatePath('/settings');
   return { ok: 'Settings saved. The website uses them within 15 seconds.' };
+}
+
+/** The one losing match refund settings (Loss refunds page). */
+export async function saveRefundSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const num = (k: string) => Number(form.get(k));
+  const body = {
+    oneLossRefundEnabled: form.get('oneLossRefundEnabled') === 'on',
+    oneLossMinOdds: Math.round(num('oneLossMinOdds') * 100) / 100,
+    oneLossDivisor: Math.round(num('oneLossDivisor') * 1000) / 1000,
+    oneLossMinStakeUsd: Math.round(num('oneLossMinStakeUsd') * 100) / 100,
+    oneLossMaxRefundUsd: Math.round(num('oneLossMaxRefundUsd') * 100) / 100,
+  };
+  try {
+    await apiRequest('/settings/betting', { method: 'PATCH', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the refund settings') };
+  }
+  revalidatePath('/refunds');
+  return { ok: 'Refund settings saved. They apply within 15 seconds.' };
+}
+
+export async function resetRefundSettingsAction(): Promise<void> {
+  try {
+    await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: ['oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents'] } });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/refunds');
+  // A new address redraws the form with the default values.
+  redirect(`/refunds?reset=${Date.now()}`);
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {

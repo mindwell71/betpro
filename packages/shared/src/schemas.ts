@@ -79,7 +79,7 @@ const comboCellSchema = z.object({
   odds: z.number(),
   legs: z.array(z.object({ selectionId: z.number().int(), marketKey: z.string(), marketName: z.string(), label: z.string(), selectionName: z.string(), odds: z.number() })),
 });
-/** Ready-made COMBINED tables (before kick-off), e.g. "1X2 & Under/Over". */
+/** Ready-made COMBINED tables (before kick-off), e.g. "Result + Goals". */
 export const comboTableSchema = z.object({
   key: z.string(),
   title: z.string(),

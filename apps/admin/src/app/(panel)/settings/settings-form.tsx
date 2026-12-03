@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
 import type { BettingSettings } from '@/lib/api';
 import { saveBettingSettingsAction, type SimpleState } from '../../actions';
@@ -33,9 +34,6 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         <label className="flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" name="combinedEnabled" defaultChecked={s.combinedEnabled} disabled={disabled} className="size-4" /> COMBINED bets
         </label>
-        <label className="flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" name="oneLossRefundEnabled" defaultChecked={s.oneLossRefundEnabled} disabled={disabled} className="size-4" /> One losing match refund
-        </label>
       </fieldset>
       {num('minStakeUsd', 'Minimum stake ($)', usd(s.minStakeCents), usd(d.minStakeCents), { min: 0.01, step: 0.01 })}
       {num('maxStakeUsd', 'Maximum stake ($)', usd(s.maxStakeCents), usd(d.maxStakeCents), { min: 0.01, step: 0.01 })}
@@ -48,16 +46,9 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
       {num('liveCutoffMinute', 'Close live betting and cash out at minute', s.liveCutoffMinute, d.liveCutoffMinute, { min: 1, max: 130, step: 1 })}
       {num('combinedMarginPercent', 'COMBINED margin (%)', s.combinedMarginBp / 100, d.combinedMarginBp / 100, { min: 0, max: 50, step: 0.01 }, 'On the fair combined price')}
       {num('cashoutPercent', 'Cash-out deduction (% taken off the value)', s.cashoutMarginBp / 100, d.cashoutMarginBp / 100, { min: 0, max: 50, step: 0.01 }, 'On top of the margin in the odds')}
-      <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
-        <legend className="px-1 text-sm font-semibold">One losing match refund</legend>
-        <p className="col-span-full text-xs text-muted">
-          Tickets with total odds above the minimum and exactly one losing match get back (total odds ÷ divisor) ÷ losing match odds, in dollars. Not multiplied by the stake.
-        </p>
-        {num('oneLossMinOdds', 'Total odds must be above', s.oneLossMinOddsMilli / 1000, d.oneLossMinOddsMilli / 1000, { min: 2, step: 0.01 })}
-        {num('oneLossDivisor', 'Divisor', s.oneLossDivisorMilli / 1000, d.oneLossDivisorMilli / 1000, { min: 1, step: 0.001 })}
-        {num('oneLossMinStakeUsd', 'Only for stakes of at least ($)', usd(s.oneLossMinStakeCents), usd(d.oneLossMinStakeCents), { min: 0, step: 0.01 }, '0 = any stake')}
-        {num('oneLossMaxRefundUsd', 'Largest refund ($)', usd(s.oneLossMaxRefundCents), usd(d.oneLossMaxRefundCents), { min: 0, step: 0.01 }, '0 = no limit')}
-      </fieldset>
+      <p className="col-span-full rounded-lg bg-brand-50 px-3 py-2 text-sm">
+        The one losing match refund has its own page: <Link href="/refunds" className="font-semibold text-brand-700 underline">Loss refunds</Link>.
+      </p>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Deposits (Paynow) and withdrawals (EcoCash)</legend>
         <div className="col-span-full flex flex-wrap gap-5">

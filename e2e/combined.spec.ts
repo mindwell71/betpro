@@ -28,7 +28,7 @@ test.beforeAll(async ({ request }, info) => {
   await request.post(`${API}/admin/players/${id}/wallet`, { headers: { authorization: `Bearer ${token}` }, data: { type: 'deposit', amountUsd: 20, note: 'cash', requestId: `combo-${Date.now()}` } });
 });
 
-test('COMBINED tables: one tap on "1&O" makes ONE selection with one price', async ({ page }) => {
+test('COMBINED tables: one tap on "1 + Over" makes ONE selection with one price', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Phone number').fill('0771239960');
   await page.getByLabel('Password', { exact: true }).fill('combopass12');
@@ -39,20 +39,20 @@ test('COMBINED tables: one tap on "1&O" makes ONE selection with one price', asy
   await page.getByRole('button', { name: 'COMBINED bets on Sample United vs Demo City' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'COMBINED on Sample United vs Demo City' });
   // The groups, like a classic bookmaker: goal lines × Under/Over, then the GG/NG grids.
-  for (const title of ['1X2 & Under/Over', 'Double chance & Under/Over', '1X2 & GG/NG', 'Double chance & GG/NG', 'GG & U/O 2.5'])
+  for (const title of ['Result + Goals', 'Double chance + Goals', 'Result + Both teams score', 'Double chance + Both teams score', 'Both teams score + Goals 2.5'])
     await expect(dialog.getByRole('region', { name: title })).toBeVisible();
-  const ou = dialog.getByRole('region', { name: '1X2 & Under/Over' });
+  const ou = dialog.getByRole('region', { name: 'Result + Goals' });
   await expect(ou.getByRole('rowheader')).toHaveText(['1.5', '1.5', '2.5', '2.5', '3.5', '3.5', '4.5', '4.5']);
-  await expect(dialog.getByRole('region', { name: 'Double chance & GG/NG' })).toContainText('1X & Y');
+  await expect(dialog.getByRole('region', { name: 'Double chance + Both teams score' })).toContainText('1X + Yes');
 
   // The (i) explains the short labels; the arrow folds a group away.
-  await ou.getByRole('button', { name: 'What is 1X2 & Under/Over?' }).click();
-  await expect(ou).toContainText('U = under the line, O = over it');
-  await ou.getByRole('button', { name: 'Hide 1X2 & Under/Over' }).click();
+  await ou.getByRole('button', { name: 'What is Result + Goals?' }).click();
+  await expect(ou).toContainText('Under = fewer goals than the line, Over = more');
+  await ou.getByRole('button', { name: 'Hide Result + Goals' }).click();
   await expect(ou.getByRole('rowheader')).toHaveCount(0);
-  await ou.getByRole('button', { name: 'Show 1X2 & Under/Over' }).click();
+  await ou.getByRole('button', { name: 'Show Result + Goals' }).click();
 
-  const cell = ou.getByRole('button', { name: /^1&O at \d+\.\d\d: Sample United and Over 2\.5$/ });
+  const cell = ou.getByRole('button', { name: /^1 \+ Over at \d+\.\d\d: Sample United and Over 2\.5$/ });
   const odds = Number(/at (\d+\.\d\d)/.exec((await cell.getAttribute('aria-label'))!)![1]);
   expect(odds).toBeGreaterThanOrEqual(2.3);
   expect(odds).toBeLessThan(2.3 * 1.9); // never better than two separate bets
@@ -82,8 +82,18 @@ test('the match page shows the COMBINED tables; a cell is picked, tapped again t
   await page.goto('/');
   await page.getByRole('link', { name: '+12 more markets' }).first().click();
   await expect(page.getByRole('heading', { name: 'Sample United' })).toBeVisible();
-  const dc = page.getByRole('region', { name: 'Double chance & Under/Over' });
-  const cell = dc.getByRole('button', { name: /^1X & U at \d+\.\d\d: Sample United or draw and Under 3\.5$/ });
+  // COMBINED tables come after the normal markets, not at the top.
+  const regions = await page.locator('section[aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.indexOf('Match result'));
+  expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.lastIndexOf('Total goals 2.5'));
+  if (process.env.SHOT_DIR) {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 412, height: 900 });
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/match-page.png`, fullPage: true });
+    await page.setViewportSize(size);
+  }
+  const dc = page.getByRole('region', { name: 'Double chance + Goals' });
+  const cell = dc.getByRole('button', { name: /^1X \+ Under at \d+\.\d\d: Sample United or draw and Under 3\.5$/ });
   await cell.click();
   await expect(cell).toHaveAttribute('aria-pressed', 'true');
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
@@ -92,7 +102,7 @@ test('the match page shows the COMBINED tables; a cell is picked, tapped again t
   await expect(cell).toHaveAttribute('aria-pressed', 'false');
   await expect(slip.getByRole('listitem', { name: /COMBINED/ })).toHaveCount(0);
 
-  await page.getByRole('region', { name: '1X2 & GG/NG' }).getByRole('button', { name: /^1 & GG at/ }).click();
+  await page.getByRole('region', { name: 'Result + Both teams score' }).getByRole('button', { name: /^1 \+ Yes at/ }).click();
   await expect(slip.getByRole('listitem', { name: /COMBINED/ })).toBeVisible();
   await page.getByRole('region', { name: 'Match result' }).getByRole('button', { name: 'Demo City at 2.90' }).click();
   await expect(slip.getByRole('listitem', { name: /COMBINED/ })).toHaveCount(0);

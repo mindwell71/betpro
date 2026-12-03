@@ -85,8 +85,12 @@ All intervals are environment variables (`SYNC_LIVE_ODDS_SECONDS`, `SYNC_LIVE_SC
 
 ## Countries, leagues and Top matches
 
-- Once a day (and with **Import now** on the Dashboard) every country and its current leagues and
-  cups are imported (`/leagues?current=true`, 1 request). Logos and flags come with them.
+- Once a day (and with **Import now** on the Dashboard) every country and **all** its leagues and
+  cups that API-Football covers are imported (`/leagues`, 1 request), including leagues between
+  seasons. Logos and flags come with them. The worker checks hourly, so if the key was added late or
+  an import failed, it is tried again within the hour.
+- Players see a league on the website when it has upcoming or live matches with odds. Matches are
+  imported for every league for the next `API_FOOTBALL_DAYS_AHEAD` days (default 7).
 - Fixtures are imported for today and the next 7 days (`API_FOOTBALL_DAYS_AHEAD`), with their odds.
   **A match is only shown on the website when it has odds**: before kick-off at least one open
   market, in play at least one market (it may show a padlock for a moment).

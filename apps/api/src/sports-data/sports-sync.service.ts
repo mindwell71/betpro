@@ -279,7 +279,23 @@ export class SportsSyncService {
 
   /** Fixtures for today and the next API_FOOTBALL_DAYS_AHEAD days (1 request per day). */
   /**
-   * Every country and its leagues and cups (seasons running now), once a day — a single request.
+   * The worker checks every hour and imports the leagues when the last good import is more than a
+   * day old (or never happened, e.g. the key was only just added, or the last try failed).
+   */
+  async syncLeaguesIfDue() {
+    if (!this.client) return { skipped: 'API_FOOTBALL_KEY is not set' };
+    const [last] = await this.db
+      .select({ at: syncRuns.finishedAt })
+      .from(syncRuns)
+      .where(and(eq(syncRuns.job, 'leagues'), eq(syncRuns.ok, true), gte(syncRuns.finishedAt, new Date(Date.now() - 23 * 3_600_000))))
+      .orderBy(desc(syncRuns.finishedAt))
+      .limit(1);
+    if (last) return { skipped: 'imported in the last day' };
+    return this.syncLeagues();
+  }
+
+  /**
+   * Every country and all its leagues and cups that API-Football covers — a single request.
    * Staff can then pick top leagues; matches are imported for them as soon as fixtures appear.
    */
   syncLeagues() {

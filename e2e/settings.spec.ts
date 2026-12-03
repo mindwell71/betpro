@@ -85,3 +85,32 @@ test('staff edit the rules text with placeholders, then reset it', async ({ page
   await page.getByRole('button', { name: 'Reset to standard text' }).click();
   await expect(page.getByRole('status')).toContainText('Rules reset');
 });
+
+test('staff open Loss refunds, see the formula with a $3 cap, and change the settings', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Loss refunds' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Loss refunds' })).toBeVisible();
+  await expect(page.getByText(/the player gets back \(total odds ÷ 25\) ÷ the losing match's odds, in dollars, up to \$3\.00/)).toBeVisible();
+  await expect(page.getByLabel('Largest refund ($)')).toHaveValue('3');
+  const ex = page.getByRole('table', { name: 'Refund examples' });
+  await expect(ex.getByRole('row', { name: /100\.00 ÷ 25 ÷ 2\.00/ })).toContainText('$2.00');
+  await expect(ex.getByRole('row', { name: /300\.00 ÷ 25 ÷ 2\.00/ })).toContainText('$3.00'); // $6.00 → largest refund
+  await expect(ex.getByRole('row', { name: /300\.00 ÷ 25 ÷ 2\.00/ })).toContainText('largest refund');
+  await expect(page.getByTestId('tile-Refunds, all time')).toHaveText('0');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/refunds-admin.png`, fullPage: true });
+
+  await page.getByLabel('Largest refund ($)').fill('5');
+  await page.getByRole('button', { name: 'Save refund settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Refund settings saved');
+  await page.reload();
+  await expect(page.getByLabel('Largest refund ($)')).toHaveValue('5');
+  await expect(page.getByRole('table', { name: 'Refund examples' }).getByRole('row', { name: /300\.00 ÷ 25 ÷ 2\.00/ })).toContainText('$5.00');
+
+  // The Betting settings page points here instead of repeating the fields.
+  await page.goto(`${ADMIN}/settings`);
+  await expect(page.getByLabel('Largest refund ($)')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Loss refunds' }).last().click();
+  await expect(page.getByRole('heading', { name: 'Loss refunds' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset to defaults' }).click();
+  await expect(page.getByLabel('Largest refund ($)')).toHaveValue('3');
+});

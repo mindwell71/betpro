@@ -162,7 +162,7 @@ export function TicketCard({ t }: { t: TicketView }) {
                       </li>
                     ))}
                   </ul>
-                  <span className="shrink-0 font-bold tabular-nums">{(first.comboOdds ?? 0).toFixed(2)}</span>
+                  <span className="shrink-0 tabular-nums font-extrabold text-go-600">{(first.comboOdds ?? 0).toFixed(2)}</span>
                 </div>
                 {score && <p className="mt-1">{score}</p>}
                 {first.voidReason && <p className="mt-1 text-sm font-semibold text-amber-700">{first.voidReason}</p>}
@@ -177,7 +177,7 @@ export function TicketCard({ t }: { t: TicketView }) {
               <p>{teams(first)}</p>
               <div className="flex items-baseline justify-between gap-3">
                 <p className="min-w-0 font-bold">{betLine(first)}</p>
-                <span className="shrink-0 font-bold tabular-nums">{first.odds.toFixed(2)}</span>
+                <span className="shrink-0 tabular-nums font-extrabold text-go-600">{first.odds.toFixed(2)}</span>
               </div>
               {score && <p>{score}</p>}
               {first.voidReason && <p className="mt-1 text-sm font-semibold text-amber-700">{first.voidReason}</p>}
@@ -189,7 +189,7 @@ export function TicketCard({ t }: { t: TicketView }) {
       <footer className="mx-3 border-t border-dashed border-gray-300 pt-3">
         <div className="grid grid-cols-3 gap-2 px-1">
           <div><p className="text-muted">Stake</p><p className="text-lg font-bold tabular-nums">{formatUsd(t.stakeCents)}</p></div>
-          <div className="text-center"><p className="text-muted">Total odds</p><p className="text-lg font-bold tabular-nums tracking-wider">{t.totalOdds.toFixed(2)}</p></div>
+          <div className="text-center"><p className="text-muted">Total odds</p><p className="text-lg tabular-nums tracking-wider font-extrabold text-go-600">{t.totalOdds.toFixed(2)}</p></div>
           <div className="text-right">
             <p className="text-muted">{t.status === 'open' ? 'Potential return' : t.status === 'cashed_out' ? 'Cashed out' : t.status === 'void' ? 'Refunded' : refund ? 'Refund' : 'Return'}</p>
             <p className={`text-lg font-bold tabular-nums ${t.status === 'won' || refund ? 'text-green-700' : ''}`}>{formatUsd(t.status === 'open' ? t.potentialPayoutCents : refund ? refund : (t.payoutCents ?? 0))}</p>

@@ -154,7 +154,8 @@ describe('sync into the database', () => {
     ];
     fetchMock.mockResolvedValueOnce(json(page(leagues)));
     expect(await sync.syncLeagues()).toEqual({ leagues: 3, countries: 2 });
-    expect(String(fetchMock.mock.calls[0]![0])).toContain('/leagues?current=true');
+    // All leagues, not only those with a season running today.
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/leagues$/);
     const rows = await handle.db.select().from(competitions);
     expect(rows.find((c) => c.externalId === '39')).toMatchObject({ name: 'Test Premier League', countryName: 'Testland', countryCode: 'TL', leagueType: 'League', top: false });
     expect(rows.find((c) => c.externalId === '1')!.countryName).toBeNull();
@@ -164,6 +165,21 @@ describe('sync into the database', () => {
     await sync.syncLeagues();
     expect((await handle.db.select().from(competitions)).every((c) => c.top && !c.active)).toBe(true);
     expect(await handle.db.select().from(competitions)).toHaveLength(3);
+  });
+
+  it('the hourly check imports leagues only when the last good import is over a day old', async () => {
+    const one = [{ league: { id: 39, name: 'Test Premier League', type: 'League', logo: null }, country: { name: 'Testland', code: 'TL', flag: null } }];
+    // A failed try is retried at the next check, not a day later.
+    fetchMock.mockResolvedValueOnce(new Response('oops', { status: 500 }));
+    await expect(sync.syncLeaguesIfDue()).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(json(page(one)));
+    expect(await sync.syncLeaguesIfDue()).toEqual({ leagues: 1, countries: 1 });
+    const calls = fetchMock.mock.calls.length;
+    expect(await sync.syncLeaguesIfDue()).toEqual({ skipped: 'imported in the last day' });
+    expect(fetchMock.mock.calls.length).toBe(calls); // no request spent
+    await handle.sql`update sync_runs set finished_at = now() - interval '25 hours' where job = 'leagues'`;
+    fetchMock.mockResolvedValueOnce(json(page(one)));
+    expect(await sync.syncLeaguesIfDue()).toEqual({ leagues: 1, countries: 1 });
   });
 
   it('respects the league filter', async () => {

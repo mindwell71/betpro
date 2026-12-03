@@ -153,6 +153,13 @@ export class AdminTicketsController {
     return this.betting.list({ status: q.status, userId: q.userId }, q.page, q.pageSize);
   }
 
+  /** One losing match refunds paid: totals and the most recent ones, for the admin Loss refunds page. */
+  @Get('one-loss-refunds')
+  oneLossRefunds(@Query() query: Record<string, unknown>) {
+    const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }), query);
+    return this.betting.oneLossRefundReport(q.limit);
+  }
+
   /** Settle every ticket whose matches have results now (the worker also does this on a schedule). */
   @Post('settle')
   @HttpCode(200)

@@ -172,6 +172,24 @@ describe('one losing match refund', () => {
     expect(await ticket(p.token, t.id)).toMatchObject({ status: 'lost', refundCents: null });
   });
 
+  it('the largest refund is $3.00 by default, and staff see every refund in the report', async () => {
+    expect(settingsSvc.betting.oneLossMaxRefundCents).toBe(300);
+    const [a, b, c] = await matches([10, 30, 2]);
+    const p = await player('+263771200006');
+    await deposit(p.id, 10);
+    const t = (await place(p.token, [{ selectionId: a!.home.id, odds: 10 }, { selectionId: b!.home.id, odds: 30 }, { selectionId: c!.home.id, odds: 2 }], 1)).json();
+    await finish(a!.eventId, 1, 0);
+    await finish(b!.eventId, 1, 0);
+    await finish(c!.eventId, 0, 1); // 600 ÷ 25 ÷ 2 = $12.00 → capped at $3.00
+    expect(await ticket(p.token, t.id)).toMatchObject({ status: 'lost', refundCents: 300 });
+
+    const r = await req('GET', '/api/admin/tickets/one-loss-refunds', { token: adminToken });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ allTime: { count: 1, totalCents: 300 }, last7Days: { count: 1, totalCents: 300 } });
+    expect(r.json().data[0]).toMatchObject({ id: t.id, userId: p.id, phone: '+263771200006', stakeCents: 100, totalOdds: 600, refundCents: 300 });
+    expect((await req('GET', '/api/admin/tickets/one-loss-refunds', { token: p.token })).statusCode).toBe(401);
+  });
+
   it('staff change the threshold, divisor, minimum stake and largest refund', async () => {
     const r = await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { oneLossMinOdds: 50, oneLossDivisor: 10, oneLossMinStakeUsd: 0, oneLossMaxRefundUsd: 3 } });
     expect(r.statusCode).toBe(200);

@@ -85,6 +85,29 @@ test('a bet larger than the balance is refused', async ({ page }) => {
   await expect(slip.getByRole('button', { name: /Place bet/ })).toBeDisabled();
 });
 
+test('odds are bold green; a page opened before a site update reloads instead of failing silently', async ({ page }) => {
+  await playerLogin(page);
+  await page.goto('/');
+  const btn = page.getByRole('button', { name: 'Demo City at 2.90' }).first();
+  const odds = btn.locator('span').last();
+  await expect(odds).toHaveCSS('color', 'rgb(21, 128, 61)');
+  expect(Number(await odds.evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(700);
+  await btn.click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByPlaceholder(/Min/).fill('1');
+  // Simulate the old page talking to new server code: the server action call fails.
+  await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] ? route.abort() : route.continue()));
+  const reloaded = page.waitForEvent('load');
+  await slip.getByRole('button', { name: 'Place bet $1.00' }).click();
+  await expect(slip).toContainText('BetProStar was just updated. Reloading the page');
+  await reloaded;
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  // The slip is still there after the reload, and nothing was charged.
+  await expect(page.locator('aside', { hasText: 'Bet slip' }).last()).toContainText('Demo City');
+  await expect(page.getByRole('link', { name: 'Balance $15.00' })).toBeVisible();
+  await page.locator('aside', { hasText: 'Bet slip' }).last().getByRole('button', { name: 'Clear all' }).click();
+});
+
 test('when the match ends, the ticket settles and winnings land in the wallet', async ({ page, request }) => {
   // The official result arrives (normally from API-Football via the worker).
   await withDb((h) =>

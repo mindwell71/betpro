@@ -66,7 +66,7 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
         </nav>
       )}
       {shown.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets match “{q}”.</p>}
-      {shown.map((market, i) => (
+      {shown.map((market) => (
         <div key={market.id} className="space-y-3">
           <section className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
             <h2 className="mb-2 text-sm font-bold">{market.name}</h2>
@@ -76,10 +76,10 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
               ))}
             </div>
           </section>
-          {/* Ready-made COMBINED bets right after the match result. */}
-          {i === 0 && market.key === '1x2' && !query && combined}
         </div>
       ))}
+      {/* Ready-made COMBINED bets come after all the normal markets. */}
+      {!query && group === 'all' && combined}
     </div>
   );
 }

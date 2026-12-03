@@ -18,6 +18,7 @@ import {
   teams,
   ticketSelections,
   tickets,
+  users,
   type DbHandle,
 } from '@betpro/db';
 import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
@@ -643,6 +644,30 @@ export class BettingService {
       '/my-bets?status=lost',
     );
     return paid.cents;
+  }
+
+  /** One losing match refunds paid, for staff: totals (all time, last 7 days) and the latest refunds. */
+  async oneLossRefundReport(limit: number) {
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+    const [[all], [week], rows] = await Promise.all([
+      this.db.select({ n: count(), sum: sql<number>`coalesce(sum(${tickets.refundCents}), 0)::bigint` }).from(tickets).where(sql`${tickets.refundCents} is not null`),
+      this.db
+        .select({ n: count(), sum: sql<number>`coalesce(sum(${tickets.refundCents}), 0)::bigint` })
+        .from(tickets)
+        .where(and(sql`${tickets.refundCents} is not null`, sql`${tickets.refundedAt} >= ${weekAgo.toISOString()}`)),
+      this.db
+        .select({ id: tickets.id, userId: tickets.userId, phone: users.phone, stakeCents: tickets.stakeCents, totalOddsMilli: tickets.totalOddsMilli, refundCents: tickets.refundCents, refundedAt: tickets.refundedAt })
+        .from(tickets)
+        .innerJoin(users, eq(users.id, tickets.userId))
+        .where(sql`${tickets.refundCents} is not null`)
+        .orderBy(desc(tickets.refundedAt), desc(tickets.id))
+        .limit(limit),
+    ]);
+    return {
+      allTime: { count: Number(all!.n), totalCents: Number(all!.sum) },
+      last7Days: { count: Number(week!.n), totalCents: Number(week!.sum) },
+      data: rows.map((r) => ({ ...r, totalOdds: r.totalOddsMilli / 1000, totalOddsMilli: undefined, refundedAt: r.refundedAt?.toISOString() ?? null })),
+    };
   }
 
   /** Staff cancel an open ticket (e.g. palpable error): stake refunded, agent commission reversed. */

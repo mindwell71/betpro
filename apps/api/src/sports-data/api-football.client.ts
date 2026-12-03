@@ -109,9 +109,12 @@ export class ApiFootballClient {
     return (await this.get<AfFixture>('fixtures', { ids: ids.slice(0, 20).join('-'), timezone: 'UTC' })).response;
   }
 
-  /** Every league and cup with a season running now, with its country — one request. */
+  /**
+   * Every league and cup API-Football covers, with its country — one request. Not only those with a
+   * season running today: leagues between seasons are included too, so none are missing.
+   */
   async leagues(): Promise<AfLeague[]> {
-    return (await this.get<AfLeague>('leagues', { current: 'true' })).response;
+    return (await this.get<AfLeague>('leagues', {})).response;
   }
 
   /** In-play odds for every live match, in one request. */

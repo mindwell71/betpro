@@ -214,32 +214,32 @@ type TableDef = { key: string; title: string; lineColumn: boolean; rows: { line:
 
 const SIDE = { U: 'Under', O: 'Over' } as const;
 function tableDefs(): TableDef[] {
-  const byLine = (picks: string[], resultKey: '1x2' | 'double_chance', sep: string) =>
+  const byLine = (picks: string[], resultKey: '1x2' | 'double_chance') =>
     GOAL_LINES.flatMap((l) =>
       (['U', 'O'] as const).map((side) => ({
         line: l.toFixed(1),
-        cells: picks.map((p) => ({ label: `${p}${sep}${side}`, legs: [[resultKey, p], [ouKey(l), SIDE[side]]] as [string, string][] })),
+        cells: picks.map((p) => ({ label: `${p} + ${SIDE[side]}`, legs: [[resultKey, p], [ouKey(l), SIDE[side]]] as [string, string][] })),
       })),
     );
-  const bothRows = (picks: string[], resultKey: '1x2' | 'double_chance', yes: string, no: string) =>
-    ([[yes, 'Yes'], [no, 'No']] as const).map(([word, label]) => ({
+  const bothRows = (picks: string[], resultKey: '1x2' | 'double_chance') =>
+    (['Yes', 'No'] as const).map((label) => ({
       line: null,
-      cells: picks.map((p) => ({ label: `${p} & ${word}`, legs: [[resultKey, p], ['btts', label]] as [string, string][] })),
+      cells: picks.map((p) => ({ label: `${p} + ${label}`, legs: [[resultKey, p], ['btts', label]] as [string, string][] })),
     }));
   return [
-    { key: '1x2_ou', title: '1X2 & Under/Over', lineColumn: true, rows: byLine(['1', 'X', '2'], '1x2', '&') },
-    { key: 'dc_ou', title: 'Double chance & Under/Over', lineColumn: true, rows: byLine(['1X', 'X2', '12'], 'double_chance', ' & ') },
-    { key: '1x2_btts', title: '1X2 & GG/NG', lineColumn: false, rows: bothRows(['1', 'X', '2'], '1x2', 'GG', 'NG') },
-    { key: 'dc_btts', title: 'Double chance & GG/NG', lineColumn: false, rows: bothRows(['1X', 'X2', '12'], 'double_chance', 'Y', 'N') },
+    { key: '1x2_ou', title: 'Result + Goals', lineColumn: true, rows: byLine(['1', 'X', '2'], '1x2') },
+    { key: 'dc_ou', title: 'Double chance + Goals', lineColumn: true, rows: byLine(['1X', 'X2', '12'], 'double_chance') },
+    { key: '1x2_btts', title: 'Result + Both teams score', lineColumn: false, rows: bothRows(['1', 'X', '2'], '1x2') },
+    { key: 'dc_btts', title: 'Double chance + Both teams score', lineColumn: false, rows: bothRows(['1X', 'X2', '12'], 'double_chance') },
     {
       key: 'btts_ou',
-      title: 'GG & U/O 2.5',
+      title: 'Both teams score + Goals 2.5',
       lineColumn: false,
       rows: (['U', 'O'] as const).map((side) => ({
         line: null,
         cells: [
-          { label: `GG&${side}`, legs: [['btts', 'Yes'], ['over_under_2_5', SIDE[side]]] as [string, string][] },
-          { label: `NG&${side}`, legs: [['btts', 'No'], ['over_under_2_5', SIDE[side]]] as [string, string][] },
+          { label: `Yes + ${SIDE[side]}`, legs: [['btts', 'Yes'], ['over_under_2_5', SIDE[side]]] as [string, string][] },
+          { label: `No + ${SIDE[side]}`, legs: [['btts', 'No'], ['over_under_2_5', SIDE[side]]] as [string, string][] },
         ],
       })),
     },

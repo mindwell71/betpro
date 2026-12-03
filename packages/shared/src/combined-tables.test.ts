@@ -42,15 +42,15 @@ describe('ready-made COMBINED tables', () => {
     const t0 = Date.now();
     const tables = buildCombinedTables(MARKETS, 500, { home: 'Liverpool', away: 'Arsenal' });
     expect(Date.now() - t0).toBeLessThan(1500); // one model fit for every cell
-    expect(tables.map((t) => t.title)).toEqual(['1X2 & Under/Over', 'Double chance & Under/Over', '1X2 & GG/NG', 'Double chance & GG/NG', 'GG & U/O 2.5']);
+    expect(tables.map((t) => t.title)).toEqual(['Result + Goals', 'Double chance + Goals', 'Result + Both teams score', 'Double chance + Both teams score', 'Both teams score + Goals 2.5']);
     const ou = tables[0]!;
     expect(ou.rows.map((r) => r.line)).toEqual(['1.5', '1.5', '2.5', '2.5', '3.5', '3.5', '4.5', '4.5']);
-    expect(ou.rows[0]!.cells.map((c) => c?.label)).toEqual(['1&U', 'X&U', '2&U']);
-    expect(ou.rows[1]!.cells.map((c) => c?.label)).toEqual(['1&O', 'X&O', '2&O']);
-    expect(tables[1]!.rows[0]!.cells.map((c) => c?.label)).toEqual(['1X & U', 'X2 & U', '12 & U']);
-    expect(tables[2]!.rows.map((r) => r.cells.map((c) => c?.label))).toEqual([['1 & GG', 'X & GG', '2 & GG'], ['1 & NG', 'X & NG', '2 & NG']]);
-    expect(tables[3]!.rows[1]!.cells[0]!.label).toBe('1X & N');
-    expect(tables[4]!.rows.map((r) => r.cells.map((c) => c?.label))).toEqual([['GG&U', 'NG&U'], ['GG&O', 'NG&O']]);
+    expect(ou.rows[0]!.cells.map((c) => c?.label)).toEqual(['1 + Under', 'X + Under', '2 + Under']);
+    expect(ou.rows[1]!.cells.map((c) => c?.label)).toEqual(['1 + Over', 'X + Over', '2 + Over']);
+    expect(tables[1]!.rows[0]!.cells.map((c) => c?.label)).toEqual(['1X + Under', 'X2 + Under', '12 + Under']);
+    expect(tables[2]!.rows.map((r) => r.cells.map((c) => c?.label))).toEqual([['1 + Yes', 'X + Yes', '2 + Yes'], ['1 + No', 'X + No', '2 + No']]);
+    expect(tables[3]!.rows[1]!.cells[0]!.label).toBe('1X + No');
+    expect(tables[4]!.rows.map((r) => r.cells.map((c) => c?.label))).toEqual([['Yes + Under', 'No + Under'], ['Yes + Over', 'No + Over']]);
   });
 
   it('every price is between the best single pick and the two picks as separate bets, and names read well', () => {
@@ -75,7 +75,7 @@ describe('ready-made COMBINED tables', () => {
     const dc = tables[1]!;
     // X2 & Under 2.5: a low-scoring game helps the underdog avoid defeat → well below 2.55 × 2.10 = 5.35.
     const x2Under = dc.rows[2]!.cells[1]!;
-    expect(x2Under.label).toBe('X2 & U');
+    expect(x2Under.label).toBe('X2 + Under');
     expect(x2Under.odds).toBeLessThan(4.5);
     expect(x2Under.odds).toBeGreaterThan(2.55);
     // Under and Over of the same line are different prices.
