@@ -71,44 +71,57 @@ test('the owner enters the Paynow details in the admin panel', async ({ page }) 
   await expect(box).toContainText('Return URL');
 });
 
-test('deposit sheet: pick a method and amount, then review with the mobile money number', async ({ page }) => {
+test('deposit sheet: method cards in a row, add-amount buttons, number and steps on one screen', async ({ page }) => {
   await playerLogin(page);
   await page.getByRole('link', { name: 'Deposit' }).first().click();
   await expect(page).toHaveURL(/\/deposit/);
   const methods = page.getByRole('radiogroup', { name: 'Payment method' });
-  await expect(methods.getByRole('radio')).toHaveText([/EcoCash.*Instant/, /OneMoney.*Instant/, /InnBucks.*Instant/, /Visa \/ Mastercard.*1–2 min/]);
+  await expect(methods.getByRole('radio')).toHaveCount(5);
+  for (const name of ['Cash deposit, Via agent', 'EcoCash, Instant', 'OneMoney, Instant', 'InnBucks, Instant', 'Visa / Mastercard, 1–2 min']) {
+    await expect(methods.getByRole('radio', { name })).toHaveCount(1);
+  }
   await expect(methods.getByText("O'mari: coming soon")).toBeAttached();
   await expect(methods.getByText('USDT (crypto): coming soon')).toBeAttached();
   await expect(methods.getByRole('radio', { name: /EcoCash/ })).toHaveAttribute('aria-checked', 'true');
   if (process.env.SHOT_DIR) {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: `${process.env.SHOT_DIR}/deposit-methods.png` });
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/deposit-methods.png`, fullPage: true });
     await page.setViewportSize({ width: 1366, height: 900 });
   }
-  await expect(page.getByLabel('Enter amount (USD)')).toHaveValue('50');
-  await page.getByRole('button', { name: '$25', exact: true }).click();
-  await expect(page.getByLabel('Enter amount (USD)')).toHaveValue('25');
-  await page.getByLabel('Enter amount (USD)').fill('0.5');
+
+  const amount = page.getByLabel('Deposit amount in USD');
+  await expect(amount).toHaveValue('5');
+  await page.getByRole('button', { name: 'Add $10' }).click();
+  await expect(amount).toHaveValue('15');
+  await amount.fill('0.5');
   await expect(page.getByText('Minimum $1.00')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Review deposit' })).toBeDisabled();
-  await page.getByRole('button', { name: '$25', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Deposit/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Clear amount' }).click();
+  await expect(amount).toHaveValue('');
+  await amount.fill('25');
+
+  // EcoCash pre-fills the player's own number and the steps name it.
+  await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
+  await expect(page.getByRole('list', { name: 'How it works' })).toContainText('+263771239980');
+  await expect(page.getByRole('button', { name: 'Deposit $25.00' })).toBeEnabled();
 
   await methods.getByRole('radio', { name: /OneMoney/ }).click();
-  await page.getByRole('button', { name: 'Review deposit' }).click();
-  await expect(page.getByText('Deposit with OneMoney')).toBeVisible();
   const number = page.getByLabel('OneMoney number');
   await expect(number).toHaveValue(''); // the player's own number is EcoCash, not OneMoney
   await number.fill('0771234567');
   await expect(page.getByText('Enter a valid OneMoney number')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Pay $25.00' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Deposit $25.00' })).toBeDisabled();
   await number.fill('071 234 5678');
-  await expect(page.getByRole('button', { name: 'Pay $25.00' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Deposit $25.00' })).toBeEnabled();
 
-  // EcoCash pre-fills the player's own number.
-  await page.getByRole('button', { name: 'Change' }).click();
-  await methods.getByRole('radio', { name: /EcoCash/ }).click();
-  await page.getByRole('button', { name: 'Review deposit' }).click();
-  await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
+  // Card: no number, Paynow's secure page.
+  await methods.getByRole('radio', { name: /Visa/ }).click();
+  await expect(page.getByRole('list', { name: 'How it works' })).toContainText("Paynow's secure page");
+
+  // Cash: how to pay an agent.
+  await methods.getByRole('radio', { name: /Cash deposit/ }).click();
+  await expect(page.getByRole('region', { name: 'Cash deposit' })).toContainText('+263771239980');
+  await expect(page.getByRole('link', { name: 'Message support' })).toBeVisible();
 });
 
 test('withdraw: full name, EcoCash number and amount; waits for approval; staff approve or reject', async ({ page, browser }) => {

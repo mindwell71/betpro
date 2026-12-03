@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, CheckCircle2, Clock, Loader2, ShieldCheck, Smartphone, X, XCircle, Zap } from 'lucide-react';
-import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, QUICK_AMOUNTS_USD, type PaymentMethod } from '@betpro/shared';
-import { BRAND, BrandBadge, BrandMark } from './pay-brand';
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2, ShieldCheck, Store, X, XCircle } from 'lucide-react';
+import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, type PaymentMethod } from '@betpro/shared';
+import { BrandBadge } from './pay-brand';
 import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, type DepositView, type WithdrawalView } from './actions';
 
 /** An unfinished wagering bonus (100% deposit bonus rules). */
@@ -21,12 +21,6 @@ export interface CashierOptions {
   maxWithdrawalCents: number;
 }
 
-const ALL: PaymentMethod[] = ['ecocash', 'onemoney', 'innbucks', 'card'];
-/** Shown so players know they are coming; they can't be chosen yet. */
-const SOON = [
-  { id: 'omari', name: "O'mari" },
-  { id: 'usdt', name: 'USDT (crypto)' },
-] as const;
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 /** 0771234567 → 077 123 4567 */
 const prettyLocal = (local: string) => local.replace(/^(\d{3})(\d{3})(\d+)$/, '$1 $2 $3');
@@ -105,22 +99,41 @@ export function CashierSheet({
 
 /* ---------------- deposit ---------------- */
 
-function DepositTab({ options, phone, step, setStep, returnedPayment }: { options: CashierOptions | null; phone: string; step: 1 | 2; setStep: (s: 1 | 2) => void; returnedPayment: number | null }) {
+type Choice = PaymentMethod | 'cash';
+/** Order of the method cards, left to right. */
+const CARDS: { id: Choice | 'omari' | 'usdt'; name: string; soon?: boolean }[] = [
+  { id: 'cash', name: 'Cash deposit' },
+  { id: 'ecocash', name: 'EcoCash' },
+  { id: 'onemoney', name: 'OneMoney' },
+  { id: 'innbucks', name: 'InnBucks' },
+  { id: 'card', name: 'Visa / Mastercard' },
+  { id: 'omari', name: "O'mari", soon: true },
+  { id: 'usdt', name: 'USDT (crypto)', soon: true },
+];
+const ADD_AMOUNTS = [1, 5, 10, 50] as const;
+
+function DepositTab({ options, phone, setStep, returnedPayment }: { options: CashierOptions | null; phone: string; step: 1 | 2; setStep: (s: 1 | 2) => void; returnedPayment: number | null }) {
   const available = options?.depositsAvailable ? options.methods : [];
-  const [method, setMethod] = useState<PaymentMethod | null>(available[0] ?? null);
-  const [amount, setAmount] = useState('50');
+  const [method, setMethod] = useState<Choice>(available.includes('ecocash') ? 'ecocash' : (available[0] ?? 'cash'));
+  const [amount, setAmount] = useState(() => String(Math.max(5, Math.ceil((options?.minDepositCents ?? 100) / 100))));
   const [number, setNumber] = useState('');
   const [payment, setPayment] = useState<DepositView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const rail = useRef<HTMLDivElement>(null);
 
   // Default the number to the player's own phone when it fits the network.
   useEffect(() => {
-    if (!method || !PAYMENT_METHOD_INFO[method].mobile) return;
+    if (method === 'cash' || !PAYMENT_METHOD_INFO[method].mobile) return;
     const own = mobileMoneyNumber(phone, method);
     setNumber(own ? prettyLocal(own.local) : '');
   }, [method, phone]);
+
+  // Keep the chosen card in view (e.g. EcoCash, the second card, on first load).
+  useEffect(() => {
+    rail.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, []);
 
   // Back from the Paynow card page (or reopened): follow that deposit.
   useEffect(() => {
@@ -144,22 +157,21 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
     }, 3000);
     return () => clearInterval(t);
   }, [payment, router]);
+  useEffect(() => setStep(payment ? 2 : 1), [payment, setStep]);
 
+  const min = options?.minDepositCents ?? 100;
+  const max = options?.maxDepositCents ?? 100_000;
   const cents = Math.round(Number(amount || 0) * 100);
-  const amountProblem = !options
-    ? null
-    : !amount || !Number.isFinite(cents) || cents <= 0
-      ? 'Enter an amount'
-      : cents < options.minDepositCents
-        ? `Minimum ${formatUsd(options.minDepositCents)}`
-        : cents > options.maxDepositCents
-          ? `Maximum ${formatUsd(options.maxDepositCents)}`
-          : null;
-  const mobile = method ? PAYMENT_METHOD_INFO[method].mobile : false;
-  const numberOk = !mobile || (method !== null && mobileMoneyNumber(number, method) !== null);
+  const amountProblem = !amount || !Number.isFinite(cents) || cents <= 0 ? 'Enter an amount' : cents < min ? `Minimum ${formatUsd(min)}` : cents > max ? `Maximum ${formatUsd(max)}` : null;
+  const online = method !== 'cash';
+  const info = online ? PAYMENT_METHOD_INFO[method] : null;
+  const mobile = info?.mobile ?? false;
+  const numberOk = !mobile || (online && mobileMoneyNumber(number, method) !== null);
+  const own = online && mobile ? mobileMoneyNumber(number, method) : null;
+  const whole = (c: number) => formatUsd(c).replace(/\.00$/, '');
 
   const pay = () => {
-    if (!method) return;
+    if (!online) return;
     setError(null);
     start(async () => {
       const r = await startDepositAction({ method, amountUsd: cents / 100, phone: mobile ? number : undefined });
@@ -174,38 +186,110 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
   const restart = () => {
     setPayment(null);
     setError(null);
-    setStep(1);
     router.replace('/deposit');
   };
-
-  if (!options?.depositsAvailable) {
-    return (
-      <div className="mt-8 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100">
-        <p className="text-lg font-bold">Online deposits are not available right now</p>
-        <p className="mt-1 text-sm text-muted">Please try again later, or contact support to deposit with an agent.</p>
-      </div>
-    );
-  }
+  const scroll = (dir: 1 | -1) => rail.current?.scrollBy({ left: dir * rail.current.clientWidth * 0.7, behavior: 'smooth' });
 
   if (payment) return <PaymentStatus payment={payment} onAgain={restart} />;
 
-  if (step === 2 && method) {
-    const info = PAYMENT_METHOD_INFO[method];
-    return (
-      <div className="mt-6 space-y-4">
-        <button type="button" onClick={() => setStep(1)} className="flex items-center gap-1 text-sm font-semibold text-brand-600">
-          <ArrowLeft className="size-4" aria-hidden /> Change
+  return (
+    <div className="mt-5">
+      {/* Payment methods: a row of cards, swipe or use the arrows. */}
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={() => scroll(-1)} aria-label="Previous payment methods" className="grid size-9 shrink-0 place-items-center rounded-full text-navy-900 hover:bg-white">
+          <ChevronLeft className="size-7" aria-hidden />
         </button>
-        <div className="rounded-3xl bg-white p-5 ring-1 ring-brand-100">
-          <div className="flex items-center gap-3">
-            <BrandBadge id={method} />
-            <div>
-              <p className="text-sm text-muted">Deposit with {info.name}</p>
-              <p className="text-3xl font-black tabular-nums text-navy-900">{formatUsd(cents)}</p>
-            </div>
+        <div ref={rail} role="radiogroup" aria-label="Payment method" className="no-scrollbar flex min-w-0 flex-1 snap-x gap-2.5 overflow-x-auto scroll-smooth px-1 py-2">
+          {CARDS.map((c) => {
+            const usable = c.id === 'cash' || (!c.soon && available.includes(c.id as PaymentMethod));
+            if (!usable && !c.soon) return null;
+            if (c.soon)
+              return (
+                <div key={c.id} aria-disabled="true" className="relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-white opacity-55 shadow-sm ring-1 ring-black/5">
+                  <MethodMark id={c.id} />
+                  <span className="mt-1.5 rounded-full bg-navy-900/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-navy-900/70">Coming soon</span>
+                  <span className="sr-only">{c.name}: coming soon</span>
+                </div>
+              );
+            const on = method === c.id;
+            const speed = c.id === 'cash' ? 'Via agent' : PAYMENT_METHOD_INFO[c.id as PaymentMethod].speed;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={`${c.name}, ${speed}`}
+                onClick={() => {
+                  setMethod(c.id as Choice);
+                  setError(null);
+                }}
+                className={`relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-white shadow-sm transition ${on ? 'ring-2 ring-navy-900' : 'ring-1 ring-black/5 hover:ring-navy-900/30'}`}
+              >
+                <MethodMark id={c.id} />
+                <span className="mt-1.5 text-[11px] font-semibold text-muted">{speed}</span>
+                {on && (
+                  <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-navy-900 text-white">
+                    <Check className="size-3" strokeWidth={3.5} aria-hidden />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" onClick={() => scroll(1)} aria-label="More payment methods" className="grid size-9 shrink-0 place-items-center rounded-full text-navy-900 hover:bg-white">
+          <ChevronRight className="size-7" aria-hidden />
+        </button>
+      </div>
+
+      {!options?.depositsAvailable && online === false && (
+        <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Online deposits are not available right now. You can still pay with cash.</p>
+      )}
+      {!online ? (
+        <CashDeposit phone={phone} />
+      ) : !options?.depositsAvailable ? (
+        <div className="mt-6 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100">
+          <p className="text-lg font-bold">Online deposits are not available right now</p>
+          <p className="mt-1 text-sm text-muted">Please try again later, or use Cash deposit with an agent.</p>
+        </div>
+      ) : (
+        <>
+          <label htmlFor="amount" className="mt-6 block text-xl font-bold text-navy-900">
+            Amount <span className="text-base font-medium text-navy-900/70">(lowest {whole(min)}, highest {whole(max)})</span>
+          </label>
+          <div className="mt-3 grid grid-cols-4 gap-2.5">
+            {ADD_AMOUNTS.map((a) => (
+              <button
+                key={a}
+                type="button"
+                aria-label={`Add $${a}`}
+                onClick={() => setAmount((v) => String(Math.round((Number(v || 0) + a) * 100) / 100))}
+                className="h-12 rounded-xl bg-white text-lg font-semibold text-navy-900/80 ring-1 ring-black/5 hover:bg-brand-50 active:scale-95"
+              >
+                +{a}
+              </button>
+            ))}
           </div>
-          {mobile ? (
-            <label className="mt-5 block text-sm font-semibold text-navy-900/80">
+          <div className="mt-3 flex items-center rounded-xl border border-black/15 bg-white px-4 focus-within:border-brand-600">
+            <span className="text-lg font-semibold text-navy-900/40" aria-hidden>USD</span>
+            <input
+              id="amount"
+              aria-label="Deposit amount in USD"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))}
+              inputMode="decimal"
+              className="h-14 min-w-0 flex-1 bg-transparent px-4 text-xl tabular-nums text-navy-900 outline-none"
+            />
+            {amount && (
+              <button type="button" onClick={() => setAmount('')} aria-label="Clear amount" className="text-navy-900/50 hover:text-navy-900">
+                <X className="size-6" aria-hidden />
+              </button>
+            )}
+          </div>
+          {amountProblem && amount !== '' && <p className="mt-1.5 text-sm font-semibold text-red-700">{amountProblem}</p>}
+
+          {mobile && info && (
+            <label className="mt-4 block text-sm font-semibold text-navy-900/80">
               {info.name} number
               <input
                 value={number}
@@ -213,109 +297,103 @@ function DepositTab({ options, phone, step, setStep, returnedPayment }: { option
                 inputMode="tel"
                 autoComplete="tel-national"
                 placeholder={method === 'onemoney' ? '071 234 5678' : '077 123 4567'}
-                className="mt-1.5 w-full rounded-2xl border-2 border-brand-100 bg-[#f3f5fe] px-4 py-3.5 text-xl tracking-wide outline-none focus:border-brand-600"
+                className="mt-1.5 h-12 w-full rounded-xl border border-black/15 bg-white px-4 text-lg tracking-wide outline-none focus:border-brand-600"
               />
               {!numberOk && number.length > 6 && <span className="mt-1 block text-xs font-normal text-red-700">Enter a valid {info.name} number</span>}
             </label>
-          ) : (
-            <p className="mt-4 text-sm text-muted">You will continue on Paynow&apos;s secure page to enter your card details, then come back here.</p>
           )}
-          {mobile && <p className="mt-3 flex items-start gap-2 text-sm text-muted"><Smartphone className="mt-0.5 size-4 shrink-0" aria-hidden /> After you tap Pay, approve the payment on your phone with your PIN.</p>}
-        </div>
-        {error && <p role="alert" className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
-        <button type="button" onClick={pay} disabled={pending || !numberOk} className="flex h-16 w-full items-center justify-center gap-2 rounded-full bg-brand-600 text-xl font-bold text-white disabled:opacity-50">
-          {pending && <Loader2 className="size-5 animate-spin" aria-hidden />} Pay {formatUsd(cents)}
-        </button>
-        <SecureNote />
-      </div>
-    );
-  }
 
-  return (
-    <div className="mt-6">
-      <p className="mb-2.5 text-sm font-bold uppercase tracking-wider text-navy-900/60">Choose how to pay</p>
-      <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {ALL.filter((m) => available.includes(m)).map((m) => {
-          const info = PAYMENT_METHOD_INFO[m];
-          const on = method === m;
-          return (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={`${info.name}, ${info.speed}`}
-              onClick={() => setMethod(m)}
-              className={`group relative h-[104px] overflow-hidden rounded-[22px] bg-gradient-to-br p-3.5 text-left shadow-[0_8px_24px_-10px_rgba(10,20,60,0.55)] transition duration-200 active:scale-[0.97] ${BRAND[m].bg} ${on ? `ring-4 ring-offset-2 ring-offset-[#f3f5fe] ${BRAND[m].ring} -translate-y-0.5` : 'hover:-translate-y-0.5'}`}
-            >
-              <span className={`pointer-events-none absolute -right-6 -top-8 size-24 rounded-full opacity-45 blur-2xl ${BRAND[m].glow}`} aria-hidden />
-              <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.14)_1px,transparent_0)] [background-size:12px_12px]" aria-hidden />
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" aria-hidden />
-              <span className="relative flex h-full flex-col justify-between">
-                <BrandMark id={m} />
-                <span className="flex items-center justify-between gap-1">
-                  <span className="sr-only">{info.name}</span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-sm">
-                    <Zap className="size-3 fill-current" aria-hidden /> {info.speed}
-                  </span>
-                  <span className={`grid size-6 place-items-center rounded-full border-2 transition ${on ? 'border-white bg-white text-navy-900' : 'border-white/60 bg-white/10'}`}>
-                    {on && <Check className="size-3.5" strokeWidth={3.5} aria-hidden />}
-                  </span>
-                </span>
-              </span>
-            </button>
-          );
-        })}
-        {SOON.map((s) => (
-          <div key={s.id} aria-disabled="true" className={`relative h-[104px] overflow-hidden rounded-[22px] bg-gradient-to-br p-3.5 opacity-60 grayscale-[35%] ${BRAND[s.id].bg}`}>
-            <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.12)_1px,transparent_0)] [background-size:12px_12px]" aria-hidden />
-            <span className="relative flex h-full flex-col justify-between">
-              <BrandMark id={s.id} />
-              <span className="self-start rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-black uppercase tracking-wide text-navy-900">Coming soon</span>
-            </span>
-            <span className="sr-only">{s.name}: coming soon</span>
-          </div>
-        ))}
-      </div>
-
-      <label htmlFor="amount" className="mt-7 block text-lg font-semibold text-navy-900/80">Enter amount (USD)</label>
-      <div className="mt-2 flex items-center justify-center gap-6 rounded-3xl border-[3px] border-brand-600 bg-brand-50/60 px-5 py-6">
-        <span className="text-5xl font-black text-navy-900/60" aria-hidden>$</span>
-        <input
-          id="amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))}
-          inputMode="decimal"
-          className="w-40 bg-transparent text-center text-6xl font-black tabular-nums text-navy-900 outline-none"
-        />
-      </div>
-      {amountProblem && amount !== '' && <p className="mt-1.5 text-sm font-semibold text-red-700">{amountProblem}</p>}
-      <div className="mt-3 grid grid-cols-3 gap-3">
-        {QUICK_AMOUNTS_USD.filter((q) => q * 100 <= options.maxDepositCents).map((q) => (
+          {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
           <button
-            key={q}
             type="button"
-            onClick={() => setAmount(String(q))}
-            aria-pressed={cents === q * 100}
-            className={`h-14 rounded-2xl text-xl font-bold ${cents === q * 100 ? 'bg-brand-600 text-white' : 'bg-brand-50 text-navy-900/80 ring-1 ring-brand-100'}`}
+            onClick={pay}
+            disabled={pending || amountProblem !== null || !numberOk}
+            className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-go-600 text-xl font-bold uppercase tracking-[0.15em] text-white shadow-sm hover:bg-go-700 disabled:opacity-50"
           >
-            ${q}
+            {pending && <Loader2 className="size-5 animate-spin" aria-hidden />}
+            Deposit{amountProblem === null ? ` ${formatUsd(cents)}` : ''}
           </button>
-        ))}
-      </div>
 
-      <div className="sticky bottom-[92px] mt-6 lg:bottom-4">
-        <button
-          type="button"
-          onClick={() => setStep(2)}
-          disabled={!method || amountProblem !== null}
-          className="h-16 w-full rounded-full bg-brand-600 text-xl font-bold text-white shadow-lg disabled:bg-brand-600/40 disabled:shadow-none"
-        >
-          Review deposit
-        </button>
-      </div>
-      <SecureNote />
+          <ol className="mt-5 list-decimal space-y-1.5 pl-6 text-[15px] text-navy-900/85" aria-label="How it works">
+            {mobile && info ? (
+              <>
+                <li>Make sure <b className="tabular-nums">{own ? own.e164 : `your ${info.name} number`}</b> is yours and has at least {amountProblem === null ? formatUsd(cents) : 'the amount'} in it.</li>
+                <li>Pick the amount, then tap <b>Deposit</b>.</li>
+                <li>{method === 'innbucks' ? 'Open InnBucks and pay with the code we show you.' : <>A prompt pops up on your phone: type your {info.name} <b>PIN</b> to approve.</>}</li>
+              </>
+            ) : (
+              <>
+                <li>Pick the amount, then tap <b>Deposit</b>.</li>
+                <li>Enter your card details on Paynow&apos;s secure page.</li>
+                <li>You come straight back here once the payment goes through.</li>
+              </>
+            )}
+          </ol>
+          <SecureNote />
+        </>
+      )}
     </div>
+  );
+}
+
+/** Brand-coloured wordmarks for the white method cards (our own lettering, no logo files). */
+function MethodMark({ id }: { id: Choice | 'omari' | 'usdt' }) {
+  switch (id) {
+    case 'cash':
+      return (
+        <span className="flex flex-col items-center leading-none">
+          <span className="text-[11px] font-black uppercase tracking-wide text-navy-900">Cash deposit</span>
+          <Store className="mt-1 size-7 text-red-500" aria-hidden />
+        </span>
+      );
+    case 'ecocash':
+      return <span className="text-[17px] font-black tracking-tight text-[#d9121f]">Eco<span className="text-[#1d3f8f]">Cash</span></span>;
+    case 'onemoney':
+      return <span className="text-[15px] font-black tracking-tight text-[#109a45]">one<span className="text-[#f5a300]">money</span></span>;
+    case 'innbucks':
+      return (
+        <span className="flex items-center gap-1">
+          <span className="grid grid-cols-2 gap-0.5" aria-hidden>
+            <span className="size-1.5 rounded-full bg-[#f7b500]" /><span className="size-1.5 rounded-full bg-[#7b3fe4]" />
+            <span className="size-1.5 rounded-full bg-[#1fae7a]" /><span className="size-1.5 rounded-full bg-[#e5322d]" />
+          </span>
+          <span className="text-[15px] font-black tracking-tight text-navy-900">InnBucks</span>
+        </span>
+      );
+    case 'card':
+      return (
+        <span className="flex items-center gap-1.5">
+          <span className="text-[19px] font-black italic tracking-tighter text-[#1a1f71]">VISA</span>
+          <span className="flex" aria-hidden>
+            <span className="size-4 rounded-full bg-[#eb001b]" />
+            <span className="-ml-1.5 size-4 rounded-full bg-[#f79e1b]/90" />
+          </span>
+        </span>
+      );
+    case 'omari':
+      return <span className="text-[19px] font-black tracking-tight text-[#f05a28]">O&apos;mari</span>;
+    case 'usdt':
+      return (
+        <span className="flex items-center gap-1">
+          <span className="grid size-5 place-items-center rounded-full bg-[#16a085] text-[11px] font-black text-white" aria-hidden>₮</span>
+          <span className="text-[17px] font-black text-[#16a085]">USDT</span>
+        </span>
+      );
+  }
+}
+
+/** Cash: no online payment, an agent or our team adds it to the balance. */
+function CashDeposit({ phone }: { phone: string }) {
+  return (
+    <section aria-label="Cash deposit" className="mt-6 rounded-3xl bg-white p-5 ring-1 ring-black/5">
+      <h2 className="flex items-center gap-2 text-lg font-bold text-navy-900"><Store className="size-5 text-red-500" aria-hidden /> Pay with cash</h2>
+      <ol className="mt-3 list-decimal space-y-1.5 pl-6 text-[15px] text-navy-900/85">
+        <li>Go to a BetProStar agent, or message our support team to arrange it.</li>
+        <li>Give your account number: <b className="tabular-nums">{phone}</b>.</li>
+        <li>Hand over the cash. It is added to your balance and you get a notification.</li>
+      </ol>
+      <Link href="/chat/support" className="mt-4 flex h-12 items-center justify-center rounded-xl bg-navy-900 font-bold text-white">Message support</Link>
+    </section>
   );
 }
 
