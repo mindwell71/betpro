@@ -13,7 +13,7 @@ const ICON: Record<Exclude<HomeTab, 'live'>, typeof Flame> = {
 export function HomeTabs({ active, basePath = '/', keep = '' }: { active: HomeTab; basePath?: string; keep?: string }) {
   return (
     <nav className="px-4 lg:px-0" aria-label="Match filters">
-      <div className="grid grid-cols-5 gap-1 rounded-2xl bg-surface p-1 ring-1 ring-line">
+      <div className="grid grid-cols-5 gap-1 rounded-2xl bg-surface p-1 ring-1 ring-line lg:gap-3 lg:bg-transparent lg:p-0 lg:ring-0">
         {HOME_TABS.map((t) => {
           const isActive = t.key === active;
           const Icon = t.key === 'live' ? null : ICON[t.key];
@@ -23,10 +23,10 @@ export function HomeTabs({ active, basePath = '/', keep = '' }: { active: HomeTa
               href={`${basePath}?tab=${t.key}${keep ? `&${keep}` : ''}`}
               scroll={false}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11px] font-bold leading-tight transition sm:flex-row sm:gap-1.5 sm:text-sm ${
+              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11px] font-bold leading-tight transition sm:flex-row sm:gap-1.5 sm:text-sm lg:h-14 lg:rounded-2xl lg:text-base ${
                 isActive
                   ? 'bg-gradient-to-b from-brand-500 to-brand-700 text-white shadow-md shadow-brand-600/30'
-                  : 'text-ink/75 hover:bg-white hover:text-ink'
+                  : 'text-ink/75 hover:bg-white hover:text-ink lg:bg-card lg:text-ink lg:ring-1 lg:ring-line lg:hover:bg-brand-50'
               }`}
             >
               {Icon ? (

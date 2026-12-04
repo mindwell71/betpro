@@ -86,6 +86,35 @@ test.describe('with fixtures', () => {
     await expect(list.getByLabel('Sport')).toHaveValue('basketball');
   });
 
+  test('desktop match table: sport and league headings, price columns, quick market buttons', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'desktop table');
+    await page.goto('/?tab=upcoming');
+    const list = page.getByRole('region', { name: 'Matches', exact: true });
+    const football = list.getByRole('region', { name: 'Football matches' });
+    await expect(football).toContainText('Sample League');
+    const row = football.locator('article', { hasText: 'Sample United' });
+    await expect(row).toContainText(/ID \d+/);
+    await expect(row.getByRole('button', { name: 'Sample United at 2.30' })).toBeVisible();
+    await expect(row.getByRole('link', { name: /more markets on Sample United/ })).toHaveText('+12');
+    // Switch the prices to Over/Under 2.5.
+    await list.getByRole('navigation', { name: 'Market shown' }).getByRole('link', { name: 'Over/Under 2.5' }).click();
+    await expect(page).toHaveURL(/market=over_under_2_5/);
+    await expect(row.getByRole('button', { name: /Over 2\.5 at 1\.90/ })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Sample United at 2.30' })).toHaveCount(0);
+    // The league folds away and opens again.
+    await football.getByText('Sample League', { exact: true }).first().click();
+    await expect(row).toBeHidden();
+    await football.getByText('Sample League', { exact: true }).first().click();
+    await expect(row).toBeVisible();
+    // Search from the top bar.
+    await page.getByRole('searchbox', { name: 'Search matches' }).first().fill('demo dunk');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/search\?q=demo/);
+    await expect(page.getByRole('heading', { name: /Matches for/ })).toBeVisible();
+    await expect(page.locator('main')).toContainText('Sample Shooters');
+    await expect(page.locator('main')).not.toContainText('Sample United');
+  });
+
   test('leagues and countries tabs group competitions', async ({ page }) => {
     await page.goto('/?tab=countries');
     await expect(page.getByRole('heading', { name: 'Sampleland' })).toBeVisible();
@@ -153,19 +182,32 @@ test.describe('with fixtures', () => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/');
     const sports = (await page.getByRole('navigation', { name: 'Sports' }).boundingBox())!;
-    const slip = (await page.locator('aside', { hasText: 'Bet slip' }).last().boundingBox())!;
-    expect(sports.x).toBeLessThan(60); // no empty strip on the left
-    expect(slip.x + slip.width).toBeGreaterThan(1860); // nor on the right
+    expect(sports.x).toBeLessThan(20); // the menu starts at the left edge
+    // With nothing picked the bet slip is hidden and the matches use the whole width.
+    const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+    await expect(slip).toBeHidden();
+    const list = (await page.getByRole('region', { name: 'Matches', exact: true }).boundingBox())!;
+    expect(list.x + list.width).toBeGreaterThan(1860);
+    // The first pick brings the slip in on the right; removing it hides it again.
+    await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
+    await expect(slip).toBeVisible();
+    const box = (await slip.boundingBox())!;
+    expect(box.x + box.width).toBeGreaterThan(1860);
+    await slip.getByRole('button', { name: 'Remove all' }).click();
+    await expect(slip).toBeHidden();
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('18px'); // larger text
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test('sports row has sports only; Home, Live, Upcoming and Aviator are always one tap away', async ({ page, isMobile }) => {
     await page.goto('/');
-    const chips = page.getByRole('navigation', { name: 'Choose a sport' });
+    // Phones: the swipe row of sports. Desktop: the sports list in the left menu.
+    const chips = page.getByRole('navigation', { name: isMobile ? 'Choose a sport' : 'Sports' });
     await expect(chips.getByRole('link', { name: /Football/ })).toBeVisible();
-    await expect(chips.getByRole('link', { name: /Live/ })).toHaveCount(0);
-    await expect(chips.getByText('Crash games')).toHaveCount(0);
+    if (isMobile) {
+      await expect(chips.getByRole('link', { name: /Live/ })).toHaveCount(0);
+      await expect(chips.getByText('Crash games')).toHaveCount(0);
+    }
     // Aviator on the home page, without searching.
     await page.getByRole('link', { name: 'Aviator: open the crash game' }).click();
     await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
@@ -196,7 +238,7 @@ test.describe('with fixtures', () => {
       await page.goto('/');
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-nav-mobile.png` });
     } else {
-      await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Aviator' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Games' }).getByRole('link', { name: 'Aviator' })).toBeVisible();
     }
   });
 

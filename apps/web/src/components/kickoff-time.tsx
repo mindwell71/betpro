@@ -13,3 +13,22 @@ export function KickoffTime({ iso, className }: { iso: string; className?: strin
     </time>
   );
 }
+
+/** Desktop match table: the time on top ("09:45"), the day under it ("Tue, 8 Dec"), in the viewer's time zone. */
+export function KickoffStack({ iso }: { iso: string }) {
+  const fmt = (tz?: string) => {
+    const d = new Date(iso);
+    return {
+      time: d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz }),
+      day: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz }),
+    };
+  };
+  const [v, setV] = useState(() => fmt('UTC'));
+  useEffect(() => setV(fmt()), [iso]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <time dateTime={iso} className="block leading-tight" suppressHydrationWarning>
+      <span className="block text-[15px] font-bold tabular-nums">{v.time}</span>
+      <span className="block text-xs text-muted">{v.day}</span>
+    </time>
+  );
+}

@@ -15,6 +15,8 @@ interface Props {
   sort: MatchSort;
   days: { value: number; label: string }[];
   showDay: boolean;
+  /** Quick market chosen (kept when another filter changes). */
+  market?: string;
   showSort: boolean;
 }
 
@@ -29,7 +31,7 @@ function Picker({ label, icon, value, onChange, children }: { label: string; ico
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border border-line bg-white pl-8 pr-6 text-[13px] sm:text-sm font-semibold text-ink shadow-sm outline-none transition hover:border-brand-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+        className="h-11 lg:h-12 w-full min-w-0 cursor-pointer appearance-none truncate rounded-xl border border-line bg-white pl-8 pr-6 text-[13px] sm:text-sm font-semibold text-ink shadow-sm outline-none transition hover:border-brand-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
       >
         {children}
       </select>
@@ -39,11 +41,11 @@ function Picker({ label, icon, value, onChange, children }: { label: string; ico
 }
 
 /** Sport, day and order of the match list. Each choice updates the address, so the list is shareable and survives reloads. */
-export function MatchFilters({ sports, tab, basePath = '/', sport, day, sort, days, showDay, showSort }: Props) {
+export function MatchFilters({ sports, tab, basePath = '/', market, sport, day, sort, days, showDay, showSort }: Props) {
   const router = useRouter();
   const go = (change: Record<string, string | undefined>) => {
     const sp = new URLSearchParams(tab ? { tab } : {});
-    const next = { sport, day: day === undefined ? undefined : String(day), sort: sort === 'time' ? undefined : sort, ...change };
+    const next = { sport, day: day === undefined ? undefined : String(day), sort: sort === 'time' ? undefined : sort, market: market && market !== '1x2' ? market : undefined, ...change };
     for (const [k, v] of Object.entries(next)) if (v) sp.set(k, v);
     const q = sp.toString();
     router.push(q ? `${basePath}?${q}` : basePath, { scroll: false });

@@ -10,7 +10,7 @@ export function AviatorBanner() {
     <Link
       href="/aviator"
       aria-label="Aviator: open the crash game"
-      className="group relative flex w-[78vw] max-w-[290px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-red-700 via-red-600 to-rose-500 px-3 py-2.5 text-white shadow-md shadow-red-900/20 sm:w-[290px]"
+      className="group relative flex w-[78vw] max-w-[290px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-red-700 via-red-600 to-rose-500 px-3 py-2.5 text-white shadow-md shadow-red-900/20 sm:w-[290px] lg:w-[340px] lg:max-w-none lg:px-4 lg:py-3.5 2xl:w-[360px]"
     >
       {/* Climbing flight path */}
       <svg viewBox="0 0 200 100" className="pointer-events-none absolute inset-0 h-full w-full" preserveAspectRatio="none" aria-hidden>

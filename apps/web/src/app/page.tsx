@@ -8,6 +8,7 @@ import { apiCall, getPlayer } from '@/lib/auth';
 import { TopMatchCard, MatchList } from '@/components/match-card';
 import { HomeTabs } from '@/components/home-tabs';
 import { MatchFilters } from '@/components/match-filters';
+import { MarketSwitch, parseListMarket } from '@/components/market-switch';
 import { EmptyState } from '@/components/empty-state';
 import { CompetitionList } from '@/components/competition-list';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -46,6 +47,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const sportList = sports.ok ? sports.data : [];
   const filters = parseMatchFilters(query, sportList.map((s) => s.slug));
   const isList = tab === 'live' || tab === 'top' || tab === 'upcoming';
+  const market = parseListMarket(Array.isArray(query.market) ? query.market[0] : query.market);
   // Keep the chosen filters when switching tabs.
   const keep = new URLSearchParams(
     Object.entries({ sport: filters.sport, day: filters.day?.toString(), sort: filters.sort === 'league' ? 'league' : undefined }).filter((e): e is [string, string] => Boolean(e[1])),
@@ -64,15 +66,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   } else {
     const { sport, sort } = filters;
     const day = tab === 'live' ? undefined : filters.day;
-    const filtered = Boolean(sport || day !== undefined || sort === 'league');
+    const filtered = Boolean(sport || day !== undefined || sort === 'league' || market !== '1x2');
+    const m = market === '1x2' ? undefined : market;
     const result =
       tab === 'live'
-        ? await getMatches({ status: 'live', sport, sort, limit: 100 })
+        ? await getMatches({ status: 'live', sport, sort, market: m, limit: 100 })
         : tab === 'top'
           ? filtered
-            ? await getMatches({ featured: true, sport, day, sort, limit: 50 })
+            ? await getMatches({ featured: true, sport, day, sort, market: m, limit: 50 })
             : featured
-          : await getMatches({ status: 'upcoming', sport, day, sort, limit: day === undefined ? 30 : 100 });
+          : await getMatches({ status: 'upcoming', sport, day, sort, market: m, limit: day === undefined ? 50 : 100 });
     tabContent = <MatchesOrEmpty result={result} tab={tab} filtered={Boolean(sport || day !== undefined)} />;
   }
 
@@ -110,7 +113,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           days={dayOptions()}
           showDay={tab === 'top' || tab === 'upcoming'}
           showSort={isList}
+          market={market}
         />
+        {isList && (
+          <MarketSwitch
+            active={market}
+            href={(mk) => {
+              const sp = new URLSearchParams(keep);
+              sp.set('tab', tab);
+              if (mk === '1x2') sp.delete('market');
+              else sp.set('market', mk);
+              return `/?${sp.toString()}`;
+            }}
+          />
+        )}
         {tabContent}
       </section>
     </div>

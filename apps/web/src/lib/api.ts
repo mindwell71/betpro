@@ -62,6 +62,8 @@ export async function getMatches(params: {
   competitionId?: number;
   day?: number;
   sort?: 'time' | 'league';
+  q?: string;
+  market?: string;
   limit?: number;
 }): Promise<ApiResult<MatchSummary[]>> {
   const r = await get(`/v1/matches${qs(params)}`, listResponse(matchSummarySchema));

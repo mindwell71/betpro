@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Mail, Plus, UserRound } from 'lucide-react';
+import { Mail, Plus, Search, UserRound } from 'lucide-react';
 import { formatUsd, type Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SupportHeaderIcon } from './chat/chat-icons';
@@ -8,16 +8,16 @@ import { ThemeToggle } from './theme-toggle';
 export function Header({ sports, phone, isAgent = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number; unread?: number }) {
   const balance = formatUsd(balanceCents);
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur lg:pl-[260px] 2xl:pl-[280px]">
       <div className="flex h-14 w-full items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-5 2xl:px-8">
-        <Logo />
-        <nav className="ml-6 hidden items-center gap-1 text-[15px] font-semibold text-ink/75 lg:flex" aria-label="Main">
-          <Link href="/sports" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Sports</Link>
-          <Link href="/live" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Live</Link>
-          <Link href="/aviator" className="rounded-lg px-3 py-2 font-bold text-red-600 hover:bg-red-50">Aviator</Link>
-          <Link href="/casino" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Casino</Link>
-          <Link href="/my-bets" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">My bets</Link>
-        </nav>
+        {/* On desktop the logo sits at the top of the left menu. */}
+        <span className="lg:hidden">
+          <Logo />
+        </span>
+        <form action="/search" role="search" className="hidden w-full max-w-md items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 lg:flex">
+          <Search className="size-5 shrink-0 text-muted" aria-hidden />
+          <input type="search" name="q" minLength={2} maxLength={60} required placeholder="Search teams, leagues or countries" aria-label="Search matches" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted" />
+        </form>
         {phone ? (
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             <Link

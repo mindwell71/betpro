@@ -122,7 +122,8 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    // data-slip-empty: on desktop the slip column is hidden while there is nothing in it (and no receipt to show).
+    <div className="flex h-full flex-col" data-slip-empty={count === 0 && !placed ? 'true' : 'false'}>
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <ReceiptText className="size-5 text-go-600" aria-hidden />
         <h2 className="text-lg font-bold">Bet slip</h2>
@@ -297,10 +298,10 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   );
 }
 
-/** Always-visible slip on large screens. */
+/** Slip column on large screens: it appears with the first pick and hides again when the slip is empty. */
 export function BetSlipPanel() {
   return (
-    <aside className="hidden lg:block">
+    <aside className="hidden lg:block lg:has-[[data-slip-empty=true]]:hidden">
       <div className="sticky top-[5.25rem] h-[calc(100vh-7rem)] overflow-hidden rounded-2xl border border-line bg-white">
         <SlipBody />
       </div>

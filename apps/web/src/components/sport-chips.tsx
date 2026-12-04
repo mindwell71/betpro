@@ -6,7 +6,7 @@ import { sportEmoji } from '@/lib/sports';
 export function SportChips({ sports, active }: { sports: Sport[]; active?: string }) {
   if (sports.length === 0) return null;
   return (
-    <nav aria-label="Choose a sport" className="border-b border-line bg-white lg:rounded-2xl lg:border">
+    <nav aria-label="Choose a sport" className="border-b border-line bg-white lg:hidden">
       <ul className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
         {sports.map((s) => {
           const on = active === s.slug;

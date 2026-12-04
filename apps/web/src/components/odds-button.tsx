@@ -6,6 +6,8 @@ import { useBetSlip, type SlipSelection } from './bet-slip/context';
 import { oddsRing } from '@/components/odds-ring';
 
 const SIZES = {
+  /** Desktop match table: just the price; the column heading says which outcome it is. */
+  cell: { box: 'h-12 rounded-xl', label: 'text-xs', odds: 'text-[15px]' },
   /** Top matches cards: label and odds side by side on one short line. */
   xs: { box: 'h-9 rounded-lg px-2', label: 'text-xs', odds: 'text-[13px]' },
   sm: { box: 'h-9 rounded-lg px-2', label: 'text-xs', odds: 'text-sm' },
@@ -24,10 +26,24 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         disabled
         aria-label={`${selection.selectionName} locked`}
         title="Locked for a moment"
-        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'xs' ? 'h-9 items-center justify-between rounded-lg px-2' : size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
+        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'cell' ? 'h-12 items-center justify-center rounded-xl' : size === 'xs' ? 'h-9 items-center justify-between rounded-lg px-2' : size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
       >
-        <span className={`font-semibold ${size === 'sm' ? 'max-w-full truncate text-xs font-bold leading-none text-ink/60' : `min-w-0 truncate pr-1 ${sz.label}`}`}>{selection.display ?? selection.label}</span>
+        <span className={`font-semibold ${size === 'cell' ? 'sr-only' : size === 'sm' ? 'max-w-full truncate text-xs font-bold leading-none text-ink/60' : `min-w-0 truncate pr-1 ${sz.label}`}`}>{selection.display ?? selection.label}</span>
         <Lock className="size-4" aria-hidden />
+      </button>
+    );
+  }
+  if (size === 'cell') {
+    return (
+      <button
+        type="button"
+        onClick={() => toggle(selection)}
+        aria-pressed={active}
+        aria-label={`${selection.selectionName} at ${formatOdds(selection.odds)}`}
+        title={selection.display ?? selection.label}
+        className={`grid h-12 w-full place-items-center rounded-xl text-[15px] font-extrabold tabular-nums transition-colors ${active ? 'bg-brand-600 text-white shadow-md shadow-brand-600/30' : 'bg-brand-50 text-ink hover:bg-brand-100'}`}
+      >
+        {formatOdds(selection.odds)}
       </button>
     );
   }
@@ -38,7 +54,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         onClick={() => toggle(selection)}
         aria-pressed={active}
         aria-label={`${selection.selectionName} at ${formatOdds(selection.odds)}`}
-        className={`flex h-9 w-full items-center justify-between gap-1 rounded-lg pl-2 pr-1 transition-colors ${active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'}`}
+        className={`flex h-9 w-full items-center justify-between gap-1 rounded-lg pl-2 pr-1 transition-colors lg:h-11 lg:rounded-xl lg:pl-3 lg:pr-1.5 ${active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'}`}
       >
         <span className={`shrink-0 text-xs font-bold leading-none ${active ? 'text-white' : 'text-ink'}`}>{selection.display ?? selection.label}</span>
         <span className={`${oddsRing(active, 'xs')} text-[13px]`}>{formatOdds(selection.odds)}</span>

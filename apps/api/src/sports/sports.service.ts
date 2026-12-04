@@ -139,6 +139,12 @@ export class SportsService {
       .innerJoin(away, eq(away.id, events.awayTeamId));
   }
 
+  /** Matches whose team, league or country name contains the text typed (any letter case). */
+  private nameMatches(text: string) {
+    const like = `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    return sql`(home.name ilike ${like} or away.name ilike ${like} or ${competitions.name} ilike ${like} or ${competitions.countryName} ilike ${like})`;
+  }
+
   /** Markets with their selections for some events (open and closed; filtered per event below). */
   private async marketRows(eventIds: number[], mainOnly: boolean) {
     return this.db
@@ -221,6 +227,7 @@ export class SportsService {
           // "Top matches": matches staff featured plus every match in a league marked as a top league.
           q.featured === true ? or(eq(events.featured, true), eq(competitions.top, true)) : q.featured === false ? and(eq(events.featured, false), eq(competitions.top, false)) : undefined,
           q.competitionId ? eq(events.competitionId, q.competitionId) : undefined,
+          q.q ? this.nameMatches(q.q) : undefined,
           q.day !== undefined ? and(gte(events.startsAt, catDayStart(q.day)), lt(events.startsAt, catDayStart(q.day + 1))) : undefined,
         ),
       )
@@ -244,7 +251,8 @@ export class SportsService {
     return rows.map((r) => {
       const { markets: ms } = this.buildMarkets(r, byEvent.get(r.id) ?? []);
       const mainRow = (byEvent.get(r.id) ?? []).find((m) => m.isMain);
-      const main = mainRow ? (ms.find((m) => m.id === mainRow.marketId) ?? null) : null;
+      // The quick market buttons show another market in the list (only when the match has it open).
+      const main = q.market && q.market !== '1x2' ? (ms.find((m) => m.key === q.market) ?? null) : mainRow ? (ms.find((m) => m.id === mainRow.marketId) ?? null) : null;
       return { ...this.summary(r), mainMarket: main, extraMarkets: ms.length - (main ? 1 : 0) };
     });
   }

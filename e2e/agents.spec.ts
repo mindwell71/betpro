@@ -55,7 +55,7 @@ test('staff turn a player into an agent', async ({ page }) => {
 test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
   await page.goto('/account');
-  await page.getByRole('link', { name: /Agent dashboard/ }).click();
+  await page.locator('main').getByRole('link', { name: /Agent dashboard/ }).click();
   await expect(page.getByRole('heading', { name: 'Agent dashboard' })).toBeVisible();
   await expect(page.getByText(new RegExp(`/r/${code}$`))).toBeVisible();
   await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=http[^ ]*%2Fr%2F${code}$`));

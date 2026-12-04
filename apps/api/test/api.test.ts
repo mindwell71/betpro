@@ -180,6 +180,41 @@ describe('GET /api/v1/matches', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/matches?day=7' })).statusCode).toBe(400);
   });
 
+  it('searches by team, league or country name', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    const m = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    const ids = async (q: string) => (await app.inject({ method: 'GET', url: `/api/v1/matches?q=${encodeURIComponent(q)}` })).json().data.map((x: { id: number }) => x.id);
+    expect(await ids('home test')).toEqual([m.id]);
+    expect(await ids('TESTLAND')).toEqual([m.id]);
+    expect(await ids('test league')).toEqual([m.id]);
+    expect(await ids('nobody fc')).toEqual([]);
+    expect(await ids('%%')).toEqual([]); // wildcards are taken literally
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?q=x' })).statusCode).toBe(400);
+  });
+
+  it('the quick market buttons swap the match result for another market', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    const m = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    const [ou] = await handle.db.insert(markets).values({ eventId: m.id, key: 'over_under_2_5', name: 'Total goals 2.5' }).returning();
+    await handle.db.insert(selections).values([
+      { marketId: ou!.id, label: 'Over', name: 'Over 2.5', odds: '1.850', sortOrder: 0 },
+      { marketId: ou!.id, label: 'Under', name: 'Under 2.5', odds: '1.950', sortOrder: 1 },
+    ]);
+    const get = async (market?: string) => (await app.inject({ method: 'GET', url: `/api/v1/matches${market ? `?market=${market}` : ''}` })).json().data[0];
+    expect((await get()).mainMarket.key).toBe('1x2');
+    const swapped = await get('over_under_2_5');
+    expect(swapped.mainMarket.selections.map((s: { label: string; odds: number }) => [s.label, s.odds])).toEqual([['Over', 1.85], ['Under', 1.95]]);
+    expect(swapped.extraMarkets).toBe(1); // the match result is now one of the others
+    expect((await get('btts')).mainMarket).toBeNull(); // not offered: no prices, never made up
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?market=corners' })).statusCode).toBe(400);
+  });
+
   it('a Zimbabwe day starts at 22:00 UTC the evening before', () => {
     // 23:30 UTC on 3 Dec is already 01:30 on 4 Dec in Harare.
     const now = Date.parse('2026-12-03T23:30:00Z');

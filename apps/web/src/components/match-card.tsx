@@ -6,6 +6,7 @@ import { KickoffTime } from './kickoff-time';
 import { OddsButton } from './odds-button';
 import { TeamBadge } from './team-badge';
 import { CombinedButton } from './combined-builder';
+import { MatchTable } from './match-table';
 
 /** Markets whose button label ("1", "Over", "Yes"…) is already clear. */
 const SHORT_LABEL = /^(1x2|double_chance|btts|over_under_\d+_5|1h_1x2|2h_1x2|1h_double_chance|dnb|win_both_halves)$/;
@@ -47,7 +48,7 @@ function StatusLabel({ match, small = false }: { match: MatchSummary; small?: bo
 /** Compact card used in the "Top matches" carousel — kept short so it takes little screen height. */
 export function TopMatchCard({ match }: { match: MatchSummary }) {
   return (
-    <article className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl border border-line bg-white px-3 py-2.5 sm:w-[290px]">
+    <article className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl border border-line bg-white px-3 py-2.5 sm:w-[290px] lg:w-[340px] lg:max-w-none lg:px-4 lg:py-3.5 2xl:w-[360px]">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="flex min-w-0 items-center gap-1 text-muted">
           <span aria-hidden>{sportEmoji(match.sport.icon)}</span>
@@ -55,7 +56,19 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
         </span>
         <StatusLabel match={match} small />
       </div>
-      <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+      {/* Desktop: badges centred above the names. */}
+      <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="mt-3 hidden grid-cols-[1fr_auto_1fr] items-start gap-2 lg:grid">
+        <span className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+          <TeamBadge name={match.home.name} logoUrl={match.home.logoUrl} size={44} />
+          <span className="line-clamp-2 text-[15px] font-bold leading-tight">{match.home.name}</span>
+        </span>
+        <span className="pt-3 text-sm font-black text-muted">{match.score ? `${match.score.home} : ${match.score.away}` : 'VS'}</span>
+        <span className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+          <TeamBadge name={match.away.name} logoUrl={match.away.logoUrl} size={44} />
+          <span className="line-clamp-2 text-[15px] font-bold leading-tight">{match.away.name}</span>
+        </span>
+      </Link>
+      <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="mt-1.5 grid lg:hidden grid-cols-[1fr_auto_1fr] items-center gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <TeamBadge name={match.home.name} logoUrl={match.home.logoUrl} size={26} />
           <span className="truncate text-sm font-bold">{match.home.name}</span>
@@ -69,7 +82,7 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
         </div>
       </Link>
       {match.mainMarket ? (
-        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+        <div className="mt-1.5 grid grid-cols-3 gap-1.5 lg:mt-3 lg:gap-2">
           {toSlip(match, match.mainMarket).map((s) => (
             <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} size="xs" />
           ))}
@@ -131,12 +144,18 @@ export function MatchRow({ match }: { match: MatchSummary }) {
   );
 }
 
+/** Phones: compact rows. Desktop: the full match table (sport and league headings, price columns). */
 export function MatchList({ matches }: { matches: MatchSummary[] }) {
   return (
-    <div className="divide-y divide-line overflow-hidden border-y border-line lg:rounded-2xl lg:border">
-      {matches.map((m) => (
-        <MatchRow key={m.id} match={m} />
-      ))}
-    </div>
+    <>
+      <div className="divide-y divide-line overflow-hidden border-y border-line lg:hidden">
+        {matches.map((m) => (
+          <MatchRow key={m.id} match={m} />
+        ))}
+      </div>
+      <div className="hidden lg:block">
+        <MatchTable matches={matches} />
+      </div>
+    </>
   );
 }

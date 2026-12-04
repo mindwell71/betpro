@@ -21,7 +21,7 @@ test.describe('page-change loader', () => {
   const sportsLink = (page: import('@playwright/test').Page, isMobile: boolean) =>
     isMobile
       ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Live' })
-      : page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Live' });
+      : page.getByRole('navigation', { name: 'Sports' }).getByRole('link', { name: 'Live now' });
 
   test('a small spinner shows while the next page loads, then the page opens', async ({ page, isMobile }) => {
     await page.goto('/rules');

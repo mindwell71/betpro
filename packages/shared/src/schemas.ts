@@ -137,6 +137,10 @@ export const matchDetailSchema = matchSummarySchema.omit({ mainMarket: true, ext
 });
 export type MatchDetail = z.infer<typeof matchDetailSchema>;
 
+/** Markets players can switch the match list to. */
+export const LIST_MARKETS = ['1x2', 'over_under_2_5', 'double_chance', 'btts'] as const;
+export type ListMarket = (typeof LIST_MARKETS)[number];
+
 export const matchListQuerySchema = z.object({
   sport: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
   status: z.enum(['live', 'upcoming']).optional(),
@@ -149,6 +153,10 @@ export const matchListQuerySchema = z.object({
   day: z.coerce.number().int().min(0).max(6).optional(),
   /** "time" (default): live first, then soonest kick-off. "league": grouped by league, top leagues first. */
   sort: z.enum(['time', 'league']).optional(),
+  /** Team, league or country name (part of it). */
+  q: z.string().trim().min(2).max(60).optional(),
+  /** Market shown in the list instead of the match result (the quick market buttons). */
+  market: z.enum(LIST_MARKETS).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export type MatchListQuery = z.infer<typeof matchListQuerySchema>;
