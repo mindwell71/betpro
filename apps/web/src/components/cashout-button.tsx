@@ -38,10 +38,10 @@ export function CashoutButton({ ticketId, offer }: { ticketId: number; offer: Of
         <div className="flex items-center gap-2">
           <p className="flex-1 text-sm">Cash out for <b>{amount}</b> now? This can't be undone.</p>
           <button onClick={() => setConfirming(false)} disabled={pending} className="rounded-lg px-3 py-2 text-sm font-semibold ring-1 ring-line">Keep bet</button>
-          <button onClick={go} disabled={pending} className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-navy-900 disabled:opacity-60">{pending ? 'Checking…' : 'Confirm'}</button>
+          <button onClick={go} disabled={pending} className="rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-[#0b1437] disabled:opacity-60">{pending ? 'Checking…' : 'Confirm'}</button>
         </div>
       ) : (
-        <button onClick={() => setConfirming(true)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-2.5 font-bold text-navy-900 hover:bg-amber-500">
+        <button onClick={() => setConfirming(true)} className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-2.5 font-bold text-[#0b1437] hover:bg-amber-500">
           <HandCoins className="size-5" aria-hidden /> Cash out {amount}
         </button>
       )}

@@ -125,7 +125,7 @@ export function TicketCard({ t }: { t: TicketView }) {
           if (g.combo) {
             const result = comboResult(g.legs);
             return (
-              <li key={`c${g.combo}`} className="relative rounded-xl bg-[#e4e5e9] px-4 py-3.5 text-[15px] leading-snug text-navy-900" aria-label={`COMBINED, ${g.legs.length} Selections`}>
+              <li key={`c${g.combo}`} className="relative rounded-xl bg-gray-200 px-4 py-3.5 text-[15px] leading-snug text-navy-900" aria-label={`COMBINED, ${g.legs.length} Selections`}>
                 <Badge result={result} live={live} />
                 <p className="pr-28"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
                 {league(first) && <p className="mt-2">{league(first)}</p>}
@@ -149,7 +149,7 @@ export function TicketCard({ t }: { t: TicketView }) {
             );
           }
           return (
-            <li key={n} className="relative rounded-xl bg-[#e4e5e9] px-4 py-3.5 text-[15px] leading-snug text-navy-900">
+            <li key={n} className="relative rounded-xl bg-gray-200 px-4 py-3.5 text-[15px] leading-snug text-navy-900">
               <Badge result={first.result} live={live} />
               <p className="pr-28"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
               {league(first) && <p className="mt-2">{league(first)}</p>}

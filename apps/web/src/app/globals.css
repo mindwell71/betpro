@@ -2,6 +2,9 @@
 /* The shared picture editor lives in another package: let Tailwind see its classes. */
 @source "../../../../packages/annotate/src";
 
+/* Dark mode is the default: <html class="dark">. Players can switch to light (saved in a cookie). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-50: #eef3ff;
   --color-brand-100: #dce6ff;
@@ -54,7 +57,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #fff;
+  background: var(--color-card);
   transition: opacity 0.4s ease;
   /* Safety net: never stays up, even if the script doesn't run. */
   animation: splash-auto-hide 0.4s ease 6s forwards;
@@ -134,4 +137,78 @@ html.splash-done .splash {
   .banner-slide {
     animation: none;
   }
+}
+
+/* ---------- Dark theme (default) ----------
+ * Deep navy surfaces, raised cards, bright blue for actions and green for odds. Every colour token
+ * the pages use is redefined here, so all pages follow without changes of their own. Colours that
+ * must stay the same in both themes are written as fixed values (e.g. bg-[#fff]).
+ */
+html.dark {
+  color-scheme: dark;
+  --color-surface: #070c18;
+  --color-card: #0f1729;
+  --color-line: #1e2a43;
+  --color-ink: #e8edf7;
+  --color-muted: #8e9bb5;
+  --color-brand-50: #15203a;
+  --color-brand-100: #1d2c4e;
+  --color-brand-500: #5b8cff;
+  --color-brand-600: #2f6bff;
+  --color-brand-700: #2456d8;
+  --color-navy-900: #15224b;
+  --color-navy-800: #1d2f66;
+  --color-go-50: #0b2417;
+  --color-go-600: #16a34a;
+  --color-go-700: #22c55e;
+  --color-gray-50: #0c1324;
+  --color-gray-100: #131c31;
+  --color-gray-200: #1a2540;
+  --color-gray-300: #2a3756;
+  --color-gray-400: #6f7c97;
+  --color-gray-500: #8592ab;
+  --color-gray-600: #a6b1c6;
+  --color-gray-700: #c4ccdb;
+  --color-red-50: #2a0f15;
+  --color-red-100: #3a131b;
+  --color-green-50: #0b2417;
+  --color-green-100: #10321f;
+  --color-green-200: #17482c;
+  --color-amber-50: #2a1e08;
+  --color-amber-100: #3a2a0b;
+  --color-amber-200: #5c4311;
+  --color-blue-50: #101d3a;
+  --color-blue-100: #16284f;
+  --color-violet-50: #1d1538;
+  --color-violet-100: #291e4e;
+  --color-sky-50: #0b2232;
+  --color-pink-50: #2c1022;
+  --color-indigo-50: #161a3c;
+  --color-emerald-50: #0a251f;
+}
+
+@layer utilities {
+  /* :where() keeps these as weak as the utilities they replace, so hover and active states still win. */
+  :where(.dark) .bg-white { background-color: var(--color-card); }
+  :where(.dark) .bg-white\/95 { background-color: color-mix(in oklab, var(--color-card) 95%, transparent); }
+  :where(.dark) .text-navy-900,
+  :where(.dark) .text-navy-800 { color: var(--color-ink); }
+  :where(.dark) [class*='text-navy-900/'] { color: var(--color-muted); }
+  :where(.dark) .border-navy-900 { border-color: var(--color-ink); }
+  :where(.dark) .text-red-700,
+  :where(.dark) .text-red-600 { color: #ff8a8a; }
+  :where(.dark) .text-green-800,
+  :where(.dark) .text-green-700,
+  :where(.dark) .text-emerald-700 { color: #4ade80; }
+  :where(.dark) .text-amber-900,
+  :where(.dark) .text-amber-800,
+  :where(.dark) .text-amber-700 { color: #fbbf24; }
+  :where(.dark) .text-blue-700,
+  :where(.dark) .text-sky-700,
+  :where(.dark) .text-indigo-700 { color: #8fb0ff; }
+  :where(.dark) .text-violet-900,
+  :where(.dark) .text-violet-800,
+  :where(.dark) .text-violet-700 { color: #c4b5fd; }
+  :where(.dark) .text-pink-700 { color: #f9a8d4; }
+  :where(.dark) .ring-black\/5 { --tw-ring-color: rgb(255 255 255 / 0.06); }
 }

@@ -17,7 +17,7 @@ export function Splash() {
           <span className="text-6xl font-black leading-none tracking-tight text-navy-900">
             <span className="text-brand-600">B</span>et
           </span>
-          <span className="splash-tag ml-1 rounded-lg bg-green-500 px-2.5 py-1 text-base font-black leading-none tracking-wider text-white shadow-lg shadow-green-600/40">
+          <span className="splash-tag ml-1 rounded-lg bg-green-600 px-2.5 py-1 text-base font-black leading-none tracking-wider text-white shadow-lg shadow-green-600/40">
             PROSTAR
           </span>
         </div>

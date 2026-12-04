@@ -31,8 +31,8 @@ function LiveIcon({ active }: { active: boolean }) {
   return (
     <span className={`relative flex h-5 items-center gap-0.5 rounded-md px-1 text-[9px] font-black tracking-wider text-white ${active ? 'bg-red-500 ring-2 ring-white/80' : 'bg-red-600'}`}>
       <span className="relative flex size-2" aria-hidden>
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
-        <span className="relative inline-flex size-2 rounded-full bg-white" />
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#fff] opacity-75" />
+        <span className="relative inline-flex size-2 rounded-full bg-[#fff]" />
       </span>
       LIVE
       <svg viewBox="0 0 12 12" className="absolute -right-2 -top-1.5 size-3 text-red-300" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
@@ -46,7 +46,7 @@ function LiveIcon({ active }: { active: boolean }) {
 /** Aviator: a red plane taking off. */
 function AviatorIcon({ active }: { active: boolean }) {
   return (
-    <span className={`grid size-6 place-items-center rounded-full ${active ? 'bg-white text-red-600' : 'bg-red-600 text-white'}`}>
+    <span className={`grid size-6 place-items-center rounded-full ${active ? 'bg-[#fff] text-[#dc2626]' : 'bg-red-600 text-white'}`}>
       <Plane className="size-4 -rotate-45" aria-hidden />
     </span>
   );
@@ -74,11 +74,11 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 bg-green-500 lg:hidden">
       {n === 0 ? (
-        <p className="py-1 text-center text-[13px] font-medium text-navy-900">Tap any odds to build your bet slip</p>
+        <p className="py-1 text-center text-[13px] font-medium text-[#0b1437]">Tap any odds to build your bet slip</p>
       ) : (
         <button
           onClick={() => setOpen(true)}
-          className="flex w-full items-center justify-center gap-1.5 py-1 text-[13px] font-semibold text-navy-900"
+          className="flex w-full items-center justify-center gap-1.5 py-1 text-[13px] font-semibold text-[#0b1437]"
         >
           {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds([...selections.map((s) => s.odds), ...combos.map((c) => c.odds)]))}
           <ChevronUp className="size-4" aria-hidden />

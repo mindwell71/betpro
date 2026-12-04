@@ -7,6 +7,7 @@ import { Menu, X } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { Logo } from './logo';
+import { ThemeSwitch } from './theme-toggle';
 
 const LINKS = [
   { href: '/', label: 'Home' },
@@ -73,6 +74,9 @@ export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[
                 </Link>
               ))}
             </nav>
+            <div className="border-t border-line p-3">
+              <ThemeSwitch />
+            </div>
             {sports.length > 0 && (
               <div className="border-t border-line p-3">
                 <p className="px-3 pb-2 text-xs font-bold uppercase tracking-wide text-muted">Sports</p>

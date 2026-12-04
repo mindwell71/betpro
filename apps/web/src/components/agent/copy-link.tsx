@@ -22,7 +22,7 @@ export function CopyLink({ url }: { url: string }) {
       <button onClick={copy} className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-bold text-navy-900">
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? 'Copied' : 'Copy'}
       </button>
-      <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-green-500 px-3 py-2 text-sm font-bold text-white">
+      <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-2 text-sm font-bold text-white">
         <Share2 className="size-4" /> WhatsApp
       </a>
     </div>

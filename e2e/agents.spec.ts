@@ -114,8 +114,8 @@ test('the agent sees the click, the sign-up and the customer, by period', async 
   await page.getByRole('link', { name: 'Custom' }).click();
   await expect(page.getByText('Choose a start and end date')).toBeVisible();
   const today = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Harare' }).format(new Date()));
-  await page.getByLabel('From').fill(today);
-  await page.getByLabel('To').fill(today);
+  await page.getByLabel('From', { exact: true }).fill(today);
+  await page.getByLabel('To', { exact: true }).fill(today);
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page.getByTestId('stat-Clicks')).toHaveText('1');
 

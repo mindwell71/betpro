@@ -6,6 +6,7 @@ import { StaffViewBanner } from '@/components/staff-view-banner';
 import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
 import { Suspense } from 'react';
+import { cookies } from 'next/headers';
 import { BottomNav } from '@/components/bottom-nav';
 import { DesktopSidebar } from '@/components/desktop-sidebar';
 import { Footer } from '@/components/footer';
@@ -42,7 +43,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#ffffff',
+  // Dark is the default theme; the switch updates this for light mode.
+  themeColor: '#0f1729',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -61,10 +63,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ? await Promise.all([apiCall<{ unread: number }>('/notifications/unread', { token }), apiCall<ChatSummary>('/chat/summary', { token })])
     : [null, null];
   const sportList = sports.ok ? sports.data : [];
+  // Dark mode unless the player chose light.
+  const dark = (await cookies()).get('theme')?.value !== 'light';
 
   return (
     // The splash script adds classes to <html> before React loads.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={dark ? 'dark' : undefined} suppressHydrationWarning>
       <body>
         {player?.staffView && <StaffViewBanner name={player.fullName} phone={player.phone} />}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd()) }} />

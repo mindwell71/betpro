@@ -60,7 +60,7 @@ export function CashierSheet({
 
   return (
     <div className="mx-auto max-w-lg px-0 sm:px-4 sm:pt-4">
-      <div className="min-h-[calc(100dvh-8rem)] rounded-t-[2rem] bg-[#f3f5fe] px-5 pb-6 pt-3 shadow-sm sm:rounded-[2rem]">
+      <div className="min-h-[calc(100dvh-8rem)] rounded-t-[2rem] bg-brand-50 px-5 pb-6 pt-3 shadow-sm sm:rounded-[2rem]">
         <div className="mx-auto mb-4 h-1.5 w-14 rounded-full bg-brand-100" aria-hidden />
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -205,9 +205,9 @@ function DepositTab({ options, phone, setStep, returnedPayment }: { options: Cas
             if (!usable && !c.soon) return null;
             if (c.soon)
               return (
-                <div key={c.id} aria-disabled="true" className="relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-white opacity-55 shadow-sm ring-1 ring-black/5">
-                  <MethodMark id={c.id} />
-                  <span className="mt-1.5 rounded-full bg-navy-900/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-navy-900/70">Coming soon</span>
+                <div key={c.id} aria-disabled="true" className="relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-[#fff] opacity-55 shadow-sm ring-1 ring-black/5">
+                  <span aria-hidden="true" className="contents"><MethodMark id={c.id} /></span>
+                  <span className="mt-1.5 rounded-full bg-navy-900/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0b1437]/70">Coming soon</span>
                   <span className="sr-only">{c.name}: coming soon</span>
                 </div>
               );
@@ -224,10 +224,10 @@ function DepositTab({ options, phone, setStep, returnedPayment }: { options: Cas
                   setMethod(c.id as Choice);
                   setError(null);
                 }}
-                className={`relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-white shadow-sm transition ${on ? 'ring-2 ring-navy-900' : 'ring-1 ring-black/5 hover:ring-navy-900/30'}`}
+                className={`relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-[#fff] shadow-sm transition ${on ? 'ring-[3px] ring-brand-600' : 'ring-1 ring-black/5 hover:ring-brand-600/40'}`}
               >
-                <MethodMark id={c.id} />
-                <span className="mt-1.5 text-[11px] font-semibold text-muted">{speed}</span>
+                <span aria-hidden="true" className="contents"><MethodMark id={c.id} /></span>
+                <span className="mt-1.5 text-[11px] font-semibold text-[#5b6478]">{speed}</span>
                 {on && (
                   <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-navy-900 text-white">
                     <Check className="size-3" strokeWidth={3.5} aria-hidden />
@@ -342,7 +342,7 @@ function MethodMark({ id }: { id: Choice | 'omari' | 'usdt' }) {
     case 'cash':
       return (
         <span className="flex flex-col items-center leading-none">
-          <span className="text-[11px] font-black uppercase tracking-wide text-navy-900">Cash deposit</span>
+          <span className="text-[11px] font-black uppercase tracking-wide text-[#0b1437]">Cash deposit</span>
           <Store className="mt-1 size-7 text-red-500" aria-hidden />
         </span>
       );
@@ -357,7 +357,7 @@ function MethodMark({ id }: { id: Choice | 'omari' | 'usdt' }) {
             <span className="size-1.5 rounded-full bg-[#f7b500]" /><span className="size-1.5 rounded-full bg-[#7b3fe4]" />
             <span className="size-1.5 rounded-full bg-[#1fae7a]" /><span className="size-1.5 rounded-full bg-[#e5322d]" />
           </span>
-          <span className="text-[15px] font-black tracking-tight text-navy-900">InnBucks</span>
+          <span className="text-[15px] font-black tracking-tight text-[#0b1437]">InnBucks</span>
         </span>
       );
     case 'card':
@@ -440,7 +440,7 @@ function PaymentStatus({ payment, onAgain }: { payment: DepositView; onAgain: ()
       ) : (
         <p className="mt-1 text-muted">Approve the {formatUsd(payment.amountCents)} {info.name} payment on your phone with your PIN.</p>
       )}
-      {payment.instructions && <p className="mt-3 rounded-2xl bg-[#f3f5fe] px-4 py-3 text-sm text-navy-900/80">{payment.instructions}</p>}
+      {payment.instructions && <p className="mt-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-navy-900/80">{payment.instructions}</p>}
       <p className="mt-4 text-xs text-muted">Reference {payment.reference}. Your balance updates as soon as Paynow confirms the payment.</p>
       <button type="button" onClick={onAgain} className="mt-4 text-sm font-semibold text-brand-600">Start a new deposit</button>
     </div>

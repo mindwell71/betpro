@@ -33,7 +33,7 @@ export function TicketBarcode({ ticketId, placedAt, stakeCents, status }: { tick
               </button>
             </div>
             <p className="mt-1 text-2xl font-black tracking-wider">{ref}</p>
-            <div className="mt-3 overflow-x-auto rounded-xl bg-white ring-1 ring-line">
+            <div className="mt-3 overflow-x-auto rounded-xl bg-[#fff] ring-1 ring-line">
               <svg ref={svg} role="img" aria-label={`Barcode ${ref}`} className="mx-auto max-w-full" />
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">

@@ -22,13 +22,13 @@ export function AviatorBanner() {
           <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider">Crash game</span>
           <span className="mt-1 block text-2xl font-black italic leading-none tracking-wide">AVIATOR</span>
         </div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-red-600 shadow-lg">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#fff] text-[#dc2626] shadow-lg">
           <Plane className="size-6 -rotate-45 transition-transform group-hover:-translate-y-1 group-hover:translate-x-1" aria-hidden />
         </span>
       </div>
       <div className="relative mt-1.5 flex items-center justify-between gap-2">
         <span className="min-w-0 text-xs leading-tight text-white/90">Cash out before the plane flies off</span>
-        <span className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-extrabold uppercase text-red-600 shadow">Play now</span>
+        <span className="shrink-0 rounded-full bg-[#fff] px-3 py-1 text-xs font-extrabold uppercase text-[#dc2626] shadow">Play now</span>
       </div>
     </Link>
   );

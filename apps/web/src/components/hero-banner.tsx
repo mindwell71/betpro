@@ -92,7 +92,7 @@ export function HeroBanner({ promotions = [], signedIn = false }: { promotions?:
         </p>
         <h2 className="mt-1 max-w-md text-xl font-black italic leading-tight sm:text-3xl">{s.title}</h2>
         <p className="mt-1 line-clamp-2 max-w-sm text-sm text-white/85">{s.text}</p>
-        <Link href={s.href} className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-sm font-black italic text-brand-700 shadow-lg hover:bg-brand-50">
+        <Link href={s.href} className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#fff] px-3.5 py-1.5 text-sm font-black italic text-brand-700 shadow-lg hover:bg-brand-50">
           {s.cta} <ChevronsRight className="size-4" aria-hidden />
         </Link>
       </div>
@@ -105,7 +105,7 @@ export function HeroBanner({ promotions = [], signedIn = false }: { promotions?:
               aria-selected={n === i}
               aria-label={`Banner ${n + 1}: ${x.title}`}
               onClick={() => setIndex(n)}
-              className={`h-1.5 rounded-full transition-all ${n === i ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'}`}
+              className={`h-1.5 rounded-full transition-all ${n === i ? 'w-5 bg-[#fff]' : 'w-1.5 bg-white/50 hover:bg-white/80'}`}
             />
           ))}
         </div>

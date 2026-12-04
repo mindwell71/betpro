@@ -3,6 +3,7 @@ import { Mail, Plus, UserRound } from 'lucide-react';
 import { formatUsd, type Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SupportHeaderIcon } from './chat/chat-icons';
+import { ThemeToggle } from './theme-toggle';
 
 export function Header({ sports, phone, isAgent = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number; unread?: number }) {
   const balance = formatUsd(balanceCents);
@@ -35,6 +36,7 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
             >
               {balance}
             </Link>
+            <ThemeToggle className="hidden lg:grid" />
             <SupportHeaderIcon />
             <Link href="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'} className="relative grid size-8 place-items-center rounded-lg text-navy-900 hover:bg-surface sm:size-9">
               <Mail className="size-5 sm:size-6" aria-hidden />
@@ -50,6 +52,7 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
           </div>
         ) : (
         <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
           <Link href="/login" className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-ink hover:bg-surface">
             Log in
           </Link>

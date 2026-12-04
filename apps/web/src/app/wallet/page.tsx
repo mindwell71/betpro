@@ -34,7 +34,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         <p className="text-sm text-white/70">Balance</p>
         <p className="text-4xl font-black tabular-nums">{formatUsd(bal.ok ? bal.data.balanceCents : 0)}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Link href="/deposit" className="inline-block rounded-xl bg-green-500 px-4 py-2 text-sm font-bold text-white">Deposit</Link>
+          <Link href="/deposit" className="inline-block rounded-xl bg-go-600 px-4 py-2 text-sm font-bold text-white">Deposit</Link>
           <Link href="/deposit?tab=withdraw" className="inline-block rounded-xl bg-white/10 px-4 py-2 text-sm font-bold text-white">Withdraw</Link>
           <Link href="/bonuses" className="ml-auto text-sm text-white/80 hover:text-white">
             Bonus account <b className="tabular-nums text-white">{formatUsd(bal.ok ? (bal.data.bonusBalanceCents ?? 0) : 0)}</b>

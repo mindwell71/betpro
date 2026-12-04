@@ -45,7 +45,7 @@ export function PageLoader() {
   if (!loading) return null;
   return (
     <div className="pointer-events-none fixed inset-0 z-[90] grid place-items-center" role="status" aria-label="Loading page">
-      <span className="grid size-14 place-items-center rounded-full bg-white/90 shadow-lg ring-1 ring-line">
+      <span className="grid size-14 place-items-center rounded-full bg-card/90 shadow-lg ring-1 ring-line">
         <span className="page-spinner block size-8 rounded-full border-[3px] border-brand-100 border-t-brand-600" aria-hidden />
       </span>
     </div>
