@@ -13,3 +13,4 @@ export * from './combined';
 export * from './payments';
 export * from './markets';
 export * from './fraud';
+export * from './match-info';

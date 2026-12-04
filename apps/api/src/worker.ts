@@ -60,10 +60,12 @@ async function main() {
   }
   if (!sync.configured) logger.warn('No API-Football key yet: add it in the admin panel (Keys & integrations). Tickets are still settled meanwhile.');
 
-  // Intervals come from the 75,000-requests/day budget (docs/SPORTS_DATA.md); the budget planner
-  // additionally pauses any job that gets ahead of its share before the 02:00 CAT reset.
+  // Intervals follow the fetching plan (docs/SPORTS_DATA.md): live data every 30-60 s while matches
+  // are on, fixtures every 15 min, pre-match odds every 3 h (next 48 h first), tables hourly, teams
+  // and leagues daily. API requests are made only from 02:00 to midnight Zimbabwe time, 15% of the
+  // daily quota is never used, and the budget planner pauses any job that gets ahead of its share.
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
-  const jobs: { name: SyncJob | 'leagues' | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
     // Deposits waiting for Paynow: credited as soon as Paynow confirms them as paid.
     { name: 'payments', seconds: 60, firstAfter: 15, timeoutSec: 120, run: () => paymentsSvc.checkPending() },
@@ -77,11 +79,16 @@ async function main() {
     // failed try doesn't leave the list empty for a whole day.
     { name: 'leagues', seconds: 3_600, firstAfter: 5, run: () => sync.syncLeaguesIfDue() },
     { name: 'fixtures', seconds: config.SYNC_FIXTURES_MINUTES * 60, firstAfter: 0, run: () => sync.syncFixtures() },
-    { name: 'odds_near', seconds: config.SYNC_ODDS_NEAR_MINUTES * 60, firstAfter: 20, run: () => sync.syncOddsNear() },
-    { name: 'odds_far', seconds: config.SYNC_ODDS_FAR_MINUTES * 60, firstAfter: 60, run: () => sync.syncOddsFar() },
+    // Next 48 hours first, then days 2-7.
+    { name: 'odds_near', seconds: config.SYNC_ODDS_NEAR_MINUTES * 60, firstAfter: 20, timeoutSec: 1800, run: () => sync.syncOddsNear() },
+    { name: 'odds_far', seconds: config.SYNC_ODDS_FAR_MINUTES * 60, firstAfter: 300, timeoutSec: 3000, run: () => sync.syncOddsFar() },
     { name: 'live_scores', seconds: config.SYNC_LIVE_SCORES_SECONDS, firstAfter: 10, run: () => sync.syncLiveScores() },
     { name: 'live_odds', seconds: config.SYNC_LIVE_ODDS_SECONDS, firstAfter: 12, run: () => sync.syncLiveOdds() },
+    { name: 'live_details', seconds: config.SYNC_LIVE_DETAILS_SECONDS, firstAfter: 25, run: () => sync.syncLiveDetails() },
     { name: 'results', seconds: config.SYNC_RESULTS_SECONDS, firstAfter: 30, run: () => sync.syncResults() },
+    { name: 'standings', seconds: config.SYNC_STANDINGS_MINUTES * 60, firstAfter: 180, timeoutSec: 1800, run: () => sync.syncStandings() },
+    // Checked hourly; each league's teams are refreshed once a day.
+    { name: 'teams', seconds: 3_600, firstAfter: 240, timeoutSec: 1800, run: () => sync.syncTeams() },
     { name: 'settle', seconds: 300, firstAfter: 45, run: () => betting.settlePending() },
   ];
 
@@ -89,7 +96,7 @@ async function main() {
   const timers: NodeJS.Timeout[] = [];
   const running = new Set<string>();
   let lastProgress = Date.now();
-  logger.log(`Request budget: ${config.API_FOOTBALL_DAILY_LIMIT}/day, resets ${sync.budget.nextReset().toISOString()} (02:00 CAT)`);
+  logger.log(`Request budget: ${config.API_FOOTBALL_DAILY_LIMIT}/day (${sync.budget.reserve} kept in reserve), fetching ${sync.hoursText()} Zimbabwe time, resets ${sync.budget.nextReset().toISOString()} (02:00 CAT)`);
   for (const job of jobs) {
     const tick = async () => {
       if (stopping) return;
@@ -109,9 +116,7 @@ async function main() {
         }
         lastProgress = Date.now();
       }
-      // Live jobs speed up when requests would otherwise expire unused at 02:00 CAT.
-      const seconds = job.name === 'live_odds' || job.name === 'live_scores' ? sync.budget.boostedInterval(job.name, job.seconds) : job.seconds;
-      if (!stopping) timers.push(setTimeout(tick, seconds * 1000));
+      if (!stopping) timers.push(setTimeout(tick, job.seconds * 1000));
     };
     // Stagger start-up so fixtures land before odds are applied.
     timers.push(setTimeout(tick, job.firstAfter * 1000));

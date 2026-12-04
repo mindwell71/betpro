@@ -35,7 +35,7 @@ const oddsItem = (fixtureId = 1001, homeOdd = '2.10') => ({
   ],
 });
 
-const json = (body: unknown, remaining = '7400') =>
+const json = (body: unknown, remaining = '70000') =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', 'x-ratelimit-requests-remaining': remaining } });
 const page = <T>(response: T[], total = 1) => ({ errors: [], results: response.length, paging: { current: 1, total }, response });
 
@@ -148,7 +148,7 @@ describe('sync into the database', () => {
   beforeAll(async () => {
     handle = createDb(TEST_DB, { max: 2 });
     await runMigrations(handle.db);
-    config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, API_FOOTBALL_DAYS_AHEAD: '0', API_FOOTBALL_KEY: 'k' });
+    config = loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, API_FOOTBALL_DAYS_AHEAD: '0', API_FOOTBALL_KEY: 'k', SYNC_OPERATING_HOURS: '00-24' });
     app = await createApp(config);
     await app.init();
   });
@@ -225,7 +225,7 @@ describe('sync into the database', () => {
   });
 
   it('respects the league filter', async () => {
-    const filtered = loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, API_FOOTBALL_DAYS_AHEAD: '0', API_FOOTBALL_KEY: 'k', API_FOOTBALL_LEAGUES: '140' });
+    const filtered = loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, API_FOOTBALL_DAYS_AHEAD: '0', API_FOOTBALL_KEY: 'k', SYNC_OPERATING_HOURS: '00-24', API_FOOTBALL_LEAGUES: '140' });
     const s = new SportsSyncService(handle, filtered, new ApiFootballClient({ key: 'k', baseUrl: 'https://x.test' }, fetchMock), app.get(BettingService));
     fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 1, league: 39 }), fixture({ id: 2, league: 140 })])));
     expect(await s.syncFixtures()).toEqual({ fixtures: 1 });
@@ -309,6 +309,105 @@ describe('sync into the database', () => {
     const corners = parsed.find((m) => m.key === 'af_l22')!;
     expect(corners.selections.map((s) => [s.name, s.odds])).toEqual([['Over 10.5', 1.9], ['Under 10.5', 1.8]]);
     expect(corners.suspended).toEqual(['Under 10.5']);
+  });
+
+  it('quiet periods: no live requests when no match is on or about to start', async () => {
+    fetchMock.mockResolvedValueOnce(json(page([fixture()]))); // kicks off tomorrow
+    await sync.syncFixtures();
+    fetchMock.mockClear();
+    expect(await sync.syncLiveScores()).toEqual({ quiet: true });
+    expect(await sync.syncLiveOdds()).toEqual({ quiet: true });
+    expect(await sync.syncLiveDetails()).toEqual({ quiet: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('no API requests outside the fetching hours (midnight to 02:00 Zimbabwe time)', async () => {
+    const night = loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, API_FOOTBALL_KEY: 'k', SYNC_OPERATING_HOURS: '02-24' });
+    const s = new SportsSyncService(handle, night, new ApiFootballClient({ key: 'k', baseUrl: 'https://x.test' }, fetchMock), app.get(BettingService));
+    expect(s.operating(new Date('2026-12-01T23:00:00Z'))).toBe(false); // 01:00 CAT
+    expect(s.operating(new Date('2026-12-01T08:00:00Z'))).toBe(true); // 10:00 CAT
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T23:00:00Z') });
+    try {
+      expect(await s.syncFixtures()).toMatchObject({ skipped: expect.stringContaining('outside fetching hours') });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('live events and statistics: 20 live matches per request, shown on the match page', async () => {
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ status: '1H', goals: [1, 0] })])));
+    await sync.syncFixtures();
+    const detailed: AfFixture = {
+      ...fixture({ status: '1H', goals: [1, 0] }),
+      events: [
+        { time: { elapsed: 23 }, team: { id: 1 }, player: { name: 'A. Striker' }, assist: { name: 'B. Winger' }, type: 'Goal', detail: 'Normal Goal' },
+        { time: { elapsed: 31 }, team: { id: 2 }, player: { name: 'C. Defender' }, type: 'Card', detail: 'Yellow Card' },
+        { time: { elapsed: 45, extra: 2 }, team: { id: 2 }, player: { name: 'D. Sub' }, assist: { name: 'E. Starter' }, type: 'subst', detail: 'Substitution 1' },
+      ],
+      statistics: [
+        { team: { id: 1 }, statistics: [{ type: 'Ball Possession', value: '58%' }, { type: 'Total Shots', value: 7 }, { type: 'Passes %', value: '80%' }] },
+        { team: { id: 2 }, statistics: [{ type: 'Ball Possession', value: '42%' }, { type: 'Total Shots', value: null }] },
+      ],
+    };
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(json(page([detailed])));
+    expect(await sync.syncLiveDetails()).toEqual({ matches: 1 });
+    expect(String(fetchMock.mock.calls[0]![0])).toContain('ids=1001');
+    const [ev] = await handle.db.select().from(events);
+    const info = (await app.inject({ method: 'GET', url: `/api/v1/matches/${ev!.id}` })).json().info;
+    expect(info.events).toEqual([
+      { minute: 23, side: 'home', type: 'goal', player: 'A. Striker', assist: 'B. Winger' },
+      { minute: 31, side: 'away', type: 'yellow', player: 'C. Defender' },
+      { minute: 45, extra: 2, side: 'away', type: 'sub', player: 'D. Sub', assist: 'E. Starter' },
+    ]);
+    expect(info.stats).toEqual([
+      { type: 'Ball Possession', home: '58%', away: '42%' },
+      { type: 'Total Shots', home: '7', away: '0' },
+    ]);
+  });
+
+  it('league tables hourly and team information daily, for leagues with matches this week', async () => {
+    fetchMock.mockResolvedValueOnce(json(page([fixture()])));
+    await sync.syncFixtures();
+    const row = (rank: number, id: number, name: string, points: number) => ({
+      rank, team: { id, name, logo: null }, points, goalsDiff: 10 - rank, group: 'Test Premier League', form: 'WWDLW',
+      all: { played: 10, win: 6, draw: 2, lose: 2, goals: { for: 20, against: 10 } },
+    });
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(json(page([{ league: { id: 39, season: 2026, standings: [[row(1, 1, 'Northside FC', 25), row(2, 7, 'Other Town', 22), row(3, 2, 'Southside United', 20)]] } }])));
+    expect(await sync.syncStandings()).toEqual({ tables: 1 });
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/standings\?league=39&season=2026$/);
+    expect(await sync.syncStandings()).toEqual({ tables: 0 }); // fetched less than an hour ago: no request
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce(json(page([
+      { team: { id: 1, name: 'Northside FC', country: 'Testland', founded: 1901 }, venue: { name: 'North Park', city: 'Northtown' } },
+      { team: { id: 2, name: 'Southside United', country: 'Testland', founded: 1920 }, venue: { name: 'South Ground', city: 'Southtown' } },
+    ])));
+    expect(await sync.syncTeams()).toEqual({ leagues: 1, updated: 2 });
+    expect(await sync.syncTeams()).toEqual({ leagues: 0, updated: 0 }); // once a day
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const [ev] = await handle.db.select().from(events);
+    const info = (await app.inject({ method: 'GET', url: `/api/v1/matches/${ev!.id}` })).json().info;
+    expect(info.venue).toBe('North Park, Northtown');
+    expect(info.teamIds).toEqual(['1', '2']);
+    expect(info.table.rows.map((r: { team: string; points: number }) => [r.team, r.points])).toEqual([['Northside FC', 25], ['Other Town', 22], ['Southside United', 20]]);
+    expect(info.table.rows[0]).toMatchObject({ played: 10, won: 6, drawn: 2, lost: 2, gf: 20, ga: 10, gd: 9, form: 'WWDLW' });
+  });
+
+  it('the admin dashboard shows usage per endpoint, frequency, reserve and errors', async () => {
+    fetchMock.mockResolvedValueOnce(json(page([fixture()]), '60000'));
+    await sync.syncFixtures();
+    fetchMock.mockResolvedValueOnce(new Response('down', { status: 500 }));
+    await expect(sync.syncOddsNear()).rejects.toThrow(/500/);
+    const st = await sync.status();
+    expect(st).toMatchObject({ dailyLimit: 75_000, reserve: 11_250, usedToday: 2, remainingToday: 60_000, operatingHours: '00:00–midnight' });
+    expect(st.jobs.find((j) => j.job === 'fixtures')).toMatchObject({ endpoint: '/fixtures?date=', every: 'every 15 min', usedToday: 1, failedToday: 0 });
+    expect(st.jobs.find((j) => j.job === 'odds_near')).toMatchObject({ every: 'every 3 h', usedToday: 1, failedToday: 1 });
+    expect(st.jobs.find((j) => j.job === 'live_odds')).toMatchObject({ every: 'every 30 s (only while matches are live)' });
+    expect(st.errors[0]).toMatchObject({ job: 'odds_near', error: expect.stringContaining('500') });
   });
 
   it('records failed runs', async () => {

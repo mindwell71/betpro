@@ -218,6 +218,13 @@
       "when": 1796354700467,
       "tag": "0030_staff_market_results",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796370796894,
+      "tag": "0031_sports_details",
+      "breakpoints": true
     }
   ]
 }

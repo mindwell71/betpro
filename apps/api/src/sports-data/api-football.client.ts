@@ -3,7 +3,7 @@
  * Auth: the `x-apisports-key` header. Every call counts against the plan's daily quota, which
  * the API reports in the `x-ratelimit-requests-remaining` response header.
  */
-import { liveStaffMarketKey, staffMarketKey } from '@betpro/shared';
+import { liveStaffMarketKey, MATCH_STAT_ORDER, staffMarketKey, type MatchEventItem, type MatchEventType, type MatchStat, type StandingGroup } from '@betpro/shared';
 
 export interface AfFixture {
   fixture: { id: number; date: string; status: { short: string; elapsed: number | null } };
@@ -11,6 +11,34 @@ export interface AfFixture {
   teams: { home: { id: number; name: string; logo: string | null }; away: { id: number; name: string; logo: string | null } };
   goals: { home: number | null; away: number | null };
   score: { halftime?: { home: number | null; away: number | null }; fulltime: { home: number | null; away: number | null } };
+  /** Only in /fixtures?ids= responses: match events and statistics. */
+  events?: AfMatchEvent[];
+  statistics?: { team: { id: number; name?: string }; statistics: { type: string; value: number | string | null }[] }[];
+}
+
+export interface AfMatchEvent {
+  time: { elapsed: number | null; extra?: number | null };
+  team: { id: number; name?: string };
+  player?: { id?: number | null; name?: string | null };
+  assist?: { id?: number | null; name?: string | null };
+  type: string;
+  detail?: string | null;
+}
+
+export interface AfStandingRow {
+  rank: number;
+  team: { id: number; name: string; logo?: string | null };
+  points: number;
+  goalsDiff: number;
+  group?: string | null;
+  form?: string | null;
+  description?: string | null;
+  all: { played: number; win: number; draw: number; lose: number; goals: { for: number; against: number } };
+}
+
+export interface AfTeamInfo {
+  team: { id: number; name: string; country?: string | null; founded?: number | null; logo?: string | null };
+  venue?: { name?: string | null; city?: string | null } | null;
 }
 
 export interface AfOddsItem {
@@ -49,6 +77,8 @@ export class ApiFootballClient {
   remaining: number | null = null;
 
   private nextSlot = 0;
+  /** No request before this time (the API said this minute's requests are used up). */
+  private pausedUntil = 0;
 
   constructor(
     private readonly opts: { key: string; baseUrl: string; maxPerMinute?: number },
@@ -61,7 +91,7 @@ export class ApiFootballClient {
     if (!max) return;
     const gap = 60_000 / max;
     const now = Date.now();
-    const at = Math.max(now, this.nextSlot);
+    const at = Math.max(now, this.nextSlot, this.pausedUntil);
     this.nextSlot = at + gap;
     if (at > now) await new Promise((r) => setTimeout(r, at - now));
   }
@@ -89,6 +119,10 @@ export class ApiFootballClient {
     const res = await this.fetchImpl(url, { headers: { 'x-apisports-key': this.opts.key, accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
     const remaining = Number(res.headers.get('x-ratelimit-requests-remaining'));
     if (Number.isFinite(remaining) && res.headers.has('x-ratelimit-requests-remaining')) this.remaining = remaining;
+    // Per-minute limit: when the API says this minute is used up, wait for the next minute.
+    const perMinute = Number(res.headers.get('x-ratelimit-remaining'));
+    if (res.headers.has('x-ratelimit-remaining') && Number.isFinite(perMinute) && perMinute <= 1) this.pausedUntil = Date.now() + 61_000;
+    if (res.status === 429) this.pausedUntil = Date.now() + 61_000;
     if (!res.ok) throw new ApiFootballError(`API-Football responded ${res.status}`);
     const body = (await res.json()) as AfResponse<T>;
     const errors = Array.isArray(body.errors) ? body.errors : Object.values(body.errors ?? {});
@@ -121,6 +155,17 @@ export class ApiFootballClient {
   /** In-play odds for every live match, in one request. */
   async liveOdds(): Promise<AfLiveOddsItem[]> {
     return (await this.get<AfLiveOddsItem>('odds/live', {})).response;
+  }
+
+  /** League table(s) of one league and season (cups can have one table per group). */
+  async standings(league: number, season: number): Promise<AfStandingRow[][]> {
+    const body = await this.get<{ league?: { standings?: AfStandingRow[][] } }>('standings', { league, season });
+    return body.response[0]?.league?.standings ?? [];
+  }
+
+  /** Every team of one league and season, with its country, founding year and stadium. */
+  async teams(league: number, season: number): Promise<AfTeamInfo[]> {
+    return (await this.get<AfTeamInfo>('teams', { league, season })).response;
   }
 
   /** Pre-match odds for one date from every bookmaker API-Football covers, one page at a time. */
@@ -547,4 +592,72 @@ function liveStaffMarket(bet: AfLiveOddsItem['odds'][number], out: ParsedLiveMar
     sel.push({ label, name: text, odds: o, sortOrder: i });
   });
   if (sel.length >= 2) out.push({ key: liveStaffMarketKey(bet.id), name, isMain: false, selections: sel, suspended });
+}
+
+/* ---------------- match details and tables ---------------- */
+
+const txt = (v: unknown, max = 60) => {
+  const t = clean(v, max);
+  return t || undefined;
+};
+
+/** Goals, cards, substitutions and VAR decisions, in match order, ready to show. */
+export function compactEvents(list: AfFixture['events'] & object, homeTeamId: number): MatchEventItem[] {
+  const out: MatchEventItem[] = [];
+  for (const e of list.slice(0, 200)) {
+    const kind = norm(e.type ?? '');
+    const detail = norm(e.detail ?? '');
+    let type: MatchEventType | null = null;
+    if (kind === 'goal') type = detail.includes('own') ? 'own_goal' : detail.includes('missed') ? 'missed_penalty' : detail.includes('penalty') ? 'penalty' : 'goal';
+    else if (kind === 'card') type = detail.includes('red') || detail.includes('second') ? 'red' : 'yellow';
+    else if (kind === 'subst') type = 'sub';
+    else if (kind === 'var') type = 'var';
+    const minute = e.time?.elapsed;
+    if (!type || typeof minute !== 'number' || minute < 0 || minute > 200) continue;
+    out.push({
+      minute,
+      ...(typeof e.time.extra === 'number' && e.time.extra > 0 ? { extra: e.time.extra } : {}),
+      side: e.team?.id === homeTeamId ? 'home' : 'away',
+      type,
+      ...(txt(e.player?.name) ? { player: txt(e.player?.name) } : {}),
+      ...(txt(e.assist?.name) ? { assist: txt(e.assist?.name) } : {}),
+      ...(type === 'var' && txt(e.detail) ? { detail: txt(e.detail) } : {}),
+    });
+  }
+  return out.sort((a, b) => a.minute - b.minute || (a.extra ?? 0) - (b.extra ?? 0));
+}
+
+/** The main match statistics, home and away side by side. */
+export function compactStats(list: NonNullable<AfFixture['statistics']>, homeTeamId: number): MatchStat[] {
+  const home = list.find((t) => t.team?.id === homeTeamId) ?? list[0];
+  const away = list.find((t) => t !== home);
+  if (!home || !away) return [];
+  const val = (side: typeof home, type: string) => {
+    const v = side.statistics?.find((s) => s.type === type)?.value;
+    return v === null || v === undefined ? '0' : clean(v, 10);
+  };
+  return MATCH_STAT_ORDER.filter((type) => home.statistics?.some((s) => s.type === type) || away.statistics?.some((s) => s.type === type)).map((type) => ({ type, home: val(home, type), away: val(away, type) }));
+}
+
+/** League table(s), trimmed to what the site shows. */
+export function compactStandings(groups: AfStandingRow[][]): StandingGroup[] {
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return groups.slice(0, 20).map((rows, i) => ({
+    name: clean(rows[0]?.group ?? '', 80) || (groups.length > 1 ? `Group ${i + 1}` : 'Table'),
+    rows: rows.slice(0, 40).map((r) => ({
+      rank: n(r.rank),
+      teamId: String(r.team?.id ?? ''),
+      team: clean(r.team?.name, 80),
+      ...(r.team?.logo ? { logo: clean(r.team.logo, 300) } : {}),
+      played: n(r.all?.played),
+      won: n(r.all?.win),
+      drawn: n(r.all?.draw),
+      lost: n(r.all?.lose),
+      gf: n(r.all?.goals?.for),
+      ga: n(r.all?.goals?.against),
+      gd: n(r.goalsDiff),
+      points: n(r.points),
+      ...(r.form ? { form: clean(r.form, 10).replace(/[^WDL]/g, '') } : {}),
+    })),
+  }));
 }

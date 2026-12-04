@@ -1,60 +1,91 @@
 /**
  * Daily request budget for API-Football.
  *
- * The plan allows DAILY_LIMIT requests per day; the counter resets at 00:00 UTC (= 02:00 CAT,
- * Harare) and unused requests expire. The shares below add up to the full 75,000 so the whole
- * quota is used. Before calling the API a job asks `allow()`. It may go ahead if either
- *   - it is within its own share for this point of the day (so a busy morning can't eat the
- *     evening's live-betting budget), or
+ * The plan allows DAILY_LIMIT requests per day (75,000); the counter resets at 00:00 UTC (= 02:00
+ * CAT, Harare). 15% is always kept in reserve, never used by the scheduled jobs. Fetching runs from
+ * 02:00 to midnight Zimbabwe time (the first 22 hours of the quota day).
+ *
+ * Before calling the API a job asks `allow()`. It may go ahead if either
+ *   - it is within its own share for this point of the operating day (so a busy morning can't eat
+ *     the evening's live-betting budget), or
  *   - the whole system is behind schedule, i.e. other jobs left requests unused: spare capacity
  *     is shared rather than left to expire.
- * The day's total can never exceed the daily limit (minus the optional reserve, default 0).
+ * The day's total can never go into the reserve, and never above the daily limit.
  */
 
-export type BudgetJob = 'live_odds' | 'live_scores' | 'results' | 'odds_near' | 'odds_far' | 'fixtures';
+export type BudgetJob = 'live_scores' | 'live_odds' | 'live_details' | 'results' | 'fixtures' | 'odds_near' | 'odds_far' | 'standings' | 'teams' | 'leagues';
 
-/** How the full 75,000 requests/day are planned (see docs/SPORTS_DATA.md for the reasoning). */
+export const BUDGET_JOBS: BudgetJob[] = ['live_scores', 'live_odds', 'live_details', 'results', 'fixtures', 'odds_near', 'odds_far', 'standings', 'teams', 'leagues'];
+
+/**
+ * How the usable 63,750 requests a day (75,000 less the 15% reserve) are planned. Usual use is far
+ * lower: shares are ceilings for busy days (many live matches, many leagues with matches).
+ */
 export const DEFAULT_SHARES: Record<BudgetJob, number> = {
-  live_odds: 29_000, // /odds/live every 3 s              = 28,800/day
-  live_scores: 17_500, // /fixtures?live=all every 5 s      = 17,280/day
-  results: 4_000, // /fixtures?ids= every 30 s           ≈ 2,880–4,000/day
-  odds_near: 15_000, // today + tomorrow odds every 8 min  ≈ 80 pages × 180 = 14,400/day
-  odds_far: 7_500, // days 2–7 odds every 50 min          ≈ 240 pages × 28.8 = 6,912/day
-  fixtures: 2_000, // fixtures for 8 days every 10 min     = 8 × 144 = 1,152/day
+  live_scores: 3_000, // /fixtures?live=all every 30 s (all live matches, 1 request)   ≤ 2,640/day
+  live_odds: 3_000, // /odds/live every 30 s (all live matches, 1 request)            ≤ 2,640/day
+  live_details: 8_000, // /fixtures?ids= (20 live matches each) every 60 s: events + statistics
+  results: 5_000, // /fixtures?ids= (20 each) every 60 s for matches that should have ended
+  fixtures: 1_500, // /fixtures?date= for today + 7 days, every 15 min = 8 × 88 = 704/day
+  odds_near: 8_000, // /odds?date= today + tomorrow (next 48 h first), every 3 h
+  odds_far: 12_000, // /odds?date= days 2–7, every 3 h
+  standings: 20_000, // /standings per league with matches this week, hourly
+  teams: 3_000, // /teams per league with matches this week, once a day
+  leagues: 250, // /leagues (every league and country, 1 request), once a day
 };
-// Total 75,000 = the whole daily quota; nothing is held back (leftovers would expire at 02:00 CAT).
+// Total 63,750 = 85% of 75,000.
 
-/** Requests each job uses per day at its normal interval (docs/SPORTS_DATA.md). */
-export const EXPECTED_DAILY: Record<BudgetJob, number> = {
-  live_odds: 28_800,
-  live_scores: 17_280,
-  results: 3_500,
-  odds_near: 14_400,
-  odds_far: 6_912,
-  fixtures: 1_152,
+/**
+ * Share of a job's daily share it may use at once, ahead of the pro-rata pace. Jobs that fetch in
+ * bulk every few hours (odds every 3 h, tables hourly, teams daily) need a whole run's worth at once.
+ */
+const BURST: Record<BudgetJob, number> = {
+  live_scores: 0.02,
+  live_odds: 0.02,
+  live_details: 0.02,
+  results: 0.02,
+  fixtures: 0.05,
+  odds_near: 0.15,
+  odds_far: 0.15,
+  standings: 0.06,
+  teams: 1,
+  leagues: 1,
 };
-
-/** Where spare requests go when the day is running under budget. */
-const SPARE_SPLIT: Partial<Record<BudgetJob, number>> = { live_odds: 0.6, live_scores: 0.4 };
 
 const DAY_MS = 86_400_000;
 
+export interface BudgetOptions {
+  dailyLimit: number;
+  /** Requests never used by scheduled jobs. */
+  reserve: number;
+  resetUtcHour: number;
+  /** Hours of the quota day in which jobs run (22 = 02:00 to midnight CAT). Shares are paced over these hours. */
+  operatingHours?: number;
+  shares?: Partial<Record<BudgetJob, number>>;
+}
+
 export class RequestBudget {
   private used: Record<BudgetJob, number>;
+  private failed: Record<BudgetJob, number>;
   private dayStart: number;
   /** Remaining requests reported by the API (x-ratelimit-requests-remaining), if known. */
   private apiRemaining: number | null = null;
 
   constructor(
-    private readonly opts: { dailyLimit: number; reserve: number; resetUtcHour: number; shares?: Partial<Record<BudgetJob, number>> },
+    private readonly opts: BudgetOptions,
     private readonly now: () => number = Date.now,
   ) {
     this.dayStart = this.currentDayStart();
     this.used = this.zero();
+    this.failed = this.zero();
   }
 
   private zero(): Record<BudgetJob, number> {
-    return { live_odds: 0, live_scores: 0, results: 0, odds_near: 0, odds_far: 0, fixtures: 0 };
+    return Object.fromEntries(BUDGET_JOBS.map((j) => [j, 0])) as Record<BudgetJob, number>;
+  }
+
+  get reserve() {
+    return this.opts.reserve;
   }
 
   share(job: BudgetJob): number {
@@ -79,27 +110,33 @@ export class RequestBudget {
     if (start !== this.dayStart) {
       this.dayStart = start;
       this.used = this.zero();
+      this.failed = this.zero();
       this.apiRemaining = null;
     }
   }
 
-  /** Fraction of the quota day that has passed (0…1). */
+  /** Fraction of the operating day that has passed (0…1). */
   elapsed(): number {
-    return Math.min(1, Math.max(0, (this.now() - this.dayStart) / DAY_MS));
+    const hours = this.opts.operatingHours ?? 24;
+    return Math.min(1, Math.max(0, (this.now() - this.dayStart) / (hours * 3_600_000)));
   }
 
-  /** Requests the job may have used by now: its share pro-rata, plus a small burst allowance. */
+  /** Requests the job may have used by now: its share pro-rata, plus one run's worth ahead (BURST). */
   allowance(job: BudgetJob): number {
     const share = this.share(job);
-    return Math.ceil(share * this.elapsed() + Math.max(20, share * 0.02));
+    return Math.min(share, Math.ceil(share * this.elapsed() + Math.max(20, share * BURST[job])));
+  }
+
+  usedToday(): number {
+    return Object.values(this.used).reduce((a, b) => a + b, 0);
   }
 
   remainingToday(): number {
-    const ours = this.opts.dailyLimit - Object.values(this.used).reduce((a, b) => a + b, 0);
+    const ours = this.opts.dailyLimit - this.usedToday();
     return this.apiRemaining === null ? ours : Math.min(ours, this.apiRemaining);
   }
 
-  /** Requests the whole system may have used by now (all shares pro-rata + burst). */
+  /** Requests the whole system may have used by now (the usable quota pro-rata + burst). */
   private totalAllowance(): number {
     const limit = this.opts.dailyLimit - this.opts.reserve;
     return Math.ceil(limit * this.elapsed() + Math.max(50, limit * 0.005));
@@ -110,8 +147,7 @@ export class RequestBudget {
     if (this.remainingToday() - requests < this.opts.reserve) return false;
     if (this.used[job] + requests <= this.allowance(job)) return true;
     // Borrow spare capacity other jobs left unused, as long as the day as a whole stays on pace.
-    const usedTotal = Object.values(this.used).reduce((a, b) => a + b, 0);
-    return usedTotal + requests <= this.totalAllowance();
+    return this.usedToday() + requests <= this.totalAllowance();
   }
 
   record(job: BudgetJob, requests = 1, apiRemaining?: number | null) {
@@ -120,29 +156,18 @@ export class RequestBudget {
     if (apiRemaining !== undefined && apiRemaining !== null) this.apiRemaining = apiRemaining;
   }
 
-  /**
-   * Interval for a job right now. If the day is heading to finish with requests unused (they
-   * expire at the reset), the spare is spent on faster live odds (60%) and live scores (40%).
-   * Never faster than once per `minSeconds`; never slower than the normal interval.
-   */
-  boostedInterval(job: BudgetJob, baseSeconds: number, minSeconds = 1): number {
-    const share = SPARE_SPLIT[job];
-    if (!share) return baseSeconds;
+  recordFailure(job: BudgetJob, requests = 1) {
     this.rollOver();
-    const secondsLeft = Math.max(60, (this.dayStart + DAY_MS - this.now()) / 1000);
-    const plannedRest = Object.values(EXPECTED_DAILY).reduce((a, b) => a + b, 0) * (1 - this.elapsed());
-    const spare = this.remainingToday() - this.opts.reserve - plannedRest;
-    if (spare <= 0) return baseSeconds;
-    const rate = 1 / baseSeconds + (spare * share) / secondsLeft;
-    return Math.max(minSeconds, Math.min(baseSeconds, 1 / rate));
+    this.failed[job] += requests;
   }
 
   snapshot() {
     this.rollOver();
-    const jobs = (Object.keys(this.used) as BudgetJob[]).map((job) => ({ job, used: this.used[job], share: this.share(job), allowedNow: this.allowance(job) }));
+    const jobs = BUDGET_JOBS.map((job) => ({ job, used: this.used[job], failed: this.failed[job], share: this.share(job), allowedNow: this.allowance(job) }));
     return {
       dailyLimit: this.opts.dailyLimit,
-      usedToday: Object.values(this.used).reduce((a, b) => a + b, 0),
+      reserve: this.opts.reserve,
+      usedToday: this.usedToday(),
       remainingToday: this.remainingToday(),
       apiRemaining: this.apiRemaining,
       dayStartedAt: new Date(this.dayStart).toISOString(),
@@ -150,4 +175,21 @@ export class RequestBudget {
       jobs,
     };
   }
+}
+
+/**
+ * Fetching runs between these hours, Zimbabwe time (CAT = UTC+2, no daylight saving).
+ * "02-24" = from 02:00 until midnight. Outside them no API request is made.
+ */
+export function parseOperatingHours(v: string): { start: number; end: number } {
+  const m = /^\s*(\d{1,2})\s*-\s*(\d{1,2})\s*$/.exec(v);
+  const start = m ? Number(m[1]) : 0;
+  const end = m ? Number(m[2]) : 24;
+  if (!m || start > 23 || end > 24 || end <= start) return { start: 0, end: 24 };
+  return { start, end };
+}
+
+export function withinOperatingHours(hours: { start: number; end: number }, at = new Date()): boolean {
+  const cat = (at.getUTCHours() + 2) % 24 + at.getUTCMinutes() / 60;
+  return cat >= hours.start && cat < hours.end;
 }

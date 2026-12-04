@@ -17,7 +17,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import { buildCombinedTables, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
+import { buildCombinedTables, decidedByScore, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -247,6 +247,37 @@ export class SportsService {
     const b = this.settings.betting;
     const combinedTables =
       open && r.status === 'scheduled' && b.combinedEnabled && b.bettingEnabled ? buildCombinedTables(built.markets, b.combinedMarginBp, { home: summary.home.name, away: summary.away.name }) : [];
-    return { ...summary, ...built, combinedTables };
+    return { ...summary, ...built, combinedTables, info: await this.matchInfo(id) };
+  }
+
+  /** Goals, cards, statistics, the league table (the group with either team) and the stadium. */
+  private async matchInfo(id: number): Promise<NonNullable<MatchDetail['info']>> {
+    const home = alias(teams, 'home');
+    const away = alias(teams, 'away');
+    const [r] = await this.db
+      .select({
+        events: events.matchEvents,
+        stats: events.matchStats,
+        standings: competitions.standings,
+        homeId: home.externalId,
+        awayId: away.externalId,
+        venueName: home.venueName,
+        venueCity: home.venueCity,
+      })
+      .from(events)
+      .innerJoin(competitions, eq(competitions.id, events.competitionId))
+      .innerJoin(home, eq(home.id, events.homeTeamId))
+      .innerJoin(away, eq(away.id, events.awayTeamId))
+      .where(eq(events.id, id));
+    const teamIds = [r?.homeId, r?.awayId].filter((v): v is string => Boolean(v));
+    const groups = (Array.isArray(r?.standings) ? r.standings : []) as StandingGroup[];
+    const table = groups.find((g) => g.rows?.some((row) => teamIds.includes(row.teamId))) ?? null;
+    return {
+      events: (Array.isArray(r?.events) ? r.events : []) as MatchEventItem[],
+      stats: (Array.isArray(r?.stats) ? r.stats : []) as MatchStat[],
+      table,
+      teamIds,
+      venue: r?.venueName ? (r.venueCity ? `${r.venueName}, ${r.venueCity}` : r.venueName) : null,
+    };
   }
 }

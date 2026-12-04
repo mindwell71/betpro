@@ -49,24 +49,35 @@ const envSchema = z
   /** Daily quota of the plan (Mega = 75,000) and when it resets (00:00 UTC = 02:00 CAT). */
   API_FOOTBALL_DAILY_LIMIT: z.coerce.number().int().min(100).default(75_000),
   API_FOOTBALL_RESET_UTC_HOUR: z.coerce.number().int().min(0).max(23).default(0),
-  /** Requests to hold back at the end of the day. 0 = use the whole quota (leftovers expire anyway). */
+  /** Share of the daily quota always kept in reserve (never used by the scheduled jobs). */
+  API_FOOTBALL_RESERVE_PERCENT: z.coerce.number().min(0).max(90).default(15),
+  /** Extra fixed reserve in requests (the larger of the two applies). */
   API_FOOTBALL_RESERVE: z.coerce.number().int().min(0).default(0),
+  /** Fetching hours, Zimbabwe time: "02-24" = from 02:00 to midnight. No API requests outside them. */
+  SYNC_OPERATING_HOURS: z.string().default('02-24'),
   /** Requests are spaced to stay under this per-minute rate. */
   API_FOOTBALL_MAX_PER_MINUTE: z.coerce.number().int().min(1).default(450),
   /* How often each job runs (see docs/SPORTS_DATA.md for the request budget). */
-  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(3),
-  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(5),
-  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(30),
-  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(1).default(8),
-  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(5).default(50),
-  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(10),
+  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(30),
+  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(30),
+  /** Live match events (goals, cards, substitutions) and statistics. */
+  SYNC_LIVE_DETAILS_SECONDS: z.coerce.number().int().min(10).default(60),
+  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(60),
+  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(1).default(180),
+  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(5).default(180),
+  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(15),
+  SYNC_STANDINGS_MINUTES: z.coerce.number().int().min(10).default(60),
+  /** Most league tables fetched in one hourly run (leagues with the oldest table go first). */
+  SYNC_STANDINGS_MAX_PER_RUN: z.coerce.number().int().min(1).default(400),
+  /** Team information is refreshed this often per league. */
+  SYNC_TEAMS_HOURS: z.coerce.number().int().min(1).default(24),
 
   /* Live betting. */
   LIVE_BETTING_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   /** Live bets are re-checked after this delay; refused if odds moved or the market closed. */
   LIVE_BET_DELAY_SECONDS: z.coerce.number().min(0).max(30).default(5),
   /** Live prices older than this are treated as suspended. */
-  LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(20),
+  LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(45),
 
   /* Betting rules. */
   /** A selection whose match hasn't started this many hours after kick-off is voided. */

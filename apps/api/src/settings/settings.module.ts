@@ -90,7 +90,10 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
 
   /** Current betting settings (always complete). */
   get betting(): BettingSettings {
-    return { ...this.defaults, ...this.overrides };
+    const b = { ...this.defaults, ...this.overrides };
+    // Live prices are refreshed every SYNC_LIVE_ODDS_SECONDS: a shorter maximum age would lock every live price between refreshes.
+    const floor = this.config.SYNC_LIVE_ODDS_SECONDS + 15;
+    return b.liveOddsMaxAgeSeconds < floor ? { ...b, liveOddsMaxAgeSeconds: floor } : b;
   }
 
   async refresh() {

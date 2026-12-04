@@ -54,6 +54,18 @@ test('dashboard shows live numbers and the session cookie is locked down', async
   await expect(page.getByText('Upcoming matches')).toBeVisible();
   await expect(page.locator('a', { hasText: 'Live now' })).toContainText('1');
   await expect(page.getByText('Not connected')).toBeVisible();
+  // API-Football usage: allowance, reserve, and every endpoint with how often it is fetched.
+  const usage = page.getByLabel('API requests today');
+  await expect(usage).toContainText('Daily allowance75,000');
+  await expect(usage).toContainText('Used today0');
+  await expect(page.getByText('11,250 (15%)')).toBeVisible();
+  await expect(page.getByText(/Fetching 02:00–midnight Zimbabwe time/)).toBeVisible();
+  const endpoints = page.getByRole('table', { name: 'Requests per endpoint' });
+  await expect(endpoints.getByRole('row', { name: /Live odds/ })).toContainText('every 30 s');
+  await expect(endpoints.getByRole('row', { name: /Pre-match odds, next 48 h/ })).toContainText('every 3 h');
+  await expect(endpoints.getByRole('row', { name: /League standings/ })).toContainText('every hour');
+  await expect(endpoints.getByRole('row', { name: /Upcoming fixtures/ })).toContainText('every 15 min');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/sync-panel.png`, fullPage: true });
   const cookie = (await page.context().cookies(ADMIN)).find((c) => c.name === 'bp_admin');
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict' });
 });

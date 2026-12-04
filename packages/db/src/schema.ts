@@ -62,6 +62,11 @@ export const competitions = pgTable(
     logoUrl: varchar('logo_url', { length: 300 }),
     countryFlagUrl: varchar('country_flag_url', { length: 300 }),
     leagueType: varchar('league_type', { length: 20 }),
+    /** Current season (from fixtures), used to fetch the league table. */
+    season: smallint('season'),
+    /** League table from the provider (refreshed hourly while the league has matches), and when. */
+    standings: jsonb('standings'),
+    standingsUpdatedAt: timestamp('standings_updated_at', { withTimezone: true }),
     /** Chosen by staff: its matches appear in "Top matches" on the home page (lower order first). */
     top: boolean('top').notNull().default(false),
     topOrder: integer('top_order').notNull().default(0),
@@ -85,6 +90,12 @@ export const teams = pgTable(
     logoUrl: text('logo_url'),
     provider: varchar('provider', { length: 40 }),
     externalId: varchar('external_id', { length: 80 }),
+    /** Team information from the provider (refreshed once a day). */
+    country: varchar('country', { length: 80 }),
+    founded: smallint('founded'),
+    venueName: varchar('venue_name', { length: 120 }),
+    venueCity: varchar('venue_city', { length: 80 }),
+    infoUpdatedAt: timestamp('info_updated_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex('teams_provider_ext_uq').on(t.provider, t.externalId)],
@@ -124,6 +135,10 @@ export const events = pgTable(
     /** Half-time score (shown on tickets). */
     halftimeHomeScore: smallint('halftime_home_score'),
     halftimeAwayScore: smallint('halftime_away_score'),
+    /** Live match events (goals, cards, substitutions) and statistics, refreshed every minute while live. */
+    matchEvents: jsonb('match_events'),
+    matchStats: jsonb('match_stats'),
+    detailsUpdatedAt: timestamp('details_updated_at', { withTimezone: true }),
     featured: boolean('featured').notNull().default(false),
     provider: varchar('provider', { length: 40 }),
     externalId: varchar('external_id', { length: 80 }),

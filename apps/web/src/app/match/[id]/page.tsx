@@ -12,6 +12,7 @@ import { TeamBadge } from '@/components/team-badge';
 import { toSlip } from '@/components/match-card';
 import { CombinedTables } from '@/components/combined-builder';
 import { MarketBrowser } from '@/components/market-browser';
+import { MatchInfo } from '@/components/match-info';
 import { isStaffMarket, MARKET_GROUPS, marketGroup, marketSortKey, withTeams } from '@betpro/shared';
 
 type MatchProps = { params: Promise<{ id: string }> };
@@ -106,6 +107,7 @@ export default async function MatchPage({ params }: MatchProps) {
             <p className="text-sm font-bold leading-tight">{m.away.name}</p>
           </div>
         </div>
+        {m.info?.venue && <p className="mt-3 truncate text-center text-xs text-muted">Stadium: {m.info.venue}</p>}
       </section>
 
       {m.locked && (
@@ -125,6 +127,8 @@ export default async function MatchPage({ params }: MatchProps) {
           combined={m.combinedTables && m.combinedTables.length > 0 ? <CombinedTables matchId={m.id} eventName={`${m.home.name} vs ${m.away.name}`} startsAt={m.startsAt} tables={m.combinedTables} /> : undefined}
         />
       )}
+
+      {m.info && <MatchInfo info={m.info} live={live} />}
     </div>
   );
 }

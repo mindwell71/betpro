@@ -92,6 +92,48 @@ export const matchDetailSchema = matchSummarySchema.omit({ mainMarket: true, ext
   combinedTables: z.array(comboTableSchema).optional(),
   /** Live: every price is locked right now (feed paused, or live betting switched off). */
   locked: z.boolean(),
+  /** Match information: goals, cards and substitutions, statistics, the league table and the stadium. */
+  info: z
+    .object({
+      events: z.array(
+        z.object({
+          minute: z.number(),
+          extra: z.number().optional(),
+          side: z.enum(['home', 'away']),
+          type: z.enum(['goal', 'own_goal', 'penalty', 'missed_penalty', 'yellow', 'red', 'sub', 'var']),
+          player: z.string().optional(),
+          assist: z.string().optional(),
+          detail: z.string().optional(),
+        }),
+      ),
+      stats: z.array(z.object({ type: z.string(), home: z.string(), away: z.string() })),
+      table: z
+        .object({
+          name: z.string(),
+          rows: z.array(
+            z.object({
+              rank: z.number(),
+              teamId: z.string(),
+              team: z.string(),
+              logo: z.string().optional(),
+              played: z.number(),
+              won: z.number(),
+              drawn: z.number(),
+              lost: z.number(),
+              gf: z.number(),
+              ga: z.number(),
+              gd: z.number(),
+              points: z.number(),
+              form: z.string().optional(),
+            }),
+          ),
+        })
+        .nullable(),
+      /** Provider ids of the two teams (to highlight them in the table). */
+      teamIds: z.array(z.string()),
+      venue: z.string().nullable(),
+    })
+    .optional(),
 });
 export type MatchDetail = z.infer<typeof matchDetailSchema>;
 

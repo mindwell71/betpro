@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARES, RequestBudget } from '../src/sports-data/budget';
+import { DEFAULT_SHARES, parseOperatingHours, RequestBudget, withinOperatingHours } from '../src/sports-data/budget';
 
-const make = (iso: string, reserve = 500) => {
+const RESERVE = 11_250; // 15% of 75,000
+const make = (iso: string, reserve = RESERVE, operatingHours = 22) => {
   let t = new Date(iso).getTime();
-  const b = new RequestBudget({ dailyLimit: 75_000, reserve, resetUtcHour: 0 }, () => t);
+  const b = new RequestBudget({ dailyLimit: 75_000, reserve, resetUtcHour: 0, operatingHours }, () => t);
   return { b, advance: (ms: number) => (t += ms), set: (s: string) => (t = new Date(s).getTime()) };
 };
 
@@ -15,41 +16,59 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
     expect(b.snapshot().nextResetAt).toBe('2026-12-01T00:00:00.000Z'); // 02:00 CAT
   });
 
-  it('plans the full 75,000 a day: nothing held back', () => {
-    expect(Object.values(DEFAULT_SHARES).reduce((a, c) => a + c, 0)).toBe(75_000);
+  it('plans 85% of the 75,000 a day: 15% is always kept in reserve', () => {
+    expect(Object.values(DEFAULT_SHARES).reduce((a, c) => a + c, 0)).toBe(75_000 - RESERVE);
+  });
+
+  it('never touches the reserve, whatever the jobs ask for', () => {
+    const { b } = make('2026-12-01T21:00:00Z');
+    b.record('standings', 75_000 - RESERVE - 1);
+    expect(b.allow('live_odds')).toBe(true); // the last request before the reserve
+    b.record('live_odds', 1);
+    expect(b.allow('live_odds')).toBe(false);
+    expect(b.snapshot().remainingToday).toBe(RESERVE);
   });
 
   it('a job is held to its share when the rest of the system is busy too', () => {
-    const { b } = make('2026-12-01T06:00:00Z', 0); // 25% of the quota day gone
-    // live_odds share 29,000 → its own allowance ≈ 7,250 + burst 580 by now
-    expect(b.allowance('live_odds')).toBe(7830);
-    b.record('live_odds', 7830);
-    b.record('live_scores', 4375);
-    b.record('odds_near', 3750);
-    b.record('odds_far', 1875);
-    b.record('results', 1000);
-    b.record('fixtures', 500); // everyone exactly on pace
-    expect(b.allow('live_odds')).toBe(false);
+    const { b } = make('2026-12-01T05:30:00Z'); // 25% of the 22-hour fetching day gone
+    // live_details share 8,000 → its own allowance = 2,000 + burst 160 by now
+    expect(b.allowance('live_details')).toBe(2160);
+    // The whole system has used its pro-rata 25% of 63,750 (+ a small burst): 16,257.
+    b.record('live_details', 2160);
+    b.record('standings', 16_257 - 2160);
+    expect(b.allow('live_details')).toBe(false);
   });
 
   it('spare requests other jobs did not use are shared instead of expiring', () => {
-    const { b } = make('2026-12-01T06:00:00Z', 0);
-    b.record('live_odds', 7830); // live odds at its own limit, but nothing else ran (quiet day)
-    expect(b.allow('live_odds')).toBe(true);
+    const { b } = make('2026-12-01T05:30:00Z');
+    b.record('live_details', 2160); // at its own limit, but nothing else ran (quiet day)
+    expect(b.allow('live_details')).toBe(true);
   });
 
-  it('live odds every 3 s and live scores every 5 s run all day without refusals', () => {
-    const { b, advance } = make('2026-12-01T00:00:00Z', 0);
+  it('the planned frequencies run all day within their shares, without refusals', () => {
+    const { b, advance } = make('2026-12-01T00:00:00Z');
     let refused = 0;
-    for (let s = 0; s < 86_400; s++) {
-      if (s % 3 === 0) b.allow('live_odds') ? b.record('live_odds') : refused++;
-      if (s % 5 === 0) b.allow('live_scores') ? b.record('live_scores') : refused++;
+    const ask = (job: Parameters<typeof b.allow>[0], n = 1) => {
+      for (let i = 0; i < n; i++) b.allow(job) ? b.record(job) : refused++;
+    };
+    for (let s = 0; s < 22 * 3600; s++) {
+      if (s % 30 === 0) ask('live_scores');
+      if (s % 30 === 0) ask('live_odds');
+      if (s % 60 === 0) ask('live_details', 5); // 100 live matches, 20 per request
+      if (s % 60 === 0) ask('results', 2);
+      if (s % 900 === 0) ask('fixtures', 8); // today + 7 days
+      if (s % 10_800 === 0) ask('odds_near', 200);
+      if (s % 10_800 === 0) ask('odds_far', 600);
+      if (s % 3600 === 0) ask('standings', 400);
+      if (s === 3600) ask('teams', 400);
+      if (s === 5) ask('leagues');
       advance(1000);
     }
     expect(refused).toBe(0);
+    expect(b.snapshot().usedToday).toBeLessThan(75_000 - RESERVE);
   });
 
-  it('never goes over 75,000 in a day', () => {
+  it('never goes over the daily limit', () => {
     const { b } = make('2026-12-01T23:59:00Z', 0);
     b.record('live_odds', 74_999);
     expect(b.allow('odds_near')).toBe(true);
@@ -58,56 +77,38 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
   });
 
   it('trusts the API’s own counter of remaining requests', () => {
-    const { b } = make('2026-12-01T23:00:00Z', 0);
-    b.record('fixtures', 1, 0); // API says nothing left today
+    const { b } = make('2026-12-01T20:00:00Z');
+    b.record('fixtures', 1, RESERVE); // API says only the reserve is left today
     expect(b.allow('live_odds')).toBe(false);
   });
 
-  it('speeds up live polling when requests would otherwise expire unused', () => {
-    // Quiet day: at 14:00 CAT (half the quota day) only 20,000 used → ~19,000 spare by the reset.
-    const { b } = make('2026-12-01T12:00:00Z', 0);
-    b.record('live_odds', 20_000);
-    const faster = b.boostedInterval('live_odds', 3);
-    expect(faster).toBeLessThan(3);
-    expect(faster).toBeGreaterThanOrEqual(1);
-    expect(b.boostedInterval('live_scores', 5)).toBeLessThan(5);
-    expect(b.boostedInterval('odds_near', 480)).toBe(480); // spare goes to live betting only
-  });
-
-  it('keeps the normal speed when the day is on (or over) budget', () => {
-    const { b } = make('2026-12-01T12:00:00Z', 0);
-    b.record('live_odds', 40_000); // half the day gone, more than half the quota used
-    expect(b.boostedInterval('live_odds', 3)).toBe(3);
-  });
-
-  it('a whole quiet day still ends up using (almost) all 75,000', () => {
-    // Simulate a day where only the live jobs run (no pre-match pages at all) with boosting.
-    let t = new Date('2026-12-01T00:00:00Z').getTime();
-    const b = new RequestBudget({ dailyLimit: 75_000, reserve: 0, resetUtcHour: 0 }, () => t);
-    let nextOdds = 0;
-    let nextScores = 0;
-    let used = 0;
-    for (let s = 0; s < 86_400; s++, t += 1000) {
-      used = b.snapshot().usedToday; // read before the clock passes the 02:00 CAT reset
-      if (s >= nextOdds) {
-        if (b.allow('live_odds')) b.record('live_odds');
-        nextOdds = s + b.boostedInterval('live_odds', 3);
-      }
-      if (s >= nextScores) {
-        if (b.allow('live_scores')) b.record('live_scores');
-        nextScores = s + b.boostedInterval('live_scores', 5);
-      }
-    }
-    expect(used).toBeLessThanOrEqual(75_000);
-    expect(used).toBeGreaterThan(70_000); // vs 46,080 without boosting
+  it('counts failed requests for the dashboard', () => {
+    const { b } = make('2026-12-01T10:00:00Z');
+    b.recordFailure('odds_near');
+    b.record('odds_near');
+    expect(b.snapshot().jobs.find((j) => j.job === 'odds_near')).toMatchObject({ used: 1, failed: 1 });
   });
 
   it('starts fresh after the 02:00 CAT reset', () => {
-    const { b, set } = make('2026-12-01T23:59:00Z');
-    b.record('live_odds', 18_000, 100);
+    const { b, set } = make('2026-12-01T21:59:00Z');
+    b.record('live_odds', 63_000, RESERVE);
     expect(b.allow('live_odds')).toBe(false);
     set('2026-12-02T00:00:30Z'); // 02:00:30 CAT
     expect(b.snapshot().usedToday).toBe(0);
     expect(b.allow('live_odds')).toBe(true);
+  });
+});
+
+describe('fetching hours (Zimbabwe time)', () => {
+  const hours = parseOperatingHours('02-24');
+  it('fetches from 02:00 until midnight, and pauses from midnight to 02:00', () => {
+    expect(withinOperatingHours(hours, new Date('2026-12-01T00:00:00Z'))).toBe(true); // 02:00 CAT
+    expect(withinOperatingHours(hours, new Date('2026-12-01T21:59:00Z'))).toBe(true); // 23:59 CAT
+    expect(withinOperatingHours(hours, new Date('2026-12-01T22:00:00Z'))).toBe(false); // midnight CAT
+    expect(withinOperatingHours(hours, new Date('2026-12-01T23:59:00Z'))).toBe(false); // 01:59 CAT
+  });
+  it('falls back to all day for a setting it cannot read', () => {
+    expect(parseOperatingHours('nonsense')).toEqual({ start: 0, end: 24 });
+    expect(parseOperatingHours('6-6')).toEqual({ start: 0, end: 24 });
   });
 });

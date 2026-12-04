@@ -149,17 +149,21 @@ what to do. To go back to the main domain: `sudo bash /opt/betprostar/scripts/se
 
 ## Scheduled jobs (built in, no crontab needed)
 
-The `worker` container runs every background job on its own timer, 24/7, like cron jobs:
+The `worker` container runs every background job on its own timer, like cron jobs. API-Football is
+called only from 02:00 to midnight Zimbabwe time, and 15% of the daily allowance is always kept in
+reserve (see [SPORTS_DATA.md](SPORTS_DATA.md)):
 
 | Job | How often | What it does |
 | --- | --- | --- |
-| Live odds | every 3 s (faster when requests are spare) | In-play prices from API-Football |
-| Live scores | every 5 s | Scores, minute, match status |
-| Results & settlement | every 30 s | Final scores, then settles tickets |
+| Live fixtures & scores | every 30 s (only while matches are on) | Scores, minute, match status |
+| Live odds | every 30 s (only while matches are live) | In-play prices from API-Football |
+| Live events & statistics | every 60 s (only while matches are live) | Goals, cards, substitutions, statistics |
+| Results & settlement | every 60 s | Final scores, then settles tickets |
 | Ticket settlement | every 5 min | Settles anything due (also voids postponed and no-result selections) |
-| Odds today + tomorrow | every 8 min | Pre-match odds |
-| Fixtures | every 10 min | Upcoming matches |
-| Odds later days | every 50 min | Pre-match odds further ahead |
+| Fixtures | every 15 min | Upcoming matches, today + 7 days |
+| Pre-match odds | every 3 h | Next 48 hours first, then days 2–7 |
+| League standings | every hour | Tables for leagues with matches this week |
+| Team information | once a day | Country, founded, stadium |
 | Promotions | every 10 min | Cashback, Big Friday, free-bet expiry |
 | Agent competitions | every 10 min | Pays reached target levels |
 | Clean-up | every 15 min | Stale and frozen matches, old matches, old logs, expired sessions |

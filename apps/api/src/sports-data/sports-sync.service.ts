@@ -19,8 +19,8 @@ import {
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { BettingService } from '../betting/betting.service';
-import { ApiFootballClient, mapStatus, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
-import { RequestBudget, type BudgetJob } from './budget';
+import { ApiFootballClient, mapStatus, compactEvents, compactStats, compactStandings, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
+import { BUDGET_JOBS, parseOperatingHours, RequestBudget, withinOperatingHours, type BudgetJob } from './budget';
 
 export const PROVIDER = 'api-football';
 export const API_FOOTBALL_CLIENT = Symbol('API_FOOTBALL_CLIENT');
@@ -28,7 +28,21 @@ export const API_FOOTBALL_CLIENT = Symbol('API_FOOTBALL_CLIENT');
 export interface ApiFootballSource {
   current(): ApiFootballClient | null;
 }
-export type SyncJob = BudgetJob | 'leagues';
+export type SyncJob = BudgetJob;
+
+/** Every API job, how often it runs and which endpoint it calls (shown on the admin dashboard). */
+export const JOB_ENDPOINTS: Record<BudgetJob, string> = {
+  live_scores: '/fixtures?live=all',
+  live_odds: '/odds/live',
+  live_details: '/fixtures?ids= (events, statistics)',
+  results: '/fixtures?ids=',
+  fixtures: '/fixtures?date=',
+  odds_near: '/odds?date= (next 48 h)',
+  odds_far: '/odds?date= (days 2–7)',
+  standings: '/standings',
+  teams: '/teams',
+  leagues: '/leagues',
+};
 
 /**
  * Real fixtures, odds (pre-match and live) and results from API-Football into our catalogue,
@@ -38,6 +52,8 @@ export type SyncJob = BudgetJob | 'leagues';
 export class SportsSyncService {
   private readonly logger = new Logger('SportsSync');
   readonly budget: RequestBudget;
+  /** Fetching hours, Zimbabwe time. */
+  readonly hours: { start: number; end: number };
   private budgetLoaded = false;
 
   constructor(
@@ -46,7 +62,13 @@ export class SportsSyncService {
     @Inject(API_FOOTBALL_CLIENT) private readonly source: ApiFootballClient | ApiFootballSource | null,
     @Inject(BettingService) private readonly betting: BettingService,
   ) {
-    this.budget = new RequestBudget({ dailyLimit: config.API_FOOTBALL_DAILY_LIMIT, reserve: config.API_FOOTBALL_RESERVE, resetUtcHour: config.API_FOOTBALL_RESET_UTC_HOUR });
+    this.hours = parseOperatingHours(config.SYNC_OPERATING_HOURS);
+    this.budget = new RequestBudget({
+      dailyLimit: config.API_FOOTBALL_DAILY_LIMIT,
+      reserve: Math.max(config.API_FOOTBALL_RESERVE, Math.round((config.API_FOOTBALL_DAILY_LIMIT * config.API_FOOTBALL_RESERVE_PERCENT) / 100)),
+      resetUtcHour: config.API_FOOTBALL_RESET_UTC_HOUR,
+      operatingHours: this.hours.end - this.hours.start,
+    });
   }
 
   private get db() {
@@ -79,9 +101,15 @@ export class SportsSyncService {
   /** Calls the API only if the job's budget allows it, and records the request. */
   private async call<T>(job: BudgetJob, fn: (c: ApiFootballClient) => Promise<T>): Promise<T | null> {
     if (!this.budget.allow(job)) return null;
-    const result = await fn(this.client!);
-    this.budget.record(job, 1, this.client!.remaining);
-    return result;
+    try {
+      return await fn(this.client!);
+    } catch (err) {
+      this.budget.recordFailure(job);
+      throw err;
+    } finally {
+      // A failed request still counts against the daily quota.
+      this.budget.record(job, 1, this.client!.remaining);
+    }
   }
 
   private wantedLeague(id: number) {
@@ -107,8 +135,11 @@ export class SportsSyncService {
     const db = this.db;
     const [comp] = await db
       .insert(competitions)
-      .values({ sportId, name: f.league.name, countryName: f.league.country && f.league.country !== 'World' ? f.league.country : null, provider: PROVIDER, externalId: String(f.league.id), logoUrl: f.league.logo ?? null, countryFlagUrl: f.league.flag ?? null })
-      .onConflictDoUpdate({ target: [competitions.provider, competitions.externalId], set: { name: f.league.name, ...(f.league.logo ? { logoUrl: f.league.logo } : {}), ...(f.league.flag ? { countryFlagUrl: f.league.flag } : {}) } })
+      .values({ sportId, name: f.league.name, countryName: f.league.country && f.league.country !== 'World' ? f.league.country : null, provider: PROVIDER, externalId: String(f.league.id), logoUrl: f.league.logo ?? null, countryFlagUrl: f.league.flag ?? null, season: f.league.season ?? null })
+      .onConflictDoUpdate({
+        target: [competitions.provider, competitions.externalId],
+        set: { name: f.league.name, ...(f.league.logo ? { logoUrl: f.league.logo } : {}), ...(f.league.flag ? { countryFlagUrl: f.league.flag } : {}), ...(f.league.season ? { season: f.league.season } : {}) },
+      })
       .returning({ id: competitions.id });
     const team = async (t: AfFixture['teams']['home']) => {
       const [row] = await db
@@ -138,6 +169,9 @@ export class SportsSyncService {
       halftimeAwayScore: f.score.halftime?.away ?? null,
       regulationHomeScore: finished ? (f.score.fulltime.home ?? f.goals.home) : null,
       regulationAwayScore: finished ? (f.score.fulltime.away ?? f.goals.away) : null,
+      // Only /fixtures?ids= responses carry events and statistics: keep what we have otherwise.
+      ...(f.events ? { matchEvents: compactEvents(f.events, f.teams.home.id), detailsUpdatedAt: new Date() } : {}),
+      ...(f.statistics ? { matchStats: compactStats(f.statistics, f.teams.home.id) } : {}),
     };
     const [ev] = await db
       .insert(events)
@@ -253,8 +287,18 @@ export class SportsSyncService {
 
   /* ---------------- jobs ---------------- */
 
+  operating(at = new Date()) {
+    return withinOperatingHours(this.hours, at);
+  }
+
+  hoursText() {
+    const h = (n: number) => `${String(n % 24).padStart(2, '0')}:00`;
+    return `${h(this.hours.start)}–${this.hours.end === 24 ? 'midnight' : h(this.hours.end)}`;
+  }
+
   private async run(job: SyncJob, work: () => Promise<Record<string, unknown>>) {
     if (!this.client) return { skipped: 'API_FOOTBALL_KEY is not set' };
+    if (!this.operating()) return { skipped: `outside fetching hours (${this.hoursText()} Zimbabwe time)` };
     const client = this.client;
     await this.loadBudget();
     const before = client.requests;
@@ -298,7 +342,7 @@ export class SportsSyncService {
    */
   syncLeagues() {
     return this.run('leagues', async () => {
-      const list = await this.call('fixtures', (c) => c.leagues());
+      const list = await this.call('leagues', (c) => c.leagues());
       if (!list) return { budgetPaused: true };
       const sportId = await this.footballId();
       let leagues = 0;
@@ -381,23 +425,140 @@ export class SportsSyncService {
     return this.run('odds_far', () => this.oddsForDates('odds_far', this.dates(2, this.config.API_FOOTBALL_DAYS_AHEAD)));
   }
 
-  /** Live scores and minutes for every match in play (1 request). */
+  /** Matches in play now (from our own database: no request). */
+  private async liveEventIds(): Promise<number[]> {
+    const rows = await this.db
+      .select({ externalId: events.externalId })
+      .from(events)
+      .where(and(eq(events.provider, PROVIDER), eq(events.status, 'live')))
+      .orderBy(events.startsAt)
+      .limit(400);
+    return rows.map((r) => Number(r.externalId)).filter(Number.isInteger);
+  }
+
+  /** True when a match is in play, or one is due to start within 10 minutes (or should have by now). */
+  private async anyMatchActive(): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        and(
+          eq(events.provider, PROVIDER),
+          sql`(${events.status} = 'live' or (${events.status} = 'scheduled' and ${events.startsAt} between now() - interval '3 hours' and now() + interval '10 minutes'))`,
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  }
+
+  /** Live scores and minutes for every match in play (1 request). Skipped when no match is on or about to start. */
   syncLiveScores() {
     return this.run('live_scores', async () => {
+      if (!(await this.anyMatchActive())) return { quiet: true };
       const list = await this.call('live_scores', (c) => c.liveFixtures());
       if (!list) return { budgetPaused: true };
       return { live: await this.upsertFixtures(list) };
     });
   }
 
-  /** Live odds for every match in play (1 request). */
+  /** Live odds for every match in play (1 request). Skipped when nothing is live. */
   syncLiveOdds() {
     return this.run('live_odds', async () => {
+      if ((await this.liveEventIds()).length === 0) return { quiet: true };
       const items = await this.call('live_odds', (c) => c.liveOdds());
       if (!items) return { budgetPaused: true };
       let priced = 0;
       for (const item of items) if (await this.applyLiveOdds(item)) priced++;
       return { matches: items.length, priced };
+    });
+  }
+
+  /** Goals, cards, substitutions and statistics of every live match: 20 matches per request. */
+  syncLiveDetails() {
+    return this.run('live_details', async () => {
+      const ids = await this.liveEventIds();
+      if (ids.length === 0) return { quiet: true };
+      let matches = 0;
+      for (let i = 0; i < ids.length; i += 20) {
+        const list = await this.call('live_details', (c) => c.fixturesByIds(ids.slice(i, i + 20)));
+        if (!list) return { matches, budgetPaused: true };
+        matches += await this.upsertFixtures(list);
+      }
+      return { matches };
+    });
+  }
+
+  /**
+   * League tables, hourly, for leagues and cups with matches today or in the next 7 days (1 request
+   * per league: the API has no bulk table endpoint). Top leagues and the oldest tables go first.
+   */
+  syncStandings() {
+    return this.run('standings', async () => {
+      const due = await this.db
+        .select({ id: competitions.id, externalId: competitions.externalId, season: competitions.season })
+        .from(competitions)
+        .where(
+          and(
+            eq(competitions.provider, PROVIDER),
+            sql`${competitions.season} is not null`,
+            sql`(${competitions.standingsUpdatedAt} is null or ${competitions.standingsUpdatedAt} < now() - make_interval(mins => ${Math.max(5, this.config.SYNC_STANDINGS_MINUTES - 5)}))`,
+            sql`exists (select 1 from ${events} e where e.competition_id = ${competitions.id} and e.status in ('scheduled', 'live') and e.starts_at < now() + make_interval(days => ${this.config.API_FOOTBALL_DAYS_AHEAD + 1}))`,
+          ),
+        )
+        .orderBy(desc(competitions.top), sql`${competitions.standingsUpdatedAt} asc nulls first`)
+        .limit(this.config.SYNC_STANDINGS_MAX_PER_RUN);
+      let tables = 0;
+      for (const c of due) {
+        const groups = await this.call('standings', (cl) => cl.standings(Number(c.externalId), c.season!));
+        if (!groups) return { tables, due: due.length, budgetPaused: true };
+        await this.db.update(competitions).set({ standings: compactStandings(groups), standingsUpdatedAt: new Date() }).where(eq(competitions.id, c.id));
+        tables++;
+      }
+      return { tables };
+    });
+  }
+
+  /** Team information (country, founded, stadium) once a day per league with matches this week: 1 request per league. */
+  syncTeams() {
+    return this.run('teams', async () => {
+      const due = await this.db
+        .select({ externalId: competitions.externalId, season: competitions.season })
+        .from(competitions)
+        .where(
+          and(
+            eq(competitions.provider, PROVIDER),
+            sql`${competitions.season} is not null`,
+            sql`exists (
+              select 1 from ${events} e join ${teams} t on t.id in (e.home_team_id, e.away_team_id)
+              where e.competition_id = ${competitions.id} and e.status in ('scheduled', 'live') and e.starts_at < now() + make_interval(days => ${this.config.API_FOOTBALL_DAYS_AHEAD + 1})
+                and (t.info_updated_at is null or t.info_updated_at < now() - make_interval(hours => ${this.config.SYNC_TEAMS_HOURS}))
+            )`,
+          ),
+        )
+        .orderBy(desc(competitions.top))
+        .limit(400);
+      let leagues = 0;
+      let updated = 0;
+      for (const c of due) {
+        const list = await this.call('teams', (cl) => cl.teams(Number(c.externalId), c.season!));
+        if (!list) return { leagues, updated, budgetPaused: true };
+        leagues++;
+        for (const t of list) {
+          const rows = await this.db
+            .update(teams)
+            .set({
+              country: t.team.country?.slice(0, 80) ?? null,
+              founded: typeof t.team.founded === 'number' && t.team.founded > 1800 && t.team.founded < 2100 ? t.team.founded : null,
+              venueName: t.venue?.name?.slice(0, 120) ?? null,
+              venueCity: t.venue?.city?.slice(0, 80) ?? null,
+              infoUpdatedAt: new Date(),
+            })
+            .where(and(eq(teams.provider, PROVIDER), eq(teams.externalId, String(t.team.id))))
+            .returning({ id: teams.id });
+          updated += rows.length;
+        }
+      }
+      return { leagues, updated };
     });
   }
 
@@ -428,6 +589,35 @@ export class SportsSyncService {
     });
   }
 
+  /** How often a job runs, in words (admin dashboard). */
+  frequency(job: BudgetJob): string {
+    const c = this.config;
+    const secs = (n: number) => (n % 60 === 0 ? mins(n / 60) : `every ${n} s`);
+    const mins = (n: number) => (n % 60 === 0 ? (n === 60 ? 'every hour' : `every ${n / 60} h`) : `every ${n} min`);
+    switch (job) {
+      case 'live_scores':
+        return `${secs(c.SYNC_LIVE_SCORES_SECONDS)} (only while matches are on)`;
+      case 'live_odds':
+        return `${secs(c.SYNC_LIVE_ODDS_SECONDS)} (only while matches are live)`;
+      case 'live_details':
+        return `${secs(c.SYNC_LIVE_DETAILS_SECONDS)} (only while matches are live)`;
+      case 'results':
+        return secs(c.SYNC_RESULTS_SECONDS);
+      case 'fixtures':
+        return mins(c.SYNC_FIXTURES_MINUTES);
+      case 'odds_near':
+        return mins(c.SYNC_ODDS_NEAR_MINUTES);
+      case 'odds_far':
+        return mins(c.SYNC_ODDS_FAR_MINUTES);
+      case 'standings':
+        return mins(c.SYNC_STANDINGS_MINUTES);
+      case 'teams':
+        return c.SYNC_TEAMS_HOURS === 24 ? 'once a day' : `every ${c.SYNC_TEAMS_HOURS} h`;
+      case 'leagues':
+        return 'once a day';
+    }
+  }
+
   /** Status for the admin dashboard: recent runs and today's usage per job since 02:00 CAT. */
   async status() {
     await this.loadBudget();
@@ -439,7 +629,12 @@ export class SportsSyncService {
         .orderBy(desc(syncRuns.id))
         .limit(15),
       this.db
-        .select({ job: syncRuns.job, requests: sql<number>`coalesce(sum(${syncRuns.requests}), 0)::int`, lastOkAt: sql<string | null>`max(${syncRuns.finishedAt}) filter (where ${syncRuns.ok})` })
+        .select({
+          job: syncRuns.job,
+          requests: sql<number>`coalesce(sum(${syncRuns.requests}), 0)::int`,
+          failed: sql<number>`(count(*) filter (where ${syncRuns.ok} = false))::int`,
+          lastOkAt: sql<string | null>`max(${syncRuns.finishedAt}) filter (where ${syncRuns.ok})`,
+        })
         .from(syncRuns)
         .where(gte(syncRuns.startedAt, dayStart))
         .groupBy(syncRuns.job),
@@ -456,17 +651,46 @@ export class SportsSyncService {
       .where(eq(syncRuns.job, 'leagues'))
       .orderBy(desc(syncRuns.id))
       .limit(1);
+    const errors = await this.db
+      .select({ job: syncRuns.job, startedAt: syncRuns.startedAt, requests: syncRuns.requests, error: syncRuns.error })
+      .from(syncRuns)
+      .where(and(gte(syncRuns.startedAt, dayStart), eq(syncRuns.ok, false)))
+      .orderBy(desc(syncRuns.id))
+      .limit(10);
+    // The API's own count of requests left today, from the latest run that saw it.
+    const [last] = await this.db
+      .select({ remaining: sql<number | null>`(${syncRuns.summary}->>'remaining')::int` })
+      .from(syncRuns)
+      .where(and(gte(syncRuns.startedAt, dayStart), sql`${syncRuns.summary}->>'remaining' is not null`))
+      .orderBy(desc(syncRuns.id))
+      .limit(1);
     const snap = this.budget.snapshot();
     const byJob = new Map(usage.map((u) => [u.job, u]));
-    const usedToday = usage.reduce((a, u) => a + Number(u.requests), 0);
+    const usedToday = usage.filter((u) => (BUDGET_JOBS as string[]).includes(u.job)).reduce((a, u) => a + Number(u.requests), 0);
+    const limit = this.config.API_FOOTBALL_DAILY_LIMIT;
     return {
       configured: this.configured,
       bookmaker: this.config.API_FOOTBALL_BOOKMAKER,
-      dailyLimit: this.config.API_FOOTBALL_DAILY_LIMIT,
+      dailyLimit: limit,
+      reserve: snap.reserve,
       usedToday,
+      remainingToday: Math.max(0, Math.min(limit - usedToday, last?.remaining ?? Number.POSITIVE_INFINITY)),
+      apiRemaining: last?.remaining ?? null,
+      maxPerMinute: this.config.API_FOOTBALL_MAX_PER_MINUTE,
+      operatingHours: this.hoursText(),
+      operatingNow: this.operating(),
       dayStartedAt: snap.dayStartedAt,
       nextResetAt: snap.nextResetAt,
-      jobs: snap.jobs.map((j) => ({ job: j.job, share: j.share, usedToday: Number(byJob.get(j.job)?.requests ?? 0), lastOkAt: byJob.get(j.job)?.lastOkAt ?? null })),
+      jobs: snap.jobs.map((j) => ({
+        job: j.job,
+        endpoint: JOB_ENDPOINTS[j.job],
+        every: this.frequency(j.job),
+        share: j.share,
+        usedToday: Number(byJob.get(j.job)?.requests ?? 0),
+        failedToday: Number(byJob.get(j.job)?.failed ?? 0),
+        lastOkAt: byJob.get(j.job)?.lastOkAt ?? null,
+      })),
+      errors: errors.map((e) => ({ ...e, startedAt: e.startedAt.toISOString() })),
       runs: rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
       cleanup: cleanup ? { finishedAt: cleanup.finishedAt?.toISOString() ?? null, ok: cleanup.ok, summary: cleanup.summary, error: cleanup.error } : null,
       leagues: leaguesRun ? { finishedAt: leaguesRun.finishedAt?.toISOString() ?? null, ok: leaguesRun.ok, summary: leaguesRun.summary, error: leaguesRun.error } : null,
