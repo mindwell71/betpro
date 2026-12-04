@@ -145,6 +145,10 @@ export const matchListQuerySchema = z.object({
     .transform((v) => v === 'true')
     .optional(),
   competitionId: z.coerce.number().int().positive().optional(),
+  /** Kick-off day, Zimbabwe time: 0 = today, 1 = tomorrow … 6. */
+  day: z.coerce.number().int().min(0).max(6).optional(),
+  /** "time" (default): live first, then soonest kick-off. "league": grouped by league, top leagues first. */
+  sort: z.enum(['time', 'league']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 export type MatchListQuery = z.infer<typeof matchListQuerySchema>;

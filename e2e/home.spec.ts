@@ -13,6 +13,7 @@ test.describe('with no fixtures from the data feed', () => {
     await expect(page.getByRole('link', { name: 'Register' }).first()).toBeVisible();
     await expect(page.getByText('No upcoming matches yet')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Top matches' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Aviator: open the crash game' })).toBeVisible(); // Aviator is still there
     await expect(page.getByRole('link', { name: /Football/ }).first()).toBeVisible();
     if (isMobile) await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
   });
@@ -27,6 +28,10 @@ test.describe('with fixtures', () => {
   test('top matches show teams, odds and extra markets', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Top matches' })).toBeVisible();
+    // Aviator sits right after the first top match, in the same row.
+    const row = page.getByRole('region', { name: 'Top matches' });
+    const cards = row.locator(':scope > div > *');
+    await expect(cards.nth(1)).toHaveAccessibleName('Aviator: open the crash game');
     const card = page.locator('article', { hasText: 'Sample United' }).first();
     await expect(card).toContainText('Demo City');
     await expect(card.getByRole('button', { name: 'Sample United at 2.30' })).toBeVisible();
@@ -43,6 +48,42 @@ test.describe('with fixtures', () => {
     await expect(page).toHaveURL(/tab=live/);
     await expect(list).toContainText('Placeholder FC');
     await expect(list).toContainText('LIVE');
+  });
+
+  test('sport, day and sort pickers filter the match list and stay when switching tabs', async ({ page, isMobile }) => {
+    await page.goto('/?tab=upcoming');
+    const list = page.getByRole('region', { name: 'Matches', exact: true });
+    const tabs = page.getByRole('navigation', { name: 'Match filters' });
+    await expect(tabs.getByRole('link', { name: 'Top Events' })).toBeVisible();
+    await expect(tabs.getByRole('link', { name: 'Upcoming' })).toHaveAttribute('aria-current', 'page');
+    await expect(list).toContainText('Sample United');
+
+    await list.getByLabel('Sport').selectOption('basketball');
+    await expect(page).toHaveURL(/sport=basketball/);
+    await expect(list).toContainText('Demo Dunkers');
+    await expect(list).not.toContainText('Sample United');
+
+    await list.getByLabel('Sort by').selectOption('league');
+    await expect(page).toHaveURL(/sort=league/);
+    await expect(list).toContainText('Demo Dunkers');
+
+    // Six days from now there is nothing: an honest message, not an empty box.
+    await list.getByLabel('Day').selectOption('6');
+    await expect(list).toContainText('No matches for this choice');
+    if (process.env.SHOT_DIR) {
+      await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 5000 });
+      await list.getByLabel('Day').selectOption('');
+      await expect(list).toContainText('Demo Dunkers');
+      await list.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOT_DIR}/filters-${isMobile ? 'mobile' : 'desktop'}.png` });
+      await list.getByLabel('Day').selectOption('6');
+    }
+
+    // The live tab keeps the sport but has no day picker.
+    await tabs.getByRole('link', { name: 'Live' }).click();
+    await expect(page).toHaveURL(/tab=live.*sport=basketball/);
+    await expect(list.getByLabel('Day')).toHaveCount(0);
+    await expect(list.getByLabel('Sport')).toHaveValue('basketball');
   });
 
   test('leagues and countries tabs group competitions', async ({ page }) => {
@@ -105,6 +146,28 @@ test.describe('with fixtures', () => {
     await page.goto('/');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('sports row has sports only; Live and Aviator are always one tap away', async ({ page, isMobile }) => {
+    await page.goto('/');
+    const chips = page.getByRole('navigation', { name: 'Choose a sport' });
+    await expect(chips.getByRole('link', { name: /Football/ })).toBeVisible();
+    await expect(chips.getByRole('link', { name: /Live/ })).toHaveCount(0);
+    await expect(chips.getByText('Crash games')).toHaveCount(0);
+    // Aviator on the home page, without searching.
+    await page.getByRole('link', { name: 'Aviator: open the crash game' }).click();
+    await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
+    if (isMobile) {
+      const bar = page.getByRole('navigation', { name: 'Primary' });
+      await expect(bar.getByRole('link', { name: 'Aviator' })).toHaveAttribute('aria-current', 'page');
+      await bar.getByRole('link', { name: 'Live' }).click();
+      await expect(page).toHaveURL(/\/live$/);
+      await expect(bar.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
+      await page.goto('/');
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-nav-mobile.png` });
+    } else {
+      await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Aviator' })).toBeVisible();
+    }
   });
 
   test('mobile menu opens and closes; desktop shows sidebars', async ({ page, isMobile }) => {

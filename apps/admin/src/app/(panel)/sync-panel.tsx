@@ -16,6 +16,7 @@ export interface SyncStatus {
   nextResetAt: string;
   jobs: { job: string; endpoint?: string; every?: string; share: number; usedToday: number; failedToday?: number; lastOkAt: string | null }[];
   errors?: { job: string; startedAt: string; requests: number; error: string | null }[];
+  catalogue?: { upcomingMatches: number; withOdds: number; avgMarkets: number; maxMarkets: number };
   runs: { job: string; startedAt: string; ok: boolean | null; requests: number; error: string | null }[];
   cleanup: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
   leagues?: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
@@ -77,6 +78,13 @@ export function SyncPanel({ s, writable }: { s: SyncStatus; writable: boolean })
           <div className="h-full rounded-full bg-brand-600" style={{ width: `${pct}%` }} />
         </div>
       </div>
+      {s.catalogue && (
+        <p className="mt-2 rounded-lg bg-surface px-3 py-2 text-xs" aria-label="Catalogue">
+          Upcoming matches (next 7 days): <span className="font-bold tabular-nums">{s.catalogue.upcomingMatches.toLocaleString()}</span> · with odds:{' '}
+          <span className="font-bold tabular-nums">{s.catalogue.withOdds.toLocaleString()}</span> · average markets per match:{' '}
+          <span className="font-bold tabular-nums">{s.catalogue.avgMarkets}</span> (most: {s.catalogue.maxMarkets})
+        </p>
+      )}
       <div className="mt-3 overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm" aria-label="Requests per endpoint">
         <thead className="text-left text-xs uppercase tracking-wide text-muted">

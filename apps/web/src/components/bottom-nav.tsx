@@ -2,21 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronUp, Dice5, UserRound } from 'lucide-react';
+import { ChevronUp, Plane, UserRound } from 'lucide-react';
 import { accumulatorOdds, formatOdds, type Sport } from '@betpro/shared';
 import { SideMenu } from './side-menu';
 import { useBetSlip } from './bet-slip/context';
-
-/** Simple football icon (lucide has none) drawn in the same line style as the other icons. */
-function FootballIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" className={className} aria-hidden>
-      <circle cx="12" cy="12" r="9.5" />
-      <path d="M12 7.6l3.6 2.6-1.4 4.2H9.8l-1.4-4.2z" fill="currentColor" />
-      <path d="M12 7.6V2.6M15.6 10.2l4.6-1.6M14.2 14.4l2.9 4.1M9.8 14.4l-2.9 4.1M8.4 10.2L3.8 8.6" />
-    </svg>
-  );
-}
 
 /** Poker-chip style bet slip button face. */
 function ChipIcon() {
@@ -37,12 +26,38 @@ function ChipIcon() {
   );
 }
 
+/** Live: a red "LIVE" badge with a pulsing dot and signal waves. */
+function LiveIcon({ active }: { active: boolean }) {
+  return (
+    <span className={`relative flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] font-black tracking-wider text-white ${active ? 'bg-red-500 ring-2 ring-white/80' : 'bg-red-600'}`}>
+      <span className="relative flex size-2" aria-hidden>
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
+        <span className="relative inline-flex size-2 rounded-full bg-white" />
+      </span>
+      LIVE
+      <svg viewBox="0 0 12 12" className="absolute -right-2.5 -top-1.5 size-3.5 text-red-300" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
+        <path d="M3 5.5a4 4 0 0 1 6 0" />
+        <path d="M1 3.5a7 7 0 0 1 10 0" />
+      </svg>
+    </span>
+  );
+}
+
+/** Aviator: a red plane taking off. */
+function AviatorIcon({ active }: { active: boolean }) {
+  return (
+    <span className={`grid size-6 place-items-center rounded-full ${active ? 'bg-white text-red-600' : 'bg-red-600 text-white'}`}>
+      <Plane className="size-4 -rotate-45" aria-hidden />
+    </span>
+  );
+}
+
 const ITEMS = [
   'menu',
-  { href: '/sports', label: 'Sports', icon: FootballIcon, match: (p: string) => p.startsWith('/sports') || p === '/live' },
+  { href: '/live', label: 'Live', icon: LiveIcon, match: (p: string) => p === '/live' },
   null,
-  { href: '/casino', label: 'Casino', icon: Dice5, match: (p: string) => p.startsWith('/casino') },
-  { href: '/my-bets', label: 'My Bets', icon: UserRound, match: (p: string) => p.startsWith('/my-bets') },
+  { href: '/aviator', label: 'Aviator', icon: AviatorIcon, match: (p: string) => p.startsWith('/aviator') },
+  { href: '/my-bets', label: 'My Bets', icon: (_: { active: boolean }) => <UserRound className="size-6" />, match: (p: string) => p.startsWith('/my-bets') },
 ] as const;
 
 /**
@@ -110,7 +125,9 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
                   className={`flex flex-col items-center gap-0.5 pb-1 text-[11px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <Icon className="size-6" />
+                  <span className="grid h-6 place-items-center">
+                    <Icon active={active} />
+                  </span>
                   {item.label}
                 </Link>
               </li>

@@ -34,8 +34,12 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
   );
 
   // Long option names (e.g. player names) get wider buttons.
-  const cols = (m: BrowserMarket) =>
-    m.items.some((i) => i.selection.selectionName.length > 16) ? 'grid-cols-1 sm:grid-cols-2' : m.items.length === 3 || m.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2';
+  // Two across for every market, so no option name is ever cut (long names wrap onto a second line).
+  // Only very short options (1, X, 2, 1X…) sit three across.
+  const cols = (m: BrowserMarket) => {
+    const longest = Math.max(...m.items.map((i) => (i.selection.display ?? i.selection.label).length));
+    return longest <= 3 && (m.items.length === 3 || m.items.length > 4) ? 'grid-cols-3' : 'grid-cols-2';
+  };
   const card = (market: BrowserMarket) => (
     <section key={market.id} className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
       <h2 className="mb-2 flex items-start justify-between gap-2 text-sm font-bold">

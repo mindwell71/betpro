@@ -168,6 +168,11 @@ export class ApiFootballClient {
     return (await this.get<AfTeamInfo>('teams', { league, season })).response;
   }
 
+  /** Pre-match odds of one match, from every bookmaker (used to complete matches that came back with few markets). */
+  async oddsByFixture(fixture: number): Promise<AfOddsItem[]> {
+    return (await this.get<AfOddsItem>('odds', { fixture })).response;
+  }
+
   /** Pre-match odds for one date from every bookmaker API-Football covers, one page at a time. */
   async oddsByDate(date: string, page: number): Promise<{ items: AfOddsItem[]; totalPages: number }> {
     const body = await this.get<AfOddsItem>('odds', { date, page, timezone: 'UTC' });

@@ -9,6 +9,7 @@ import {
   events,
   gte,
   inArray,
+  lt,
   markets,
   or,
   selections,
@@ -24,6 +25,12 @@ import { SettingsService } from '../settings/settings.module';
 
 /** Events whose kickoff is older than this are no longer listed as "upcoming". */
 const UPCOMING_GRACE_MS = 5 * 60 * 1000;
+
+/** Midnight Zimbabwe time (CAT = UTC+2, no daylight saving) `offset` days from today. */
+export function catDayStart(offset: number, now = Date.now()): Date {
+  const cat = new Date(now + 2 * 3_600_000);
+  return new Date(Date.UTC(cat.getUTCFullYear(), cat.getUTCMonth(), cat.getUTCDate() + offset) - 2 * 3_600_000);
+}
 
 @Injectable()
 export class SportsService {
@@ -214,10 +221,16 @@ export class SportsService {
           // "Top matches": matches staff featured plus every match in a league marked as a top league.
           q.featured === true ? or(eq(events.featured, true), eq(competitions.top, true)) : q.featured === false ? and(eq(events.featured, false), eq(competitions.top, false)) : undefined,
           q.competitionId ? eq(events.competitionId, q.competitionId) : undefined,
+          q.day !== undefined ? and(gte(events.startsAt, catDayStart(q.day)), lt(events.startsAt, catDayStart(q.day + 1))) : undefined,
         ),
       )
-      // Live first, then soonest kickoff.
-      .orderBy(sql`case when ${events.status} = 'live' then 0 else 1 end`, asc(events.startsAt), asc(events.id))
+      .orderBy(
+        // Live first; then soonest kick-off, or (by league) top leagues first, grouped by league.
+        sql`case when ${events.status} = 'live' then 0 else 1 end`,
+        ...(q.sort === 'league' ? [sql`${competitions.top} desc`, asc(competitions.topOrder), asc(competitions.countryName), asc(competitions.name)] : []),
+        asc(events.startsAt),
+        asc(events.id),
+      )
       .limit(q.limit);
 
     if (rows.length === 0) return [];

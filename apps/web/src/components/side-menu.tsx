@@ -12,6 +12,7 @@ const LINKS = [
   { href: '/', label: 'Home' },
   { href: '/live', label: 'Live betting' },
   { href: '/sports', label: 'All sports' },
+  { href: '/aviator', label: 'Aviator' },
   { href: '/casino', label: 'Casino' },
   { href: '/my-bets', label: 'My bets' },
   { href: '/promotions', label: 'Promotions' },

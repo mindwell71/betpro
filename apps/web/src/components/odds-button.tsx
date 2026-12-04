@@ -7,7 +7,7 @@ import { oddsRing } from '@/components/odds-ring';
 
 const SIZES = {
   sm: { box: 'h-9 rounded-lg px-2', label: 'text-xs', odds: 'text-sm' },
-  md: { box: 'h-11 rounded-xl px-3', label: 'text-sm', odds: 'text-base' },
+  md: { box: 'min-h-11 rounded-xl px-3 py-1.5', label: 'text-sm', odds: 'text-base' },
 } as const;
 
 /** One price. Locked live prices show a padlock and can't be tapped until they unlock. */
@@ -54,7 +54,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'
       }`}
     >
-      <span className={`${(selection.display ?? selection.label).length <= 3 ? 'shrink-0' : 'min-w-0 truncate'} pr-1 font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.display ?? selection.label}</span>
+      <span className={`${(selection.display ?? selection.label).length <= 3 ? 'shrink-0' : 'min-w-0 break-words text-left leading-tight'} pr-2 font-semibold ${sz.label} ${active ? 'text-white' : 'text-ink'}`}>{selection.display ?? selection.label}</span>
       <span className={`${oddsRing(active, 'md')} ${sz.odds}`}>{formatOdds(selection.odds)}</span>
     </button>
   );

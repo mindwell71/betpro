@@ -51,7 +51,8 @@ test('wrong password shows an error', async ({ page }) => {
 
 test('dashboard shows live numbers and the session cookie is locked down', async ({ page }) => {
   await signIn(page, OWNER);
-  await expect(page.getByText('Upcoming matches')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Upcoming matches' })).toBeVisible();
+  await expect(page.getByLabel('Catalogue')).toContainText('average markets per match');
   await expect(page.locator('a', { hasText: 'Live now' })).toContainText('1');
   await expect(page.getByText('Not connected')).toBeVisible();
   // API-Football usage: allowance, reserve, and every endpoint with how often it is fetched.

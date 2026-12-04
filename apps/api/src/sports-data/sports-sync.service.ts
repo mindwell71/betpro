@@ -415,9 +415,50 @@ export class SportsSyncService {
     return { priced, pages };
   }
 
-  /** Pre-match odds for today and tomorrow (refreshed often). */
+  /** Pre-match odds for the next 48 hours, then matches that came back with few markets are fetched one by one. */
   syncOddsNear() {
-    return this.run('odds_near', () => this.oddsForDates('odds_near', this.dates(0, 1)));
+    return this.run('odds_near', async () => {
+      const res = await this.oddsForDates('odds_near', this.dates(0, 1));
+      if ('budgetPaused' in res || 'pageCap' in res) return res;
+      return { ...res, ...(await this.fillThinOdds()) };
+    });
+  }
+
+  /** When each thin match was last fetched on its own (not again within 3 hours). */
+  private readonly fillTried = new Map<number, number>();
+
+  /**
+   * Matches in the next 48 hours with fewer than SYNC_ODDS_FILL_BELOW_MARKETS open markets: their
+   * odds are fetched on their own (/odds?fixture=), which can return markets the by-date pages left out.
+   */
+  private async fillThinOdds() {
+    const below = this.config.SYNC_ODDS_FILL_BELOW_MARKETS;
+    const max = this.config.SYNC_ODDS_FILL_MAX_PER_RUN;
+    if (below === 0 || max === 0) return {};
+    const thin = await this.db
+      .select({ id: events.id, externalId: events.externalId })
+      .from(events)
+      .where(
+        and(
+          eq(events.provider, PROVIDER),
+          eq(events.status, 'scheduled'),
+          sql`${events.startsAt} between now() and now() + interval '48 hours'`,
+          sql`(select count(*) from ${markets} m where m.event_id = ${events.id} and m.open) < ${below}`,
+        ),
+      )
+      .orderBy(events.startsAt)
+      .limit(max * 3);
+    const now = Date.now();
+    for (const [id, at] of this.fillTried) if (now - at > 3 * 3_600_000) this.fillTried.delete(id);
+    const due = thin.filter((t) => !this.fillTried.has(t.id)).slice(0, max);
+    let filled = 0;
+    for (const t of due) {
+      const items = await this.call('odds_near', (c) => c.oddsByFixture(Number(t.externalId)));
+      if (!items) return { thinMatches: thin.length, filled, budgetPaused: true };
+      this.fillTried.set(t.id, now);
+      for (const item of items) if (await this.applyOdds(item)) filled++;
+    }
+    return { thinMatches: thin.length, filled };
   }
 
   /** Pre-match odds for later days (refreshed less often). */
@@ -664,6 +705,15 @@ export class SportsSyncService {
       .where(and(gte(syncRuns.startedAt, dayStart), sql`${syncRuns.summary}->>'remaining' is not null`))
       .orderBy(desc(syncRuns.id))
       .limit(1);
+    // How complete the catalogue is: upcoming matches (7 days), how many have odds, average markets each.
+    const [cat] = await this.db.execute<{ matches: number; priced: number; avg: number | null; max: number | null }>(sql`
+      select count(*)::int as matches, count(*) filter (where n > 0)::int as priced,
+             round(avg(n) filter (where n > 0), 1)::float as avg, max(n)::int as max
+      from (
+        select e.id, (select count(*) from ${markets} m where m.event_id = e.id and m.open) as n
+        from ${events} e
+        where e.status = 'scheduled' and e.starts_at between now() and now() + interval '8 days'
+      ) t`);
     const snap = this.budget.snapshot();
     const byJob = new Map(usage.map((u) => [u.job, u]));
     const usedToday = usage.filter((u) => (BUDGET_JOBS as string[]).includes(u.job)).reduce((a, u) => a + Number(u.requests), 0);
@@ -691,6 +741,7 @@ export class SportsSyncService {
         lastOkAt: byJob.get(j.job)?.lastOkAt ?? null,
       })),
       errors: errors.map((e) => ({ ...e, startedAt: e.startedAt.toISOString() })),
+      catalogue: { upcomingMatches: Number(cat?.matches ?? 0), withOdds: Number(cat?.priced ?? 0), avgMarkets: cat?.avg ?? 0, maxMarkets: cat?.max ?? 0 },
       runs: rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
       cleanup: cleanup ? { finishedAt: cleanup.finishedAt?.toISOString() ?? null, ok: cleanup.ok, summary: cleanup.summary, error: cleanup.error } : null,
       leagues: leaguesRun ? { finishedAt: leaguesRun.finishedAt?.toISOString() ?? null, ok: leaguesRun.ok, summary: leaguesRun.summary, error: leaguesRun.error } : null,

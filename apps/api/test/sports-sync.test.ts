@@ -167,7 +167,7 @@ describe('sync into the database', () => {
     fetchMock.mockResolvedValueOnce(json(page([fixture()])));
     expect(await sync.syncFixtures()).toEqual({ fixtures: 1 });
     fetchMock.mockResolvedValueOnce(json(page([oddsItem()])));
-    expect(await sync.syncOddsNear()).toEqual({ priced: 1, pages: 2 });
+    expect(await sync.syncOddsNear()).toMatchObject({ priced: 1, pages: 2 });
     const oddsUrl = String(fetchMock.mock.calls.find((c) => String(c[0]).includes('/odds?'))![0]);
     expect(oddsUrl).not.toContain('bookmaker'); // every bookmaker, worldwide
 
@@ -309,6 +309,31 @@ describe('sync into the database', () => {
     const corners = parsed.find((m) => m.key === 'af_l22')!;
     expect(corners.selections.map((s) => [s.name, s.odds])).toEqual([['Over 10.5', 1.9], ['Under 10.5', 1.8]]);
     expect(corners.suspended).toEqual(['Under 10.5']);
+  });
+
+  it('matches in the next 48 h that came back with few markets are fetched again on their own', async () => {
+    const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ date: soon })])));
+    await sync.syncFixtures();
+    // The by-date page has only the match result; the match on its own has more markets.
+    const thinItem = { fixture: { id: 1001 }, bookmakers: [{ id: 8, name: 'Bet365', bets: [oddsItem().bookmakers[0]!.bets[0]!] }] };
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(json(page([thinItem]))); // today
+    fetchMock.mockResolvedValueOnce(json(page([]))); // tomorrow
+    fetchMock.mockResolvedValueOnce(json(page([oddsItem()]))); // the match on its own
+    const res = await sync.syncOddsNear();
+    expect(res).toMatchObject({ priced: 1, thinMatches: 1, filled: 1 });
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls[2]).toMatch(/\/odds\?fixture=1001$/);
+    const open = await handle.db.select().from(markets);
+    expect(open.filter((m) => m.open).length).toBeGreaterThan(1);
+    // Not asked again within 3 hours.
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(async () => json(page([thinItem])));
+    expect(await sync.syncOddsNear()).toMatchObject({ thinMatches: 1, filled: 0 });
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes('fixture=')).length).toBe(0);
+    const st = await sync.status();
+    expect(st.catalogue).toMatchObject({ upcomingMatches: 1, withOdds: 1 });
   });
 
   it('quiet periods: no live requests when no match is on or about to start', async () => {

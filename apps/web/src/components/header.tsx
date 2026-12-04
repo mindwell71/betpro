@@ -13,6 +13,7 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
         <nav className="ml-6 hidden items-center gap-1 text-sm font-semibold text-muted lg:flex" aria-label="Main">
           <Link href="/sports" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Sports</Link>
           <Link href="/live" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Live</Link>
+          <Link href="/aviator" className="rounded-lg px-3 py-2 font-bold text-red-600 hover:bg-red-50">Aviator</Link>
           <Link href="/casino" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Casino</Link>
           <Link href="/my-bets" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">My bets</Link>
         </nav>

@@ -1,11 +1,13 @@
 import type { MatchSummary } from '@betpro/shared';
 import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
-import { parseHomeTab, type HomeTab } from '@/lib/sports';
+import { dayOptions, parseHomeTab, parseMatchFilters, type HomeTab } from '@/lib/sports';
 import { SportChips } from '@/components/sport-chips';
+import { AviatorBanner } from '@/components/aviator-banner';
 import { HeroBanner, type BannerPromotion } from '@/components/hero-banner';
 import { apiCall, getPlayer } from '@/lib/auth';
 import { TopMatchCard, MatchList } from '@/components/match-card';
 import { HomeTabs } from '@/components/home-tabs';
+import { MatchFilters } from '@/components/match-filters';
 import { EmptyState } from '@/components/empty-state';
 import { CompetitionList } from '@/components/competition-list';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -22,14 +24,16 @@ const EMPTY_TEXT: Record<HomeTab, { title: string; text: string }> = {
   countries: { title: 'No countries available', text: 'Countries with open matches will be listed here.' },
 };
 
-function MatchesOrEmpty({ result, tab }: { result: ApiResult<MatchSummary[]>; tab: HomeTab }) {
+function MatchesOrEmpty({ result, tab, filtered }: { result: ApiResult<MatchSummary[]>; tab: HomeTab; filtered: boolean }) {
   if (!result.ok) return <EmptyState error title="Couldn't load matches" text="Please check your connection and try again in a moment." />;
-  if (result.data.length === 0) return <EmptyState {...EMPTY_TEXT[tab]} />;
+  if (result.data.length === 0)
+    return filtered ? <EmptyState title="No matches for this choice" text="Try another sport or day." /> : <EmptyState {...EMPTY_TEXT[tab]} />;
   return <MatchList matches={result.data} />;
 }
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const tab = parseHomeTab((await searchParams).tab);
+  const query = await searchParams;
+  const tab = parseHomeTab(query.tab);
 
   const [sports, featured, promos, player] = await Promise.all([
     getSports(),
@@ -39,10 +43,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     getPlayer(),
   ]);
   const featuredMatches = featured.ok ? featured.data : [];
+  const sportList = sports.ok ? sports.data : [];
+  const filters = parseMatchFilters(query, sportList.map((s) => s.slug));
+  const isList = tab === 'live' || tab === 'top' || tab === 'upcoming';
+  // Keep the chosen filters when switching tabs.
+  const keep = new URLSearchParams(
+    Object.entries({ sport: filters.sport, day: filters.day?.toString(), sort: filters.sort === 'league' ? 'league' : undefined }).filter((e): e is [string, string] => Boolean(e[1])),
+  ).toString();
 
   let tabContent: React.ReactNode;
   if (tab === 'leagues' || tab === 'countries') {
-    const comps = await getCompetitions();
+    const comps = await getCompetitions(filters.sport);
     tabContent = !comps.ok ? (
       <EmptyState error title="Couldn't load leagues" text="Please try again in a moment." />
     ) : comps.data.length === 0 ? (
@@ -51,13 +62,18 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <CompetitionList competitions={comps.data} groupByCountry={tab === 'countries'} />
     );
   } else {
+    const { sport, sort } = filters;
+    const day = tab === 'live' ? undefined : filters.day;
+    const filtered = Boolean(sport || day !== undefined || sort === 'league');
     const result =
       tab === 'live'
-        ? await getMatches({ status: 'live' })
+        ? await getMatches({ status: 'live', sport, sort, limit: 100 })
         : tab === 'top'
-          ? featured
-          : await getMatches({ status: 'upcoming' });
-    tabContent = <MatchesOrEmpty result={result} tab={tab} />;
+          ? filtered
+            ? await getMatches({ featured: true, sport, day, sort, limit: 50 })
+            : featured
+          : await getMatches({ status: 'upcoming', sport, day, sort, limit: day === undefined ? 30 : 100 });
+    tabContent = <MatchesOrEmpty result={result} tab={tab} filtered={Boolean(sport || day !== undefined)} />;
   }
 
   return (
@@ -66,22 +82,35 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <AutoRefresh seconds={tab === 'live' ? 8 : 60} />
       {/* The page's main heading, for search engines and screen readers. */}
       <h1 className="sr-only">BetProStar: online sports betting with live odds on football, basketball, tennis and more</h1>
-      <SportChips sports={sports.ok ? sports.data : []} />
+      <SportChips sports={sportList} />
       <HeroBanner promotions={promos.ok ? promos.data.data.slice(0, 6) : []} signedIn={Boolean(player)} />
 
-      {featuredMatches.length > 0 && (
-        <section aria-labelledby="top-matches">
-          <h2 id="top-matches" className="px-4 text-lg font-bold lg:px-0">Top matches</h2>
-          <div className="no-scrollbar mt-2 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 lg:px-0">
-            {featuredMatches.map((m) => (
-              <TopMatchCard key={m.id} match={m} />
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Top matches, with the Aviator card right after the first match (always in view). */}
+      <section aria-labelledby="top-matches">
+        <h2 id="top-matches" className="px-4 text-lg font-bold lg:px-0">{featuredMatches.length > 0 ? 'Top matches' : 'Play now'}</h2>
+        <div className="no-scrollbar mt-2 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 lg:px-0">
+          {featuredMatches.slice(0, 1).map((m) => (
+            <TopMatchCard key={m.id} match={m} />
+          ))}
+          <AviatorBanner />
+          {featuredMatches.slice(1).map((m) => (
+            <TopMatchCard key={m.id} match={m} />
+          ))}
+        </div>
+      </section>
 
       <section aria-label="Matches" className="space-y-2.5">
-        <HomeTabs active={tab} />
+        <HomeTabs active={tab} keep={keep} />
+        <MatchFilters
+          sports={sportList}
+          tab={tab}
+          sport={filters.sport}
+          day={filters.day}
+          sort={filters.sort}
+          days={dayOptions()}
+          showDay={tab === 'top' || tab === 'upcoming'}
+          showSort={isList}
+        />
         {tabContent}
       </section>
     </div>

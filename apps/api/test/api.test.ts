@@ -3,6 +3,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { competitions, createDb, runMigrations, events, markets, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
+import { catDayStart } from '../src/sports/sports.service';
 
 /**
  * Integration tests against a real PostgreSQL database (TEST_DATABASE_URL).
@@ -160,6 +161,30 @@ describe('GET /api/v1/matches', () => {
 
     const upcomingOnly = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming' })).json().data;
     expect(upcomingOnly.map((m: { id: number }) => m.id)).toEqual([upcoming.id]);
+  });
+
+  it('filters by kick-off day (Zimbabwe time) and sorts by league on request', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    const noon = (d: number) => new Date(catDayStart(d).getTime() + 12 * 3_600_000);
+    const tomorrow = await insertMatch({ sportId: football!.id, startsAt: noon(1) });
+    const inThreeDays = await insertMatch({ sportId: football!.id, startsAt: noon(3) });
+
+    const ids = async (url: string) => (await app.inject({ method: 'GET', url })).json().data.map((m: { id: number }) => m.id);
+    expect(await ids('/api/v1/matches?status=upcoming&day=1')).toEqual([tomorrow.id]);
+    expect(await ids('/api/v1/matches?status=upcoming&day=3')).toEqual([inThreeDays.id]);
+    expect(await ids('/api/v1/matches?status=upcoming&day=2')).toEqual([]);
+    expect(await ids('/api/v1/matches?status=upcoming&sort=league')).toEqual(expect.arrayContaining([tomorrow.id, inThreeDays.id]));
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?day=7' })).statusCode).toBe(400);
+  });
+
+  it('a Zimbabwe day starts at 22:00 UTC the evening before', () => {
+    // 23:30 UTC on 3 Dec is already 01:30 on 4 Dec in Harare.
+    const now = Date.parse('2026-12-03T23:30:00Z');
+    expect(catDayStart(0, now).toISOString()).toBe('2026-12-03T22:00:00.000Z');
+    expect(catDayStart(1, now).toISOString()).toBe('2026-12-04T22:00:00.000Z');
   });
 
   it('rejects invalid query parameters with 400', async () => {
