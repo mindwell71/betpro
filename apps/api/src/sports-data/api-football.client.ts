@@ -275,8 +275,9 @@ function yesNo(key: string, name: string, values: Value[], out: Out) {
 }
 
 /** "Over 2.5" / "Under 2.5" values → one market per .5 line (both sides needed). */
-function overUnderLines(prefix: string, name: (line: number) => string, values: Value[], out: Out, maxLine = 9.5) {
+function overUnderLines(prefix: string, name: (line: number) => string, values: Value[], out: Out, maxLine = 9.5, used?: Set<Value>) {
   const lines = new Map<number, ParsedMarket['selections']>();
+  const byLine = new Map<number, Value[]>();
   for (const v of values) {
     const m = /^(over|under)\s*(\d{1,2}(?:\.5))$/i.exec(v.value.trim());
     const o = odd(v.odd);
@@ -285,16 +286,24 @@ function overUnderLines(prefix: string, name: (line: number) => string, values: 
     if (line > maxLine) continue;
     const side = m[1]!.toLowerCase() === 'over' ? 'Over' : 'Under';
     const list = lines.get(line) ?? [];
-    if (!list.some((s) => s.label === side)) list.push({ label: side, name: `${side} ${line}`, odds: o, sortOrder: side === 'Over' ? 0 : 1 });
+    if (!list.some((s) => s.label === side)) {
+      list.push({ label: side, name: `${side} ${line}`, odds: o, sortOrder: side === 'Over' ? 0 : 1 });
+      byLine.set(line, [...(byLine.get(line) ?? []), v]);
+    }
     lines.set(line, list);
   }
-  for (const [line, sel] of [...lines].sort((a, b) => a[0] - b[0])) if (sel.length === 2) out.push({ key: lineKey(prefix, line), name: name(line), isMain: false, selections: sel });
+  for (const [line, sel] of [...lines].sort((a, b) => a[0] - b[0])) {
+    if (sel.length !== 2) continue;
+    out.push({ key: lineKey(prefix, line), name: name(line), isMain: false, selections: sel });
+    for (const v of byLine.get(line) ?? []) used?.add(v);
+  }
 }
 
-function exactScores(key: string, name: string, values: Value[], out: Out) {
+function exactScores(key: string, name: string, values: Value[], out: Out, used?: Set<Value>) {
   const sel = values.flatMap((v, i) => {
     const m = /^(\d{1,2}):(\d{1,2})$/.exec(v.value.trim());
     const o = odd(v.odd);
+    if (m && o) used?.add(v);
     return m && o ? [{ label: `${Number(m[1])}:${Number(m[2])}`, name: `${Number(m[1])}-${Number(m[2])}`, odds: o, sortOrder: i }] : [];
   });
   if (sel.length >= 2) out.push({ key, name, isMain: false, selections: sel });
@@ -346,8 +355,8 @@ function resultTotal(values: Value[], out: Out) {
 }
 
 /** Asian handicap: "Home -1.5" with "Away +1.5". Only whole and half lines, and only when both sides agree. */
-function asianHandicap(values: Value[], out: Out) {
-  const lines = new Map<number, { home?: number; away?: number }>();
+function asianHandicap(values: Value[], out: Out, used?: Set<Value>) {
+  const lines = new Map<number, { home?: number; away?: number; values?: Value[] }>();
   for (const v of values) {
     const m = /^(home|away)\s*([+-]?\d{1,2}(?:\.\d{1,2})?)$/i.exec(v.value.trim());
     const o = odd(v.odd);
@@ -358,10 +367,12 @@ function asianHandicap(values: Value[], out: Out) {
     const homeLine = home ? n : -n;
     const entry = lines.get(homeLine) ?? {};
     entry[home ? 'home' : 'away'] = o;
+    entry.values = [...(entry.values ?? []), v];
     lines.set(homeLine, entry);
   }
   for (const [hl, e] of [...lines].sort((a, b) => a[0] - b[0])) {
     if (!e.home || !e.away || Math.abs(hl) > 5) continue;
+    for (const v of e.values ?? []) used?.add(v);
     const key = hl === 0 ? 'ah_0' : `ah_${hl < 0 ? 'm' : 'p'}${Math.floor(Math.abs(hl))}${Math.abs(hl) % 1 ? '_5' : ''}`;
     out.push({
       key,
@@ -394,32 +405,33 @@ function highestHalf(values: Value[], out: Out) {
   if (sel.length === 3) out.push({ key: 'highest_half', name: 'Highest scoring half', isMain: false, selections: sel });
 }
 
-function exactGoals(values: Value[], out: Out) {
+function exactGoals(values: Value[], out: Out, used?: Set<Value>) {
   const sel = values.flatMap((v) => {
     const m = /^(\d{1,2})$/.exec(v.value.trim());
     const o = odd(v.odd);
+    if (m && o) used?.add(v);
     return m && o ? [{ label: m[1]!, name: `${m[1]} goal${m[1] === '1' ? '' : 's'}`, odds: o, sortOrder: Number(m[1]) }] : [];
   });
   if (sel.length >= 2) out.push({ key: 'exact_goals', name: 'Exact number of goals', isMain: false, selections: sel });
 }
 
 /** Pre-match bets by (normalised) name; ids are used as a fallback for the long-standing ones. */
-const BETS: Record<string, (values: Value[], out: Out) => void> = {
+const BETS: Record<string, (values: Value[], out: Out, used: Set<Value>) => void> = {
   matchwinner: (v, o) => threeWay('1x2', 'Match result', v, o, true),
   homeaway: (v, o) => twoTeams('dnb', 'Draw no bet', v, o),
   doublechance: (v, o) => doubleChance('double_chance', 'Double chance', v, o),
   bothteamsscore: (v, o) => yesNo('btts', 'Both teams to score', v, o),
-  goalsoverunder: (v, o) => overUnderLines('over_under', (l) => `Total goals ${l}`, v, o),
-  goalsoverunderfirsthalf: (v, o) => overUnderLines('over_under_1h', (l) => `1st half total goals ${l}`, v, o, 5.5),
-  goalsoverundersecondhalf: (v, o) => overUnderLines('over_under_2h', (l) => `2nd half total goals ${l}`, v, o, 5.5),
+  goalsoverunder: (v, o, u) => overUnderLines('over_under', (l) => `Total goals ${l}`, v, o, 9.5, u),
+  goalsoverunderfirsthalf: (v, o, u) => overUnderLines('over_under_1h', (l) => `1st half total goals ${l}`, v, o, 5.5, u),
+  goalsoverundersecondhalf: (v, o, u) => overUnderLines('over_under_2h', (l) => `2nd half total goals ${l}`, v, o, 5.5, u),
   firsthalfwinner: (v, o) => threeWay('1h_1x2', '1st half result', v, o),
   secondhalfwinner: (v, o) => threeWay('2h_1x2', '2nd half result', v, o),
   doublechancefirsthalf: (v, o) => doubleChance('1h_double_chance', '1st half double chance', v, o),
   htftdouble: (v, o) => htft(v, o),
-  exactscore: (v, o) => exactScores('correct_score', 'Correct score', v, o),
-  correctscorefirsthalf: (v, o) => exactScores('1h_correct_score', '1st half correct score', v, o),
-  totalhome: (v, o) => overUnderLines('home_total', (l) => `Home team total goals ${l}`, v, o, 6.5),
-  totalaway: (v, o) => overUnderLines('away_total', (l) => `Away team total goals ${l}`, v, o, 6.5),
+  exactscore: (v, o, u) => exactScores('correct_score', 'Correct score', v, o, u),
+  correctscorefirsthalf: (v, o, u) => exactScores('1h_correct_score', '1st half correct score', v, o, u),
+  totalhome: (v, o, u) => overUnderLines('home_total', (l) => `Home team total goals ${l}`, v, o, 6.5, u),
+  totalaway: (v, o, u) => overUnderLines('away_total', (l) => `Away team total goals ${l}`, v, o, 6.5, u),
   oddeven: (v, o) => oddEven('odd_even', 'Odd / even goals', v, o),
   oddevenfirsthalf: (v, o) => oddEven('1h_odd_even', '1st half odd / even goals', v, o),
   resultsbothteamsscore: (v, o) => resultBtts(v, o),
@@ -434,8 +446,8 @@ const BETS: Record<string, (values: Value[], out: Out) => void> = {
   bothteamstoscoresecondhalf: (v, o) => yesNo('2h_btts', '2nd half both teams to score', v, o),
   bothteamsscoresecondhalf: (v, o) => yesNo('2h_btts', '2nd half both teams to score', v, o),
   highestscoringhalf: (v, o) => highestHalf(v, o),
-  asianhandicap: (v, o) => asianHandicap(v, o),
-  exactgoalsnumber: (v, o) => exactGoals(v, o),
+  asianhandicap: (v, o, u) => asianHandicap(v, o, u),
+  exactgoalsnumber: (v, o, u) => exactGoals(v, o, u),
 };
 const BY_ID: Record<number, string> = { [MATCH_WINNER]: 'matchwinner', [GOALS_OVER_UNDER]: 'goalsoverunder', [BOTH_TEAMS_SCORE]: 'bothteamsscore', [DOUBLE_CHANCE]: 'doublechance' };
 
@@ -460,9 +472,9 @@ function stableLabel(value: string): string {
  * Any other bet API-Football offers (corners, cards, scorers…): imported as it is, under
  * "af_<bet id>". There is no automatic rule for it: staff enter the result after the match.
  */
-function staffMarket(bet: AfOddsItem['bookmakers'][number]['bets'][number], out: Out) {
+function staffMarket(bet: AfOddsItem['bookmakers'][number]['bets'][number], out: Out, nameSuffix = '', minOptions = 2) {
   if (!Number.isInteger(bet.id) || bet.id <= 0 || bet.id > 999_999) return;
-  const name = clean(bet.name, 120);
+  const name = clean(bet.name, 100) + nameSuffix;
   if (!name) return;
   const seen = new Set<string>();
   const sel: ParsedMarket['selections'] = [];
@@ -475,7 +487,7 @@ function staffMarket(bet: AfOddsItem['bookmakers'][number]['bets'][number], out:
     seen.add(label);
     sel.push({ label, name: text, odds: o, sortOrder: i });
   });
-  if (sel.length >= 2) out.push({ key: staffMarketKey(bet.id), name, isMain: false, selections: sel });
+  if (sel.length >= minOptions) out.push({ key: staffMarketKey(bet.id), name, isMain: false, selections: sel });
 }
 
 /**
@@ -488,10 +500,18 @@ export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): Pa
   for (const bet of bets) {
     const reader = BETS[norm(bet.name ?? '')] ?? BETS[BY_ID[bet.id] ?? ''];
     const found: ParsedMarket[] = [];
-    if (reader) reader(bet.values, found);
+    const used = new Set<Value>();
+    if (reader) reader(bet.values, found, used);
     // No automatic rule, or the rule could not read this bet's options: still offered, settled by staff after the match.
     // (Not for the main markets — 1X2, double chance, goals, both teams to score — whose missing prices mean they are not ready.)
     if (found.length === 0 && !(bet.id in BY_ID)) staffMarket(bet, found);
+    // Lines the automatic rule does not take (whole and quarter lines, very high lines, other scores) are
+    // not thrown away: they are offered too, settled by staff.
+    else if (used.size > 0) {
+      const rest = bet.values.filter((v) => !used.has(v));
+      // Even a single leftover option (e.g. "6 or more goals") can be backed on its own.
+      if (rest.length > 0) staffMarket({ ...bet, values: rest }, found, ' (more lines)', 1);
+    }
     for (const m of found) {
       if (seen.has(m.key)) continue; // the same market listed twice: keep the first
       seen.add(m.key);

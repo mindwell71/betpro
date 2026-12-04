@@ -63,9 +63,10 @@ describe('mapping', () => {
     expect(mapStatus('PST')).toBe('postponed');
     expect(['CANC', 'ABD', 'AWD', 'WO'].map(mapStatus)).toEqual(Array(4).fill('cancelled'));
   });
-  it('keeps only the markets we offer, with complete outcomes', () => {
+  it('automatic markets need complete outcomes; a lone leftover line is still offered (settled by staff)', () => {
     const parsed = parseMarkets(oddsItem().bookmakers[0]!.bets);
-    expect(parsed.map((m) => m.key)).toEqual(['1x2', 'over_under_2_5', 'btts']);
+    expect(parsed.map((m) => m.key)).toEqual(['1x2', 'over_under_2_5', 'af_5', 'btts']);
+    expect(parsed[2]).toMatchObject({ name: 'Goals Over/Under (more lines)', selections: [{ name: 'Over 1.5', odds: 1.3 }] });
     expect(parsed[0]!.selections.map((s) => [s.label, s.odds])).toEqual([['1', 2.1], ['X', 3.3], ['2', 3.6]]);
     expect(parsed[1]!.selections.map((s) => s.label)).toEqual(['Over', 'Under']);
     expect(parseMarkets([{ id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '0.5' }, { value: 'Draw', odd: '3' }, { value: 'Away', odd: '3' }] }])).toEqual([]);
@@ -106,7 +107,7 @@ describe('mapping', () => {
     ] };
     const merged = mergeBookmakers([other, bet365], 8);
     expect(merged.find((m) => m.key === '1x2')!.selections[0]!.odds).toBe(2.1); // the preferred bookmaker's price
-    expect(merged.map((m) => m.key).sort()).toEqual(['1x2', 'btts', 'over_under_2_5', 'over_under_3_5']);
+    expect(merged.map((m) => m.key).sort()).toEqual(['1x2', 'af_5', 'btts', 'over_under_2_5', 'over_under_3_5']);
     // A small league the preferred bookmaker does not cover still gets odds.
     expect(mergeBookmakers([other], 8).map((m) => m.key)).toEqual(['1x2', 'over_under_3_5']);
   });
@@ -131,7 +132,9 @@ describe('mapping', () => {
       { id: 45, name: 'Corners Over Under', values: v([['Over 9.5', '1.90'], ['Under 9.5', '1.90']]) },
       { id: 26, name: 'Results/Both Teams Score', values: v([['Home/Yes', '4.50'], ['Draw/No', '9.00']]) },
     ]);
-    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'ah_m1_5', 'over_under_1h_0_5', 'af_45', 'result_btts']);
+    // Lines the automatic rule can't take (quarter and lone lines, unreadable scores) come along as "(more lines)" staff markets.
+    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'af_10', 'ah_m1_5', 'af_4', 'over_under_1h_0_5', 'af_6', 'af_45', 'result_btts']);
+    expect(parsed.find((m) => m.key === 'af_4')!.selections.map((s) => s.name)).toEqual(['Home -0.25', 'Away +0.25', 'Home +1']);
     expect(parsed.find((m) => m.key === 'ah_m1_5')!.selections.map((s) => [s.label, s.odds])).toEqual([['1', 2.4], ['2', 1.55]]);
     expect(parsed.find((m) => m.key === 'htft')!.selections.map((s) => s.label)).toEqual(['1/1', 'X/2']);
     expect(parsed.find((m) => m.key === 'correct_score')!.selections.map((s) => s.label)).toEqual(['1:0', '2:1']);
@@ -173,14 +176,14 @@ describe('sync into the database', () => {
 
     const [ev] = await handle.db.select().from(events);
     expect(ev).toMatchObject({ status: 'scheduled', provider: 'api-football', externalId: '1001' });
-    expect((await handle.db.select().from(markets)).map((m) => m.key).sort()).toEqual(['1x2', 'btts', 'over_under_2_5']);
+    expect((await handle.db.select().from(markets)).map((m) => m.key).sort()).toEqual(['1x2', 'af_5', 'btts', 'over_under_2_5']); // af_5: the lone "Over 1.5" line, settled by staff
 
     fetchMock.mockResolvedValueOnce(json(page([oddsItem(1001, '2.25')])));
     await sync.syncOddsNear();
     const home = (await handle.db.select().from(selections)).find((s) => s.label === '1');
     expect(home!.odds).toBe('2.250');
-    // Upserts, not duplicates.
-    expect(await handle.db.select().from(selections)).toHaveLength(7);
+    // Upserts, not duplicates (3 + 2 + 2 + the lone Over 1.5).
+    expect(await handle.db.select().from(selections)).toHaveLength(8);
 
     const pub = (await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data[0];
     expect(pub).toMatchObject({ home: { name: 'Northside FC' }, mainMarket: { key: '1x2' } });
