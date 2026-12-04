@@ -92,8 +92,8 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
 /** Compact row used in match lists: teams on the left, odds on the same line to the right. */
 export function MatchRow({ match }: { match: MatchSummary }) {
   return (
-    <article className="bg-white px-4 py-2">
-      <div className="flex items-center justify-between gap-2 text-xs text-muted">
+    <article className="bg-white px-4 py-2 lg:px-5 lg:py-3">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted lg:text-[13px]">
         <span className="truncate">
           <span aria-hidden>{sportEmoji(match.sport.icon)}</span> {match.competition.countryName ? `${match.competition.countryName} · ` : ''}
           {match.competition.name}
@@ -101,7 +101,7 @@ export function MatchRow({ match }: { match: MatchSummary }) {
         <StatusLabel match={match} small />
       </div>
       <div className="mt-1 flex items-center gap-3">
-        <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="min-w-0 flex-1 text-sm font-semibold leading-snug">
+        <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="min-w-0 flex-1 text-sm font-semibold leading-snug lg:text-base">
           <p className="flex items-center justify-between gap-2">
             <span className="truncate">{match.home.name}</span>
             {match.score && <span className="font-bold tabular-nums">{match.score.home}</span>}
@@ -110,10 +110,10 @@ export function MatchRow({ match }: { match: MatchSummary }) {
             <span className="truncate">{match.away.name}</span>
             {match.score && <span className="font-bold tabular-nums">{match.score.away}</span>}
           </p>
-          {match.extraMarkets > 0 && <span className="text-[11px] font-semibold text-brand-600">+{match.extraMarkets} markets</span>}
+          {match.extraMarkets > 0 && <span className="text-[11px] font-semibold text-brand-600 lg:text-xs">+{match.extraMarkets} markets</span>}
         </Link>
         {match.mainMarket ? (
-          <div className={`grid shrink-0 gap-1.5 ${match.mainMarket.selections.length === 3 ? 'w-[54%] grid-cols-3 sm:w-72' : 'w-[38%] grid-cols-2 sm:w-48'}`}>
+          <div className={`grid shrink-0 gap-1.5 ${match.mainMarket.selections.length === 3 ? 'w-[54%] grid-cols-3 sm:w-72 lg:w-80 2xl:w-96' : 'w-[38%] grid-cols-2 sm:w-48 lg:w-56 2xl:w-64'}`}>
             {toSlip(match, match.mainMarket).map((s) => (
               <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} size="sm" />
             ))}

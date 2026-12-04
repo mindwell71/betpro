@@ -9,9 +9,9 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
   const balance = formatUsd(balanceCents);
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:px-6">
+      <div className="flex h-14 w-full items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-5 2xl:px-8">
         <Logo />
-        <nav className="ml-6 hidden items-center gap-1 text-sm font-semibold text-muted lg:flex" aria-label="Main">
+        <nav className="ml-6 hidden items-center gap-1 text-[15px] font-semibold text-ink/75 lg:flex" aria-label="Main">
           <Link href="/sports" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Sports</Link>
           <Link href="/live" className="rounded-lg px-3 py-2 hover:bg-surface hover:text-ink">Live</Link>
           <Link href="/aviator" className="rounded-lg px-3 py-2 font-bold text-red-600 hover:bg-red-50">Aviator</Link>

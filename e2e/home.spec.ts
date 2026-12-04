@@ -148,6 +148,18 @@ test.describe('with fixtures', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
+  test('on a big desktop screen the site uses the full width', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'desktop only');
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto('/');
+    const sports = (await page.getByRole('navigation', { name: 'Sports' }).boundingBox())!;
+    const slip = (await page.locator('aside', { hasText: 'Bet slip' }).last().boundingBox())!;
+    expect(sports.x).toBeLessThan(60); // no empty strip on the left
+    expect(slip.x + slip.width).toBeGreaterThan(1860); // nor on the right
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('18px'); // larger text
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
   test('sports row has sports only; Home, Live, Upcoming and Aviator are always one tap away', async ({ page, isMobile }) => {
     await page.goto('/');
     const chips = page.getByRole('navigation', { name: 'Choose a sport' });

@@ -80,7 +80,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ChatProvider signedIn={Boolean(player)} initialUnread={chat?.ok ? chat.data.unread : null}>
         <BetSlipProvider signedIn={Boolean(player)} balanceCents={balanceCents} bonusBalanceCents={bonusBalanceCents} limits={limits.ok ? limits.data : undefined} freeBets={freeBets?.ok ? freeBets.data.data : []}>
           <Header sports={sportList} phone={player?.phone ?? null} isAgent={player?.isAgent ?? false} balanceCents={balanceCents ?? 0} unread={unread?.ok ? unread.data.unread : 0} />
-          <div className="mx-auto w-full max-w-7xl lg:grid lg:grid-cols-[220px_minmax(0,1fr)_320px] lg:gap-6 lg:px-6 lg:py-6">
+          {/* Desktop uses the whole screen: sports on the left, matches in the middle, bet slip on the right. */}
+          <div className="w-full lg:grid lg:grid-cols-[230px_minmax(0,1fr)_330px] lg:gap-5 lg:px-5 lg:py-5 xl:grid-cols-[260px_minmax(0,1fr)_360px] 2xl:grid-cols-[280px_minmax(0,1fr)_390px] 2xl:gap-6 2xl:px-8">
             <DesktopSidebar sports={sportList} />
             <main className="min-h-[60vh] pb-32 lg:pb-0">
               {player && <AppBanner />}

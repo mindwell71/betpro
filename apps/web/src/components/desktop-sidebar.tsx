@@ -5,7 +5,7 @@ import { sportEmoji } from '@/lib/sports';
 export function DesktopSidebar({ sports }: { sports: Sport[] }) {
   return (
     <aside className="hidden lg:block">
-      <nav className="sticky top-20 rounded-2xl border border-line bg-white p-2" aria-label="Sports">
+      <nav className="sticky top-[5.25rem] rounded-2xl border border-line bg-white p-2" aria-label="Sports">
         <Link href="/live" className="flex items-center gap-3 rounded-xl px-3 py-2.5 font-semibold hover:bg-surface">
           <span className="size-2 rounded-full bg-red-500" aria-hidden /> Live now
         </Link>

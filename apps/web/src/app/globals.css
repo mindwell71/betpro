@@ -29,6 +29,13 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
+  /* Big desktop screens: everything a little larger, so it reads clearly from a normal distance. */
+  @media (min-width: 1536px) {
+    html { font-size: 17px; }
+  }
+  @media (min-width: 1800px) {
+    html { font-size: 18px; }
+  }
   body {
     @apply bg-surface text-ink antialiased;
   }
