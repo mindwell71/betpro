@@ -21,7 +21,7 @@ import {
   users,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -141,7 +141,8 @@ export class BettingService {
     const preMatch = r.status === 'scheduled' && r.startsAt.getTime() > now;
     // Live: refused while prices are locked (goal just scored, late in the match, extra time,
     // feed paused...) and for markets the score has already decided.
-    const liveOk = r.status === 'live' && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
+    // Staff markets have pre-match prices only, so they close at kick-off.
+    const liveOk = r.status === 'live' && !isStaffMarket(r.marketKey) && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
     return preMatch || liveOk;
   }
 
@@ -401,6 +402,7 @@ export class BettingService {
         htAway: events.halftimeAwayScore,
         marketKey: markets.key,
         label: selections.label,
+        staffResult: selections.staffResult,
       })
       .from(ticketSelections)
       .innerJoin(events, eq(events.id, ticketSelections.eventId))
@@ -439,7 +441,19 @@ export class BettingService {
       else {
         const ht = p.htHome !== null && p.htAway !== null ? { home: p.htHome, away: p.htAway } : null;
         const r = settleMarket(p.marketKey, p.label, { home: p.home, away: p.away }, ht);
-        if (r === 'needs_ht') {
+        if (r === 'staff') {
+          // No automatic rule: staff enter the result in the admin panel. If nobody does in time,
+          // the stake is returned (a result is never guessed).
+          const staff = p.staffResult === 'won' || p.staffResult === 'lost' || p.staffResult === 'void' ? p.staffResult : null;
+          if (staff) {
+            result = staff;
+            if (staff === 'void') voidReason = 'Voided by our team';
+          } else if (p.betKickoff >= noResultCutoff) continue;
+          else {
+            result = 'void';
+            voidReason = 'Result not confirmed in time';
+          }
+        } else if (r === 'needs_ht') {
           // Half-time markets wait for the half-time score; if it never comes, the stake is returned.
           if (p.betKickoff >= noResultCutoff) continue;
           result = 'void';
@@ -647,6 +661,109 @@ export class BettingService {
   }
 
   /** One losing match refunds paid, for staff: totals (all time, last 7 days) and the latest refunds. */
+  /**
+   * Staff markets (no automatic rule) that need a result: finished matches with tickets still
+   * waiting on the market. Oldest first, with the deadline after which the stake is returned.
+   */
+  async staffMarketsToSettle(limit: number) {
+    const home = alias(teams, 'home');
+    const away = alias(teams, 'away');
+    const rows = await this.db
+      .select({
+        marketId: markets.id,
+        marketName: markets.name,
+        eventId: events.id,
+        startsAt: events.startsAt,
+        competition: competitions.name,
+        homeName: home.name,
+        awayName: away.name,
+        homeScore: events.regulationHomeScore,
+        awayScore: events.regulationAwayScore,
+        htHome: events.halftimeHomeScore,
+        htAway: events.halftimeAwayScore,
+      })
+      .from(markets)
+      .innerJoin(events, eq(events.id, markets.eventId))
+      .innerJoin(competitions, eq(competitions.id, events.competitionId))
+      .innerJoin(home, eq(home.id, events.homeTeamId))
+      .innerJoin(away, eq(away.id, events.awayTeamId))
+      .where(
+        and(
+          sql`"markets"."key" ~ '^af_[0-9]{1,6}$'`,
+          eq(events.status, 'finished'),
+          sql`exists (select 1 from ticket_selections ts join selections s on s.id = ts.selection_id where s.market_id = "markets"."id" and ts.result = 'pending')`,
+        ),
+      )
+      .orderBy(events.startsAt, markets.id)
+      .limit(limit);
+    const ids = rows.map((r) => r.marketId);
+    const sels = ids.length
+      ? await this.db
+          .select({
+            id: selections.id,
+            marketId: selections.marketId,
+            name: selections.name,
+            odds: selections.odds,
+            staffResult: selections.staffResult,
+            pending: sql<number>`(select count(*)::int from ticket_selections ts where ts.selection_id = "selections"."id" and ts.result = 'pending')`,
+          })
+          .from(selections)
+          .where(inArray(selections.marketId, ids))
+          .orderBy(selections.sortOrder, selections.id)
+      : [];
+    const voidHours = this.config.NO_RESULT_VOID_HOURS;
+    return {
+      voidAfterHours: voidHours,
+      data: rows.map((r) => ({
+        marketId: r.marketId,
+        market: withTeams(r.marketName, r.homeName, r.awayName),
+        eventId: r.eventId,
+        match: `${r.homeName} vs ${r.awayName}`,
+        competition: r.competition,
+        startsAt: r.startsAt.toISOString(),
+        score: r.homeScore === null || r.awayScore === null ? null : `${r.homeScore}-${r.awayScore}`,
+        halfTime: r.htHome === null || r.htAway === null ? null : `${r.htHome}-${r.htAway}`,
+        voidAt: new Date(r.startsAt.getTime() + voidHours * 3_600_000).toISOString(),
+        selections: sels
+          .filter((x) => x.marketId === r.marketId)
+          .map((x) => ({ id: x.id, name: withTeams(x.name, r.homeName, r.awayName), odds: Number(x.odds), staffResult: x.staffResult, pendingBets: Number(x.pending) })),
+      })),
+    };
+  }
+
+  /**
+   * Staff enter the result of a staff market: every option must be marked won, lost or void, once.
+   * Tickets are then settled straight away.
+   */
+  async setStaffResults(marketId: number, results: { selectionId: number; result: 'won' | 'lost' | 'void' }[], adminId: number) {
+    const [m] = await this.db
+      .select({ key: markets.key, status: events.status })
+      .from(markets)
+      .innerJoin(events, eq(events.id, markets.eventId))
+      .where(eq(markets.id, marketId));
+    if (!m) throw new NotFoundException('Market not found');
+    if (!isStaffMarket(m.key)) throw new BadRequestException({ message: 'This market is settled automatically from the score', reason: 'not_staff_market' });
+    if (m.status !== 'finished') throw new ConflictException({ message: 'Enter the result once the match has finished', reason: 'not_finished' });
+    const options = await this.db.select({ id: selections.id, staffResult: selections.staffResult }).from(selections).where(eq(selections.marketId, marketId));
+    if (options.some((o) => o.staffResult !== null)) throw new ConflictException({ message: 'The result of this market was already entered', reason: 'already_settled' });
+    const given = new Map(results.map((r) => [r.selectionId, r.result]));
+    if (given.size !== results.length || options.length !== given.size || options.some((o) => !given.has(o.id)))
+      throw new BadRequestException({ message: 'Mark every option of the market as won, lost or void', reason: 'incomplete' });
+    const at = new Date();
+    await this.db.transaction(async (tx) => {
+      for (const o of options) {
+        const done = await tx
+          .update(selections)
+          .set({ staffResult: given.get(o.id)!, staffResultAt: at, staffResultBy: adminId })
+          .where(and(eq(selections.id, o.id), sql`${selections.staffResult} is null`))
+          .returning({ id: selections.id });
+        // Someone else entered it at the same moment: keep theirs.
+        if (!done.length) throw new ConflictException({ message: 'The result of this market was already entered', reason: 'already_settled' });
+      }
+    });
+    return this.settlePending();
+  }
+
   async oneLossRefundReport(limit: number) {
     const weekAgo = new Date(Date.now() - 7 * 86_400_000);
     const [[all], [week], rows] = await Promise.all([
@@ -707,6 +824,7 @@ export class BettingService {
         countryName: competitions.countryName,
         marketKey: markets.key,
         label: selections.label,
+        staffResult: selections.staffResult,
       })
       .from(ticketSelections)
       .innerJoin(events, eq(events.id, ticketSelections.eventId))

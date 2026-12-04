@@ -1,6 +1,6 @@
 import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { and, eq, events, markets, selections, ticketSelections, tickets, type DbHandle } from '@betpro/db';
-import { cashoutOffer, decidedByScore, formatUsd, liveLock, settleSelection, toOddsMilli, type CashoutLeg } from '@betpro/shared';
+import { cashoutOffer, decidedByScore, isStaffMarket, formatUsd, liveLock, settleSelection, toOddsMilli, type CashoutLeg } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { SettingsService } from '../settings/settings.module';
 import { WalletService } from '../wallet/wallet.service';
@@ -67,6 +67,8 @@ export class CashoutService {
 
     // COMBINED selections are priced from pre-match odds only, so they can't be valued fairly once matches start.
     if (legs.some((l) => l.comboGroup !== null)) return { available: false, reason: 'Cash out is not available on COMBINED bets' };
+    // Staff markets have no live prices to value them by.
+    if (legs.some((l) => l.result === 'pending' && isStaffMarket(l.marketKey))) return { available: false, reason: 'Cash out is not available on tickets with More markets picks' };
     const paused = { available: false as const, reason: 'Cash out is paused for a moment' };
     const now = new Date();
     const state: CashoutLeg[] = [];

@@ -3,6 +3,7 @@
  * Auth: the `x-apisports-key` header. Every call counts against the plan's daily quota, which
  * the API reports in the `x-ratelimit-requests-remaining` response header.
  */
+import { staffMarketKey } from '@betpro/shared';
 
 export interface AfFixture {
   fixture: { id: number; date: string; status: { short: string; elapsed: number | null } };
@@ -384,18 +385,57 @@ const BETS: Record<string, (values: Value[], out: Out) => void> = {
 };
 const BY_ID: Record<number, string> = { [MATCH_WINNER]: 'matchwinner', [GOALS_OVER_UNDER]: 'goalsoverunder', [BOTH_TEAMS_SCORE]: 'bothteamsscore', [DOUBLE_CHANCE]: 'doublechance' };
 
+/** Text from the feed, made safe to show: no control characters, single spaces, limited length. */
+const clean = (v: unknown, max: number) =>
+  String(v ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+
+/** A short label that stays the same for the same option on every import (so prices update in place). */
+function stableLabel(value: string): string {
+  if (value.length <= 20) return value;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 0x01000193) >>> 0;
+  return `#${h.toString(16).padStart(8, '0')}`;
+}
+
 /**
- * Every market we can settle from a bookmaker's bets. A market is only kept when every outcome
- * it needs is there with a valid price (1.01–1000); bets we can't settle are skipped.
+ * Any other bet API-Football offers (corners, cards, scorers…): imported as it is, under
+ * "af_<bet id>". There is no automatic rule for it: staff enter the result after the match.
+ */
+function staffMarket(bet: AfOddsItem['bookmakers'][number]['bets'][number], out: Out) {
+  if (!Number.isInteger(bet.id) || bet.id <= 0 || bet.id > 999_999) return;
+  const name = clean(bet.name, 120);
+  if (!name) return;
+  const seen = new Set<string>();
+  const sel: ParsedMarket['selections'] = [];
+  bet.values.forEach((v, i) => {
+    const text = clean(v.value, 120);
+    const o = odd(v.odd);
+    if (!text || !o) return;
+    const label = stableLabel(text);
+    if (seen.has(label)) return;
+    seen.add(label);
+    sel.push({ label, name: text, odds: o, sortOrder: i });
+  });
+  if (sel.length >= 2) out.push({ key: staffMarketKey(bet.id), name, isMain: false, selections: sel });
+}
+
+/**
+ * Every market in a bookmaker's bets. Markets with an automatic rule are kept only when every outcome
+ * it needs is there with a valid price (1.01–1000). All other bets become staff markets (see staffMarket).
  */
 export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): ParsedMarket[] {
   const out: ParsedMarket[] = [];
   const seen = new Set<string>();
   for (const bet of bets) {
     const reader = BETS[norm(bet.name ?? '')] ?? BETS[BY_ID[bet.id] ?? ''];
-    if (!reader) continue;
     const found: ParsedMarket[] = [];
-    reader(bet.values, found);
+    if (reader) reader(bet.values, found);
+    else staffMarket(bet, found); // no automatic rule: offered, and settled by staff after the match
     for (const m of found) {
       if (seen.has(m.key)) continue; // the same market listed twice: keep the first
       seen.add(m.key);

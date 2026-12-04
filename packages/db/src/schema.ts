@@ -167,12 +167,20 @@ export const selections = pgTable(
     odds: numeric('odds', { precision: 8, scale: 3 }).notNull(),
     sortOrder: smallint('sort_order').notNull().default(0),
     open: boolean('open').notNull().default(true),
+    /**
+     * Result entered by staff, for markets the score can't settle (corners, cards, scorers…):
+     * 'won' | 'lost' | 'void'. Null until staff decide; never set for score-settled markets.
+     */
+    staffResult: varchar('staff_result', { length: 4 }),
+    staffResultAt: timestamp('staff_result_at', { withTimezone: true }),
+    staffResultBy: integer('staff_result_by'),
     ...timestamps,
   },
   (t) => [
     index('selections_market_idx').on(t.marketId),
     uniqueIndex('selections_market_label_uq').on(t.marketId, t.label),
     check('selections_odds_min', sql`${t.odds} >= 1`),
+    check('selections_staff_result', sql`${t.staffResult} in ('won', 'lost', 'void')`),
   ],
 );
 

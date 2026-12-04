@@ -160,6 +160,27 @@ export class AdminTicketsController {
     return this.betting.oneLossRefundReport(q.limit);
   }
 
+  /** Markets with no automatic rule (corners, cards, scorers…) that are waiting for staff to enter the result. */
+  @Get('staff-markets')
+  staffMarkets(@Query() query: Record<string, unknown>) {
+    const q = parse(z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) }), query);
+    return this.betting.staffMarketsToSettle(q.limit);
+  }
+
+  /** Enter the result of one such market (every option won, lost or void); tickets are settled straight away. */
+  @Post('staff-markets/:marketId')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async staffResult(@Param('marketId', ParseIntPipe) marketId: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const { results } = parse(
+      z.object({ results: z.array(z.object({ selectionId: z.number().int().positive(), result: z.enum(['won', 'lost', 'void']) })).min(1).max(500) }),
+      body,
+    );
+    const settled = await this.betting.setStaffResults(marketId, results, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'market.staff_result', entity: 'market', entityId: marketId, details: { results, settled }, ip });
+    return settled;
+  }
+
   /** Settle every ticket whose matches have results now (the worker also does this on a schedule). */
   @Post('settle')
   @HttpCode(200)

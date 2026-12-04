@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ahKey, ahLine, marketGroup, marketSortKey, needsHalfTime, settleMarket } from './markets';
+import { ahKey, ahLine, isStaffMarket, marketGroup, marketSortKey, needsHalfTime, settleMarket, staffMarketKey } from './markets';
 
 const s = (home: number, away: number) => ({ home, away });
 const ft21 = s(2, 1);
@@ -87,5 +87,18 @@ describe('settling every market', () => {
     expect(marketGroup('home_clean_sheet')).toBe('specials');
     const keys = ['over_under_3_5', 'btts', 'over_under_0_5', '1x2', 'double_chance', 'over_under_2_5'];
     expect([...keys].sort((a, b) => marketSortKey(a).localeCompare(marketSortKey(b)))).toEqual(['1x2', 'double_chance', 'btts', 'over_under_0_5', 'over_under_2_5', 'over_under_3_5']);
+  });
+
+  it('every other API-Football market is a staff market: settled by staff, never guessed from the score', () => {
+    expect(staffMarketKey(45)).toBe('af_45');
+    expect(isStaffMarket('af_45')).toBe(true);
+    expect(isStaffMarket('1x2')).toBe(false);
+    expect(isStaffMarket('af_')).toBe(false);
+    expect(settleMarket('af_45', 'Over 9.5', ft21, ht10)).toBe('staff');
+    expect(needsHalfTime('af_45')).toBe(false);
+    expect(marketGroup('af_45')).toBe('more');
+    // Shown last, in API-Football's order.
+    const keys = ['af_100', 'home_clean_sheet', 'af_45', '1x2'];
+    expect([...keys].sort((a, b) => marketSortKey(a).localeCompare(marketSortKey(b)))).toEqual(['1x2', 'home_clean_sheet', 'af_45', 'af_100']);
   });
 });

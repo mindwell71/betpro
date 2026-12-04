@@ -100,10 +100,20 @@ All intervals are environment variables (`SYNC_LIVE_ODDS_SECONDS`, `SYNC_LIVE_SC
 
 ## Markets
 
-Every market that can be settled from the 90-minute and half-time scores is imported: match result,
-double chance, draw no bet, both teams to score, all total-goals lines, team totals, 1st/2nd half
-markets, half-time/full-time, correct score, Asian handicap (whole and half lines), result combos,
-odd/even, clean sheet, win to nil, exact goals and highest scoring half. Markets that need other
-data (corners, cards, goal scorers, first to score) are never imported, because they could not be
-settled correctly. Half-time markets wait for the official half-time score; if it never arrives,
-the stake is returned. Players can search markets and switch between sections on the match page.
+Every market API-Football sends is imported, from every bookmaker.
+
+- **Settled automatically** from the 90-minute and half-time scores: match result, double chance, draw no bet,
+  both teams to score, all total-goals lines, team totals, 1st/2nd half markets, half-time/full-time, correct
+  score, Asian handicap (whole and half lines), result combos, odd/even, clean sheet, win to nil, exact goals and
+  highest scoring half. Half-time markets wait for the official half-time score; if it never arrives, the stake
+  is returned.
+- **Settled by staff** ("More markets" on the match page): every other bet, such as corners, cards, goal scorers
+  and first to score. They are stored as `af_<API-Football bet id>` with API-Football's own names. After the
+  match, they appear in the admin panel under **Settle markets** (with a count in the menu) when tickets are
+  waiting on them. Staff check the official match information, mark every option Won, Lost or Void (or "Void
+  whole market"), and the tickets are settled at once. A result can be entered only once, and is recorded in the
+  audit log. If no result is entered within 72 hours of kick-off (`NO_RESULT_VOID_HOURS`), the selection is void
+  and the stake returned. These markets are pre-match only (they close at kick-off) and tickets with them can't
+  be cashed out.
+
+Players can search markets and switch between sections on the match page.

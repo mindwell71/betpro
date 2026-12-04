@@ -79,7 +79,7 @@ export function decidedByScore(marketKey: string, home: number | null, away: num
 export function settleSelection(marketKey: string, label: string, home: number, away: number): SelectionOutcome {
   // Full-time markets only; markets that need the half-time score go through settleMarket.
   const r = settleMarket(marketKey, label, { home, away }, null);
-  return r === 'needs_ht' ? 'void' : r;
+  return r === 'needs_ht' || r === 'staff' ? 'void' : r;
 }
 
 export type TicketOutcome =

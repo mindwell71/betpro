@@ -1,9 +1,10 @@
 /**
- * Every market BetProStar offers, and how each is settled from the official scores.
+ * Every market BetProStar offers, and how each is settled.
  *
- * A market can only be offered if it can be settled from the full-time (90 minutes) and half-time
- * scores. Markets that need other data (corners, cards, goal scorers, who scores first) are never
- * imported.
+ * Markets with a rule below are settled automatically from the full-time (90 minutes) and half-time
+ * scores. Every other market API-Football offers (corners, cards, goal scorers, who scores first…) is
+ * imported as a "staff market" (key "af_<API-Football bet id>"): its result is entered by staff in the
+ * admin panel after the match, and it is voided (stake returned) if nobody does in time.
  *
  * Keys: the original ones stay as they were ('1x2', 'double_chance', 'btts', 'over_under_2_5'…);
  * new ones follow the same pattern, with goal lines written as "<n>_5" (2.5 → 2_5) and handicap lines
@@ -49,6 +50,12 @@ const exactScore = (s: Score, label: string): SelectionOutcome => {
   return m ? (Number(m[1]) === s.home && Number(m[2]) === s.away ? 'won' : 'lost') : 'void';
 };
 
+/** Markets settled by staff (no automatic rule): "af_<API-Football bet id>". */
+export function isStaffMarket(key: string): boolean {
+  return /^af_\d{1,6}$/.test(key);
+}
+export const staffMarketKey = (betId: number) => `af_${betId}`;
+
 /** True when the market needs the half-time score to be settled. */
 export function needsHalfTime(key: string): boolean {
   return /^(1h_|2h_)|^htft$|^over_under_(1h|2h)_|^highest_half$|^win_both_halves$/.test(key);
@@ -56,9 +63,11 @@ export function needsHalfTime(key: string): boolean {
 
 /**
  * Result of one selection. `ht` is the half-time score (null if unknown); markets that need it
- * return 'needs_ht' while it is missing. Unknown markets or labels are void (stake returned).
+ * return 'needs_ht' while it is missing. Staff markets return 'staff' (the result comes from staff).
+ * Unknown markets or labels are void (stake returned).
  */
-export function settleMarket(key: string, label: string, ft: Score, ht: Score | null): SelectionOutcome | 'needs_ht' {
+export function settleMarket(key: string, label: string, ft: Score, ht: Score | null): SelectionOutcome | 'needs_ht' | 'staff' {
+  if (isStaffMarket(key)) return 'staff';
   const goals = ft.home + ft.away;
   let line: number | null;
 
@@ -158,7 +167,7 @@ export function settleMarket(key: string, label: string, ft: Score, ht: Score | 
 }
 
 /** Sections of the match page. */
-export type MarketGroup = 'main' | 'goals' | 'halves' | 'handicap' | 'score' | 'combos' | 'specials';
+export type MarketGroup = 'main' | 'goals' | 'halves' | 'handicap' | 'score' | 'combos' | 'specials' | 'more';
 export const MARKET_GROUPS: { id: MarketGroup; name: string }[] = [
   { id: 'main', name: 'Main' },
   { id: 'goals', name: 'Goals' },
@@ -167,8 +176,10 @@ export const MARKET_GROUPS: { id: MarketGroup; name: string }[] = [
   { id: 'score', name: 'Correct score' },
   { id: 'combos', name: 'Result combos' },
   { id: 'specials', name: 'Specials' },
+  { id: 'more', name: 'More markets' },
 ];
 export function marketGroup(key: string): MarketGroup {
+  if (isStaffMarket(key)) return 'more';
   if (['1x2', 'double_chance', 'btts', 'dnb'].includes(key)) return 'main';
   if (key.startsWith('ah_')) return 'handicap';
   if (key === 'correct_score' || key === '1h_correct_score') return 'score';
@@ -183,6 +194,7 @@ export function marketSortKey(key: string): string {
   const g = MARKET_GROUPS.findIndex((x) => x.id === marketGroup(key));
   const main = ['1x2', 'double_chance', 'btts', 'dnb'].indexOf(key);
   if (main >= 0) return `${g}-0-${main}`;
+  if (isStaffMarket(key)) return `${g}-1-${key.slice(3).padStart(6, '0')}`; // in API-Football's order
   const num = /(\d{1,2})_5$/.exec(key);
   const ahv = ahLine(key);
   const n = num ? Number(num[1]) : ahv !== null ? ahv + 50 : 99;

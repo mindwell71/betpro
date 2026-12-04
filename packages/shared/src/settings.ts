@@ -186,6 +186,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 4. Settlement
 - Football markets are settled on the result after 90 minutes plus stoppage time. Extra time and penalties do not count.
 - Results come from our official data provider.
+- Markets in the "More markets" section (for example corners, cards and goal scorers) are settled by our team from the official match information after the match, usually within a few hours. If a result can't be confirmed within 72 hours of kick-off, that selection is void. These markets are offered before kick-off only.
 
 5. Postponed and abandoned matches
 - If a match has not started within {postponedHours} hours of its scheduled kick-off, that selection is void.
@@ -206,7 +207,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 8. Cash out
 - On open tickets you may be offered a cash out: an amount paid now instead of waiting for the result. It is based on the current odds, less {cashoutDeduction}.
-- Cash out is not available on free-bet tickets, or while any selection is locked, suspended or has lost.
+- Cash out is not available on free-bet tickets, on tickets with picks from More markets, or while any selection is locked, suspended or has lost.
 - The amount is checked again when you accept. If it went down or a price locked, you will be shown the new offer or asked to try later. A cash out cannot be undone.
 
 9. Free bets and promotions

@@ -70,6 +70,25 @@ describe('mapping', () => {
     expect(parsed[1]!.selections.map((s) => s.label)).toEqual(['Over', 'Under']);
     expect(parseMarkets([{ id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '0.5' }, { value: 'Draw', odd: '3' }, { value: 'Away', odd: '3' }] }])).toEqual([]);
   });
+  it('imports every other bet as a staff market, with stable short labels', () => {
+    const long = 'Bartholomew Featherstonehaugh-Smythe';
+    const bets = [
+      { id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '2.10' }, { value: 'Draw', odd: '3.30' }, { value: 'Away', odd: '3.60' }] },
+      { id: 45, name: 'Corners Over Under', values: [{ value: 'Over 9.5', odd: '1.90' }, { value: 'Under 9.5', odd: '1.85' }, { value: 'Over 9.5', odd: '1.95' }] },
+      { id: 92, name: 'Anytime Goal Scorer', values: [{ value: long, odd: '3.50' }, { value: 'J. Doe', odd: '0.90' }, { value: 'A.\u0007 Smith', odd: '4.00' }] },
+      { id: 93, name: 'One option only', values: [{ value: 'Yes', odd: '1.50' }] },
+    ];
+    const parsed = parseMarkets(bets);
+    expect(parsed.map((m) => m.key)).toEqual(['1x2', 'af_45', 'af_92']); // a market needs 2+ priced options
+    const corners = parsed.find((m) => m.key === 'af_45')!;
+    expect(corners).toMatchObject({ name: 'Corners Over Under', isMain: false });
+    expect(corners.selections.map((s) => [s.label, s.odds])).toEqual([['Over 9.5', 1.9], ['Under 9.5', 1.85]]); // duplicates dropped
+    const scorers = parsed.find((m) => m.key === 'af_92')!.selections;
+    expect(scorers.map((s) => s.name)).toEqual([long, 'A. Smith']); // invalid odds and control characters removed
+    expect(scorers[0]!.label).toMatch(/^#[0-9a-f]{8}$/); // long names get a short label…
+    expect(parseMarkets(bets).find((m) => m.key === 'af_92')!.selections[0]!.label).toBe(scorers[0]!.label); // …the same every import
+  });
+
   it('uses every bookmaker: the preferred one first, others fill the markets it lacks', () => {
     const bet365 = oddsItem().bookmakers[0]!;
     const other = { id: 11, name: 'Other book', bets: [
@@ -91,7 +110,7 @@ describe('mapping', () => {
     expect(parsed[3]).toMatchObject({ name: 'Total goals 3.5', selections: [{ label: 'Over', name: 'Over 3.5', odds: 1.8 }, { label: 'Under', name: 'Under 3.5', odds: 2 }] });
     expect(parsed[6]!.selections.map((s) => [s.label, s.name, s.odds])).toEqual([['1X', 'Home or draw', 1.3], ['12', 'Home or away', 1.25], ['X2', 'Draw or away', 2.1]]);
   });
-  it('takes the other markets that can be settled from the score, and skips the rest', () => {
+  it('takes the other markets that can be settled from the score; corners become a staff market', () => {
     const v = (pairs: [string, string][]) => pairs.map(([value, odd]) => ({ value, odd }));
     const parsed = parseMarkets([
       { id: 2, name: 'Home/Away', values: v([['Home', '1.60'], ['Away', '2.30']]) },
@@ -103,7 +122,7 @@ describe('mapping', () => {
       { id: 45, name: 'Corners Over Under', values: v([['Over 9.5', '1.90'], ['Under 9.5', '1.90']]) },
       { id: 26, name: 'Results/Both Teams Score', values: v([['Home/Yes', '4.50'], ['Draw/No', '9.00']]) },
     ]);
-    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'ah_m1_5', 'over_under_1h_0_5', 'result_btts']);
+    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'ah_m1_5', 'over_under_1h_0_5', 'af_45', 'result_btts']);
     expect(parsed.find((m) => m.key === 'ah_m1_5')!.selections.map((s) => [s.label, s.odds])).toEqual([['1', 2.4], ['2', 1.55]]);
     expect(parsed.find((m) => m.key === 'htft')!.selections.map((s) => s.label)).toEqual(['1/1', 'X/2']);
     expect(parsed.find((m) => m.key === 'correct_score')!.selections.map((s) => s.label)).toEqual(['1:0', '2:1']);

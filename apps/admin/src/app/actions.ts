@@ -738,3 +738,30 @@ export async function saveFraudSettingsAction(_prev: SimpleState, form: FormData
   revalidatePath('/fraud');
   return { ok: 'Anti-fraud settings saved.' };
 }
+
+/** Staff enter the result of a market with no automatic rule (corners, cards, scorers…). */
+export async function saveStaffResultAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const marketId = id(Number(form.get('marketId')));
+  const ids = String(form.get('selectionIds') ?? '')
+    .split(',')
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+  const voidAll = form.get('all') === 'void';
+  const results: { selectionId: number; result: 'won' | 'lost' | 'void' }[] = [];
+  for (const selectionId of ids) {
+    const r = voidAll ? 'void' : String(form.get(`r_${selectionId}`) ?? '');
+    if (r !== 'won' && r !== 'lost' && r !== 'void') return { error: 'Mark every option as Won, Lost or Void first.' };
+    results.push({ selectionId, result: r });
+  }
+  if (!results.length) return { error: 'Mark every option as Won, Lost or Void first.' };
+  let settled: { selections: number; tickets: number };
+  try {
+    settled = await apiRequest(`/tickets/staff-markets/${marketId}`, { method: 'POST', body: { results } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the result') };
+  }
+  revalidatePath('/settle-markets');
+  // The market leaves the list once settled, so the message is shown at the top of the page.
+  redirect(`/settle-markets?saved=${settled.tickets}`);
+}

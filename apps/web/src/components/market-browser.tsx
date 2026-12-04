@@ -29,6 +29,21 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
     [markets, group, query],
   );
 
+  const more = shown.filter((m) => m.group === 'more');
+  // Long option names (e.g. player names) get wider buttons.
+  const cols = (m: BrowserMarket) =>
+    m.items.some((i) => i.selection.selectionName.length > 16) ? 'grid-cols-1 sm:grid-cols-2' : m.items.length === 3 || m.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2';
+  const card = (market: BrowserMarket) => (
+    <section key={market.id} className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
+      <h2 className="mb-2 text-sm font-bold">{market.name}</h2>
+      <div className={`grid gap-1.5 ${cols(market)}`}>
+        {market.items.map((s) => (
+          <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} />
+        ))}
+      </div>
+    </section>
+  );
+
   const chip = (id: string, name: string) => (
     <button
       key={id}
@@ -66,20 +81,15 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
         </nav>
       )}
       {shown.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets match “{q}”.</p>}
-      {shown.map((market) => (
-        <div key={market.id} className="space-y-3">
-          <section className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
-            <h2 className="mb-2 text-sm font-bold">{market.name}</h2>
-            <div className={`grid gap-1.5 ${market.items.length === 3 || market.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-              {market.items.map((s) => (
-                <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} />
-              ))}
-            </div>
-          </section>
-        </div>
-      ))}
-      {/* Ready-made COMBINED bets come after all the normal markets. */}
+      {shown.filter((m) => m.group !== 'more').map(card)}
+      {/* Ready-made COMBINED bets come after the normal markets. */}
       {!query && group === 'all' && combined}
+      {more.length > 0 && (
+        <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs text-ink">
+          <span className="font-bold">More markets</span> (corners, cards, goal scorers and more) are settled by our team after the match, before kick-off bets only. Not available for cash out.
+        </p>
+      )}
+      {more.map(card)}
     </div>
   );
 }

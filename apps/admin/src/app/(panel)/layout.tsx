@@ -5,12 +5,13 @@ import { MobileNav, Sidebar } from '@/components/nav';
 import { Logo } from '@/components/logo';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const [me, chat, fraud] = await Promise.all([
+  const [me, chat, fraud, staff] = await Promise.all([
     apiRequest<Me>('/me'),
     apiRequest<{ support: number; reports: number }>('/chat/unread').catch(() => ({ support: 0, reports: 0 })),
     apiRequest<{ open: number }>('/fraud/alerts?status=open&pageSize=1').catch(() => ({ open: 0 })),
+    apiRequest<{ data: unknown[] }>('/tickets/staff-markets?limit=200').catch(() => ({ data: [] })),
   ]);
-  const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open };
+  const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length };
   return (
     <div className="flex min-h-dvh">
       <Sidebar badges={badges} />
