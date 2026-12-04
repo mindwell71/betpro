@@ -243,6 +243,24 @@ describe('sync into the database', () => {
     expect(String(fetchMock.mock.calls[1]![0])).toContain('ids=1001');
   });
 
+  it('carries on from the page where the last odds run stopped, so every day is reached', async () => {
+    const capped = new SportsSyncService(handle, { ...config, API_FOOTBALL_MAX_ODDS_PAGES: 2 }, new ApiFootballClient({ key: 'k', baseUrl: 'https://v3.football.api-sports.io' }, fetchMock), app.get(BettingService));
+    fetchMock.mockImplementation(async () => json(page([], 3)));
+    expect(await capped.syncOddsNear()).toMatchObject({ pages: 2, pageCap: true });
+    const pagesOf = () => fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/odds?')).map((u) => `${new URL(u).searchParams.get('date')}#${new URL(u).searchParams.get('page')}`);
+    const [today, tomorrow] = [0, 1].map((d) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10));
+    expect(pagesOf()).toEqual([`${today}#1`, `${today}#2`]);
+    fetchMock.mockClear();
+    await capped.syncOddsNear(); // today page 3, then tomorrow
+    expect(pagesOf()).toEqual([`${today}#3`, `${tomorrow}#1`]);
+    fetchMock.mockClear();
+    await capped.syncOddsNear();
+    expect(pagesOf()).toEqual([`${tomorrow}#2`, `${tomorrow}#3`]);
+    fetchMock.mockClear();
+    expect(await capped.syncOddsNear()).toMatchObject({ pageCap: true }); // a full round done: back to today page 1
+    expect(pagesOf()).toEqual([`${today}#1`, `${today}#2`]);
+  });
+
   it('stops calling the API when the daily quota is used up', async () => {
     fetchMock.mockImplementation(async () => json(page([oddsItem()], 5), '0'));
     fetchMock.mockResolvedValueOnce(json(page([fixture()]), '0'));

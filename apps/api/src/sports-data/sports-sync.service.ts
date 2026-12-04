@@ -335,19 +335,39 @@ export class SportsSyncService {
     });
   }
 
+  /** Where each odds job stopped when it ran out of requests or pages, so the next run carries on from there. */
+  private readonly oddsResume: Partial<Record<'odds_near' | 'odds_far', { date: string; page: number }>> = {};
+
+  /**
+   * Pre-match odds for every page of every date. When a run stops early (request budget or page cap),
+   * the next run starts where it stopped instead of at page 1 again, so later pages and later days
+   * (upcoming matches) are always reached.
+   */
   private async oddsForDates(job: 'odds_near' | 'odds_far', dates: string[]) {
     let priced = 0;
     let pages = 0;
-    for (const date of dates) {
-      for (let page = 1, total = 1; page <= total; page++) {
-        if (pages >= this.config.API_FOOTBALL_MAX_ODDS_PAGES) return { priced, pages, pageCap: true };
+    const resume = this.oddsResume[job];
+    const at = resume ? dates.indexOf(resume.date) : -1;
+    const order = at > 0 ? [...dates.slice(at), ...dates.slice(0, at)] : dates;
+    let first = at >= 0 ? resume!.page : 1;
+    for (const date of order) {
+      for (let page = first, total = first; page <= total; page++) {
+        if (pages >= this.config.API_FOOTBALL_MAX_ODDS_PAGES) {
+          this.oddsResume[job] = { date, page };
+          return { priced, pages, pageCap: true };
+        }
         const res = await this.call(job, (c) => c.oddsByDate(date, page));
-        if (!res) return { priced, pages, budgetPaused: true };
+        if (!res) {
+          this.oddsResume[job] = { date, page };
+          return { priced, pages, budgetPaused: true };
+        }
         pages++;
         total = res.totalPages;
         for (const item of res.items) if (await this.applyOdds(item)) priced++;
       }
+      first = 1;
     }
+    delete this.oddsResume[job];
     return { priced, pages };
   }
 
