@@ -5,6 +5,7 @@ import { ChevronUp, Info, Layers, X } from 'lucide-react';
 import { formatOdds, type MatchDetail } from '@betpro/shared';
 import { matchMarketsAction } from '@/app/bets/actions';
 import { useBetSlip } from './bet-slip/context';
+import { oddsRing } from '@/components/odds-ring';
 
 type Tables = NonNullable<MatchDetail['combinedTables']>;
 type Cell = NonNullable<Tables[number]['rows'][number]['cells'][number]>;
@@ -68,9 +69,9 @@ export function CombinedTables({ matchId, eventName, tables, onPicked }: { match
             {!isClosed && (
               <div role="table" aria-label={t.title}>
                 {t.rows.map((r, i) => (
-                  <div role="row" key={i} className={`grid border-t border-gray-300 first:border-t-0 ${t.lineColumn ? 'grid-cols-[2.6rem_1fr]' : ''}`}>
+                  <div role="row" key={i} className={`grid border-t border-gray-300 first:border-t-0 ${t.lineColumn ? 'grid-cols-[2.1rem_1fr] sm:grid-cols-[2.6rem_1fr]' : ''}`}>
                     {t.lineColumn && (
-                      <span role="rowheader" className="flex items-center bg-gray-200 pl-2 text-[15px] tabular-nums text-navy-900">
+                      <span role="rowheader" className="flex items-center bg-gray-200 pl-1.5 text-[13px] tabular-nums text-navy-900 sm:pl-2 sm:text-[15px]">
                         {r.line}
                       </span>
                     )}
@@ -90,10 +91,10 @@ export function CombinedTables({ matchId, eventName, tables, onPicked }: { match
                               onClick={() => pick(c)}
                               aria-pressed={on}
                               aria-label={`${c.label} at ${formatOdds(c.odds)}: ${c.legs.map((l) => l.selectionName).join(' and ')}`}
-                              className={`flex h-12 w-full min-w-0 items-center justify-between gap-1 px-2 text-[13px] sm:px-3 sm:text-[15px] ${on ? 'bg-brand-600 text-white' : 'text-navy-900 hover:bg-brand-50'}`}
+                              className={`flex h-12 w-full min-w-0 items-center justify-between gap-0.5 px-1 text-[12px] sm:gap-1 sm:px-3 sm:text-[15px] ${on ? 'bg-brand-600 text-white' : 'text-navy-900 hover:bg-brand-50'}`}
                             >
                               <span className="truncate">{c.label}</span>
-                              <span className={`shrink-0 font-extrabold tabular-nums ${on ? 'text-white' : 'text-go-600'}`}>{formatOdds(c.odds)}</span>
+                              <span className={`${oddsRing(on, 'xs')} text-[12px] sm:text-[15px]`}>{formatOdds(c.odds)}</span>
                             </button>
                           </div>
                         );

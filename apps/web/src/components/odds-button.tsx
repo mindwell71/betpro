@@ -3,6 +3,7 @@
 import { Lock } from 'lucide-react';
 import { formatOdds } from '@betpro/shared';
 import { useBetSlip, type SlipSelection } from './bet-slip/context';
+import { oddsRing } from '@/components/odds-ring';
 
 const SIZES = {
   sm: { box: 'h-9 rounded-lg px-2', label: 'text-xs', odds: 'text-sm' },
@@ -39,7 +40,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
       }`}
     >
       <span className={`min-w-0 truncate pr-1 font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.display ?? selection.label}</span>
-      <span className={`font-extrabold tabular-nums ${sz.odds} ${active ? 'text-white' : 'text-go-600'}`}>{formatOdds(selection.odds)}</span>
+      <span className={`${oddsRing(active, size === 'sm' ? 'sm' : 'md')} ${sz.odds}`}>{formatOdds(selection.odds)}</span>
     </button>
   );
 }

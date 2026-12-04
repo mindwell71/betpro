@@ -7,6 +7,7 @@ import { CheckCircle2, Gift, ReceiptText, Trash2, X } from 'lucide-react';
 import { accumulatorOdds, formatOdds, formatUsd, payoutCents, potentialPayout, splitFreeBetWinnings, toOddsMilli } from '@betpro/shared';
 import { placeBetAction } from '@/app/bets/actions';
 import { useBetSlip } from './context';
+import { oddsRing } from '@/components/odds-ring';
 
 const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
@@ -148,7 +149,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                   <p className="truncate text-sm text-muted">{s.marketName}</p>
                   <p className="truncate text-sm text-muted">{s.eventName}</p>
                 </div>
-                <span className="tabular-nums font-extrabold text-go-600">{formatOdds(s.odds)}</span>
+                <span className={oddsRing(false, 'sm')}>{formatOdds(s.odds)}</span>
                 <button onClick={() => remove(s.selectionId)} className="text-muted hover:text-red-600" aria-label={`Remove ${s.selectionName}`}>
                   <Trash2 className="size-4" />
                 </button>
@@ -173,7 +174,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                       ))}
                     </ul>
                   </div>
-                  <span className="tabular-nums font-extrabold text-go-600">{formatOdds(c.odds)}</span>
+                  <span className={oddsRing(false, 'sm')}>{formatOdds(c.odds)}</span>
                   <button onClick={() => removeCombo(c.eventId)} className="text-muted hover:text-red-600" aria-label={`Remove COMBINED on ${c.eventName}`}>
                     <Trash2 className="size-4" />
                   </button>
@@ -185,7 +186,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
             <div className="flex justify-between text-sm">
               <span className="text-muted">{count > 1 ? `Multiple (${count} legs)` : combos.length ? 'COMBINED' : 'Single'} · Total odds</span>
-              <span className="tabular-nums font-extrabold text-go-600">{formatOdds(totalOdds)}</span>
+              <span className={oddsRing(false, 'md')}>{formatOdds(totalOdds)}</span>
             </div>
             {signedIn && freeBets.length > 0 && (
               <label className="flex items-center gap-2 rounded-xl border border-go-600/30 bg-go-600/5 px-3 py-2 text-sm">
