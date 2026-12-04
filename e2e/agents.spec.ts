@@ -76,6 +76,12 @@ test('agent links use the neutral link domain, which forwards to the site', asyn
   const res = await request.get(`/r/${code}`, { headers: { 'x-forwarded-host': 'links.example' }, maxRedirects: 0 });
   expect(res.status()).toBe(302);
   expect(res.headers().location).toBe(`http://localhost:3100/r/${code}`);
+  // Behind the live site's proxy the web server only knows its internal address: the link must still
+  // send visitors on within the domain they came in on, never to that internal address.
+  const live = await request.get(`/r/${code}`, { headers: { 'x-forwarded-host': 'betprostar.example', 'x-forwarded-proto': 'https' }, maxRedirects: 0 });
+  expect(live.status()).toBe(303);
+  expect(live.headers().location).toBe('https://betprostar.example/register');
+  expect(live.headers()['set-cookie']).toContain(`bp_ref=${code}`);
 });
 
 test('a visitor opens the link and signs up', async ({ browser }) => {
