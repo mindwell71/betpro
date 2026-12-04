@@ -212,9 +212,7 @@ export class SportsSyncService {
       .from(events)
       .where(and(eq(events.provider, PROVIDER), eq(events.externalId, String(item.fixture.id))));
     if (!ev || ev.status !== 'scheduled') return false;
-    const book = item.bookmakers.find((b) => b.id === this.config.API_FOOTBALL_BOOKMAKER) ?? item.bookmakers[0];
-    if (!book) return false;
-    const parsed = parseMarkets(book.bets);
+    const parsed = mergeBookmakers(item.bookmakers, this.config.API_FOOTBALL_BOOKMAKER);
     await this.writeMarkets(ev.id, parsed);
     return parsed.length > 0;
   }
@@ -343,7 +341,7 @@ export class SportsSyncService {
     for (const date of dates) {
       for (let page = 1, total = 1; page <= total; page++) {
         if (pages >= this.config.API_FOOTBALL_MAX_ODDS_PAGES) return { priced, pages, pageCap: true };
-        const res = await this.call(job, (c) => c.oddsByDate(date, this.config.API_FOOTBALL_BOOKMAKER, page));
+        const res = await this.call(job, (c) => c.oddsByDate(date, page));
         if (!res) return { priced, pages, budgetPaused: true };
         pages++;
         total = res.totalPages;
@@ -454,4 +452,17 @@ export class SportsSyncService {
       leagues: leaguesRun ? { finishedAt: leaguesRun.finishedAt?.toISOString() ?? null, ok: leaguesRun.ok, summary: leaguesRun.summary, error: leaguesRun.error } : null,
     };
   }
+}
+
+/**
+ * Prices from every bookmaker that covers the match. Each market is taken whole from one bookmaker:
+ * the preferred one when it has it, otherwise the bookmaker offering the most markets, so smaller
+ * leagues that the preferred bookmaker skips still get odds.
+ */
+export function mergeBookmakers(books: AfOddsItem['bookmakers'], preferred: number): ParsedMarket[] {
+  const parsed = books.map((b) => ({ id: b.id, markets: parseMarkets(b.bets) }));
+  parsed.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred) || b.markets.length - a.markets.length);
+  const out = new Map<string, ParsedMarket>();
+  for (const b of parsed) for (const m of b.markets) if (!out.has(m.key)) out.set(m.key, m);
+  return [...out.values()];
 }

@@ -122,9 +122,9 @@ export class ApiFootballClient {
     return (await this.get<AfLiveOddsItem>('odds/live', {})).response;
   }
 
-  /** Pre-match odds for one date and bookmaker, one page at a time. */
-  async oddsByDate(date: string, bookmaker: number, page: number): Promise<{ items: AfOddsItem[]; totalPages: number }> {
-    const body = await this.get<AfOddsItem>('odds', { date, bookmaker, page, timezone: 'UTC' });
+  /** Pre-match odds for one date from every bookmaker API-Football covers, one page at a time. */
+  async oddsByDate(date: string, page: number): Promise<{ items: AfOddsItem[]; totalPages: number }> {
+    const body = await this.get<AfOddsItem>('odds', { date, page, timezone: 'UTC' });
     return { items: body.response, totalPages: body.paging?.total ?? 1 };
   }
 }

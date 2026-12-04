@@ -51,7 +51,7 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
   // REFERRAL_LINK_BASE is an optional neutral domain for agent links (e.g. https://join-now.co).
   // Otherwise PUBLIC_SITE_URL is used; the request host is only a development fallback.
   const origin =
-    (process.env.REFERRAL_LINK_BASE ?? process.env.PUBLIC_SITE_URL)?.replace(/\/$/, '') ??
+    (process.env.REFERRAL_LINK_BASE || process.env.PUBLIC_SITE_URL)?.replace(/\/$/, '') ||
     `${h.get('x-forwarded-proto') ?? 'http'}://${h.get('x-forwarded-host') ?? h.get('host')}`;
   const link = `${origin}/r/${profile.data.code}`;
   const s = stats?.ok ? stats.data : null;

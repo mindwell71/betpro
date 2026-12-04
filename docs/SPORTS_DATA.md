@@ -23,7 +23,7 @@ Every job uses API-Football's bulk endpoints; nothing is fetched match-by-match.
 | Live scores | `GET /fixtures?live=all` | **All** in-play matches (score, minute, status) |
 | Fixtures | `GET /fixtures?date=YYYY-MM-DD` | **All** matches of that day, every league |
 | Results | `GET /fixtures?ids=1-2-…-20` | 20 matches (the API maximum per request) |
-| Pre-match odds | `GET /odds?date=…&bookmaker=8&page=n` | 10 matches per page (fixed by API-Football) |
+| Pre-match odds | `GET /odds?date=…&page=n` | Every bookmaker; 10 matches per page (fixed by API-Football). Each market comes whole from one bookmaker: Bet365 (`API_FOOTBALL_BOOKMAKER`, default 8) when it has it, otherwise the bookmaker with the most markets |
 
 ## The daily plan: all 75,000 requests
 

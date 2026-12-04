@@ -4,7 +4,7 @@ import { competitions, createDb, events, markets, runMigrations, selections, syn
 import { createApp } from '../src/app';
 import { loadConfig, type AppConfig } from '../src/config';
 import { ApiFootballClient, ApiFootballError, mapStatus, parseLiveMarkets, parseMarkets, type AfFixture } from '../src/sports-data/api-football.client';
-import { SportsSyncService } from '../src/sports-data/sports-sync.service';
+import { mergeBookmakers, SportsSyncService } from '../src/sports-data/sports-sync.service';
 import { BettingService } from '../src/betting/betting.service';
 
 /** Responses below follow the API-Football v3 format; the teams and leagues are test data. */
@@ -70,6 +70,18 @@ describe('mapping', () => {
     expect(parsed[1]!.selections.map((s) => s.label)).toEqual(['Over', 'Under']);
     expect(parseMarkets([{ id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '0.5' }, { value: 'Draw', odd: '3' }, { value: 'Away', odd: '3' }] }])).toEqual([]);
   });
+  it('uses every bookmaker: the preferred one first, others fill the markets it lacks', () => {
+    const bet365 = oddsItem().bookmakers[0]!;
+    const other = { id: 11, name: 'Other book', bets: [
+      { id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '9.00' }, { value: 'Draw', odd: '3.00' }, { value: 'Away', odd: '3.00' }] },
+      { id: 5, name: 'Goals Over/Under', values: [{ value: 'Over 3.5', odd: '2.50' }, { value: 'Under 3.5', odd: '1.50' }] },
+    ] };
+    const merged = mergeBookmakers([other, bet365], 8);
+    expect(merged.find((m) => m.key === '1x2')!.selections[0]!.odds).toBe(2.1); // the preferred bookmaker's price
+    expect(merged.map((m) => m.key).sort()).toEqual(['1x2', 'btts', 'over_under_2_5', 'over_under_3_5']);
+    // A small league the preferred bookmaker does not cover still gets odds.
+    expect(mergeBookmakers([other], 8).map((m) => m.key)).toEqual(['1x2', 'over_under_3_5']);
+  });
   it('takes double chance and every goal line', () => {
     const parsed = parseMarkets([
       { id: 5, name: 'Goals Over/Under', values: ['0.5', '1.5', '2.5', '3.5', '4.5', '5.5'].flatMap((l) => [{ value: `Over ${l}`, odd: '1.80' }, { value: `Under ${l}`, odd: '2.00' }]) },
@@ -128,6 +140,8 @@ describe('sync into the database', () => {
     expect(await sync.syncFixtures()).toEqual({ fixtures: 1 });
     fetchMock.mockResolvedValueOnce(json(page([oddsItem()])));
     expect(await sync.syncOddsNear()).toEqual({ priced: 1, pages: 2 });
+    const oddsUrl = String(fetchMock.mock.calls.find((c) => String(c[0]).includes('/odds?'))![0]);
+    expect(oddsUrl).not.toContain('bookmaker'); // every bookmaker, worldwide
 
     const [ev] = await handle.db.select().from(events);
     expect(ev).toMatchObject({ status: 'scheduled', provider: 'api-football', externalId: '1001' });

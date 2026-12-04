@@ -31,6 +31,12 @@ if [[ -n "$DOMAIN" && -n "$INSTALL_EMAIL" && -f /etc/nginx/sites-available/betpr
   bash scripts/setup-nginx.sh "$DOMAIN" "$INSTALL_EMAIL" || echo "   HTTPS needs attention: run   sudo bash $APP_DIR/scripts/install.sh"
 fi
 
+# Agent link domain (set with scripts/setup-link-domain.sh): keep its web server settings in place.
+LINK_DOMAIN="$(grep -E '^LINK_DOMAIN=' .env.production | cut -d= -f2- || true)"
+if [[ -n "$LINK_DOMAIN" && ! -e /etc/nginx/sites-enabled/betpro-link ]]; then
+  bash scripts/setup-link-domain.sh "$LINK_DOMAIN" || true
+fi
+
 echo -n "==> Checking"
 for _ in $(seq 1 60); do
   if curl -fsS http://127.0.0.1:4000/api/health >/dev/null 2>&1; then echo " BetProStar is up to date and running."; exit 0; fi

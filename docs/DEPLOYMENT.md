@@ -134,17 +134,18 @@ admin block of `/etc/nginx/sites-available/betpro`, then `sudo nginx -t && sudo 
 ### Optional: a neutral domain for agent links
 
 Agent links use a random code (`/r/K7QM2XP9`) with no agent name. By default they start with your main domain.
-To keep the link itself free of anything betting-related, register a neutral domain (e.g. `join-now.co`), point
-its DNS `A` record at the VPS, set `REFERRAL_LINK_BASE=https://join-now.co` in `.env.production`, uncomment the
-link-domain block at the end of `/etc/nginx/sites-available/betpro`, then:
+To keep the link itself free of anything betting-related, buy a neutral domain (for example `affiliation.com`, if
+you own it). At the company where you bought it, add two `A` records pointing to the VPS IP address: one for the
+domain and one for `www.` the domain. Wait 10–60 minutes, then run:
 
 ```bash
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d join-now.co
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+sudo bash /opt/betprostar/scripts/setup-link-domain.sh affiliation.com
 ```
 
-That domain only answers `/r/...` links and forwards visitors to the main site.
+The script sets up the web server and HTTPS for that domain, checks that it forwards correctly, and only then switches
+agent links to `https://affiliation.com/r/CODE`. Opening such a link goes straight to `betprostar.com`, which counts
+the click and remembers the agent. If the domain does not point to the server yet, nothing changes and the script says
+what to do. To go back to the main domain: `sudo bash /opt/betprostar/scripts/setup-link-domain.sh off`.
 
 ## Scheduled jobs (built in, no crontab needed)
 
