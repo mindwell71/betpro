@@ -21,7 +21,7 @@ import {
   users,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -142,7 +142,7 @@ export class BettingService {
     // Live: refused while prices are locked (goal just scored, late in the match, extra time,
     // feed paused...) and for markets the score has already decided.
     // Staff markets have pre-match prices only, so they close at kick-off.
-    const liveOk = r.status === 'live' && !isStaffMarket(r.marketKey) && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
+    const liveOk = r.status === 'live' && (!isStaffMarket(r.marketKey) || isLiveStaffMarket(r.marketKey)) && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
     return preMatch || liveOk;
   }
 
@@ -689,7 +689,7 @@ export class BettingService {
       .innerJoin(away, eq(away.id, events.awayTeamId))
       .where(
         and(
-          sql`"markets"."key" ~ '^af_[0-9]{1,6}$'`,
+          sql`"markets"."key" ~ '^af_l?[0-9]{1,6}$'`,
           eq(events.status, 'finished'),
           sql`exists (select 1 from ticket_selections ts join selections s on s.id = ts.selection_id where s.market_id = "markets"."id" and ts.result = 'pending')`,
         ),

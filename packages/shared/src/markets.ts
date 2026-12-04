@@ -50,11 +50,19 @@ const exactScore = (s: Score, label: string): SelectionOutcome => {
   return m ? (Number(m[1]) === s.home && Number(m[2]) === s.away ? 'won' : 'lost') : 'void';
 };
 
-/** Markets settled by staff (no automatic rule): "af_<API-Football bet id>". */
+/**
+ * Markets settled by staff (no automatic rule): "af_<API-Football bet id>" from pre-match odds,
+ * "af_l<bet id>" from in-play odds (in-play bet ids differ from pre-match ones).
+ */
 export function isStaffMarket(key: string): boolean {
-  return /^af_\d{1,6}$/.test(key);
+  return /^af_l?\d{1,6}$/.test(key);
+}
+/** A staff market from the in-play odds feed (offered while the match is live). */
+export function isLiveStaffMarket(key: string): boolean {
+  return /^af_l\d{1,6}$/.test(key);
 }
 export const staffMarketKey = (betId: number) => `af_${betId}`;
+export const liveStaffMarketKey = (betId: number) => `af_l${betId}`;
 
 /** True when the market needs the half-time score to be settled. */
 export function needsHalfTime(key: string): boolean {

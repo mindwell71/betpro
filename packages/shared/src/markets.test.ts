@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ahKey, ahLine, isStaffMarket, marketGroup, marketSortKey, needsHalfTime, settleMarket, staffMarketKey } from './markets';
+import { ahKey, ahLine, isLiveStaffMarket, isStaffMarket, marketGroup, marketSortKey, needsHalfTime, settleMarket, staffMarketKey } from './markets';
 
 const s = (home: number, away: number) => ({ home, away });
 const ft21 = s(2, 1);
@@ -93,6 +93,9 @@ describe('settling every market', () => {
     expect(staffMarketKey(45)).toBe('af_45');
     expect(isStaffMarket('af_45')).toBe(true);
     expect(isStaffMarket('1x2')).toBe(false);
+    expect(isStaffMarket('af_l22')).toBe(true);
+    expect(isLiveStaffMarket('af_l22')).toBe(true);
+    expect(isLiveStaffMarket('af_45')).toBe(false);
     expect(isStaffMarket('af_')).toBe(false);
     expect(settleMarket('af_45', 'Over 9.5', ft21, ht10)).toBe('staff');
     expect(needsHalfTime('af_45')).toBe(false);

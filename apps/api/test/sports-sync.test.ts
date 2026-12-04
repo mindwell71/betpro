@@ -89,6 +89,15 @@ describe('mapping', () => {
     expect(parseMarkets(bets).find((m) => m.key === 'af_92')!.selections[0]!.label).toBe(scorers[0]!.label); // …the same every import
   });
 
+  it('a bet our rule cannot read is still offered, settled by staff (main markets are not)', () => {
+    const parsed = parseMarkets([
+      { id: 4, name: 'Asian Handicap', values: [{ value: 'Home -0.25', odd: '1.90' }, { value: 'Away -0.25', odd: '1.95' }] },
+      { id: 1, name: 'Match Winner', values: [{ value: 'Draw', odd: '3.00' }, { value: 'Away', odd: '3.00' }] },
+    ]);
+    expect(parsed.map((m) => m.key)).toEqual(['af_4']);
+    expect(parsed[0]!.selections.map((s) => s.name)).toEqual(['Home -0.25', 'Away -0.25']);
+  });
+
   it('uses every bookmaker: the preferred one first, others fill the markets it lacks', () => {
     const bet365 = oddsItem().bookmakers[0]!;
     const other = { id: 11, name: 'Other book', bets: [
@@ -270,13 +279,18 @@ describe('sync into the database', () => {
     expect((await handle.db.select().from(markets)).every((m) => !m.open)).toBe(true);
   });
 
-  it('parses the 1.5 to 4.5 goal lines and double chance from in-play odds', () => {
+  it('takes every in-play market: goal lines, double chance, and the rest as staff markets', () => {
     const parsed = parseLiveMarkets([
-      { id: 36, name: 'Over/Under Line', values: [{ value: 'Over', odd: '1.5', handicap: '3.5' }, { value: 'Under', odd: '2.4', handicap: '3.5', suspended: true }, { value: 'Over', odd: '3', handicap: '5.5' }, { value: 'Under', odd: '1.3', handicap: '5.5' }] },
+      { id: 36, name: 'Over/Under Line', values: [{ value: 'Over', odd: '1.5', handicap: '3.5' }, { value: 'Under', odd: '2.4', handicap: '3.5', suspended: true }, { value: 'Over', odd: '3', handicap: '5.5' }, { value: 'Under', odd: '1.3', handicap: '5.5' }, { value: 'Over', odd: '2', handicap: '3.25' }, { value: 'Under', odd: '1.8', handicap: '3.25' }] },
       { id: 50, name: 'Double Chance', values: [{ value: 'Home/Draw', odd: '1.2' }, { value: 'Home/Away', odd: '1.3' }, { value: 'Draw/Away', odd: '2.6' }] },
+      { id: 22, name: 'Total Corners', values: [{ value: 'Over', odd: '1.9', handicap: '10.5' }, { value: 'Under', odd: '1.8', handicap: '10.5', suspended: true }, { value: 'Exactly', odd: '0.5', handicap: '10' }] },
+      { id: 23, name: 'One option', values: [{ value: 'Yes', odd: '1.5' }] },
     ]);
-    expect(parsed.map((m) => m.key)).toEqual(['over_under_3_5', 'double_chance']);
+    expect(parsed.map((m) => m.key)).toEqual(['over_under_3_5', 'over_under_5_5', 'double_chance', 'af_l22']); // quarter lines are skipped
     expect(parsed[0]!.suspended).toEqual(['Under']);
+    const corners = parsed.find((m) => m.key === 'af_l22')!;
+    expect(corners.selections.map((s) => [s.name, s.odds])).toEqual([['Over 10.5', 1.9], ['Under 10.5', 1.8]]);
+    expect(corners.suspended).toEqual(['Under 10.5']);
   });
 
   it('records failed runs', async () => {

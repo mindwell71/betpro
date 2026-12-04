@@ -17,7 +17,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import { buildCombinedTables, decidedByScore, isStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
+import { buildCombinedTables, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -168,7 +168,7 @@ export class SportsService {
     const lock = liveLock(ev, this.settings.betting);
     const byMarket = new Map<number, Market>();
     for (const r of rows) {
-      if (live ? decidedByScore(r.key, ev.homeScore, ev.awayScore) || isStaffMarket(r.key) : !r.marketOpen || !r.selectionOpen) continue;
+      if (live ? decidedByScore(r.key, ev.homeScore, ev.awayScore) || (isStaffMarket(r.key) && !isLiveStaffMarket(r.key)) : !r.marketOpen || !r.selectionOpen) continue;
       let m = byMarket.get(r.marketId);
       if (!m) byMarket.set(r.marketId, (m = { id: r.marketId, key: r.key, name: r.marketName, selections: [] }));
       m.selections.push({

@@ -3,7 +3,7 @@
  * Auth: the `x-apisports-key` header. Every call counts against the plan's daily quota, which
  * the API reports in the `x-ratelimit-requests-remaining` response header.
  */
-import { staffMarketKey } from '@betpro/shared';
+import { liveStaffMarketKey, staffMarketKey } from '@betpro/shared';
 
 export interface AfFixture {
   fixture: { id: number; date: string; status: { short: string; elapsed: number | null } };
@@ -182,7 +182,6 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const DC_MAP: Record<string, [string, string, number]> = { homedraw: ['1X', 'Home or draw', 0], homeaway: ['12', 'Home or away', 1], drawaway: ['X2', 'Draw or away', 2], '1x': ['1X', 'Home or draw', 0], '12': ['12', 'Home or away', 1], x2: ['X2', 'Draw or away', 2] };
 const lineKey = (prefix: string, l: number) => `${prefix}_${Math.floor(l)}_5`;
 /** Total-goals lines taken from in-play odds. */
-const LINES = [1.5, 2.5, 3.5, 4.5];
 const RESULT: Record<string, [string, string, number]> = { home: ['1', 'Home', 0], '1': ['1', 'Home', 0], draw: ['X', 'Draw', 1], x: ['X', 'Draw', 1], away: ['2', 'Away', 2], '2': ['2', 'Away', 2] };
 const fmtLine = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
 
@@ -435,7 +434,9 @@ export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): Pa
     const reader = BETS[norm(bet.name ?? '')] ?? BETS[BY_ID[bet.id] ?? ''];
     const found: ParsedMarket[] = [];
     if (reader) reader(bet.values, found);
-    else staffMarket(bet, found); // no automatic rule: offered, and settled by staff after the match
+    // No automatic rule, or the rule could not read this bet's options: still offered, settled by staff after the match.
+    // (Not for the main markets — 1X2, double chance, goals, both teams to score — whose missing prices mean they are not ready.)
+    if (found.length === 0 && !(bet.id in BY_ID)) staffMarket(bet, found);
     for (const m of found) {
       if (seen.has(m.key)) continue; // the same market listed twice: keep the first
       seen.add(m.key);
@@ -458,8 +459,9 @@ export interface ParsedLiveMarket extends ParsedMarket {
 }
 
 /**
- * Picks our markets from in-play odds. Markets are matched by name (in-play bet ids differ from
- * pre-match ones); over/under is taken for the 1.5–4.5 lines.
+ * Every market in the in-play odds. Result, double chance, both teams to score and total goals (every
+ * .5 line) are matched by name (in-play bet ids differ from pre-match ones) and settled from the score;
+ * every other in-play bet is offered as "af_l<bet id>" and settled by staff after the match.
  */
 export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket[] {
   const out: ParsedLiveMarket[] = [];
@@ -481,7 +483,10 @@ export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket
       });
       if (sel.length === 3) out.push({ key: '1x2', name: 'Match result', isMain: true, selections: sel, suspended });
     } else if (LIVE_OU.has(name)) {
-      for (const want of LINES) {
+      const lines = [...new Set(bet.values.map((v) => Number(v.handicap ?? /\d+(\.\d+)?/.exec(v.value)?.[0] ?? NaN)))]
+        .filter((n) => Number.isFinite(n) && n * 2 === Math.round(n * 2) && n % 1 !== 0 && n <= 9.5)
+        .sort((a, b) => a - b);
+      for (const want of lines) {
         const suspended: string[] = [];
         const sel = bet.values.flatMap((v) => {
           const o = num(v.odd);
@@ -513,7 +518,33 @@ export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket
         return [{ label, name: label, odds: o, sortOrder: label === 'Yes' ? 0 : 1 }];
       });
       if (sel.length === 2) out.push({ key: 'btts', name: 'Both teams to score', isMain: false, selections: sel, suspended });
+    } else {
+      liveStaffMarket(bet, out);
     }
   }
-  return out;
+  const seen = new Set<string>();
+  return out.filter((m) => !seen.has(m.key) && Boolean(seen.add(m.key)));
+}
+
+/** Any other in-play bet (corners, cards, next goal…): offered live, settled by staff after the match. */
+function liveStaffMarket(bet: AfLiveOddsItem['odds'][number], out: ParsedLiveMarket[]) {
+  if (!Number.isInteger(bet.id) || bet.id <= 0 || bet.id > 999_999) return;
+  const name = clean(bet.name, 120);
+  if (!name) return;
+  const seen = new Set<string>();
+  const sel: ParsedLiveMarket['selections'] = [];
+  const suspended: string[] = [];
+  bet.values.forEach((v, i) => {
+    const handicap = clean(v.handicap ?? '', 20);
+    const value = clean(v.value, 100);
+    const text = handicap && !value.includes(handicap) ? `${value} ${handicap}` : value;
+    const o = odd(v.odd);
+    if (!text || !o) return;
+    const label = stableLabel(text);
+    if (seen.has(label)) return;
+    seen.add(label);
+    if (v.suspended) suspended.push(label);
+    sel.push({ label, name: text, odds: o, sortOrder: i });
+  });
+  if (sel.length >= 2) out.push({ key: liveStaffMarketKey(bet.id), name, isMain: false, selections: sel, suspended });
 }

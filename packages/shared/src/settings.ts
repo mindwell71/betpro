@@ -186,7 +186,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 4. Settlement
 - Football markets are settled on the result after 90 minutes plus stoppage time. Extra time and penalties do not count.
 - Results come from our official data provider.
-- Markets in the "More markets" section (for example corners, cards and goal scorers) are settled by our team from the official match information after the match, usually within a few hours. If a result can't be confirmed within 72 hours of kick-off, that selection is void. These markets are offered before kick-off only.
+- Markets in the "More markets" section (for example corners, cards and goal scorers) are settled by our team from the official match information after the match, usually within a few hours. If a result can't be confirmed within 72 hours of kick-off, that selection is void. During a match, the ones our live price feed covers are also offered in play; markets that refer to the rest of the match or the next event (for example "next goal" or "rest of match" corners) count only from the moment the bet was placed.
 
 5. Postponed and abandoned matches
 - If a match has not started within {postponedHours} hours of its scheduled kick-off, that selection is void.

@@ -97,42 +97,35 @@ beforeEach(async () => {
   await settingsSvc.refresh();
 });
 
-
-
-beforeAll(async () => {
-  handle = createDb(TEST_DB, { max: 3 });
-  await runMigrations(handle.db);
-  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', SMS_PROVIDER: 'memory', SMS_MAX_PER_IP_PER_HOUR: '100000', LIVE_BET_DELAY_SECONDS: '0.2' }));
-  await app.init();
-  await app.getHttpAdapter().getInstance().ready();
-  sms = app.get(SMS_SENDER);
-  betting = app.get(BettingService);
-  settingsSvc = app.get(SettingsService);
-  wallet = app.get(WalletService);
-});
-
-afterAll(async () => {
-  await app?.close();
-  await handle?.close();
-});
-
-beforeEach(async () => {
-  await handle.sql`truncate app_secrets, chat_reports, chat_reads, chat_blocks, chat_messages, chat_images, chat_conversations, notifications, push_subscriptions, app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, referral_clicks, agents,
-    phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users, selections, markets, events, teams, competitions, sports restart identity cascade`;
-  sms.outbox.length = 0;
-  await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
-  adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
-  await settingsSvc.refresh();
-});
-
-
-
-
 const ticket = async (token: string, id: number) => (await req('GET', `/api/v1/tickets/${id}`, { token })).json();
 const enter = (marketId: number, results: { selectionId: number; result: string }[], token = adminToken) =>
   req('POST', `/api/admin/tickets/staff-markets/${marketId}`, { token, body: { results } });
 
 describe('More markets (corners, cards, scorers…): settled by staff', () => {
+  it('in-play staff markets (af_l…) are offered and accepted live; pre-match ones are not', async () => {
+    const p = await player('+263771100071');
+    const m = await match('Live');
+    await deposit(p.id, 20);
+    const [lm] = await handle.db.insert(markets).values({ eventId: m.eventId, key: 'af_l22', name: 'Total Corners' }).returning();
+    const [lo] = await handle.db
+      .insert(selections)
+      .values([
+        { marketId: lm!.id, label: 'Over 10.5', name: 'Over 10.5', odds: '1.900', sortOrder: 0 },
+        { marketId: lm!.id, label: 'Under 10.5', name: 'Under 10.5', odds: '1.800', sortOrder: 1 },
+      ])
+      .returning();
+    await handle.sql`update events set status = 'live', provider_status = '1H', elapsed_minutes = 30, home_score = 0, away_score = 0, starts_at = now() - interval '30 minutes', live_odds_updated_at = now() where id = ${m.eventId}`;
+    const keys = (await req('GET', `/api/v1/matches/${m.eventId}`)).json().markets.map((k: { key: string }) => k.key);
+    expect(keys).toContain('af_l22');
+    expect(keys).not.toContain('af_45');
+    expect((await place(p.token, [{ selectionId: lo!.id, odds: 1.9 }], 5)).statusCode).toBe(201);
+    expect((await place(p.token, [{ selectionId: m.over.id, odds: 1.9 }], 5)).statusCode).not.toBe(201);
+    // After the match, staff settle it like any other staff market.
+    await finish(m.eventId, 1, 0);
+    const list = (await req('GET', '/api/admin/tickets/staff-markets', { token: adminToken })).json();
+    expect(JSON.stringify(list)).toContain('Total Corners');
+  });
+
   it('waits for staff, then pays straight away; the result is entered once, for every option', async () => {
     const m = await match('A');
     const p1 = await player('+263771300001');
