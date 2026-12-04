@@ -64,6 +64,12 @@ test.describe('with fixtures', () => {
     await page.getByRole('button', { name: 'Demo City at 2.90' }).first().click();
     await expect(page.getByRole('button', { name: 'Sample United at 2.30' }).first()).toHaveAttribute('aria-pressed', 'false');
 
+    // The 1 / X / 2 labels stay fully visible next to the circled odds.
+    const draw = page.getByRole('button', { name: 'Draw at 4.10' }).first();
+    await expect(draw.getByText('X', { exact: true })).toBeVisible();
+    expect(await draw.getByText('X', { exact: true }).evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0)).toBe(true);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/list-${isMobile ? 'mobile' : 'desktop'}.png` });
+
     let slip;
     if (isMobile) {
       await expect(page.getByText('2 selections · Total odds 11.89')).toBeVisible();

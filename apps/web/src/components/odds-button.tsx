@@ -22,10 +22,25 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         disabled
         aria-label={`${selection.selectionName} locked`}
         title="Locked for a moment"
-        className={`flex w-full cursor-not-allowed items-center justify-between bg-surface text-muted ${sz.box}`}
+        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
       >
-        <span className={`min-w-0 truncate pr-1 font-semibold ${sz.label}`}>{selection.display ?? selection.label}</span>
+        <span className={`font-semibold ${size === 'sm' ? 'max-w-full truncate text-xs font-bold leading-none text-ink/60' : `min-w-0 truncate pr-1 ${sz.label}`}`}>{selection.display ?? selection.label}</span>
         <Lock className="size-4" aria-hidden />
+      </button>
+    );
+  }
+  if (size === 'sm') {
+    // Small buttons (match lists): the label (1 / X / 2) on top, the circled odds under it, so neither is ever cut off.
+    return (
+      <button
+        type="button"
+        onClick={() => toggle(selection)}
+        aria-pressed={active}
+        aria-label={`${selection.selectionName} at ${formatOdds(selection.odds)}`}
+        className={`flex h-[3.25rem] w-full flex-col items-center justify-center gap-0.5 rounded-lg px-1 transition-colors ${active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'}`}
+      >
+        <span className={`max-w-full truncate text-xs font-bold leading-none ${active ? 'text-white' : 'text-ink'}`}>{selection.display ?? selection.label}</span>
+        <span className={`${oddsRing(active, 'xs')} text-[13px]`}>{formatOdds(selection.odds)}</span>
       </button>
     );
   }
@@ -39,8 +54,8 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'
       }`}
     >
-      <span className={`min-w-0 truncate pr-1 font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.display ?? selection.label}</span>
-      <span className={`${oddsRing(active, size === 'sm' ? 'sm' : 'md')} ${sz.odds}`}>{formatOdds(selection.odds)}</span>
+      <span className={`${(selection.display ?? selection.label).length <= 3 ? 'shrink-0' : 'min-w-0 truncate'} pr-1 font-semibold ${sz.label} ${active ? 'text-white/80' : 'text-muted'}`}>{selection.display ?? selection.label}</span>
+      <span className={`${oddsRing(active, 'md')} ${sz.odds}`}>{formatOdds(selection.odds)}</span>
     </button>
   );
 }
