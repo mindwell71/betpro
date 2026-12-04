@@ -3,7 +3,7 @@
  * Auth: the `x-apisports-key` header. Every call counts against the plan's daily quota, which
  * the API reports in the `x-ratelimit-requests-remaining` response header.
  */
-import { liveStaffMarketKey, MATCH_STAT_ORDER, staffMarketKey, type MatchEventItem, type MatchEventType, type MatchStat, type StandingGroup } from '@betpro/shared';
+import { liveStaffMarketKey, MATCH_STAT_ORDER, staffMarketKey, type HeadToHeadItem, type MatchEventItem, type MatchEventType, type MatchStat, type StandingGroup } from '@betpro/shared';
 
 export interface AfFixture {
   fixture: { id: number; date: string; status: { short: string; elapsed: number | null } };
@@ -166,6 +166,11 @@ export class ApiFootballClient {
   /** Every team of one league and season, with its country, founding year and stadium. */
   async teams(league: number, season: number): Promise<AfTeamInfo[]> {
     return (await this.get<AfTeamInfo>('teams', { league, season })).response;
+  }
+
+  /** The last meetings of two teams (any competition). */
+  async headToHead(homeTeam: number, awayTeam: number): Promise<AfFixture[]> {
+    return (await this.get<AfFixture>('fixtures/headtohead', { h2h: `${homeTeam}-${awayTeam}`, last: 10 })).response;
   }
 
   /** Pre-match odds of one match, from every bookmaker (used to complete matches that came back with few markets). */
@@ -645,6 +650,23 @@ export function compactStats(list: NonNullable<AfFixture['statistics']>, homeTea
 }
 
 /** League table(s), trimmed to what the site shows. */
+/** Finished earlier meetings, newest first (at most 10), in the small form stored for the match page. */
+export function compactHeadToHead(list: AfFixture[]): HeadToHeadItem[] {
+  const done = new Set(['FT', 'AET', 'PEN']);
+  return list
+    .filter((f) => done.has(f.fixture?.status?.short) && typeof f.goals?.home === 'number' && typeof f.goals?.away === 'number')
+    .sort((a, b) => Date.parse(b.fixture.date) - Date.parse(a.fixture.date))
+    .slice(0, 10)
+    .map((f) => ({
+      date: new Date(f.fixture.date).toISOString(),
+      home: clean(f.teams.home.name, 80),
+      away: clean(f.teams.away.name, 80),
+      homeGoals: f.goals.home!,
+      awayGoals: f.goals.away!,
+      ...(f.league?.name ? { league: clean(f.league.name, 80) } : {}),
+    }));
+}
+
 export function compactStandings(groups: AfStandingRow[][]): StandingGroup[] {
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   return groups.slice(0, 20).map((rows, i) => ({

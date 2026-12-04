@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { competitions, createDb, events, markets, runMigrations, selections, syncRuns, type DbHandle } from '@betpro/db';
+import { competitions, createDb, eq, events, markets, runMigrations, selections, syncRuns, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig, type AppConfig } from '../src/config';
 import { ApiFootballClient, ApiFootballError, mapStatus, parseLiveMarkets, parseMarkets, type AfFixture } from '../src/sports-data/api-football.client';
@@ -336,6 +336,35 @@ describe('sync into the database', () => {
     expect((await handle.db.select().from(markets)).filter((m) => m.open).length).toBe(open.filter((m) => m.open).length);
     const st = await sync.status();
     expect(st.catalogue).toMatchObject({ upcomingMatches: 1, withOdds: 1 });
+  });
+
+  it('head to head: fetched once a day for matches in the next 48 h, with each team’s recent results', async () => {
+    const soon = new Date(Date.now() + 5 * 3_600_000).toISOString();
+    const lastWeek = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    // An earlier finished meeting we already have (gives both teams a recent result), and the match itself.
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 900, date: lastWeek, status: 'FT', goals: [3, 1], ft: [3, 1] }), fixture({ date: soon })])));
+    await sync.syncFixtures();
+    fetchMock.mockClear();
+    const met = (id: number, date: string, hg: number, ag: number, status = 'FT'): AfFixture => ({ ...fixture({ id, date, status, goals: [hg, ag] }), league: { id: 39, name: 'Test Cup', country: 'Testland', season: 2025 } });
+    fetchMock.mockResolvedValueOnce(
+      json(page([met(800, '2025-03-01T15:00:00Z', 0, 2), met(801, '2025-10-04T15:00:00Z', 1, 1), met(802, '2026-12-30T15:00:00Z', 0, 0, 'NS')])),
+    );
+    expect(await sync.syncHeadToHead()).toEqual({ matches: 1 });
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/\/fixtures\/headtohead\?h2h=1-2&last=10$/);
+    // Not asked again the same day.
+    fetchMock.mockClear();
+    expect(await sync.syncHeadToHead()).toEqual({ matches: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const [ev] = await handle.db.select().from(events).where(eq(events.externalId, '1001'));
+    const info = (await app.inject({ method: 'GET', url: `/api/v1/matches/${ev!.id}` })).json().info;
+    // Finished meetings only, newest first.
+    expect(info.headToHead).toEqual([
+      { date: '2025-10-04T15:00:00.000Z', home: 'Northside FC', away: 'Southside United', homeGoals: 1, awayGoals: 1, league: 'Test Cup' },
+      { date: '2025-03-01T15:00:00.000Z', home: 'Northside FC', away: 'Southside United', homeGoals: 0, awayGoals: 2, league: 'Test Cup' },
+    ]);
+    expect(info.form.home).toEqual([{ date: new Date(lastWeek).toISOString(), opponent: 'Southside United', venue: 'H', goalsFor: 3, goalsAgainst: 1, result: 'W' }]);
+    expect(info.form.away).toEqual([{ date: new Date(lastWeek).toISOString(), opponent: 'Northside FC', venue: 'A', goalsFor: 1, goalsAgainst: 3, result: 'L' }]);
   });
 
   it('quiet periods: no live requests when no match is on or about to start', async () => {

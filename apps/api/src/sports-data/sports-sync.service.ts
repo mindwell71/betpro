@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  alias,
   and,
+  asc,
   competitions,
   desc,
   eq,
@@ -20,7 +22,7 @@ import {
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { BettingService } from '../betting/betting.service';
-import { ApiFootballClient, mapStatus, compactEvents, compactStats, compactStandings, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
+import { ApiFootballClient, mapStatus, compactEvents, compactStats, compactStandings, compactHeadToHead, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
 import { BUDGET_JOBS, parseOperatingHours, RequestBudget, withinOperatingHours, type BudgetJob } from './budget';
 
 export const PROVIDER = 'api-football';
@@ -42,6 +44,7 @@ export const JOB_ENDPOINTS: Record<BudgetJob, string> = {
   odds_far: '/odds?date= (days 2–7)',
   standings: '/standings',
   teams: '/teams',
+  h2h: '/fixtures/headtohead',
   leagues: '/leagues',
 };
 
@@ -587,6 +590,46 @@ export class SportsSyncService {
     });
   }
 
+  /**
+   * Head to head for matches in the next 48 hours (1 request per match, refreshed once a day):
+   * top leagues and the soonest kick-offs first.
+   */
+  syncHeadToHead() {
+    return this.run('h2h', async () => {
+      const max = this.config.SYNC_H2H_MAX_PER_RUN;
+      if (max === 0) return { skipped: 'SYNC_H2H_MAX_PER_RUN is 0' };
+      const home = alias(teams, 'h2h_home');
+      const away = alias(teams, 'h2h_away');
+      const due = await this.db
+        .select({ id: events.id, homeExt: home.externalId, awayExt: away.externalId })
+        .from(events)
+        .innerJoin(competitions, eq(competitions.id, events.competitionId))
+        .innerJoin(home, eq(home.id, events.homeTeamId))
+        .innerJoin(away, eq(away.id, events.awayTeamId))
+        .where(
+          and(
+            eq(events.provider, PROVIDER),
+            eq(events.status, 'scheduled'),
+            sql`${events.startsAt} between now() and now() + interval '48 hours'`,
+            sql`(${events.headToHeadUpdatedAt} is null or ${events.headToHeadUpdatedAt} < now() - interval '24 hours')`,
+          ),
+        )
+        .orderBy(desc(competitions.top), asc(events.startsAt))
+        .limit(max);
+      let matches = 0;
+      for (const d of due) {
+        const a = Number(d.homeExt);
+        const b = Number(d.awayExt);
+        if (!Number.isInteger(a) || !Number.isInteger(b)) continue;
+        const list = await this.call('h2h', (c) => c.headToHead(a, b));
+        if (!list) return { matches, due: due.length, budgetPaused: true };
+        await this.db.update(events).set({ headToHead: compactHeadToHead(list), headToHeadUpdatedAt: new Date() }).where(eq(events.id, d.id));
+        matches++;
+      }
+      return { matches };
+    });
+  }
+
   /** Team information (country, founded, stadium) once a day per league with matches this week: 1 request per league. */
   syncTeams() {
     return this.run('teams', async () => {
@@ -680,6 +723,8 @@ export class SportsSyncService {
         return mins(c.SYNC_ODDS_FAR_MINUTES);
       case 'standings':
         return mins(c.SYNC_STANDINGS_MINUTES);
+      case 'h2h':
+        return `${mins(c.SYNC_H2H_MINUTES)} (each match once a day)`;
       case 'teams':
         return c.SYNC_TEAMS_HOURS === 24 ? 'once a day' : `every ${c.SYNC_TEAMS_HOURS} h`;
       case 'leagues':

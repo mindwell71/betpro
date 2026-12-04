@@ -36,6 +36,28 @@ export interface StandingRow {
   form?: string;
 }
 
+/** One earlier meeting of the two teams. */
+export interface HeadToHeadItem {
+  /** ISO date of the match. */
+  date: string;
+  home: string;
+  away: string;
+  homeGoals: number;
+  awayGoals: number;
+  league?: string;
+}
+
+/** One of a team's latest results (from matches we already have: no extra request). */
+export interface FormItem {
+  date: string;
+  opponent: string;
+  /** Played at home (H) or away (A). */
+  venue: 'H' | 'A';
+  goalsFor: number;
+  goalsAgainst: number;
+  result: 'W' | 'D' | 'L';
+}
+
 export interface StandingGroup {
   name: string;
   rows: StandingRow[];

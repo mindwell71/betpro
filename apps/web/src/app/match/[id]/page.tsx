@@ -128,7 +128,7 @@ export default async function MatchPage({ params }: MatchProps) {
         />
       )}
 
-      {m.info && <MatchInfo info={m.info} live={live} />}
+      {m.info && <MatchInfo info={m.info} live={live} home={m.home.name} away={m.away.name} />}
     </div>
   );
 }

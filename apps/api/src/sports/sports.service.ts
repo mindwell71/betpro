@@ -5,6 +5,7 @@ import {
   asc,
   competitions,
   count,
+  desc,
   eq,
   events,
   gte,
@@ -18,7 +19,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import { buildCombinedTables, decidedByScore, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
+import { buildCombinedTables, decidedByScore, type FormItem, type HeadToHeadItem, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -284,6 +285,9 @@ export class SportsService {
         awayId: away.externalId,
         venueName: home.venueName,
         venueCity: home.venueCity,
+        headToHead: events.headToHead,
+        homeTeamId: events.homeTeamId,
+        awayTeamId: events.awayTeamId,
       })
       .from(events)
       .innerJoin(competitions, eq(competitions.id, events.competitionId))
@@ -299,6 +303,35 @@ export class SportsService {
       table,
       teamIds,
       venue: r?.venueName ? (r.venueCity ? `${r.venueName}, ${r.venueCity}` : r.venueName) : null,
+      headToHead: (Array.isArray(r?.headToHead) ? r.headToHead : []) as HeadToHeadItem[],
+      form: r ? { home: await this.recentForm(r.homeTeamId, id), away: await this.recentForm(r.awayTeamId, id) } : { home: [], away: [] },
     };
+  }
+
+  /** A team's last 5 finished matches in our own catalogue, newest first (no API request). */
+  private async recentForm(teamId: number, exceptEventId: number): Promise<FormItem[]> {
+    const home = alias(teams, 'form_home');
+    const away = alias(teams, 'form_away');
+    const rows = await this.db
+      .select({ startsAt: events.startsAt, homeTeamId: events.homeTeamId, homeScore: events.homeScore, awayScore: events.awayScore, homeName: home.name, awayName: away.name })
+      .from(events)
+      .innerJoin(home, eq(home.id, events.homeTeamId))
+      .innerJoin(away, eq(away.id, events.awayTeamId))
+      .where(
+        and(
+          eq(events.status, 'finished'),
+          or(eq(events.homeTeamId, teamId), eq(events.awayTeamId, teamId)),
+          sql`${events.id} <> ${exceptEventId}`,
+          sql`${events.homeScore} is not null and ${events.awayScore} is not null`,
+        ),
+      )
+      .orderBy(desc(events.startsAt))
+      .limit(5);
+    return rows.map((m) => {
+      const atHome = m.homeTeamId === teamId;
+      const gf = atHome ? m.homeScore! : m.awayScore!;
+      const ga = atHome ? m.awayScore! : m.homeScore!;
+      return { date: m.startsAt.toISOString(), opponent: atHome ? m.awayName : m.homeName, venue: atHome ? 'H' : 'A', goalsFor: gf, goalsAgainst: ga, result: gf > ga ? 'W' : gf < ga ? 'L' : 'D' };
+    });
   }
 }

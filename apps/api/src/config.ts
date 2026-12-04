@@ -72,6 +72,9 @@ const envSchema = z
   SYNC_STANDINGS_MINUTES: z.coerce.number().int().min(10).default(60),
   /** Most league tables fetched in one hourly run (leagues with the oldest table go first). */
   SYNC_STANDINGS_MAX_PER_RUN: z.coerce.number().int().min(1).default(400),
+  /** Head to head (earlier meetings) for matches in the next 48 hours: checked this often, each match refreshed once a day. */
+  SYNC_H2H_MINUTES: z.coerce.number().int().min(10).default(60),
+  SYNC_H2H_MAX_PER_RUN: z.coerce.number().int().min(0).default(150),
   /** Team information is refreshed this often per league. */
   SYNC_TEAMS_HOURS: z.coerce.number().int().min(1).default(24),
 

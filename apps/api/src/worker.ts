@@ -88,6 +88,8 @@ async function main() {
     { name: 'results', seconds: config.SYNC_RESULTS_SECONDS, firstAfter: 30, run: () => sync.syncResults() },
     { name: 'standings', seconds: config.SYNC_STANDINGS_MINUTES * 60, firstAfter: 180, timeoutSec: 1800, run: () => sync.syncStandings() },
     // Checked hourly; each league's teams are refreshed once a day.
+    // Head to head for matches in the next 48 h (each refreshed once a day).
+    { name: 'h2h', seconds: config.SYNC_H2H_MINUTES * 60, firstAfter: 270, timeoutSec: 1800, run: () => sync.syncHeadToHead() },
     { name: 'teams', seconds: 3_600, firstAfter: 240, timeoutSec: 1800, run: () => sync.syncTeams() },
     { name: 'settle', seconds: 300, firstAfter: 45, run: () => betting.settlePending() },
   ];

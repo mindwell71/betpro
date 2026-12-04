@@ -139,6 +139,9 @@ export const events = pgTable(
     matchEvents: jsonb('match_events'),
     matchStats: jsonb('match_stats'),
     detailsUpdatedAt: timestamp('details_updated_at', { withTimezone: true }),
+    /** Earlier meetings of the two teams (head to head), fetched once a day before kick-off. */
+    headToHead: jsonb('head_to_head'),
+    headToHeadUpdatedAt: timestamp('head_to_head_updated_at', { withTimezone: true }),
     featured: boolean('featured').notNull().default(false),
     provider: varchar('provider', { length: 40 }),
     externalId: varchar('external_id', { length: 80 }),

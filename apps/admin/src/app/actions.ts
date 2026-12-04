@@ -156,7 +156,7 @@ export async function recordMoneyAction(playerId: number, _prev: SimpleState, fo
   }
 }
 
-const SYNC_JOBS = ['leagues', 'fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'live_details', 'results', 'standings', 'teams', 'cleanup'] as const;
+const SYNC_JOBS = ['leagues', 'fixtures', 'odds_near', 'odds_far', 'live_scores', 'live_odds', 'live_details', 'results', 'standings', 'teams', 'h2h', 'cleanup'] as const;
 
 export async function runSyncAction(job: (typeof SYNC_JOBS)[number]): Promise<void> {
   if (!SYNC_JOBS.includes(job)) return;

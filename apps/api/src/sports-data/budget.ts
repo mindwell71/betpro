@@ -13,9 +13,9 @@
  * The day's total can never go into the reserve, and never above the daily limit.
  */
 
-export type BudgetJob = 'live_scores' | 'live_odds' | 'live_details' | 'results' | 'fixtures' | 'odds_near' | 'odds_far' | 'standings' | 'teams' | 'leagues';
+export type BudgetJob = 'live_scores' | 'live_odds' | 'live_details' | 'results' | 'fixtures' | 'odds_near' | 'odds_far' | 'standings' | 'teams' | 'h2h' | 'leagues';
 
-export const BUDGET_JOBS: BudgetJob[] = ['live_scores', 'live_odds', 'live_details', 'results', 'fixtures', 'odds_near', 'odds_far', 'standings', 'teams', 'leagues'];
+export const BUDGET_JOBS: BudgetJob[] = ['live_scores', 'live_odds', 'live_details', 'results', 'fixtures', 'odds_near', 'odds_far', 'standings', 'teams', 'h2h', 'leagues'];
 
 /**
  * How the usable 63,750 requests a day (75,000 less the 15% reserve) are planned. Usual use is far
@@ -29,8 +29,9 @@ export const DEFAULT_SHARES: Record<BudgetJob, number> = {
   fixtures: 1_500, // /fixtures?date= for today + 7 days, every 15 min = 8 × 88 = 704/day
   odds_near: 8_000, // /odds?date= today + tomorrow (next 48 h first), every 3 h
   odds_far: 12_000, // /odds?date= days 2–7, every 3 h
-  standings: 20_000, // /standings per league with matches this week, hourly
+  standings: 17_000, // /standings per league with matches this week, hourly
   teams: 3_000, // /teams per league with matches this week, once a day
+  h2h: 3_000, // /fixtures/headtohead per match in the next 48 h, once a day each
   leagues: 250, // /leagues (every league and country, 1 request), once a day
 };
 // Total 63,750 = 85% of 75,000.
@@ -49,6 +50,7 @@ const BURST: Record<BudgetJob, number> = {
   odds_far: 0.15,
   standings: 0.06,
   teams: 1,
+  h2h: 0.1,
   leagues: 1,
 };
 

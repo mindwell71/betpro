@@ -34,6 +34,7 @@ const LABELS: Record<string, string> = {
   odds_near: 'Pre-match odds, next 48 h',
   odds_far: 'Pre-match odds, days 2–7',
   standings: 'League standings',
+  h2h: 'Head to head',
   teams: 'Team information',
   leagues: 'League information',
 };

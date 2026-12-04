@@ -34,12 +34,14 @@ visitor: one request serves all customers.
 | Pre-match odds, days 2–7 | `/odds?date=…&page=n` | every **3 h** (after the 48 h run) | 1 per 10 matches |
 | Odds of matches with few markets | `/odds?fixture=…` | every **3 h** (after the 48 h run) | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (300) |
 | League standings | `/standings?league=&season=` | every **hour** | 1 per league with matches this week |
+| Head to head (earlier meetings) | `/fixtures/headtohead?h2h=…&last=10` | every **hour**, each match once a day | 1 per match in the next 48 h, at most `SYNC_H2H_MAX_PER_RUN` (150) |
 | Team information | `/teams?league=&season=` | **once a day** per league | 1 per league with matches this week |
 | League information | `/leagues` | **once a day** | 1 (every league and country) |
 
 All intervals are settings: `SYNC_LIVE_SCORES_SECONDS`, `SYNC_LIVE_ODDS_SECONDS`,
 `SYNC_LIVE_DETAILS_SECONDS`, `SYNC_RESULTS_SECONDS`, `SYNC_FIXTURES_MINUTES`,
-`SYNC_ODDS_NEAR_MINUTES`, `SYNC_ODDS_FAR_MINUTES`, `SYNC_STANDINGS_MINUTES`, `SYNC_TEAMS_HOURS`.
+`SYNC_ODDS_NEAR_MINUTES`, `SYNC_ODDS_FAR_MINUTES`, `SYNC_STANDINGS_MINUTES`, `SYNC_TEAMS_HOURS`, `SYNC_H2H_MINUTES`.
+Each team's recent results (form) on the match page come from matches already stored: no request.
 
 ## Saving requests
 
@@ -72,7 +74,8 @@ All intervals are settings: `SYNC_LIVE_SCORES_SECONDS`, `SYNC_LIVE_ODDS_SECONDS`
 | Upcoming fixtures | 1,500 | 704 |
 | Pre-match odds, next 48 h | 8,000 | ≈ 1,600 |
 | Pre-match odds, days 2–7 | 12,000 | ≈ 4,800 |
-| League standings | 20,000 | 1 per league per hour |
+| League standings | 17,000 | 1 per league per hour |
+| Head to head | 3,000 | 1 per match in the next 48 h, once a day |
 | Team information | 3,000 | 1 per league per day |
 | League information | 250 | 1 |
 | **Total** | **63,750** | usually well under |

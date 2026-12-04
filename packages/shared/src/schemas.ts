@@ -132,6 +132,17 @@ export const matchDetailSchema = matchSummarySchema.omit({ mainMarket: true, ext
       /** Provider ids of the two teams (to highlight them in the table). */
       teamIds: z.array(z.string()),
       venue: z.string().nullable(),
+      /** Earlier meetings of the two teams, newest first. */
+      headToHead: z
+        .array(z.object({ date: z.string(), home: z.string(), away: z.string(), homeGoals: z.number(), awayGoals: z.number(), league: z.string().optional() }))
+        .default([]),
+      /** Each team's latest results, newest first. */
+      form: z
+        .object({
+          home: z.array(z.object({ date: z.string(), opponent: z.string(), venue: z.enum(['H', 'A']), goalsFor: z.number(), goalsAgainst: z.number(), result: z.enum(['W', 'D', 'L']) })),
+          away: z.array(z.object({ date: z.string(), opponent: z.string(), venue: z.enum(['H', 'A']), goalsFor: z.number(), goalsAgainst: z.number(), result: z.enum(['W', 'D', 'L']) })),
+        })
+        .default({ home: [], away: [] }),
     })
     .optional(),
 });

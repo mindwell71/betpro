@@ -75,13 +75,86 @@ function StatRow({ s }: { s: Info['stats'][number] }) {
   );
 }
 
-/** Goals, cards, substitutions, statistics and the league table, under the markets. */
-export function MatchInfo({ info, live }: { info: Info; live: boolean }) {
+const RESULT: Record<'W' | 'D' | 'L', { cls: string; word: string }> = {
+  W: { cls: 'bg-go-600 text-white', word: 'Won' },
+  D: { cls: 'bg-gray-400 text-white', word: 'Drew' },
+  L: { cls: 'bg-red-600 text-white', word: 'Lost' },
+};
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function FormRow({ team, list }: { team: string; list: Info['form']['home'] }) {
+  return (
+    <div>
+      <p className="text-sm font-semibold">{team}</p>
+      {list.length === 0 ? (
+        <p className="mt-1 text-xs text-muted">No recent results yet</p>
+      ) : (
+        <ol className="mt-1.5 flex flex-wrap gap-1.5" aria-label={`${team}: last ${list.length} results`}>
+          {list.map((f, i) => (
+            <li
+              key={i}
+              title={`${RESULT[f.result].word} ${f.goalsFor}–${f.goalsAgainst} ${f.venue === 'H' ? 'v' : 'at'} ${f.opponent}, ${shortDate(f.date)}`}
+              aria-label={`${RESULT[f.result].word} ${f.goalsFor}–${f.goalsAgainst} ${f.venue === 'H' ? 'against' : 'at'} ${f.opponent}`}
+              className={`grid size-7 place-items-center rounded-lg text-xs font-black ${RESULT[f.result].cls}`}
+            >
+              {f.result}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/** Head to head and recent form, then goals, cards, statistics and the league table, under the markets. */
+export function MatchInfo({ info, live, home, away }: { info: Info; live: boolean; home: string; away: string }) {
   const hasEvents = info.events.length > 0;
   const hasStats = info.stats.length > 0;
-  if (!hasEvents && !hasStats && !info.table) return null;
+  const h2h = info.headToHead ?? [];
+  const form = info.form ?? { home: [], away: [] };
+  const hasHistory = h2h.length > 0 || form.home.length > 0 || form.away.length > 0;
   return (
     <div className="space-y-3">
+      <section id="history" className="scroll-mt-24 rounded-2xl bg-white p-4 ring-1 ring-line" aria-label="Head to head">
+        <h2 className="font-bold">Head to head</h2>
+        {!hasHistory && <p className="mt-1 text-sm text-muted">Earlier meetings and recent results appear here before kick-off, as soon as our data feed has them.</p>}
+        {h2h.length > 0 && (
+          <>
+            <p className="mt-1 text-sm text-muted">
+              Last {h2h.length} meeting{h2h.length > 1 ? 's' : ''}: {home} won {h2h.filter((m) => (m.home === home ? m.homeGoals > m.awayGoals : m.awayGoals > m.homeGoals)).length}, draws{' '}
+              {h2h.filter((m) => m.homeGoals === m.awayGoals).length}, {away} won {h2h.filter((m) => (m.home === away ? m.homeGoals > m.awayGoals : m.awayGoals > m.homeGoals)).length}
+            </p>
+            <ul className="mt-2 divide-y divide-line">
+              {h2h.map((m, i) => (
+                <li key={i} className="grid grid-cols-[5.5rem_1fr_auto_1fr] items-center gap-2 py-2 text-sm">
+                  <span className="text-xs text-muted">
+                    {shortDate(m.date)}
+                    {m.league && <span className="block truncate">{m.league}</span>}
+                  </span>
+                  <span className="truncate text-right font-semibold">{m.home}</span>
+                  <span className="rounded-lg bg-surface px-2 py-0.5 text-center font-black tabular-nums">
+                    {m.homeGoals} – {m.awayGoals}
+                  </span>
+                  <span className="truncate font-semibold">{m.away}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {(form.home.length > 0 || form.away.length > 0) && (
+          <div className="mt-3 grid gap-3 border-t border-line pt-3 sm:grid-cols-2">
+            <FormRow team={home} list={form.home} />
+            <FormRow team={away} list={form.away} />
+          </div>
+        )}
+      </section>
+      <div id="stats" className="scroll-mt-24 space-y-3">
+      {!hasEvents && !hasStats && !info.table && (
+        <section className="rounded-2xl bg-white p-4 ring-1 ring-line" aria-label="Statistics">
+          <h2 className="font-bold">Statistics</h2>
+          <p className="mt-1 text-sm text-muted">Live statistics start at kick-off; the league table shows here when the league has one.</p>
+        </section>
+      )}
       {hasEvents && (
         <section className="rounded-2xl bg-white p-4 ring-1 ring-line" aria-label="Match events">
           <h2 className="font-bold">Match events{live ? <span className="ml-2 text-xs font-semibold text-red-600">updated every minute</span> : null}</h2>
@@ -140,6 +213,7 @@ export function MatchInfo({ info, live }: { info: Info; live: boolean }) {
           </div>
         </section>
       )}
+      </div>
     </div>
   );
 }

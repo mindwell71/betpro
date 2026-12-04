@@ -6,8 +6,9 @@ import { KickoffStack } from './kickoff-time';
 import { OddsButton } from './odds-button';
 import { TeamBadge } from './team-badge';
 import { toSlip } from './match-card';
+import { MatchInsights } from './match-insights';
 
-const COLS = 'grid grid-cols-[7rem_minmax(0,1fr)_auto_4.5rem] items-center gap-4';
+const COLS = 'grid grid-cols-[7rem_auto_minmax(0,1fr)_auto_4.5rem] items-center gap-4';
 const CELLS = 'grid w-[19.5rem] grid-cols-3 gap-2 2xl:w-[22rem]';
 
 /** Column headings ("1 X 2", "Over Under"…) taken from the first match that has prices. */
@@ -44,6 +45,7 @@ function Row({ match }: { match: MatchSummary }) {
         )}
         <span className="block text-[11px] text-muted">ID {match.id}</span>
       </div>
+      <MatchInsights id={match.id} home={match.home.name} away={match.away.name} vertical />
       <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="min-w-0 space-y-1.5 text-[15px] font-semibold hover:text-brand-600">
         {([match.home, match.away] as const).map((t, i) => (
           <span key={i} className="flex items-center gap-2.5">
@@ -81,7 +83,7 @@ export function MatchTable({ matches }: { matches: MatchSummary[] }) {
         return (
           <section key={sport[0]!.sport.slug} aria-label={`${sport[0]!.sport.name} matches`} className="overflow-hidden rounded-2xl border border-line bg-white">
             <div className={`${COLS} border-b border-line bg-surface/70 px-5 py-2.5`}>
-              <span className="col-span-2 flex items-center gap-2 text-base font-black">
+              <span className="col-span-3 flex items-center gap-2 text-base font-black">
                 <span aria-hidden>{sportEmoji(sport[0]!.sport.icon)}</span> {sport[0]!.sport.name}
                 <span className="text-sm font-semibold text-muted">{sport.length}</span>
               </span>

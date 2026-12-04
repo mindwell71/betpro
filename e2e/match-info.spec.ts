@@ -34,10 +34,31 @@ test.beforeAll(async ({}, info) => {
       ['Over 3.5', 'Under 3.5', 'Over 4.5', 'Under 4.5', 'Over 5.5', 'Under 5.5'].map((label, i) => ({ marketId: m!.id, label, name: label, odds: (1.5 + i).toFixed(3), sortOrder: i })),
     );
     await h.sql`update competitions set standings = ${JSON.stringify(table)}::jsonb where id = ${ev!.competition_id}`;
+    // Earlier meetings (as the worker stores them from /fixtures/headtohead).
+    const h2h = [
+      { date: '2026-04-12T15:00:00.000Z', home: 'Demo City', away: 'Sample United', homeGoals: 1, awayGoals: 2, league: 'Sample League' },
+      { date: '2025-11-02T15:00:00.000Z', home: 'Sample United', away: 'Demo City', homeGoals: 0, awayGoals: 0, league: 'Sample League' },
+    ];
+    await h.sql`update events set head_to_head = ${JSON.stringify(h2h)}::jsonb, head_to_head_updated_at = now() where id = ${eventId}`;
   });
 });
 
 test.skip(({ isMobile }) => isMobile, 'Covered on desktop');
+
+test('history and statistics icons in front of the team names open those parts of the match page', async ({ page }) => {
+  await page.goto('/?tab=upcoming');
+  const row = page.getByRole('region', { name: 'Football matches' }).locator('article', { hasText: 'Sample United' });
+  await row.getByRole('link', { name: 'Head to head: Sample United vs Demo City' }).click();
+  await expect(page).toHaveURL(new RegExp(`/match/${eventId}#history$`));
+  const h2h = page.getByRole('region', { name: 'Head to head' });
+  await expect(h2h).toBeInViewport();
+  await expect(h2h).toContainText('Last 2 meetings: Sample United won 1, draws 1, Demo City won 0');
+  await expect(h2h.getByRole('listitem').first()).toContainText('1 – 2');
+  await page.goto('/?tab=upcoming');
+  await row.getByRole('link', { name: 'Statistics: Sample United vs Demo City' }).click();
+  await expect(page).toHaveURL(new RegExp(`/match/${eventId}#stats$`));
+  await expect(page.getByRole('region', { name: 'Statistics' })).toBeInViewport();
+});
 
 test('the match page shows the stadium, match events, statistics and the league table', async ({ page }) => {
   await page.goto(`/match/${eventId}`);
