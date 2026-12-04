@@ -7,7 +7,9 @@ import { sportEmoji, type MatchSort } from '@/lib/sports';
 
 interface Props {
   sports: Sport[];
-  tab: string;
+  /** Home tab to keep in the address; leave out on pages of their own (e.g. /upcoming). */
+  tab?: string;
+  basePath?: string;
   sport?: string;
   day?: number;
   sort: MatchSort;
@@ -37,13 +39,14 @@ function Picker({ label, icon, value, onChange, children }: { label: string; ico
 }
 
 /** Sport, day and order of the match list. Each choice updates the address, so the list is shareable and survives reloads. */
-export function MatchFilters({ sports, tab, sport, day, sort, days, showDay, showSort }: Props) {
+export function MatchFilters({ sports, tab, basePath = '/', sport, day, sort, days, showDay, showSort }: Props) {
   const router = useRouter();
   const go = (change: Record<string, string | undefined>) => {
-    const sp = new URLSearchParams({ tab });
+    const sp = new URLSearchParams(tab ? { tab } : {});
     const next = { sport, day: day === undefined ? undefined : String(day), sort: sort === 'time' ? undefined : sort, ...change };
     for (const [k, v] of Object.entries(next)) if (v) sp.set(k, v);
-    router.push(`/?${sp.toString()}`, { scroll: false });
+    const q = sp.toString();
+    router.push(q ? `${basePath}?${q}` : basePath, { scroll: false });
   };
   const current = sports.find((s) => s.slug === sport);
   const cols = 1 + (showDay ? 1 : 0) + (showSort ? 1 : 0);

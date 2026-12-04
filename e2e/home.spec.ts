@@ -148,7 +148,7 @@ test.describe('with fixtures', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test('sports row has sports only; Live and Aviator are always one tap away', async ({ page, isMobile }) => {
+  test('sports row has sports only; Home, Live, Upcoming and Aviator are always one tap away', async ({ page, isMobile }) => {
     await page.goto('/');
     const chips = page.getByRole('navigation', { name: 'Choose a sport' });
     await expect(chips.getByRole('link', { name: /Football/ })).toBeVisible();
@@ -163,6 +163,24 @@ test.describe('with fixtures', () => {
       await bar.getByRole('link', { name: 'Live' }).click();
       await expect(page).toHaveURL(/\/live$/);
       await expect(bar.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
+      // Upcoming has its own page with the pickers; Home goes back.
+      await bar.getByRole('link', { name: 'Upcoming' }).click();
+      await expect(page).toHaveURL(/\/upcoming$/);
+      await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible();
+      const up = page.getByRole('region', { name: 'Upcoming matches' });
+      await expect(up).toContainText('Sample United');
+      await up.getByLabel('Sport').selectOption('basketball');
+      await expect(page).toHaveURL(/\/upcoming\?sport=basketball/);
+      await expect(up).toContainText('Demo Dunkers');
+      await expect(up).not.toContainText('Sample United');
+      await bar.getByRole('link', { name: 'Home' }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+      // Every label in the bar is shown whole.
+      for (const name of ['Home', 'Live', 'Upcoming', 'Aviator', 'My Bets']) {
+        const link = bar.getByRole('link', { name });
+        expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
       await page.goto('/');
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-nav-mobile.png` });
     } else {

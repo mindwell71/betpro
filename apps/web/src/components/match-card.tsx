@@ -47,7 +47,7 @@ function StatusLabel({ match, small = false }: { match: MatchSummary; small?: bo
 /** Compact card used in the "Top matches" carousel — kept short so it takes little screen height. */
 export function TopMatchCard({ match }: { match: MatchSummary }) {
   return (
-    <article className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl border border-line bg-white p-3 sm:w-[290px]">
+    <article className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl border border-line bg-white px-3 py-2.5 sm:w-[290px]">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="flex min-w-0 items-center gap-1 text-muted">
           <span aria-hidden>{sportEmoji(match.sport.icon)}</span>
@@ -55,7 +55,7 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
         </span>
         <StatusLabel match={match} small />
       </div>
-      <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+      <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
         <div className="flex min-w-0 items-center gap-1.5">
           <TeamBadge name={match.home.name} logoUrl={match.home.logoUrl} size={26} />
           <span className="truncate text-sm font-bold">{match.home.name}</span>
@@ -69,9 +69,9 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
         </div>
       </Link>
       {match.mainMarket ? (
-        <div className="mt-2 grid grid-cols-3 gap-1.5">
+        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
           {toSlip(match, match.mainMarket).map((s) => (
-            <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} size="sm" />
+            <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} size="xs" />
           ))}
         </div>
       ) : (

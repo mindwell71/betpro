@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronUp, Plane, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronUp, House, Plane, UserRound } from 'lucide-react';
 import { accumulatorOdds, formatOdds, type Sport } from '@betpro/shared';
 import { SideMenu } from './side-menu';
 import { useBetSlip } from './bet-slip/context';
@@ -29,13 +29,13 @@ function ChipIcon() {
 /** Live: a red "LIVE" badge with a pulsing dot and signal waves. */
 function LiveIcon({ active }: { active: boolean }) {
   return (
-    <span className={`relative flex h-6 items-center gap-1 rounded-md px-1.5 text-[10px] font-black tracking-wider text-white ${active ? 'bg-red-500 ring-2 ring-white/80' : 'bg-red-600'}`}>
+    <span className={`relative flex h-5 items-center gap-0.5 rounded-md px-1 text-[9px] font-black tracking-wider text-white ${active ? 'bg-red-500 ring-2 ring-white/80' : 'bg-red-600'}`}>
       <span className="relative flex size-2" aria-hidden>
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
         <span className="relative inline-flex size-2 rounded-full bg-white" />
       </span>
       LIVE
-      <svg viewBox="0 0 12 12" className="absolute -right-2.5 -top-1.5 size-3.5 text-red-300" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
+      <svg viewBox="0 0 12 12" className="absolute -right-2 -top-1.5 size-3 text-red-300" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
         <path d="M3 5.5a4 4 0 0 1 6 0" />
         <path d="M1 3.5a7 7 0 0 1 10 0" />
       </svg>
@@ -54,10 +54,12 @@ function AviatorIcon({ active }: { active: boolean }) {
 
 const ITEMS = [
   'menu',
+  { href: '/', label: 'Home', icon: (_: { active: boolean }) => <House className="size-[22px]" />, match: (p: string) => p === '/' },
   { href: '/live', label: 'Live', icon: LiveIcon, match: (p: string) => p === '/live' },
   null,
+  { href: '/upcoming', label: 'Upcoming', icon: (_: { active: boolean }) => <CalendarClock className="size-[22px]" />, match: (p: string) => p.startsWith('/upcoming') },
   { href: '/aviator', label: 'Aviator', icon: AviatorIcon, match: (p: string) => p.startsWith('/aviator') },
-  { href: '/my-bets', label: 'My Bets', icon: (_: { active: boolean }) => <UserRound className="size-6" />, match: (p: string) => p.startsWith('/my-bets') },
+  { href: '/my-bets', label: 'My Bets', icon: (_: { active: boolean }) => <UserRound className="size-[22px]" />, match: (p: string) => p.startsWith('/my-bets') },
 ] as const;
 
 /**
@@ -85,7 +87,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
 
       <nav className="pb-safe relative" aria-label="Primary">
         <NavBackground />
-        <ul className="relative mx-auto grid h-[60px] max-w-lg grid-cols-5 grid-rows-[60px] items-end">
+        <ul className="relative mx-auto grid h-[60px] max-w-lg grid-cols-[1fr_1fr_1fr_76px_1fr_1fr_1fr] grid-rows-[60px] items-end">
           {ITEMS.map((item) => {
             if (item === 'menu') {
               return (
@@ -111,7 +113,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
                         {n}
                       </span>
                     )}
-                    <span className="text-[11px] font-medium text-white/70">Bet Slip</span>
+                    <span className="whitespace-nowrap text-[10px] font-medium text-white/70">Bet Slip</span>
                   </button>
                 </li>
               );
@@ -122,7 +124,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`flex flex-col items-center gap-0.5 pb-1 text-[11px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
+                  className={`flex flex-col items-center gap-0.5 whitespace-nowrap pb-1 text-[10px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
                   aria-current={active ? 'page' : undefined}
                 >
                   <span className="grid h-6 place-items-center">

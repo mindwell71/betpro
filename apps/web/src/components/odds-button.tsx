@@ -6,6 +6,8 @@ import { useBetSlip, type SlipSelection } from './bet-slip/context';
 import { oddsRing } from '@/components/odds-ring';
 
 const SIZES = {
+  /** Top matches cards: label and odds side by side on one short line. */
+  xs: { box: 'h-9 rounded-lg px-2', label: 'text-xs', odds: 'text-[13px]' },
   sm: { box: 'h-9 rounded-lg px-2', label: 'text-xs', odds: 'text-sm' },
   md: { box: 'min-h-11 rounded-xl px-3 py-1.5', label: 'text-sm', odds: 'text-base' },
 } as const;
@@ -22,10 +24,24 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         disabled
         aria-label={`${selection.selectionName} locked`}
         title="Locked for a moment"
-        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
+        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'xs' ? 'h-9 items-center justify-between rounded-lg px-2' : size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
       >
         <span className={`font-semibold ${size === 'sm' ? 'max-w-full truncate text-xs font-bold leading-none text-ink/60' : `min-w-0 truncate pr-1 ${sz.label}`}`}>{selection.display ?? selection.label}</span>
         <Lock className="size-4" aria-hidden />
+      </button>
+    );
+  }
+  if (size === 'xs') {
+    return (
+      <button
+        type="button"
+        onClick={() => toggle(selection)}
+        aria-pressed={active}
+        aria-label={`${selection.selectionName} at ${formatOdds(selection.odds)}`}
+        className={`flex h-9 w-full items-center justify-between gap-1 rounded-lg pl-2 pr-1 transition-colors ${active ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'}`}
+      >
+        <span className={`shrink-0 text-xs font-bold leading-none ${active ? 'text-white' : 'text-ink'}`}>{selection.display ?? selection.label}</span>
+        <span className={`${oddsRing(active, 'xs')} text-[13px]`}>{formatOdds(selection.odds)}</span>
       </button>
     );
   }

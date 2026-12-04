@@ -32,6 +32,7 @@ visitor: one request serves all customers.
 | Upcoming fixtures (today + 7 days) | `/fixtures?date=…` | every **15 min** | 8 (1 per day, every league) |
 | Pre-match odds, next 48 h | `/odds?date=…&page=n` | every **3 h** | 1 per 10 matches |
 | Pre-match odds, days 2–7 | `/odds?date=…&page=n` | every **3 h** (after the 48 h run) | 1 per 10 matches |
+| Odds of matches with few markets | `/odds?fixture=…` | every **3 h** (after the 48 h run) | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (300) |
 | League standings | `/standings?league=&season=` | every **hour** | 1 per league with matches this week |
 | Team information | `/teams?league=&season=` | **once a day** per league | 1 per league with matches this week |
 | League information | `/leagues` | **once a day** | 1 (every league and country) |
@@ -43,7 +44,11 @@ All intervals are settings: `SYNC_LIVE_SCORES_SECONDS`, `SYNC_LIVE_ODDS_SECONDS`
 ## Saving requests
 
 - **Bulk endpoints only.** All live matches in one request; all matches of a day in one request; 20
-  matches per `/fixtures?ids=` request. Nothing is fetched match by match. League tables and teams have
+  matches per `/fixtures?ids=` request. The one exception: upcoming matches (next 7 days, soonest
+  first) with fewer than `SYNC_ODDS_FILL_BELOW_MARKETS` (40) open markets get their odds fetched on
+  their own, which can bring markets the by-date pages leave out; a later by-date page never closes
+  markets that fetch added in the last 4 hours. A match with only a few markets after that simply has
+  few markets published by the bookmakers yet (they add more as kick-off gets closer). League tables and teams have
   no bulk endpoint, so they are fetched only for leagues with matches in the next 7 days, at most
   `SYNC_STANDINGS_MAX_PER_RUN` (400) tables an hour, top leagues and the oldest tables first.
 - **Quiet periods:** live scores are fetched only while a match is on, or due to start within 10

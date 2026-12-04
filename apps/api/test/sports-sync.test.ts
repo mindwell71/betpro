@@ -311,7 +311,7 @@ describe('sync into the database', () => {
     expect(corners.suspended).toEqual(['Under 10.5']);
   });
 
-  it('matches in the next 48 h that came back with few markets are fetched again on their own', async () => {
+  it('upcoming matches that came back with few markets are fetched again on their own', async () => {
     const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
     fetchMock.mockResolvedValueOnce(json(page([fixture({ date: soon })])));
     await sync.syncFixtures();
@@ -332,6 +332,8 @@ describe('sync into the database', () => {
     fetchMock.mockImplementation(async () => json(page([thinItem])));
     expect(await sync.syncOddsNear()).toMatchObject({ thinMatches: 1, filled: 0 });
     expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes('fixture=')).length).toBe(0);
+    // The thinner by-date page did not close the markets the match's own fetch brought in.
+    expect((await handle.db.select().from(markets)).filter((m) => m.open).length).toBe(open.filter((m) => m.open).length);
     const st = await sync.status();
     expect(st.catalogue).toMatchObject({ upcomingMatches: 1, withOdds: 1 });
   });

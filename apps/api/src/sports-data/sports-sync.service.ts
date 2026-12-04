@@ -6,6 +6,7 @@ import {
   eq,
   events,
   gte,
+  count,
   inArray,
   lt,
   markets,
@@ -205,14 +206,18 @@ export class SportsSyncService {
 
   /* ---------------- odds ---------------- */
 
-  private async writeMarkets(eventId: number, parsed: (ParsedMarket & { suspended?: string[] })[]) {
+  /**
+   * Saves the markets of one match. Markets missing from `parsed` are closed, except, with `keepRecentMs`,
+   * ones written within that time (a by-date page can carry fewer markets than the match's own fetch).
+   */
+  private async writeMarkets(eventId: number, parsed: (ParsedMarket & { suspended?: string[] })[], keepRecentMs = 0) {
     const db = this.db;
     if (parsed.length) {
       // One statement for the markets and one for their selections (a match can have 100+ markets).
       const rows = await db
         .insert(markets)
         .values(parsed.map((m) => ({ eventId, key: m.key, name: m.name, isMain: m.isMain, open: true })))
-        .onConflictDoUpdate({ target: [markets.eventId, markets.key], set: { name: sql`excluded.name`, isMain: sql`excluded.is_main`, open: true } })
+        .onConflictDoUpdate({ target: [markets.eventId, markets.key], set: { name: sql`excluded.name`, isMain: sql`excluded.is_main`, open: true, updatedAt: sql`now()` } })
         .returning({ id: markets.id, key: markets.key });
       const idByKey = new Map(rows.map((r) => [r.key, r.id]));
       const sel = parsed.flatMap((m) =>
@@ -237,18 +242,25 @@ export class SportsSyncService {
     await db
       .update(markets)
       .set({ open: false })
-      .where(and(eq(markets.eventId, eventId), keys.length ? sql`${markets.key} not in (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})` : undefined));
+      .where(
+        and(
+          eq(markets.eventId, eventId),
+          keys.length ? sql`${markets.key} not in (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})` : undefined,
+          keepRecentMs > 0 ? sql`${markets.updatedAt} < now() - make_interval(secs => ${keepRecentMs / 1000})` : undefined,
+        ),
+      );
   }
 
-  async applyOdds(item: AfOddsItem): Promise<boolean> {
+  /** Pre-match odds of one match. `from: 'page'` = a by-date page, which never closes markets the match's own fetch added in the last 4 hours. */
+  async applyOdds(item: AfOddsItem, from: 'page' | 'match' = 'match'): Promise<number> {
     const [ev] = await this.db
       .select({ id: events.id, status: events.status })
       .from(events)
       .where(and(eq(events.provider, PROVIDER), eq(events.externalId, String(item.fixture.id))));
-    if (!ev || ev.status !== 'scheduled') return false;
+    if (!ev || ev.status !== 'scheduled') return 0;
     const parsed = mergeBookmakers(item.bookmakers, this.config.API_FOOTBALL_BOOKMAKER);
-    await this.writeMarkets(ev.id, parsed);
-    return parsed.length > 0;
+    await this.writeMarkets(ev.id, parsed, from === 'page' ? 4 * 3_600_000 : 0);
+    return parsed.length;
   }
 
   /** In-play prices for one match. Blocked/stopped matches have every market suspended. */
@@ -407,7 +419,7 @@ export class SportsSyncService {
         }
         pages++;
         total = res.totalPages;
-        for (const item of res.items) if (await this.applyOdds(item)) priced++;
+        for (const item of res.items) if ((await this.applyOdds(item, 'page')) > 0) priced++;
       }
       first = 1;
     }
@@ -424,12 +436,14 @@ export class SportsSyncService {
     });
   }
 
-  /** When each thin match was last fetched on its own (not again within 3 hours). */
+  /** When each match was last fetched on its own (not again within 3 hours), and how many markets that gave. */
   private readonly fillTried = new Map<number, number>();
+  private readonly fullCount = new Map<number, number>();
 
   /**
-   * Matches in the next 48 hours with fewer than SYNC_ODDS_FILL_BELOW_MARKETS open markets: their
-   * odds are fetched on their own (/odds?fixture=), which can return markets the by-date pages left out.
+   * Upcoming matches (next API_FOOTBALL_DAYS_AHEAD days, soonest first) with fewer than
+   * SYNC_ODDS_FILL_BELOW_MARKETS open markets, or fewer than their own fetch last gave: their odds are
+   * fetched on their own (/odds?fixture=), which can return markets the by-date pages left out.
    */
   private async fillThinOdds() {
     const below = this.config.SYNC_ODDS_FILL_BELOW_MARKETS;
@@ -442,12 +456,20 @@ export class SportsSyncService {
         and(
           eq(events.provider, PROVIDER),
           eq(events.status, 'scheduled'),
-          sql`${events.startsAt} between now() and now() + interval '48 hours'`,
-          sql`(select count(*) from ${markets} m where m.event_id = ${events.id} and m.open) < ${below}`,
+          sql`${events.startsAt} between now() and now() + make_interval(days => ${this.config.API_FOOTBALL_DAYS_AHEAD + 1})`,
         ),
       )
       .orderBy(events.startsAt)
-      .limit(max * 3);
+      .then(async (rows) => {
+        if (rows.length === 0) return [];
+        const counts = await this.db
+          .select({ eventId: markets.eventId, n: count() })
+          .from(markets)
+          .where(and(inArray(markets.eventId, rows.map((r) => r.id)), eq(markets.open, true)))
+          .groupBy(markets.eventId);
+        const n = new Map(counts.map((c) => [c.eventId, Number(c.n)]));
+        return rows.filter((r) => (n.get(r.id) ?? 0) < Math.max(below, this.fullCount.get(r.id) ?? 0));
+      });
     const now = Date.now();
     for (const [id, at] of this.fillTried) if (now - at > 3 * 3_600_000) this.fillTried.delete(id);
     const due = thin.filter((t) => !this.fillTried.has(t.id)).slice(0, max);
@@ -456,7 +478,13 @@ export class SportsSyncService {
       const items = await this.call('odds_near', (c) => c.oddsByFixture(Number(t.externalId)));
       if (!items) return { thinMatches: thin.length, filled, budgetPaused: true };
       this.fillTried.set(t.id, now);
-      for (const item of items) if (await this.applyOdds(item)) filled++;
+      for (const item of items) {
+        const got = await this.applyOdds(item, 'match');
+        if (got > 0) {
+          filled++;
+          this.fullCount.set(t.id, got);
+        }
+      }
     }
     return { thinMatches: thin.length, filled };
   }
