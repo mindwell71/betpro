@@ -79,7 +79,7 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await slip.getByRole('checkbox', { name: /Pay with bonus balance/ }).check();
   await expect(slip).toContainText('A bonus ticket needs at least 2 selections');
   await page.getByRole('button', { name: 'Test Rovers at 5.00' }).first().click(); // 2.30 × 5.00 = 11.50
-  await slip.getByPlaceholder(/Min/).fill('4');
+  await slip.getByPlaceholder('Stake').fill('4');
   await expect(slip).toContainText('Bonus $6.00');
   // Stake not returned: 4 × 11.50 = 46, net winnings $42.00, all paid (max win $100)
   await expect(slip).toContainText('Potential win$42.00');

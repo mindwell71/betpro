@@ -3,6 +3,7 @@ import { formatUsd } from '@betpro/shared';
 import { CashoutButton } from './cashout-button';
 import { TicketBarcode } from './ticket-barcode';
 import { oddsRing } from '@/components/odds-ring';
+import { betLine, kickoff, shortWhen, teamsLine } from '@/lib/pick-format';
 
 export interface TicketView {
   id: number;
@@ -46,30 +47,7 @@ export interface TicketView {
 }
 type Leg = TicketView['selections'][number];
 
-const TZ = 'Africa/Harare';
-/** 31/10/2026 22:00 */
-const kickoff = (iso: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
-};
-/** 1 Nov, 17:58 */
-const shortWhen = (iso: string) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return `${p.day} ${p.month}, ${p.hour}:${p.minute}`;
-};
-
-/** "FT 1X2 - 1", "Double Chance - 1X", "Under/Over - over 1.5", "GG/NG - GG"; other markets "Market - pick". */
-function betLine(l: Leg): string {
-  const k = l.marketKey ?? '';
-  const lab = l.label ?? '';
-  if (k === '1x2' && lab) return `FT 1X2 - ${lab}`;
-  if (k === 'double_chance' && lab) return `Double Chance - ${lab}`;
-  const ou = /^over_under_(\d+)_(\d+)$/.exec(k);
-  if (ou && lab) return `Under/Over - ${lab.toLowerCase()} ${ou[1]}.${ou[2]}`;
-  if (k === 'btts' && lab) return `GG/NG - ${lab === 'Yes' ? 'GG' : 'NG'}`;
-  return `${l.marketName} - ${l.selectionName}`;
-}
-const teams = (l: Leg) => l.eventName.replace(' vs ', ' - ');
+const teams = (l: Leg) => teamsLine(l.eventName);
 const league = (l: Leg) => [l.countryName, l.competitionName].filter(Boolean).join(' - ');
 
 /** HT: 1-0 FT: 1-1 (or LIVE 63' · 1-0 while playing). */

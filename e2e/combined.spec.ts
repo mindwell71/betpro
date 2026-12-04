@@ -65,7 +65,7 @@ test('COMBINED tables: one tap on "1 + Over" makes ONE selection with one price'
   await expect(combo).toContainText('Over 2.5');
   await expect(combo).toContainText(odds.toFixed(2));
 
-  await slip.getByPlaceholder(/Min/).fill('5');
+  await slip.getByPlaceholder('Stake').fill('5');
   await slip.getByRole('button', { name: 'Place bet $5.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
 

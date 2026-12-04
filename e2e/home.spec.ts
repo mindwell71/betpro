@@ -75,9 +75,10 @@ test.describe('with fixtures', () => {
     await expect(slip).toContainText('Demo City');
     await expect(slip).toContainText('Multiple (2 legs)');
     await expect(slip).toContainText('11.89');
-    await slip.getByPlaceholder(/Min/).fill('10');
+    await slip.getByPlaceholder('Stake').fill('10');
     // $10 × 11.89 = $118.90 potential win, paid in full
     await expect(slip).toContainText('Potential win$118.90');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/slip-${isMobile ? 'mobile' : 'desktop'}.png` });
     await expect(slip.getByRole('link', { name: 'Log in to place bet' })).toBeVisible();
 
     // The slip survives a reload (saved in this browser only).

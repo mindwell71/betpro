@@ -10,6 +10,8 @@ export interface BrowserMarket {
   key: string;
   name: string;
   group: string;
+  /** Settled by staff after the match (no automatic rule). */
+  staff?: boolean;
   items: { selection: SlipSelection; locked: boolean }[];
 }
 
@@ -17,25 +19,33 @@ export interface BrowserMarket {
 export function MarketBrowser({ markets, groups, combined }: { markets: BrowserMarket[]; groups: { id: string; name: string }[]; combined?: ReactNode }) {
   const [group, setGroup] = useState('all');
   const [q, setQ] = useState('');
-  const present = groups.filter((g) => markets.some((m) => m.group === g.id));
+  // Every tab that has something to show; COMBINED when the match has COMBINED tables.
+  const present = groups.filter((g) => (g.id === 'combined' ? Boolean(combined) : markets.some((m) => m.group === g.id)));
   const query = q.trim().toLowerCase();
   const shown = useMemo(
     () =>
       markets.filter(
         (m) =>
           (group === 'all' || m.group === group) &&
+          group !== 'combined' &&
           (!query || m.name.toLowerCase().includes(query) || m.items.some((i) => i.selection.selectionName.toLowerCase().includes(query))),
       ),
     [markets, group, query],
   );
 
-  const more = shown.filter((m) => m.group === 'more');
   // Long option names (e.g. player names) get wider buttons.
   const cols = (m: BrowserMarket) =>
     m.items.some((i) => i.selection.selectionName.length > 16) ? 'grid-cols-1 sm:grid-cols-2' : m.items.length === 3 || m.items.length > 4 ? 'grid-cols-3' : 'grid-cols-2';
   const card = (market: BrowserMarket) => (
     <section key={market.id} className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
-      <h2 className="mb-2 text-sm font-bold">{market.name}</h2>
+      <h2 className="mb-2 flex items-start justify-between gap-2 text-sm font-bold">
+        {market.name}
+        {market.staff && (
+          <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted" title="Settled by our team after the match. Before kick-off only; no cash out.">
+            Settled by our team
+          </span>
+        )}
+      </h2>
       <div className={`grid gap-1.5 ${cols(market)}`}>
         {market.items.map((s) => (
           <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} />
@@ -50,7 +60,7 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
       type="button"
       onClick={() => setGroup(id)}
       aria-pressed={group === id}
-      className={`shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-colors ${group === id ? 'bg-brand-600 text-white' : 'bg-brand-50 text-ink hover:bg-brand-100'}`}
+      className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold uppercase tracking-wide transition-colors ${group === id ? 'bg-go-600 text-white' : 'bg-gray-200 text-ink hover:bg-gray-300'}`}
     >
       {name}
     </button>
@@ -74,22 +84,16 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
           </button>
         )}
       </label>
-      {present.length > 1 && (
-        <nav className="no-scrollbar flex gap-1.5 overflow-x-auto" aria-label="Market sections">
-          {chip('all', `All (${markets.length})`)}
-          {present.map((g) => chip(g.id, g.name))}
-        </nav>
-      )}
-      {shown.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets match “{q}”.</p>}
-      {shown.filter((m) => m.group !== 'more').map(card)}
-      {/* Ready-made COMBINED bets come after the normal markets. */}
-      {!query && group === 'all' && combined}
-      {more.length > 0 && (
-        <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs text-ink">
-          <span className="font-bold">More markets</span> (corners, cards, goal scorers and more) are settled by our team after the match, before kick-off bets only. Not available for cash out.
-        </p>
-      )}
-      {more.map(card)}
+      {/* The tab row: swipe sideways and tap to go straight to a kind of market. */}
+      <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0" aria-label="Market sections">
+        {chip('all', `All (${markets.length})`)}
+        {present.map((g) => chip(g.id, g.name))}
+      </nav>
+      {shown.length === 0 && query && <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets match “{q}”.</p>}
+      {shown.length === 0 && group !== 'combined' && !query && <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets in this section right now.</p>}
+      {shown.map(card)}
+      {/* Ready-made COMBINED bets: after the normal markets, or on their own under the COMBINED tab. */}
+      {!query && (group === 'all' || group === 'combined') && combined}
     </div>
   );
 }

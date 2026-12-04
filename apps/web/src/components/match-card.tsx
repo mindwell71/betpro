@@ -13,7 +13,7 @@ const SHORT_LABEL = /^(1x2|double_chance|btts|over_under_\d+_5|1h_1x2|2h_1x2|1h_
 const shortName = (name: string) => name.replace(/\bHome\b/g, '1').replace(/\bAway\b/g, '2').replace(/\bDraw\b/g, 'X');
 
 /** Bet-slip entries for a market, with each price's padlock state. */
-export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away'>, market: Market) {
+export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away' | 'startsAt'>, market: Market) {
   const eventName = `${match.home.name} vs ${match.away.name}`;
   return market.selections.map((s) => ({
     selection: {
@@ -21,6 +21,8 @@ export function toSlip(match: Pick<MatchSummary, 'id' | 'home' | 'away'>, market
       eventId: match.id,
       eventName,
       marketName: withTeams(market.name, match.home.name, match.away.name),
+      marketKey: market.key,
+      startsAt: match.startsAt,
       label: s.label,
       ...(SHORT_LABEL.test(market.key) ? {} : { display: shortName(s.name) }),
       selectionName: pickName(market.key, s.label, s.name, match.home.name, match.away.name),
@@ -80,7 +82,7 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
           <Link href={`/match/${match.id}`} className="flex items-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
             +{match.extraMarkets} more markets <ChevronRight className="size-3.5" aria-hidden />
           </Link>
-          {match.status === 'scheduled' && <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} />}
+          {match.status === 'scheduled' && <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} startsAt={match.startsAt} />}
         </div>
       )}
     </article>
@@ -122,7 +124,7 @@ export function MatchRow({ match }: { match: MatchSummary }) {
       </div>
       {match.status === 'scheduled' && match.extraMarkets > 0 && match.mainMarket && (
         <div className="mt-1 flex justify-end">
-          <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} />
+          <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} startsAt={match.startsAt} />
         </div>
       )}
     </article>

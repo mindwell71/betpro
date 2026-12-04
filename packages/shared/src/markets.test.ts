@@ -96,9 +96,18 @@ describe('settling every market', () => {
     expect(isStaffMarket('af_')).toBe(false);
     expect(settleMarket('af_45', 'Over 9.5', ft21, ht10)).toBe('staff');
     expect(needsHalfTime('af_45')).toBe(false);
-    expect(marketGroup('af_45')).toBe('more');
-    // Shown last, in API-Football's order.
-    const keys = ['af_100', 'home_clean_sheet', 'af_45', '1x2'];
-    expect([...keys].sort((a, b) => marketSortKey(a).localeCompare(marketSortKey(b)))).toEqual(['1x2', 'home_clean_sheet', 'af_45', 'af_100']);
+    // Sorted into the tabs by name.
+    expect(marketGroup('af_45', 'Corners Over Under')).toBe('corners');
+    expect(marketGroup('af_80', 'Cards Over/Under')).toBe('cards');
+    expect(marketGroup('af_92', 'Anytime Goal Scorer')).toBe('player');
+    expect(marketGroup('af_87', 'Total Shots On Goal')).toBe('team_stats');
+    expect(marketGroup('af_20', 'Asian Handicap First Half')).toBe('halves');
+    expect(marketGroup('af_30', 'Handicap Result')).toBe('handicap');
+    expect(marketGroup('af_16', 'Total - Home')).toBe('goals');
+    expect(marketGroup('af_99', 'Penalty Awarded')).toBe('team_stats');
+    expect(marketGroup('af_98', 'To Qualify')).toBe('specials');
+    // After our own markets of the same tab, in API-Football's order.
+    const sort = (keys: string[]) => [...keys].sort((a, b) => marketSortKey(a, 'Total - Home').localeCompare(marketSortKey(b, 'Total - Home')));
+    expect(sort(['af_100', 'over_under_2_5', 'af_16', '1x2'])).toEqual(['1x2', 'over_under_2_5', 'af_16', 'af_100']);
   });
 });

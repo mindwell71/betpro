@@ -38,7 +38,7 @@ test('a player cashes out an open ticket from My bets', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('10');
+  await slip.getByPlaceholder('Stake').fill('10');
   await slip.getByRole('button', { name: 'Place bet $10.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
 

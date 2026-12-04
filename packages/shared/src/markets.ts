@@ -166,20 +166,39 @@ export function settleMarket(key: string, label: string, ft: Score, ht: Score | 
   return 'void';
 }
 
-/** Sections of the match page. */
-export type MarketGroup = 'main' | 'goals' | 'halves' | 'handicap' | 'score' | 'combos' | 'specials' | 'more';
+/** Sections of the match page (the tab row players scroll sideways). 'combined' shows the COMBINED tables. */
+export type MarketGroup = 'main' | 'combined' | 'goals' | 'halves' | 'handicap' | 'corners' | 'cards' | 'player' | 'team_stats' | 'score' | 'combos' | 'specials';
 export const MARKET_GROUPS: { id: MarketGroup; name: string }[] = [
   { id: 'main', name: 'Main' },
+  { id: 'combined', name: 'COMBINED' },
   { id: 'goals', name: 'Goals' },
   { id: 'halves', name: 'Halves' },
   { id: 'handicap', name: 'Handicap' },
+  { id: 'corners', name: 'Corners' },
+  { id: 'cards', name: 'Cards' },
+  { id: 'player', name: 'Player' },
+  { id: 'team_stats', name: 'Team stats' },
   { id: 'score', name: 'Correct score' },
   { id: 'combos', name: 'Result combos' },
   { id: 'specials', name: 'Specials' },
-  { id: 'more', name: 'More markets' },
 ];
-export function marketGroup(key: string): MarketGroup {
-  if (isStaffMarket(key)) return 'more';
+
+/** Which tab a market from API-Football with no automatic rule goes in, from its name. */
+function staffGroup(name: string): MarketGroup {
+  const n = name.toLowerCase();
+  if (/corner/.test(n)) return 'corners';
+  if (/\bcards?\b|booking|red card|yellow/.test(n)) return 'cards';
+  if (/scorer|player|assist|\bto score\b|hat.?trick/.test(n)) return 'player';
+  if (/shot|offside|foul|possession|throw|goal ?kick|free ?kick|tackle|saves?\b|penalt/.test(n)) return 'team_stats';
+  if (/half|1st|2nd|ht\b|minute|interval|period/.test(n)) return 'halves';
+  if (/handicap/.test(n)) return 'handicap';
+  if (/goal|score|total/.test(n)) return 'goals';
+  return 'specials';
+}
+
+/** The tab a market belongs in. `name` is needed for markets settled by staff (sorted by their name). */
+export function marketGroup(key: string, name = ''): MarketGroup {
+  if (isStaffMarket(key)) return staffGroup(name);
   if (['1x2', 'double_chance', 'btts', 'dnb'].includes(key)) return 'main';
   if (key.startsWith('ah_')) return 'handicap';
   if (key === 'correct_score' || key === '1h_correct_score') return 'score';
@@ -190,11 +209,11 @@ export function marketGroup(key: string): MarketGroup {
 }
 
 /** Order of markets on the match page (main markets first, lines in order). */
-export function marketSortKey(key: string): string {
-  const g = MARKET_GROUPS.findIndex((x) => x.id === marketGroup(key));
+export function marketSortKey(key: string, name = ''): string {
+  const g = String(MARKET_GROUPS.findIndex((x) => x.id === marketGroup(key, name))).padStart(2, '0');
   const main = ['1x2', 'double_chance', 'btts', 'dnb'].indexOf(key);
   if (main >= 0) return `${g}-0-${main}`;
-  if (isStaffMarket(key)) return `${g}-1-${key.slice(3).padStart(6, '0')}`; // in API-Football's order
+  if (isStaffMarket(key)) return `${g}-2-${key.slice(3).padStart(6, '0')}`; // after ours, in API-Football's order
   const num = /(\d{1,2})_5$/.exec(key);
   const ahv = ahLine(key);
   const n = num ? Number(num[1]) : ahv !== null ? ahv + 50 : 99;

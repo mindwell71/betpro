@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
-import { CheckCircle2, Gift, ReceiptText, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Gift, Info, ReceiptText, Trash2, X } from 'lucide-react';
 import { accumulatorOdds, formatOdds, formatUsd, payoutCents, potentialPayout, splitFreeBetWinnings, toOddsMilli } from '@betpro/shared';
 import { placeBetAction } from '@/app/bets/actions';
 import { useBetSlip } from './context';
 import { oddsRing } from '@/components/odds-ring';
+import { betLine, comboLine, kickoff, teamsLine } from '@/lib/pick-format';
 
+const ACCEPT_KEY = 'betpro.slip.acceptHigher';
 const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 function SlipBody({ onClose }: { onClose?: () => void }) {
@@ -22,6 +24,24 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const useBonus = canUseBonus && useBonusChoice && !freeBet;
   const router = useRouter();
   const [stake, setStake] = useState('');
+  // Accept a price that went UP since the pick was added (a lower price always asks first).
+  const [acceptHigher, setAcceptHigher] = useState(true);
+  const [oddsHelp, setOddsHelp] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(ACCEPT_KEY) === 'no') setAcceptHigher(false);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const toggleAcceptHigher = (on: boolean) => {
+    setAcceptHigher(on);
+    try {
+      window.localStorage.setItem(ACCEPT_KEY, on ? 'yes' : 'no');
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   const [placed, setPlaced] = useState<{ ticketId: number; stakeCents: number; potentialPayoutCents: number } | null>(null);
   const [pending, start] = useTransition();
@@ -71,6 +91,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
           clientRequestId: requestId,
           freeBetId: freeBet?.id,
           useBonus,
+          acceptHigherOdds: acceptHigher,
         });
       } catch {
         // Usually the page was opened before the site was updated: it can't reach the new server
@@ -103,15 +124,10 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <ReceiptText className="size-5 text-brand-600" aria-hidden />
+        <ReceiptText className="size-5 text-go-600" aria-hidden />
         <h2 className="text-lg font-bold">Bet slip</h2>
-        {count > 0 && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white">{count}</span>}
+        {count > 0 && <span className="rounded-full bg-go-600 px-2 py-0.5 text-xs font-bold text-white">{count}</span>}
         <div className="ml-auto flex items-center gap-1">
-          {count > 0 && (
-            <button onClick={clear} className="rounded-lg px-2 py-1 text-sm font-semibold text-muted hover:bg-surface hover:text-ink">
-              Clear all
-            </button>
-          )}
           {onClose && (
             <button onClick={onClose} className="grid size-9 place-items-center rounded-lg hover:bg-surface" aria-label="Close bet slip">
               <X className="size-5" />
@@ -127,7 +143,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
           <p className="text-sm text-muted">
             Ticket #{placed.ticketId} · stake {formatUsd(placed.stakeCents)} · potential win {formatUsd(placed.potentialPayoutCents)}
           </p>
-          <Link href="/my-bets" onClick={onClose} className="mt-2 rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white">
+          <Link href="/my-bets" onClick={onClose} className="mt-2 rounded-xl bg-go-600 px-4 py-2 text-sm font-bold text-white">
             View my bets
           </Link>
         </div>
@@ -141,53 +157,58 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         </div>
       ) : (
         <>
-          <ul className="flex-1 divide-y divide-line overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+            <label className="flex items-center gap-2 text-[15px]">
+              <input type="checkbox" checked={acceptHigher} onChange={(e) => toggleAcceptHigher(e.target.checked)} className="size-5 accent-go-600" />
+              Accept higher odds
+            </label>
+            <button type="button" onClick={() => setOddsHelp((v) => !v)} aria-expanded={oddsHelp} aria-label="What is Accept higher odds?" className="mr-auto text-muted hover:text-ink">
+              <Info className="size-5" aria-hidden />
+            </button>
+            <button type="button" onClick={clear} className="flex items-center gap-1.5 text-[15px] text-ink hover:text-red-600">
+              Remove all <Trash2 className="size-5" aria-hidden />
+            </button>
+          </div>
+          {oddsHelp && (
+            <p className="border-b border-line bg-surface px-4 py-2 text-xs text-muted">
+              When ticked, your bet is placed even if a price went up since you picked it (you get the better price). If a price goes down, we always ask you first.
+            </p>
+          )}
+          <ul className="flex-1 overflow-y-auto">
             {selections.map((s) => (
-              <li key={s.selectionId} className="flex items-start gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{s.selectionName}</p>
-                  <p className="truncate text-sm text-muted">{s.marketName}</p>
-                  <p className="truncate text-sm text-muted">{s.eventName}</p>
+              <li key={s.selectionId} className="flex border-b border-line" aria-label={`${s.selectionName}, ${s.eventName}`}>
+                <div className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] leading-snug">{teamsLine(s.eventName)}</p>
+                    <p className="mt-1 font-bold leading-snug">{betLine(s)}</p>
+                    {s.startsAt && <p className="mt-1 text-sm tabular-nums text-muted">{kickoff(s.startsAt)}</p>}
+                  </div>
+                  <span className={oddsRing(false, 'sm')}>{formatOdds(s.odds)}</span>
                 </div>
-                <span className={oddsRing(false, 'sm')}>{formatOdds(s.odds)}</span>
-                <button onClick={() => remove(s.selectionId)} className="text-muted hover:text-red-600" aria-label={`Remove ${s.selectionName}`}>
-                  <Trash2 className="size-4" />
+                <button onClick={() => remove(s.selectionId)} className="grid w-14 shrink-0 place-items-center border-l border-line text-muted hover:bg-red-50 hover:text-red-600" aria-label={`Remove ${s.selectionName}`}>
+                  <Trash2 className="size-5" />
                 </button>
               </li>
             ))}
             {combos.map((c) => (
-              <li key={`combo-${c.eventId}`} className="px-4 py-3" aria-label={`COMBINED, ${c.legs.length} Selections, ${c.eventName}`}>
-                <div className="flex items-start gap-3">
+              <li key={`combo-${c.eventId}`} className="flex border-b border-line" aria-label={`COMBINED, ${c.legs.length} Selections, ${c.eventName}`}>
+                <div className="flex min-w-0 flex-1 items-start gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 text-xs font-bold">
-                      <span className="rounded bg-navy-900 px-1.5 py-0.5 tracking-wide text-white">COMBINED</span>
-                      <span className="text-brand-600">{c.legs.length} Selections</span>
-                    </p>
-                    <p className="mt-0.5 truncate text-sm text-muted">{c.eventName}</p>
-                    <ul className="mt-1 space-y-0.5 text-sm">
-                      {c.legs.map((l) => (
-                        <li key={l.selectionId} className="flex items-center gap-1.5">
-                          <span className="size-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />
-                          <span className="truncate font-semibold">{l.selectionName}</span>
-                          <span className="truncate text-xs text-muted">· {l.marketName}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="text-[15px] leading-snug">{teamsLine(c.eventName)}</p>
+                    <p className="mt-1 font-bold leading-snug">{comboLine(c.legs)}</p>
+                    <p className="mt-0.5 text-xs text-muted">{c.legs.map((l) => l.selectionName).join(' + ')}</p>
+                    {c.startsAt && <p className="mt-1 text-sm tabular-nums text-muted">{kickoff(c.startsAt)}</p>}
                   </div>
                   <span className={oddsRing(false, 'sm')}>{formatOdds(c.odds)}</span>
-                  <button onClick={() => removeCombo(c.eventId)} className="text-muted hover:text-red-600" aria-label={`Remove COMBINED on ${c.eventName}`}>
-                    <Trash2 className="size-4" />
-                  </button>
                 </div>
+                <button onClick={() => removeCombo(c.eventId)} className="grid w-14 shrink-0 place-items-center border-l border-line text-muted hover:bg-red-50 hover:text-red-600" aria-label={`Remove COMBINED on ${c.eventName}`}>
+                  <Trash2 className="size-5" />
+                </button>
               </li>
             ))}
           </ul>
-          <div className="space-y-3 border-t border-line bg-surface/60 p-4">
+          <div className="space-y-3 border-t border-line bg-surface p-4">
             {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-            <div className="flex justify-between text-sm">
-              <span className="text-muted">{count > 1 ? `Multiple (${count} legs)` : combos.length ? 'COMBINED' : 'Single'} · Total odds</span>
-              <span className={oddsRing(false, 'md')}>{formatOdds(totalOdds)}</span>
-            </div>
             {signedIn && freeBets.length > 0 && (
               <label className="flex items-center gap-2 rounded-xl border border-go-600/30 bg-go-600/5 px-3 py-2 text-sm">
                 <Gift className="size-4 shrink-0 text-go-700" aria-hidden />
@@ -220,24 +241,34 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
               </p>
             )}
             {!freeBet && (
-            <label className="block">
-              <span className="flex justify-between text-sm font-semibold">
-                Stake ($)
-                {signedIn && balanceCents !== null && <span className="font-normal text-muted">{useBonus ? `Bonus ${formatUsd(bonusBalanceCents)}` : `Balance ${formatUsd(balanceCents)}`}</span>}
-              </span>
-              <input
-                inputMode="decimal"
-                value={stake}
-                onChange={(e) => setStake(e.target.value.replace(/[^0-9.]/g, '').slice(0, 10))}
-                placeholder={`Min ${formatUsd(limits.minStakeCents)}`}
-                className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-lg font-semibold tabular-nums outline-none focus:border-brand-500"
-              />
-            </label>
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted">{signedIn && balanceCents !== null ? (useBonus ? `Bonus ${formatUsd(bonusBalanceCents)}` : `Balance ${formatUsd(balanceCents)}`) : ''}</span>
+                  <label className="flex w-44 items-stretch overflow-hidden rounded-md border border-gray-300 bg-white focus-within:border-go-600">
+                    <span className="sr-only">Stake (USD)</span>
+                    <input
+                      inputMode="decimal"
+                      value={stake}
+                      onChange={(e) => setStake(e.target.value.replace(/[^0-9.]/g, '').slice(0, 10))}
+                      placeholder="Stake"
+                      className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-right text-lg font-semibold tabular-nums outline-none placeholder:text-gray-400"
+                    />
+                    <span className="flex items-center border-l border-gray-300 px-2.5 text-lg font-semibold text-gray-400">USD</span>
+                  </label>
+                </div>
+                <p className="mt-1 text-right text-sm text-muted">Min stake is {formatUsd(limits.minStakeCents)}</p>
+              </div>
             )}
-            <div className="flex justify-between">
-              <span className="text-muted">Potential win</span>
-              <span className="text-lg font-bold tabular-nums">{formatUsd(returns)}</span>
-            </div>
+            <dl className="space-y-1.5 border-t border-gray-300 pt-3 text-[15px]">
+              <div className="flex items-center justify-between">
+                <dt>Total odds <span className="text-xs text-muted">· {count > 1 ? `Multiple (${count} legs)` : combos.length ? 'COMBINED' : 'Single'}</span></dt>
+                <dd className={oddsRing(false, 'md')}>{formatOdds(totalOdds)}</dd>
+              </div>
+              <div className="flex items-center justify-between font-bold">
+                <dt>Potential win</dt>
+                <dd className="text-lg tabular-nums text-go-700">{formatUsd(returns)}</dd>
+              </div>
+            </dl>
             <p className="-mt-2 text-[11px] text-muted">
               {useBonus
                 ? 'Bonus stake is not paid back; you keep all of the winnings.'
@@ -250,7 +281,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
               <button
                 onClick={placeBet}
                 disabled={pending || !validStake || problem !== null}
-                className="block w-full rounded-xl bg-go-600 py-3 text-center font-bold text-white hover:bg-go-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="block w-full rounded-lg bg-go-600 py-3.5 text-center font-bold tracking-wide text-white hover:bg-go-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {pending ? 'Placing…' : freeBet ? `Place free bet ${formatUsd(stakeCents)}` : useBonus && validStake ? `Place bonus bet ${formatUsd(stakeCents)}` : validStake ? `Place bet ${formatUsd(stakeCents)}` : 'Place bet'}
               </button>

@@ -12,7 +12,7 @@ import { TeamBadge } from '@/components/team-badge';
 import { toSlip } from '@/components/match-card';
 import { CombinedTables } from '@/components/combined-builder';
 import { MarketBrowser } from '@/components/market-browser';
-import { MARKET_GROUPS, marketGroup, marketSortKey, withTeams } from '@betpro/shared';
+import { isStaffMarket, MARKET_GROUPS, marketGroup, marketSortKey, withTeams } from '@betpro/shared';
 
 type MatchProps = { params: Promise<{ id: string }> };
 
@@ -120,9 +120,9 @@ export default async function MatchPage({ params }: MatchProps) {
         <MarketBrowser
           groups={MARKET_GROUPS}
           markets={[...m.markets]
-            .sort((a, b) => (marketSortKey(a.key) < marketSortKey(b.key) ? -1 : marketSortKey(a.key) > marketSortKey(b.key) ? 1 : 0))
-            .map((market) => ({ id: market.id, key: market.key, name: withTeams(market.name, m.home.name, m.away.name), group: marketGroup(market.key), items: toSlip(m, market) }))}
-          combined={m.combinedTables && m.combinedTables.length > 0 ? <CombinedTables matchId={m.id} eventName={`${m.home.name} vs ${m.away.name}`} tables={m.combinedTables} /> : undefined}
+            .sort((a, b) => (marketSortKey(a.key, a.name) < marketSortKey(b.key, b.name) ? -1 : marketSortKey(a.key, a.name) > marketSortKey(b.key, b.name) ? 1 : 0))
+            .map((market) => ({ id: market.id, key: market.key, name: withTeams(market.name, m.home.name, m.away.name), group: marketGroup(market.key, market.name), staff: isStaffMarket(market.key), items: toSlip(m, market) }))}
+          combined={m.combinedTables && m.combinedTables.length > 0 ? <CombinedTables matchId={m.id} eventName={`${m.home.name} vs ${m.away.name}`} startsAt={m.startsAt} tables={m.combinedTables} /> : undefined}
         />
       )}
     </div>

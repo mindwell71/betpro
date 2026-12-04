@@ -46,18 +46,29 @@ test('a corners bet from More markets is settled by staff in Settle markets, and
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('link', { name: 'Balance $10.00' })).toBeVisible();
 
-  // The match page lists it under More markets, after the normal markets and the COMBINED tables.
+  // The match page: a tab row to swipe sideways; corners go in the Corners tab, marked as settled by our team.
   await page.goto(`/match/${eventId}`);
+  const tabs = page.getByRole('navigation', { name: 'Market sections' });
+  await expect(tabs.getByRole('button')).toHaveText([/^All/, 'Main', 'COMBINED', 'Goals', 'Corners', 'Specials']);
   const regions = await page.locator('section[aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
-  expect(regions.indexOf('Corners Over Under')).toBeGreaterThan(regions.indexOf('Result + Goals'));
-  await expect(page.getByText('are settled by our team after the match')).toBeVisible();
-  await page.getByRole('button', { name: 'More markets', exact: true }).click();
+  expect(regions.indexOf('Corners Over Under')).toBeGreaterThan(regions.indexOf('Match result'));
+  expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.indexOf('Corners Over Under')); // COMBINED tables last
   const corners = page.getByRole('region', { name: 'Corners Over Under' });
+  await expect(corners).toContainText('Settled by our team');
+  // COMBINED tab: only the COMBINED tables.
+  await tabs.getByRole('button', { name: 'COMBINED' }).click();
+  await expect(page.getByRole('region', { name: 'Result + Goals' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Match result' })).toHaveCount(0);
+  // Corners tab: straight to the corners.
+  await tabs.getByRole('button', { name: 'Corners' }).click();
+  await expect(tabs.getByRole('button', { name: 'Corners' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Match result' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Result + Goals' })).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/market-tabs.png` });
   await corners.getByRole('button', { name: /Over 9\.5/ }).click();
 
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('4');
+  await slip.getByPlaceholder('Stake').fill('4');
   await slip.getByRole('button', { name: 'Place bet $4.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
 

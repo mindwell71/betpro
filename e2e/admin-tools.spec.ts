@@ -83,7 +83,7 @@ test('log in as a player: the website opens look-only with a staff banner', asyn
   // Betting as the player is refused.
   await site.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = site.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('1');
+  await slip.getByPlaceholder('Stake').fill('1');
   await slip.getByRole('button', { name: 'Place bet $1.00' }).click();
   await expect(slip.getByRole('alert')).toContainText('Staff view is look-only');
   await expect(site.getByRole('link', { name: 'Balance $5.00' })).toBeVisible();

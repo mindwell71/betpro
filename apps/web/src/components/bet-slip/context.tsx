@@ -12,6 +12,10 @@ export interface SlipSelection {
   display?: string;
   selectionName: string;
   odds: number;
+  /** For the ticket-style line ("FT 1X2 - 1"); missing on slips saved by older versions. */
+  marketKey?: string;
+  /** Kick-off (ISO time). */
+  startsAt?: string;
 }
 
 /** A COMBINED selection: 2-3 picks from one match, shown and priced as ONE selection. */
@@ -19,7 +23,9 @@ export interface SlipCombo {
   eventId: number;
   eventName: string;
   odds: number;
-  legs: { selectionId: number; marketName: string; selectionName: string; label: string; odds: number }[];
+  /** Kick-off (ISO time). */
+  startsAt?: string;
+  legs: { selectionId: number; marketName: string; selectionName: string; label: string; odds: number; marketKey?: string }[];
 }
 
 type Action =

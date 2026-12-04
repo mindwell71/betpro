@@ -60,7 +60,7 @@ test('the player sees the balance, places a bet, and the balance drops', async (
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('5');
+  await slip.getByPlaceholder('Stake').fill('5');
   await expect(slip).toContainText('$11.50'); // 5 × 2.30 = 11.50, paid in full
   await expect(slip).toContainText('Stake × odds, paid in full');
   await expect(slip).not.toContainText(/keeps|commission/i);
@@ -80,7 +80,7 @@ test('a bet larger than the balance is refused', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Demo City at 2.90' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('50');
+  await slip.getByPlaceholder('Stake').fill('50');
   await expect(slip.getByText('Your balance is too low for this stake')).toBeVisible();
   await expect(slip.getByRole('button', { name: /Place bet/ })).toBeDisabled();
 });
@@ -94,7 +94,7 @@ test('odds are bold green; a page opened before a site update reloads instead of
   expect(Number(await odds.evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(700);
   await btn.click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('1');
+  await slip.getByPlaceholder('Stake').fill('1');
   // Simulate the old page talking to new server code: the server action call fails.
   await page.route('**/*', (route) => (route.request().method() === 'POST' && route.request().headers()['next-action'] ? route.abort() : route.continue()));
   const reloaded = page.waitForEvent('load');
@@ -105,7 +105,7 @@ test('odds are bold green; a page opened before a site update reloads instead of
   // The slip is still there after the reload, and nothing was charged.
   await expect(page.locator('aside', { hasText: 'Bet slip' }).last()).toContainText('Demo City');
   await expect(page.getByRole('link', { name: 'Balance $15.00' })).toBeVisible();
-  await page.locator('aside', { hasText: 'Bet slip' }).last().getByRole('button', { name: 'Clear all' }).click();
+  await page.locator('aside', { hasText: 'Bet slip' }).last().getByRole('button', { name: 'Remove all' }).click();
 });
 
 test('when the match ends, the ticket settles and winnings land in the wallet', async ({ page, request }) => {

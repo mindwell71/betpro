@@ -31,7 +31,7 @@ function CoBadge() {
  * Ready-made COMBINED bets for one match, grouped like "Result + Goals": each cell is ONE
  * selection made of two picks from this match, with one price worked out by the server.
  */
-export function CombinedTables({ matchId, eventName, tables, onPicked }: { matchId: number; eventName: string; tables: Tables; onPicked?: () => void }) {
+export function CombinedTables({ matchId, eventName, startsAt, tables, onPicked }: { matchId: number; eventName: string; startsAt?: string; tables: Tables; onPicked?: () => void }) {
   const { combos, addCombo, removeCombo, limits } = useBetSlip();
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [help, setHelp] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export function CombinedTables({ matchId, eventName, tables, onPicked }: { match
   const pickedKey = inSlip ? key(inSlip.legs.map((l) => l.selectionId)) : null;
   const pick = (c: Cell) => {
     if (pickedKey === key(c.legs.map((l) => l.selectionId))) return removeCombo(matchId);
-    addCombo({ eventId: matchId, eventName, odds: c.odds, legs: c.legs.map(({ selectionId, marketName, selectionName, label, odds }) => ({ selectionId, marketName, selectionName, label, odds })) });
+    addCombo({ eventId: matchId, eventName, startsAt, odds: c.odds, legs: c.legs.map(({ selectionId, marketKey, marketName, selectionName, label, odds }) => ({ selectionId, marketKey, marketName, selectionName, label, odds })) });
     onPicked?.();
   };
 
@@ -112,7 +112,7 @@ export function CombinedTables({ matchId, eventName, tables, onPicked }: { match
 }
 
 /** The COMBINED button on a match: opens that match's ready-made COMBINED tables. */
-export function CombinedButton({ matchId, home, away, size = 'sm' }: { matchId: number; home: string; away: string; size?: 'sm' | 'md' }) {
+export function CombinedButton({ matchId, home, away, startsAt, size = 'sm' }: { matchId: number; home: string; away: string; startsAt?: string; size?: 'sm' | 'md' }) {
   const { setOpen: openSlip, limits } = useBetSlip();
   const [open, setOpen] = useState(false);
   const [tables, setTables] = useState<Tables | null>(null);
@@ -157,6 +157,7 @@ export function CombinedButton({ matchId, home, away, size = 'sm' }: { matchId: 
               <CombinedTables
                 matchId={matchId}
                 eventName={`${home} vs ${away}`}
+                startsAt={startsAt}
                 tables={tables}
                 onPicked={() => {
                   setOpen(false);

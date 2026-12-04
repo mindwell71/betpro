@@ -51,7 +51,7 @@ test('staff change the limits and the rules; players see both right away', async
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await expect(slip.getByPlaceholder('Min $2.00')).toBeVisible();
+  await expect(slip.getByText('Min stake is $2.00')).toBeVisible();
   await expect(slip).not.toContainText(/keeps|commission/i);
 });
 
@@ -65,7 +65,7 @@ test('pausing betting shows players a clear message', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByPlaceholder(/Min/).fill('5');
+  await slip.getByPlaceholder('Stake').fill('5');
   await expect(slip).toContainText('Betting is paused');
 
   await page.goto(`${ADMIN}/settings`);
