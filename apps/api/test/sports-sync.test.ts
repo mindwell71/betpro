@@ -383,13 +383,13 @@ describe('sync into the database', () => {
     expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/), expect.stringMatching(/fixture=1001$/)]); // empty one first
     // Not again within 3 hours…
     fetchMock.mockClear();
-    await sync.syncOddsFar();
+    await sync.syncOddsNear();
     expect(perMatch()).toEqual([]);
     // …but 4 hours later both are asked again, including 1002 that had no odds at API-Football yet.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 4 * 3_600_000 });
     try {
       fetchMock.mockClear();
-      await sync.syncOddsFar();
+      await sync.syncOddsNear();
       expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/), expect.stringMatching(/fixture=1001$/)]);
     } finally {
       vi.useRealTimers();
@@ -398,6 +398,23 @@ describe('sync into the database', () => {
     const days = st.catalogueByDay!;
     expect(days.reduce((n, d) => n + d.matches, 0)).toBe(2);
     expect(days.reduce((n, d) => n + d.withOdds, 0)).toBe(1);
+  });
+
+  it('the 48-hour odds run fills the next 48 hours first; the later run fills days 2-7', async () => {
+    const week = loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, API_FOOTBALL_KEY: 'k', SYNC_OPERATING_HOURS: '00-24' });
+    const s7 = new SportsSyncService(handle, week, new ApiFootballClient({ key: 'k', baseUrl: 'https://x.test' }, fetchMock), app.get(BettingService));
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 1001, date: at(10) }), fixture({ id: 1002, date: at(4 * 24) })])));
+    for (let i = 0; i < 7; i++) fetchMock.mockResolvedValueOnce(json(page([]))); // the other fixture days
+    await s7.syncFixtures();
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(async () => json(page([])));
+    const perMatch = () => fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('fixture='));
+    await s7.syncOddsNear();
+    expect(perMatch()).toEqual([expect.stringMatching(/fixture=1001$/)]); // tonight's match only
+    fetchMock.mockClear();
+    await s7.syncOddsFar();
+    expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/)]); // day 4
   });
 
   it('quiet periods: no live requests when no match is on or about to start', async () => {

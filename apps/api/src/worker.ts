@@ -102,6 +102,11 @@ async function main() {
   for (const job of jobs) {
     const tick = async () => {
       if (stopping) return;
+      // The later days' odds wait while the next 48 hours are being fetched (those come first).
+      if (job.name === 'odds_far' && running.has('odds_near')) {
+        timers.push(setTimeout(tick, 5 * 60_000));
+        return;
+      }
       if (running.has(job.name)) {
         // The previous run is still going (e.g. it timed out but hasn't returned): never overlap.
         logger.warn(`${job.name} is still running; skipping this round`);
@@ -123,6 +128,41 @@ async function main() {
     // Stagger start-up so fixtures land before odds are applied.
     timers.push(setTimeout(tick, job.firstAfter * 1000));
   }
+
+  /**
+   * Morning start: the moment fetching opens (02:00 Zimbabwe time, when the new day's requests
+   * arrive) fixtures are refreshed and the next 48 hours of odds are fetched straight away, then the
+   * later days, so early players find prices ready. Also on start-up inside the fetching hours.
+   */
+  const runOnce = async (name: string) => {
+    const job = jobs.find((j) => j.name === name);
+    if (!job || running.has(name) || stopping) return;
+    running.add(name);
+    try {
+      const result = await withTimeout(job.run(), (job.timeoutSec ?? 600) * 1000, name);
+      logger.log(`${name} (morning start): ${JSON.stringify(result)}`);
+    } catch (err) {
+      logger.error(`${name} (morning start) failed: ${err instanceof Error ? err.message : err}`);
+    } finally {
+      running.delete(name);
+      lastProgress = Date.now();
+    }
+  };
+  let wasOpen = false;
+  timers.push(
+    setInterval(() => {
+      const open = sync.operating();
+      if (open && !wasOpen) {
+        logger.log('Fetching hours open: fixtures, then odds for the next 48 hours first, then later days');
+        void (async () => {
+          await runOnce('fixtures');
+          await runOnce('odds_near');
+          await runOnce('odds_far');
+        })();
+      }
+      wasOpen = open;
+    }, 30_000),
+  );
 
   // Watchdog: a worker that stops finishing jobs is restarted by Docker (restart: unless-stopped).
   timers.push(

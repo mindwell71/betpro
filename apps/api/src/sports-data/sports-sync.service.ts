@@ -450,6 +450,11 @@ export class SportsSyncService {
    * fetched on their own (/odds?fixture=), which can return markets the by-date pages left out.
    */
   private async fillThinOdds(job: 'odds_near' | 'odds_far' = 'odds_near') {
+    // The 48-hour run fills the next 48 hours (ready for the morning); the later run, days 2-7.
+    const window =
+      job === 'odds_near'
+        ? sql`${events.startsAt} between now() and now() + interval '48 hours'`
+        : sql`${events.startsAt} > now() + interval '48 hours' and ${events.startsAt} < now() + make_interval(days => ${this.config.API_FOOTBALL_DAYS_AHEAD + 1})`;
     const below = this.config.SYNC_ODDS_FILL_BELOW_MARKETS;
     const max = this.config.SYNC_ODDS_FILL_MAX_PER_RUN;
     if (below === 0 || max === 0) return {};
@@ -460,7 +465,7 @@ export class SportsSyncService {
         and(
           eq(events.provider, PROVIDER),
           eq(events.status, 'scheduled'),
-          sql`${events.startsAt} between now() and now() + make_interval(days => ${this.config.API_FOOTBALL_DAYS_AHEAD + 1})`,
+          window,
         ),
       )
       .orderBy(events.startsAt)

@@ -62,6 +62,10 @@ Each team's recent results (form) on the match page come from matches already st
   where it stopped instead of starting again.
 - **Priorities:** live matches first (every 30–60 s), then fixtures in the next 48 hours (their odds
   run first), then later days.
+- **Morning start:** the moment fetching opens at 02:00 Zimbabwe time (new day's requests), the worker
+  refreshes fixtures, then fetches odds for the next 48 hours (pages, then any match still without
+  prices), then days 2–7, so early players find prices ready. The later days never run while the
+  48-hour run is still going.
 
 ## The daily plan (all 75,000 requests)
 
