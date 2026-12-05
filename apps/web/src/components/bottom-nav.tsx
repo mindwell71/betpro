@@ -142,21 +142,21 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
 }
 
 /**
- * Blue bar whose top edge dips in a smooth bell around the chip button, letting the green
+ * Dark navy bar (the site’s own dark colour, in both themes) whose top edge dips in a smooth bell around the chip button, letting the green
  * strip above flow down around it. The middle is a fixed-width SVG so the curve never stretches.
  */
 function NavBackground() {
   return (
     <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
-      <div className="flex-1 bg-brand-700" />
+      <div className="flex-1 bg-[#0f1729]" />
       <div className="-mx-px flex w-[126px] shrink-0 flex-col">
-        <svg width="126" height="60" viewBox="0 0 160 76" className="block shrink-0 fill-brand-700">
+        <svg width="126" height="60" viewBox="0 0 160 76" className="block shrink-0 fill-[#0f1729]">
           {/* Notch: circle centred at (80, 28), r = 33, joined to the edges by S-curves. */}
           <path d="M0 0 C25 0 39.4 19.7 51.4 40.5 A33 33 0 0 0 108.6 40.5 C120.6 19.7 135 0 160 0 V88 H0 Z" />
         </svg>
-        <div className="-mt-px flex-1 bg-brand-700" />
+        <div className="-mt-px flex-1 bg-[#0f1729]" />
       </div>
-      <div className="flex-1 bg-brand-700" />
+      <div className="flex-1 bg-[#0f1729]" />
     </div>
   );
 }
