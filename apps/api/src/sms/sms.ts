@@ -122,6 +122,39 @@ export class BeemSender implements SmsSender {
   }
 }
 
+/**
+ * SMSPoP (Zimbabwe: Econet 077/078/079 and NetOne 071/072) — https://smspop.co.zw/documentation
+ * POST https://smspop.co.zw/api/campaigns with a Bearer token; one number per request. A single
+ * code with OTP wording goes on their fast OTP path. "sent" = accepted by the network; "failed" or
+ * "skipped" (e.g. sender ID not yet approved on that network) are errors. Limits: 10 sends a minute
+ * per account, 5 codes per number in 10 minutes (429).
+ */
+export class SmsPopSender implements SmsSender {
+  readonly name = 'smspop';
+  constructor(
+    private readonly opts: { token: string; senderId: string },
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  async send(to: string, text: string): Promise<void> {
+    const res = await this.fetchImpl('https://smspop.co.zw/api/campaigns', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${this.opts.token}`, accept: 'application/json', 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Account message', message: text, sender_id: this.opts.senderId, contact_import_method: 'manual', manual_contacts: to }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      success?: boolean;
+      message?: string;
+      data?: { contacts?: { status?: string; reason?: string }[]; summary?: { sent?: number } };
+    } | null;
+    if (res.status === 429) throw new SmsError(`SMSPoP is busy (too many messages a minute, or too many codes to this number): ${data?.message ?? 'try again shortly'}`);
+    if (!res.ok || data?.success === false) throw new SmsError(`SMSPoP rejected the message (${res.status}): ${data?.message ?? 'unknown error'}`);
+    const c = data?.data?.contacts?.[0];
+    if (!c || c.status !== 'sent') throw new SmsError(`SMSPoP did not send it: ${c?.status ?? 'no result'}${c?.reason ? ` (${c.reason})` : ''}`);
+  }
+}
+
 /** Development only: writes the message to the server log instead of sending it. */
 export class LogSender implements SmsSender {
   readonly name = 'log';
@@ -173,6 +206,9 @@ export class ConfiguredSmsSender implements SmsSender {
         // Multicountry (username/password) when filled in, otherwise the SMS API (key/secret).
         if (k('BEEM_SENDER_ID') && k('BEEM_USERNAME') && k('BEEM_PASSWORD')) sender = new BeemSender({ senderId: k('BEEM_SENDER_ID')!, username: k('BEEM_USERNAME')!, password: k('BEEM_PASSWORD')! });
         else if (k('BEEM_SENDER_ID') && k('BEEM_API_KEY') && k('BEEM_SECRET_KEY')) sender = new BeemSender({ senderId: k('BEEM_SENDER_ID')!, apiKey: k('BEEM_API_KEY')!, secretKey: k('BEEM_SECRET_KEY')! });
+        break;
+      case 'smspop':
+        if (k('SMSPOP_API_TOKEN') && k('SMSPOP_SENDER_ID')) sender = new SmsPopSender({ token: k('SMSPOP_API_TOKEN')!, senderId: k('SMSPOP_SENDER_ID')! });
         break;
       case 'log':
         if (!this.production) sender = new LogSender();

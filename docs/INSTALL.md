@@ -81,7 +81,10 @@ Temporary password:  Kq7…
 3. Open **Keys & integrations** and fill in:
    - **API-Football**: paste your key (from dashboard.api-football.com) → **Save** → **Test connection**.
      Matches appear on your site within a few minutes.
-   - **SMS**: choose **Africa's Talking**, **Beem Africa** or Twilio, fill in its fields → **Save** → send a
+   - **SMS**: for Zimbabwe choose **SMSPoP** (smspop.co.zw: Econet and NetOne): apply for a sender ID such as
+     BETPROSTAR (Econet and NetOne each approve it, up to 7 working days), buy credits with EcoCash, then
+     *API Tokens → Generate New Token* and enter the token and sender ID. Other choices: **Africa's Talking**,
+     **Beem Africa** or Twilio. Fill in the fields → **Save** → send a
      test SMS to your own phone. *Players cannot register until this works.* For Beem with Zimbabwe numbers, ask
      Beem (support@beem.africa) to turn on **Multicountry SMS**, then enter its username, password and your
      approved sender ID (the default "INFO" no longer works).

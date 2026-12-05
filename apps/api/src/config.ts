@@ -97,7 +97,7 @@ const envSchema = z
 
   /** log = print codes to the server log (development only); memory = tests only. */
   /** Optional: normally chosen in the admin panel. log = print codes to the server log (development only); memory = tests only. */
-  SMS_PROVIDER: z.enum(['africastalking', 'twilio', 'beem', 'log', 'memory']).optional(),
+  SMS_PROVIDER: z.enum(['africastalking', 'twilio', 'beem', 'smspop', 'log', 'memory']).optional(),
   SMS_BRAND: z.string().min(1).max(20).default('BetProStar'),
   SMS_MAX_PER_IP_PER_HOUR: z.coerce.number().int().min(1).default(15),
   AT_USERNAME: z.string().optional(),
@@ -114,6 +114,9 @@ const envSchema = z
   BEEM_API_KEY: z.string().optional(),
   BEEM_SECRET_KEY: z.string().optional(),
   BEEM_SENDER_ID: z.string().optional(),
+  /** SMSPoP (Zimbabwe): API token from the dashboard (API Tokens) and an approved sender ID. */
+  SMSPOP_API_TOKEN: z.string().optional(),
+  SMSPOP_SENDER_ID: z.string().optional(),
 
   /** Database queries taking longer than this are cancelled (the worker uses 60 s). */
   DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(20_000),
@@ -145,6 +148,7 @@ const envSchema = z
     if (env.SMS_PROVIDER === 'africastalking') need(['AT_USERNAME', 'AT_API_KEY'], "for SMS_PROVIDER=africastalking");
     if (env.VAPID_PUBLIC_KEY || env.VAPID_PRIVATE_KEY) need(['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'], 'for push notifications');
     if (env.SMS_PROVIDER === 'twilio') need(['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM'], 'for SMS_PROVIDER=twilio');
+    if (env.SMS_PROVIDER === 'smspop') need(['SMSPOP_API_TOKEN', 'SMSPOP_SENDER_ID'], 'for SMS_PROVIDER=smspop');
     if (env.SMS_PROVIDER === 'beem') {
       need(['BEEM_SENDER_ID'], 'for SMS_PROVIDER=beem');
       if (!(env.BEEM_USERNAME && env.BEEM_PASSWORD) && !(env.BEEM_API_KEY && env.BEEM_SECRET_KEY)) {
@@ -153,7 +157,7 @@ const envSchema = z
     }
     if (env.NODE_ENV === 'production') {
       if (env.SMS_PROVIDER === 'log' || env.SMS_PROVIDER === 'memory') {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['SMS_PROVIDER'], message: 'a real SMS provider (africastalking, twilio or beem) is required in production' });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['SMS_PROVIDER'], message: 'a real SMS provider (smspop, africastalking, twilio or beem) is required in production' });
       }
       if (env.PUSH_PROVIDER === 'memory') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['PUSH_PROVIDER'], message: 'memory is for tests only' });
       if (env.AUTH_SECRET === DEV_AUTH_SECRET) {

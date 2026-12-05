@@ -37,6 +37,7 @@ export const SECRETS: SecretDef[] = [
     label: 'SMS provider',
     secret: false,
     options: [
+      { value: 'smspop', label: 'SMSPoP (Zimbabwe: Econet and NetOne)' },
       { value: 'africastalking', label: "Africa's Talking" },
       { value: 'twilio', label: 'Twilio' },
       { value: 'beem', label: 'Beem Africa' },
@@ -60,6 +61,8 @@ export const SECRETS: SecretDef[] = [
   { name: 'TWILIO_ACCOUNT_SID', group: 'sms', label: 'Twilio Account SID', secret: false, pattern: /^AC[0-9a-f]{32}$/, patternMessage: 'Starts with AC followed by 32 characters', showWhen: { name: 'SMS_PROVIDER', values: ['twilio'] } },
   { name: 'TWILIO_AUTH_TOKEN', group: 'sms', label: 'Twilio Auth Token', secret: true, pattern: /^[0-9a-f]{32}$/, patternMessage: 'A 32-character token', showWhen: { name: 'SMS_PROVIDER', values: ['twilio'] } },
   { name: 'TWILIO_FROM', group: 'sms', label: 'Twilio sender', secret: false, help: 'A Twilio number (+1...) or Messaging Service SID (MG...)', pattern: /^(\+\d{6,15}|MG[0-9a-f]{32})$/, patternMessage: 'A phone number in +format or an MG... SID', showWhen: { name: 'SMS_PROVIDER', values: ['twilio'] } },
+  { name: 'SMSPOP_API_TOKEN', group: 'sms', label: 'SMSPoP API token', secret: true, help: 'SMSPoP dashboard → API Tokens → Generate New Token (shown once)', pattern: /^\S{16,300}$/, patternMessage: 'This does not look like an API token', showWhen: { name: 'SMS_PROVIDER', values: ['smspop'] } },
+  { name: 'SMSPOP_SENDER_ID', group: 'sms', label: 'SMSPoP sender ID', secret: false, help: 'Your approved sender ID, 3-11 letters and numbers, no spaces (e.g. BETPROSTAR). Approved separately by Econet and NetOne.', pattern: /^[A-Za-z0-9]{3,11}$/, patternMessage: '3 to 11 letters and numbers, no spaces', showWhen: { name: 'SMS_PROVIDER', values: ['smspop'] } },
   { name: 'BEEM_SENDER_ID', group: 'sms', label: 'Beem sender ID', secret: false, help: 'Your approved sender name in Beem (up to 11 letters/numbers). The default INFO no longer works.', pattern: /^[A-Za-z0-9 ]{1,11}$/, patternMessage: 'Up to 11 letters, numbers and spaces', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
   { name: 'BEEM_USERNAME', group: 'sms', label: 'Beem Multicountry username', secret: false, help: 'For Zimbabwe and other international numbers: the username Beem gives you for Multicountry SMS. Fill this pair OR the API key pair below.', pattern: /^[A-Za-z0-9_.@-]{1,80}$/, patternMessage: 'Letters, numbers, dots, dashes, @ or underscores', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
   { name: 'BEEM_PASSWORD', group: 'sms', label: 'Beem Multicountry password', secret: true, pattern: /^\S{1,128}$/, patternMessage: 'No spaces', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },

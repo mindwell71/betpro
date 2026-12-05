@@ -118,7 +118,9 @@ Sign in with your **owner** account and open **Keys & integrations**:
 
 1. **API-Football**: paste your key from dashboard.api-football.com and press **Save**, then **Test connection**.
    It shows your plan and today's request count. Matches appear within a few minutes.
-2. **SMS** (needed before players can register): choose **Africa's Talking** (good coverage in Africa: create an
+2. **SMS** (needed before players can register): for Zimbabwe choose **SMSPoP** (smspop.co.zw; Econet 077/078/079 and
+   NetOne 071/072; enter the API token from *API Tokens* and your approved sender ID; sends are limited to 10 a minute
+   per account and 5 codes per number in 10 minutes), or **Africa's Talking** (good coverage in Africa: create an
    account, top up SMS credit, *Settings → API Key*), **Beem Africa** (beem.africa: for Zimbabwe numbers ask Beem to
    enable **Multicountry SMS** and enter the username, password and your approved sender ID; or use the local SMS API
    key and secret from *SMS → API Setup*) or **Twilio**, fill in its fields, **Save**, then send a test SMS to your own

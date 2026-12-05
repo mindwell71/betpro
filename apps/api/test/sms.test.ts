@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AfricasTalkingSender, BeemSender, ConfiguredSmsSender, SmsError, TwilioSender } from '../src/sms/sms';
+import { AfricasTalkingSender, BeemSender, ConfiguredSmsSender, SmsError, SmsPopSender, TwilioSender } from '../src/sms/sms';
 import { loadConfig } from '../src/config';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -21,6 +21,33 @@ describe("Africa's Talking", () => {
   it('treats rejected recipients as failures', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(201, { SMSMessageData: { Recipients: [{ status: 'InsufficientBalance', statusCode: 405 }] } }));
     await expect(new AfricasTalkingSender({ username: 'u', apiKey: 'k', sandbox: false }, fetchMock).send('+254712345678', 'hi')).rejects.toThrow(SmsError);
+  });
+});
+
+describe('SMSPoP (Zimbabwe)', () => {
+  const ok = { success: true, message: 'Campaign processed. 1 sent, 0 failed, 0 skipped.', data: { summary: { sent: 1, failed: 0, skipped: 0, credits_used: 1 }, contacts: [{ message_id: 102071, phone: '263771234567', status: 'sent' }] } };
+  it('sends the documented request: Bearer token, JSON campaign to one number', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(200, ok));
+    await new SmsPopSender({ token: 'tok', senderId: 'BETPROSTAR' }, fetchMock).send('+263771234567', '123456 is your BetProStar verification code.');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://smspop.co.zw/api/campaigns');
+    expect(init.headers.authorization).toBe('Bearer tok');
+    expect(init.headers.accept).toBe('application/json');
+    expect(JSON.parse(init.body as string)).toEqual({ name: 'Account message', message: '123456 is your BetProStar verification code.', sender_id: 'BETPROSTAR', contact_import_method: 'manual', manual_contacts: '+263771234567' });
+  });
+  it('failed, skipped, no credit, bad token and too many requests are all errors', async () => {
+    const send = (status: number, body: unknown) => new SmsPopSender({ token: 't', senderId: 'S12' }, vi.fn().mockResolvedValue(json(status, body))).send('+263771234567', 'x');
+    await expect(send(200, { success: true, data: { contacts: [{ status: 'skipped', reason: 'Sender ID not approved on NetOne' }] } })).rejects.toThrow('Sender ID not approved on NetOne');
+    await expect(send(200, { success: true, data: { contacts: [{ status: 'failed', reason: 'Network error' }] } })).rejects.toThrow(SmsError);
+    await expect(send(402, { success: false, message: 'Insufficient credits. Please purchase more SMS credits.' })).rejects.toThrow('Insufficient credits');
+    await expect(send(401, { message: 'Unauthenticated.' })).rejects.toThrow('Unauthenticated');
+    await expect(send(429, { message: 'Too Many Attempts.' })).rejects.toThrow('busy');
+    await expect(send(422, { success: false, message: 'No valid contacts provided.' })).rejects.toThrow('No valid contacts');
+  });
+  it('chosen in the admin panel with a token and sender ID', () => {
+    const reader = (v: Record<string, string>) => ({ version: 1, get: (n: string) => v[n] });
+    expect(new ConfiguredSmsSender(reader({ SMS_PROVIDER: 'smspop', SMSPOP_API_TOKEN: 'abcdefghijklmnop', SMSPOP_SENDER_ID: 'BETPROSTAR' }), true).name).toBe('smspop');
+    expect(new ConfiguredSmsSender(reader({ SMS_PROVIDER: 'smspop', SMSPOP_API_TOKEN: 'abcdefghijklmnop' }), true).ready).toBe(false);
   });
 });
 
