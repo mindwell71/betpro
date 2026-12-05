@@ -63,7 +63,7 @@ test('dashboard shows live numbers and the session cookie is locked down', async
   const usage = page.getByLabel('API requests today');
   await expect(usage).toContainText('Daily allowance75,000');
   await expect(usage).toContainText('Used today0');
-  await expect(page.getByText('11,250 (15%)')).toBeVisible();
+  await expect(usage).toContainText('Kept in reserveNone: all used'); // the whole 75,000 is used every day
   await expect(page.getByText(/Fetching 02:00–midnight Zimbabwe time/)).toBeVisible();
   const endpoints = page.getByRole('table', { name: 'Requests per endpoint' });
   await expect(endpoints.getByRole('row', { name: /Live odds/ })).toContainText('every 30 s');

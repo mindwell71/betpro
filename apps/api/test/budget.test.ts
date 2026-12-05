@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SHARES, parseOperatingHours, RequestBudget, withinOperatingHours } from '../src/sports-data/budget';
 
-const RESERVE = 11_250; // 15% of 75,000
+const RESERVE = 0; // nothing held back: the whole 75,000 is used
 const make = (iso: string, reserve = RESERVE, operatingHours = 22) => {
   let t = new Date(iso).getTime();
   const b = new RequestBudget({ dailyLimit: 75_000, reserve, resetUtcHour: 0, operatingHours }, () => t);
@@ -16,14 +16,14 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
     expect(b.snapshot().nextResetAt).toBe('2026-12-01T00:00:00.000Z'); // 02:00 CAT
   });
 
-  it('plans 85% of the 75,000 a day: 15% is always kept in reserve', () => {
-    expect(Object.values(DEFAULT_SHARES).reduce((a, c) => a + c, 0)).toBe(75_000 - RESERVE);
+  it('plans all 75,000 requests a day: nothing is held back', () => {
+    expect(Object.values(DEFAULT_SHARES).reduce((a, c) => a + c, 0)).toBe(75_000);
   });
 
-  it('never touches the reserve, whatever the jobs ask for', () => {
+  it('uses the whole quota but never goes past it, whatever the jobs ask for', () => {
     const { b } = make('2026-12-01T21:00:00Z');
     b.record('standings', 75_000 - RESERVE - 1);
-    expect(b.allow('live_odds')).toBe(true); // the last request before the reserve
+    expect(b.allow('live_odds')).toBe(true); // the day's last request
     b.record('live_odds', 1);
     expect(b.allow('live_odds')).toBe(false);
     expect(b.snapshot().remainingToday).toBe(RESERVE);
@@ -31,17 +31,17 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
 
   it('a job is held to its share when the rest of the system is busy too', () => {
     const { b } = make('2026-12-01T05:30:00Z'); // 25% of the 22-hour fetching day gone
-    // live_details share 8,000 → its own allowance = 2,000 + burst 160 by now
-    expect(b.allowance('live_details')).toBe(2160);
-    // The whole system has used its pro-rata 25% of 63,750 (+ a small burst): 16,257.
-    b.record('live_details', 2160);
-    b.record('standings', 16_257 - 2160);
+    // live_details share 9,000 → its own allowance = 2,250 + burst 180 by now
+    expect(b.allowance('live_details')).toBe(2430);
+    // The whole system has used its pro-rata 25% of 75,000 (+ a small burst): 19,125.
+    b.record('live_details', 2430);
+    b.record('standings', 19_125 - 2430);
     expect(b.allow('live_details')).toBe(false);
   });
 
   it('spare requests other jobs did not use are shared instead of expiring', () => {
     const { b } = make('2026-12-01T05:30:00Z');
-    b.record('live_details', 2160); // at its own limit, but nothing else ran (quiet day)
+    b.record('live_details', 2430); // at its own limit, but nothing else ran (quiet day)
     expect(b.allow('live_details')).toBe(true);
   });
 
@@ -78,7 +78,7 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
 
   it('trusts the API’s own counter of remaining requests', () => {
     const { b } = make('2026-12-01T20:00:00Z');
-    b.record('fixtures', 1, RESERVE); // API says only the reserve is left today
+    b.record('fixtures', 1, RESERVE); // API says nothing is left today
     expect(b.allow('live_odds')).toBe(false);
   });
 

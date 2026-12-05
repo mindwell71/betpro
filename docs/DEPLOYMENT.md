@@ -150,8 +150,8 @@ what to do. To go back to the main domain: `sudo bash /opt/betprostar/scripts/se
 ## Scheduled jobs (built in, no crontab needed)
 
 The `worker` container runs every background job on its own timer, like cron jobs. API-Football is
-called only from 02:00 to midnight Zimbabwe time, and 15% of the daily allowance is always kept in
-reserve (see [SPORTS_DATA.md](SPORTS_DATA.md)):
+called only from 02:00 to midnight Zimbabwe time, and the whole daily allowance (75,000) is used:
+nothing is held back, since unused requests expire at the reset (see [SPORTS_DATA.md](SPORTS_DATA.md)):
 
 | Job | How often | What it does |
 | --- | --- | --- |

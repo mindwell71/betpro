@@ -57,7 +57,7 @@ export function SyncPanel({ s, writable }: { s: SyncStatus; writable: boolean })
           ['Daily allowance', s.dailyLimit.toLocaleString()],
           ['Used today', s.usedToday.toLocaleString()],
           ['Remaining', remaining.toLocaleString()],
-          ['Kept in reserve', s.reserve ? `${s.reserve.toLocaleString()} (${reservePct}%)` : '—'],
+          ['Kept in reserve', s.reserve ? `${s.reserve.toLocaleString()} (${reservePct}%)` : 'None: all used'],
           ['Failed runs today', failedToday.toLocaleString()],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-surface px-3 py-2">

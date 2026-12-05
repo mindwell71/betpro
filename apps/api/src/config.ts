@@ -49,8 +49,8 @@ const envSchema = z
   /** Daily quota of the plan (Mega = 75,000) and when it resets (00:00 UTC = 02:00 CAT). */
   API_FOOTBALL_DAILY_LIMIT: z.coerce.number().int().min(100).default(75_000),
   API_FOOTBALL_RESET_UTC_HOUR: z.coerce.number().int().min(0).max(23).default(0),
-  /** Share of the daily quota always kept in reserve (never used by the scheduled jobs). */
-  API_FOOTBALL_RESERVE_PERCENT: z.coerce.number().min(0).max(90).default(15),
+  /** Share of the daily quota kept back from the scheduled jobs. 0: all 75,000 are used (unused requests expire at the reset anyway). */
+  API_FOOTBALL_RESERVE_PERCENT: z.coerce.number().min(0).max(90).default(0),
   /** Extra fixed reserve in requests (the larger of the two applies). */
   API_FOOTBALL_RESERVE: z.coerce.number().int().min(0).default(0),
   /** Fetching hours, Zimbabwe time: "02-24" = from 02:00 to midnight. No API requests outside them. */

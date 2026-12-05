@@ -488,7 +488,7 @@ describe('sync into the database', () => {
     fetchMock.mockResolvedValueOnce(new Response('down', { status: 500 }));
     await expect(sync.syncOddsNear()).rejects.toThrow(/500/);
     const st = await sync.status();
-    expect(st).toMatchObject({ dailyLimit: 75_000, reserve: 11_250, usedToday: 2, remainingToday: 60_000, operatingHours: '00:00–midnight' });
+    expect(st).toMatchObject({ dailyLimit: 75_000, reserve: 0, usedToday: 2, remainingToday: 60_000, operatingHours: '00:00–midnight' });
     expect(st.jobs.find((j) => j.job === 'fixtures')).toMatchObject({ endpoint: '/fixtures?date=', every: 'every 15 min', usedToday: 1, failedToday: 0 });
     expect(st.jobs.find((j) => j.job === 'odds_near')).toMatchObject({ every: 'every 3 h', usedToday: 1, failedToday: 1 });
     expect(st.jobs.find((j) => j.job === 'live_odds')).toMatchObject({ every: 'every 30 s (only while matches are live)' });

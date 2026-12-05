@@ -2,15 +2,15 @@
  * Daily request budget for API-Football.
  *
  * The plan allows DAILY_LIMIT requests per day (75,000); the counter resets at 00:00 UTC (= 02:00
- * CAT, Harare). 15% is always kept in reserve, never used by the scheduled jobs. Fetching runs from
- * 02:00 to midnight Zimbabwe time (the first 22 hours of the quota day).
+ * CAT, Harare) and unused requests expire, so the whole 75,000 is planned (no reserve by default).
+ * Fetching runs from 02:00 to midnight Zimbabwe time (the first 22 hours of the quota day).
  *
  * Before calling the API a job asks `allow()`. It may go ahead if either
  *   - it is within its own share for this point of the operating day (so a busy morning can't eat
  *     the evening's live-betting budget), or
  *   - the whole system is behind schedule, i.e. other jobs left requests unused: spare capacity
  *     is shared rather than left to expire.
- * The day's total can never go into the reserve, and never above the daily limit.
+ * The day's total never goes above the daily limit (nor into a reserve, if one is set).
  */
 
 export type BudgetJob = 'live_scores' | 'live_odds' | 'live_details' | 'results' | 'fixtures' | 'odds_near' | 'odds_far' | 'standings' | 'teams' | 'h2h' | 'leagues';
@@ -18,23 +18,23 @@ export type BudgetJob = 'live_scores' | 'live_odds' | 'live_details' | 'results'
 export const BUDGET_JOBS: BudgetJob[] = ['live_scores', 'live_odds', 'live_details', 'results', 'fixtures', 'odds_near', 'odds_far', 'standings', 'teams', 'h2h', 'leagues'];
 
 /**
- * How the usable 63,750 requests a day (75,000 less the 15% reserve) are planned. Usual use is far
- * lower: shares are ceilings for busy days (many live matches, many leagues with matches).
+ * How the 75,000 requests a day are planned. Shares are ceilings for busy days; spare requests one
+ * job leaves are used by the others (see allow()), so the day's quota is not wasted.
  */
 export const DEFAULT_SHARES: Record<BudgetJob, number> = {
   live_scores: 3_000, // /fixtures?live=all every 30 s (all live matches, 1 request)   ≤ 2,640/day
   live_odds: 3_000, // /odds/live every 30 s (all live matches, 1 request)            ≤ 2,640/day
-  live_details: 8_000, // /fixtures?ids= (20 live matches each) every 60 s: events + statistics
+  live_details: 9_000, // /fixtures?ids= (20 live matches each) every 60 s: events + statistics
   results: 5_000, // /fixtures?ids= (20 each) every 60 s for matches that should have ended
   fixtures: 1_500, // /fixtures?date= for today + 7 days, every 15 min = 8 × 88 = 704/day
-  odds_near: 8_000, // /odds?date= today + tomorrow (next 48 h first), every 3 h
-  odds_far: 12_000, // /odds?date= days 2–7, every 3 h
+  odds_near: 12_000, // /odds?date= today + tomorrow (next 48 h first), every 3 h, then matches one by one
+  odds_far: 17_000, // /odds?date= days 2–7, every 3 h, then matches one by one
   standings: 17_000, // /standings per league with matches this week, hourly
   teams: 3_000, // /teams per league with matches this week, once a day
-  h2h: 3_000, // /fixtures/headtohead per match in the next 48 h, once a day each
+  h2h: 4_250, // /fixtures/headtohead per match in the next 48 h, once a day each
   leagues: 250, // /leagues (every league and country, 1 request), once a day
 };
-// Total 63,750 = 85% of 75,000.
+// Total 75,000: the whole daily quota.
 
 /**
  * Share of a job's daily share it may use at once, ahead of the pro-rata pace. Jobs that fetch in

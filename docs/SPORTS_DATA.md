@@ -12,9 +12,9 @@ visitor: one request serves all customers.
 
 - Plan: **75,000 requests per day** (`API_FOOTBALL_DAILY_LIMIT=75000`). The counter resets at
   **00:00 UTC = 02:00 CAT** (`API_FOOTBALL_RESET_UTC_HOUR=0`).
-- **15% (11,250) is always kept in reserve** (`API_FOOTBALL_RESERVE_PERCENT=15`): the scheduled jobs
-  never use it, so 63,750 is usable. The worker never goes over the limit, and API-Football's own
-  `x-ratelimit-requests-remaining` counter is the final check.
+- **Nothing is held back**: unused requests expire at the reset, so all 75,000 are planned for the jobs
+  (`API_FOOTBALL_RESERVE_PERCENT=0`; set a percentage to keep some back). The worker never goes over the
+  limit, and API-Football's own `x-ratelimit-requests-remaining` counter is the final check.
 - **Fetching hours: 02:00 to midnight, Zimbabwe time** (`SYNC_OPERATING_HOURS=02-24`). No API request
   is made from midnight to 02:00. Tickets are still settled from the results already stored.
 - **Per-minute limit:** requests are spaced to stay under **450 a minute**
@@ -63,26 +63,26 @@ Each team's recent results (form) on the match page come from matches already st
 - **Priorities:** live matches first (every 30–60 s), then fixtures in the next 48 hours (their odds
   run first), then later days.
 
-## The daily plan (63,750 usable requests)
+## The daily plan (all 75,000 requests)
 
 | Data | Daily share | Typical use |
 |---|---|---|
 | Live fixtures and scores | 3,000 | ≤ 2,640 (30 s, only while matches are on) |
 | Live odds | 3,000 | ≤ 2,640 |
-| Live events and statistics | 8,000 | 1,320 per 20 live matches |
+| Live events and statistics | 9,000 | 1,320 per 20 live matches |
 | Results | 5,000 | ≈ 1,300–2,600 |
 | Upcoming fixtures | 1,500 | 704 |
-| Pre-match odds, next 48 h | 8,000 | ≈ 1,600 |
-| Pre-match odds, days 2–7 | 12,000 | ≈ 4,800 |
+| Pre-match odds, next 48 h | 12,000 | ≈ 1,600 |
+| Pre-match odds, days 2–7 | 17,000 | ≈ 4,800 |
 | League standings | 17,000 | 1 per league per hour |
-| Head to head | 3,000 | 1 per match in the next 48 h, once a day |
+| Head to head | 4,250 | 1 per match in the next 48 h, once a day |
 | Team information | 3,000 | 1 per league per day |
 | League information | 250 | 1 |
-| **Total** | **63,750** | usually well under |
+| **Total** | **75,000** | spare requests one job leaves are used by the others |
 
 Before every request the worker checks that the job is within its share for this point of the
 fetching day (plus one run's worth ahead for bulk jobs such as odds). A job at its own limit may
-borrow requests other jobs left unused, but the day as a whole never touches the reserve. After a
+borrow requests other jobs left unused, and the day as a whole never goes past the limit. After a
 restart the worker reloads today's usage from the `sync_runs` table.
 
 ## Admin dashboard
