@@ -32,7 +32,7 @@ visitor: one request serves all customers.
 | Upcoming fixtures (today + 7 days) | `/fixtures?date=…` | every **15 min** | 8 (1 per day, every league) |
 | Pre-match odds, next 48 h | `/odds?date=…&page=n` | every **3 h** | 1 per 10 matches |
 | Pre-match odds, days 2–7 | `/odds?date=…&page=n` | every **3 h** (after the 48 h run) | 1 per 10 matches |
-| Odds of matches with few markets | `/odds?fixture=…` | every **3 h** (after the 48 h run) | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (300) |
+| Odds of matches with no or few markets (all 7 days) | `/odds?fixture=…` | every **3 h**, after each odds run | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (500) a run; no prices first; a match with no odds at API-Football is asked again after 6 h |
 | League standings | `/standings?league=&season=` | every **hour** | 1 per league with matches this week |
 | Head to head (earlier meetings) | `/fixtures/headtohead?h2h=…&last=10` | every **hour**, each match once a day | 1 per match in the next 48 h, at most `SYNC_H2H_MAX_PER_RUN` (150) |
 | Team information | `/teams?league=&season=` | **once a day** per league | 1 per league with matches this week |
@@ -47,7 +47,7 @@ Each team's recent results (form) on the match page come from matches already st
 
 - **Bulk endpoints only.** All live matches in one request; all matches of a day in one request; 20
   matches per `/fixtures?ids=` request. The one exception: upcoming matches (next 7 days, soonest
-  first) with fewer than `SYNC_ODDS_FILL_BELOW_MARKETS` (40) open markets get their odds fetched on
+  first, those with no prices at all before thin ones) with fewer than `SYNC_ODDS_FILL_BELOW_MARKETS` (40) open markets get their odds fetched on
   their own, which can bring markets the by-date pages leave out; a later by-date page never closes
   markets that fetch added in the last 4 hours. A match with only a few markets after that simply has
   few markets published by the bookmakers yet (they add more as kick-off gets closer). League tables and teams have

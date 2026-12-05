@@ -17,6 +17,7 @@ export interface SyncStatus {
   jobs: { job: string; endpoint?: string; every?: string; share: number; usedToday: number; failedToday?: number; lastOkAt: string | null }[];
   errors?: { job: string; startedAt: string; requests: number; error: string | null }[];
   catalogue?: { upcomingMatches: number; withOdds: number; avgMarkets: number; maxMarkets: number };
+  catalogueByDay?: { day: string; matches: number; withOdds: number }[];
   runs: { job: string; startedAt: string; ok: boolean | null; requests: number; error: string | null }[];
   cleanup: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
   leagues?: { finishedAt: string | null; ok: boolean | null; summary: Record<string, number> | null; error: string | null } | null;
@@ -85,6 +86,33 @@ export function SyncPanel({ s, writable }: { s: SyncStatus; writable: boolean })
           <span className="font-bold tabular-nums">{s.catalogue.withOdds.toLocaleString()}</span> · average markets per match:{' '}
           <span className="font-bold tabular-nums">{s.catalogue.avgMarkets}</span> (most: {s.catalogue.maxMarkets})
         </p>
+      )}
+      {s.catalogueByDay && s.catalogueByDay.length > 0 && (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[480px] text-xs" aria-label="Odds by day">
+            <thead className="text-left uppercase tracking-wide text-muted">
+              <tr><th className="py-1">Day (Zimbabwe time)</th><th className="py-1">Matches</th><th className="py-1">With odds</th><th className="py-1">Share</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {s.catalogueByDay.map((d) => {
+                const pct = d.matches ? Math.round((d.withOdds / d.matches) * 100) : 0;
+                return (
+                  <tr key={d.day}>
+                    <td className="py-1 font-semibold">{new Date(`${d.day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</td>
+                    <td className="py-1 tabular-nums">{d.matches.toLocaleString()}</td>
+                    <td className="py-1 tabular-nums">{d.withOdds.toLocaleString()}</td>
+                    <td className="py-1">
+                      <span className="inline-flex items-center gap-2">
+                        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-surface"><span className="block h-full bg-go-600" style={{ width: `${pct}%` }} /></span>
+                        <span className="tabular-nums">{pct}%</span>
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       <div className="mt-3 overflow-x-auto">
       <table className="w-full min-w-[640px] text-sm" aria-label="Requests per endpoint">

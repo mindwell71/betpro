@@ -370,6 +370,32 @@ describe('sync into the database', () => {
     expect(info.form.away).toEqual([{ date: new Date(lastWeek).toISOString(), opponent: 'Northside FC', venue: 'A', goalsFor: 1, goalsAgainst: 3, result: 'L' }]);
   });
 
+  it('matches with no prices at all are fetched first; one API-Football has no odds for waits 6 hours', async () => {
+    const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 1001, date: at(2) }), fixture({ id: 1002, date: at(5) })])));
+    await sync.syncFixtures();
+    // The by-date page prices only match 1001 (thinly); 1002 has nothing.
+    const thin = { fixture: { id: 1001 }, bookmakers: [{ id: 8, name: 'Bet365', bets: [oddsItem().bookmakers[0]!.bets[0]!] }] };
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(async (url: string) => (String(url).includes('date=') ? json(page([thin])) : json(page([]))));
+    await sync.syncOddsNear();
+    const perMatch = () => fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('fixture='));
+    expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/), expect.stringMatching(/fixture=1001$/)]); // empty one first
+    // 4 hours later: 1001 is asked again, 1002 (no odds at API-Football) not yet.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 4 * 3_600_000 });
+    try {
+      fetchMock.mockClear();
+      await sync.syncOddsFar();
+      expect(perMatch().some((u) => u.endsWith('fixture=1002'))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    const st = await sync.status();
+    const days = st.catalogueByDay!;
+    expect(days.reduce((n, d) => n + d.matches, 0)).toBe(2);
+    expect(days.reduce((n, d) => n + d.withOdds, 0)).toBe(1);
+  });
+
   it('quiet periods: no live requests when no match is on or about to start', async () => {
     fetchMock.mockResolvedValueOnce(json(page([fixture()]))); // kicks off tomorrow
     await sync.syncFixtures();

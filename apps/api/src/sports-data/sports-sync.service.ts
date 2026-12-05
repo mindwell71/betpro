@@ -434,21 +434,22 @@ export class SportsSyncService {
   syncOddsNear() {
     return this.run('odds_near', async () => {
       const res = await this.oddsForDates('odds_near', this.dates(0, 1));
-      if ('budgetPaused' in res || 'pageCap' in res) return res;
-      return { ...res, ...(await this.fillThinOdds()) };
+      if ('budgetPaused' in res) return res;
+      return { ...res, ...(await this.fillThinOdds('odds_near')) };
     });
   }
 
   /** When each match was last fetched on its own (not again within 3 hours), and how many markets that gave. */
   private readonly fillTried = new Map<number, number>();
   private readonly fullCount = new Map<number, number>();
+  private readonly noOddsYet = new Map<number, number>();
 
   /**
    * Upcoming matches (next API_FOOTBALL_DAYS_AHEAD days, soonest first) with fewer than
    * SYNC_ODDS_FILL_BELOW_MARKETS open markets, or fewer than their own fetch last gave: their odds are
    * fetched on their own (/odds?fixture=), which can return markets the by-date pages left out.
    */
-  private async fillThinOdds() {
+  private async fillThinOdds(job: 'odds_near' | 'odds_far' = 'odds_near') {
     const below = this.config.SYNC_ODDS_FILL_BELOW_MARKETS;
     const max = this.config.SYNC_ODDS_FILL_MAX_PER_RUN;
     if (below === 0 || max === 0) return {};
@@ -471,16 +472,23 @@ export class SportsSyncService {
           .where(and(inArray(markets.eventId, rows.map((r) => r.id)), eq(markets.open, true)))
           .groupBy(markets.eventId);
         const n = new Map(counts.map((c) => [c.eventId, Number(c.n)]));
-        return rows.filter((r) => (n.get(r.id) ?? 0) < Math.max(below, this.fullCount.get(r.id) ?? 0));
+        // Matches with no prices at all first, then thin ones; soonest first within each.
+        return rows
+          .map((r) => ({ ...r, open: n.get(r.id) ?? 0 }))
+          .filter((r) => r.open < Math.max(below, this.fullCount.get(r.id) ?? 0))
+          .sort((a, b) => Number(a.open > 0) - Number(b.open > 0));
       });
     const now = Date.now();
+    // Asked again after 3 hours; a match API-Football had no odds for at all, after 6 hours.
     for (const [id, at] of this.fillTried) if (now - at > 3 * 3_600_000) this.fillTried.delete(id);
-    const due = thin.filter((t) => !this.fillTried.has(t.id)).slice(0, max);
+    for (const [id, at] of this.noOddsYet) if (now - at > 6 * 3_600_000) this.noOddsYet.delete(id);
+    const due = thin.filter((t) => !this.fillTried.has(t.id) && !this.noOddsYet.has(t.id)).slice(0, max);
     let filled = 0;
     for (const t of due) {
-      const items = await this.call('odds_near', (c) => c.oddsByFixture(Number(t.externalId)));
+      const items = await this.call(job, (c) => c.oddsByFixture(Number(t.externalId)));
       if (!items) return { thinMatches: thin.length, filled, budgetPaused: true };
       this.fillTried.set(t.id, now);
+      if (items.length === 0) this.noOddsYet.set(t.id, now);
       for (const item of items) {
         const got = await this.applyOdds(item, 'match');
         if (got > 0) {
@@ -494,7 +502,12 @@ export class SportsSyncService {
 
   /** Pre-match odds for later days (refreshed less often). */
   syncOddsFar() {
-    return this.run('odds_far', () => this.oddsForDates('odds_far', this.dates(2, this.config.API_FOOTBALL_DAYS_AHEAD)));
+    return this.run('odds_far', async () => {
+      const res = await this.oddsForDates('odds_far', this.dates(2, this.config.API_FOOTBALL_DAYS_AHEAD));
+      if ('budgetPaused' in res) return res;
+      // Then matches of the week still without (enough) prices, one by one.
+      return { ...res, ...(await this.fillThinOdds('odds_far')) };
+    });
   }
 
   /** Matches in play now (from our own database: no request). */
@@ -787,6 +800,13 @@ export class SportsSyncService {
         from ${events} e
         where e.status = 'scheduled' and e.starts_at between now() and now() + interval '8 days'
       ) t`);
+    // The same, day by day (Zimbabwe time), so a day with missing odds stands out.
+    const perDay = await this.db.execute<{ day: string; matches: number; priced: number }>(sql`
+      select to_char((e.starts_at at time zone 'Africa/Harare')::date, 'YYYY-MM-DD') as day, count(*)::int as matches,
+             count(*) filter (where exists (select 1 from ${markets} m where m.event_id = e.id and m.open))::int as priced
+      from ${events} e
+      where e.status = 'scheduled' and e.starts_at between now() and now() + interval '8 days'
+      group by 1 order by 1`);
     const snap = this.budget.snapshot();
     const byJob = new Map(usage.map((u) => [u.job, u]));
     const usedToday = usage.filter((u) => (BUDGET_JOBS as string[]).includes(u.job)).reduce((a, u) => a + Number(u.requests), 0);
@@ -814,6 +834,7 @@ export class SportsSyncService {
         lastOkAt: byJob.get(j.job)?.lastOkAt ?? null,
       })),
       errors: errors.map((e) => ({ ...e, startedAt: e.startedAt.toISOString() })),
+      catalogueByDay: [...perDay].map((d) => ({ day: d.day, matches: Number(d.matches), withOdds: Number(d.priced) })),
       catalogue: { upcomingMatches: Number(cat?.matches ?? 0), withOdds: Number(cat?.priced ?? 0), avgMarkets: cat?.avg ?? 0, maxMarkets: cat?.max ?? 0 },
       runs: rows.map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null })),
       cleanup: cleanup ? { finishedAt: cleanup.finishedAt?.toISOString() ?? null, ok: cleanup.ok, summary: cleanup.summary, error: cleanup.error } : null,

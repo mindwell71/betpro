@@ -57,8 +57,8 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
       if (s % 60 === 0) ask('live_details', 5); // 100 live matches, 20 per request
       if (s % 60 === 0) ask('results', 2);
       if (s % 900 === 0) ask('fixtures', 8); // today + 7 days
-      if (s % 10_800 === 0) ask('odds_near', 200);
-      if (s % 10_800 === 0) ask('odds_far', 600);
+      if (s % 10_800 === 0) ask('odds_near', 200 + 500); // pages, then up to 500 matches one by one
+      if (s % 10_800 === 0) ask('odds_far', 600 + 500);
       if (s % 3600 === 0) ask('standings', 400);
       if (s === 3600) ask('teams', 400);
       if (s === 5) ask('leagues');
