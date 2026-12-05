@@ -1,6 +1,9 @@
+'use client';
+
 import Link from 'next/link';
+import { useNavTarget } from '@/lib/nav-target';
 import { CalendarClock, Flame, Globe2, Trophy } from 'lucide-react';
-import { HOME_TABS, type HomeTab } from '@/lib/sports';
+import { HOME_TABS, parseHomeTab, type HomeTab } from '@/lib/sports';
 
 const ICON: Record<Exclude<HomeTab, 'live'>, typeof Flame> = {
   top: Flame,
@@ -10,7 +13,10 @@ const ICON: Record<Exclude<HomeTab, 'live'>, typeof Flame> = {
 };
 
 /** Live / Top Events / Leagues / Upcoming / Countries as one segmented bar; the open tab is a raised blue tile. */
-export function HomeTabs({ active, basePath = '/', keep = '' }: { active: HomeTab; basePath?: string; keep?: string }) {
+export function HomeTabs({ active: current, basePath = '/', keep = '' }: { active: HomeTab; basePath?: string; keep?: string }) {
+  // A tapped tab turns blue at once, while its matches load.
+  const target = useNavTarget();
+  const active = target?.pathname === basePath && target.search.get('tab') ? parseHomeTab(target.search.get('tab')!) : current;
   return (
     <nav className="px-4 lg:px-0" aria-label="Match filters">
       <div className="grid grid-cols-5 gap-1 rounded-2xl bg-surface p-1 ring-1 ring-line lg:gap-3 lg:bg-transparent lg:p-0 lg:ring-0">

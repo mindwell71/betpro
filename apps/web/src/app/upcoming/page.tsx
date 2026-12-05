@@ -6,13 +6,15 @@ import { MatchList } from '@/components/match-list';
 import { MatchFilters } from '@/components/match-filters';
 import { EmptyState } from '@/components/empty-state';
 import { AutoRefresh } from '@/components/auto-refresh';
+import { HeroBanner } from '@/components/hero-banner';
+import { getPlayer } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 const text = 'Every upcoming match for the next 7 days with pre-match odds on football, basketball, tennis and more. Pick a sport and a day at BetProStar.';
 export const metadata = { title: 'Upcoming Matches – Pre-Match Odds for the Next 7 Days', description: text, alternates: { canonical: '/upcoming' }, openGraph: { url: '/upcoming', title: 'Upcoming Matches – Pre-Match Odds', description: text } };
 
 export default async function UpcomingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const sports = await getSports();
+  const [sports, player] = await Promise.all([getSports(), getPlayer()]);
   const sportList = sports.ok ? sports.data : [];
   const query = await searchParams;
   const f = parseMatchFilters(query, sportList.map((s) => s.slug));
@@ -34,6 +36,7 @@ export default async function UpcomingPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-3">
       <AutoRefresh seconds={180} />
+      <HeroBanner page="upcoming" signedIn={Boolean(player)} />
       <h1 className="flex items-center gap-2 px-4 pt-2 text-2xl font-bold lg:px-0">
         <CalendarClock className="size-6 text-brand-600" aria-hidden /> Upcoming matches
       </h1>

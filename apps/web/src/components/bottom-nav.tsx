@@ -7,6 +7,7 @@ import type { Sport } from '@betpro/shared';
 import { accumulatorOdds, formatOdds } from '@betpro/shared/odds';
 import { SideMenu } from './side-menu';
 import { useBetSlip } from './bet-slip/context';
+import { useNavTarget } from '@/lib/nav-target';
 
 /** Poker-chip style bet slip button face. */
 function ChipIcon() {
@@ -53,7 +54,10 @@ const ITEMS = [
  * the dark navy navigation bar.
  */
 export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; signedIn: boolean; isAgent: boolean }) {
-  const pathname = usePathname();
+  // The tapped button lights up at once, before its page has loaded.
+  const target = useNavTarget();
+  const current = usePathname();
+  const pathname = target?.pathname ?? current;
   const { selections, combos, count, setOpen } = useBetSlip();
   const n = count;
 

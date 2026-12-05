@@ -340,3 +340,19 @@ test.describe('legal pages', () => {
     await expect(page.locator('main')).toContainText('No advertising cookies');
   });
 });
+
+test('Home, Live and Upcoming each have their own banner', async ({ page }) => {
+  const seen: string[] = [];
+  for (const [path, label, title] of [
+    ['/', 'Promotions', 'BET ON THE GAMES YOU LOVE'],
+    ['/live', 'Live betting', 'BET WHILE THE MATCH IS ON'],
+    ['/upcoming', 'Pre-match betting', 'PLAN YOUR BETS EARLY'],
+  ] as const) {
+    await page.goto(path);
+    const banner = page.getByRole('region', { name: label });
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText(title);
+    seen.push(await banner.evaluate((el) => getComputedStyle(el).backgroundImage));
+  }
+  expect(new Set(seen).size).toBe(3); // three different colours
+});

@@ -20,15 +20,45 @@ const STYLES: Record<string, string> = {
   big_friday: 'from-amber-700 via-orange-600 to-amber-400',
 };
 
-type Slide = { key: string; kicker: string; title: string; text: string; cta: string; href: string; gradient: string; promo: boolean };
+type Slide = { key: string; kicker: string; title: string; text: string; cta: string; href: string; gradient: string; promo: boolean; art?: string };
+
+/** Each main page has its own look: Home (blue, with promotions), Live (red) and Upcoming (green). */
+export type BannerPage = 'home' | 'live' | 'upcoming';
+const LABEL: Record<BannerPage, string> = { home: 'Promotions', live: 'Live betting', upcoming: 'Pre-match betting' };
+
+function pageSlide(page: Exclude<BannerPage, 'home'>, signedIn: boolean): Slide {
+  return page === 'live'
+    ? {
+        key: 'live',
+        kicker: 'In play · Live odds',
+        title: 'BET WHILE THE MATCH IS ON',
+        text: 'Odds move with every goal and card. Follow your live tickets and cash out from My bets.',
+        cta: signedIn ? 'MY BETS' : 'JOIN BETPROSTAR',
+        href: signedIn ? '/my-bets' : '/register',
+        gradient: 'from-red-900 via-red-700 to-rose-500',
+        promo: false,
+        art: '📺⚡',
+      }
+    : {
+        key: 'upcoming',
+        kicker: 'Pre-match · Next 7 days',
+        title: 'PLAN YOUR BETS EARLY',
+        text: 'Every match for the week ahead, with prices for the next 48 hours ready first thing in the morning.',
+        cta: signedIn ? 'TOP EVENTS' : 'JOIN BETPROSTAR',
+        href: signedIn ? '/?tab=top' : '/register',
+        gradient: 'from-emerald-900 via-green-700 to-teal-500',
+        promo: false,
+        art: '📅⚽',
+      };
+}
 
 /**
  * Home banner: rotates through every active promotion (straight from the promotions admins
  * create), then the standard welcome banner. Pauses on hover/focus; no auto-play for players who
  * turn motion off; swipe on phones.
  */
-export function HeroBanner({ promotions = [], signedIn = false }: { promotions?: BannerPromotion[]; signedIn?: boolean }) {
-  const slides: Slide[] = [
+export function HeroBanner({ promotions = [], signedIn = false, page = 'home' }: { promotions?: BannerPromotion[]; signedIn?: boolean; page?: BannerPage }) {
+  const slides: Slide[] = page !== 'home' ? [pageSlide(page, signedIn)] : [
     ...promotions.map((p) => ({
       key: `promo-${p.id}`,
       kicker: p.typeLabel,
@@ -67,7 +97,8 @@ export function HeroBanner({ promotions = [], signedIn = false }: { promotions?:
     <section
       className={`relative mx-4 mt-3 overflow-hidden rounded-2xl bg-gradient-to-br px-4 pb-5 pt-3.5 text-white transition-colors duration-500 sm:p-6 lg:mx-0 ${s.gradient}`}
       aria-roledescription="carousel"
-      aria-label="Promotions"
+      aria-label={LABEL[page]}
+      data-banner={page}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -84,7 +115,7 @@ export function HeroBanner({ promotions = [], signedIn = false }: { promotions?:
       <div className="absolute -right-10 -top-10 size-48 rounded-full bg-white/10 blur-2xl" aria-hidden />
       <div className="absolute -bottom-16 right-10 size-56 rounded-full bg-cyan-300/20 blur-3xl" aria-hidden />
       <div className="absolute right-3 top-1/2 hidden -translate-y-1/2 select-none text-6xl sm:block" aria-hidden>
-        {s.promo ? '🎁' : '⚽🏀'}
+        {s.art ?? (s.promo ? '🎁' : '⚽🏀')}
       </div>
       <div key={s.key} className="banner-slide relative" role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${count}`}>
         <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200">

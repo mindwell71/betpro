@@ -1,10 +1,16 @@
+'use client';
+
 import Link from 'next/link';
+import { useNavTarget } from '@/lib/nav-target';
 import { Plane } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 
 /** Sports to swipe through (Aviator first, as a small red tile): an icon tile with the name under it; the open sport is green. */
-export function SportChips({ sports, active }: { sports: Sport[]; active?: string }) {
+export function SportChips({ sports, active: current }: { sports: Sport[]; active?: string }) {
+  // A tapped sport turns green at once, while its matches load.
+  const target = useNavTarget();
+  const active = target ? (/^\/sports\/([^/]+)/.exec(target.pathname)?.[1] ?? (target.pathname === '/aviator' ? 'aviator' : target.pathname === '/live' ? 'live' : undefined)) : current;
   if (sports.length === 0) return null;
   return (
     <nav aria-label="Choose a sport" className="border-b border-line bg-white lg:hidden">

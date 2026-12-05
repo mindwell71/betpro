@@ -2,21 +2,30 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { setNavTarget, useSkeletonShowing } from '@/lib/nav-target';
 
 /** Never show the spinner longer than this, even if a page is slow. */
 const MAX_MS = 3000;
 
 /**
- * Page-change loader: a small spinning incomplete circle that appears as soon as an internal
- * link is tapped and disappears when the new page has rendered (at most 3 seconds).
+ * Page-change loader: a thin blue bar along the top that appears as soon as an internal link is
+ * tapped, while the tapped button lights up at once (see nav-target). It goes when the new page
+ * has opened (at most 3 seconds).
  */
 export function PageLoader() {
   const pathname = usePathname();
   const search = useSearchParams();
   const [loading, setLoading] = useState(false);
+  // Also shown while the new page's placeholders are on screen.
+  const skeleton = useSkeletonShowing();
+  const [capped, setCapped] = useState(false);
+  const visible = (loading || skeleton) && !capped;
 
   // New page rendered: hide.
-  useEffect(() => setLoading(false), [pathname, search]);
+  useEffect(() => {
+    setLoading(false);
+    setNavTarget(null);
+  }, [pathname, search]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -31,23 +40,40 @@ export function PageLoader() {
       // Files and API routes served directly, not pages.
       if (url.pathname.startsWith('/chat/image/') || url.pathname.startsWith('/api/')) return;
       setLoading(true);
+      setNavTarget(url);
     };
+    // Back/forward: forget the tapped target.
+    const onPop = () => setNavTarget(null);
+    window.addEventListener('popstate', onPop);
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('popstate', onPop);
+    };
   }, []);
 
+  const busy = loading || skeleton;
   useEffect(() => {
-    if (!loading) return;
-    const t = setTimeout(() => setLoading(false), MAX_MS);
-    return () => clearTimeout(t);
-  }, [loading]);
+    if (!busy) {
+      setCapped(false);
+      return;
+    }
+    // The bar goes after 3 s; the placeholders stay until the page arrives (15 s at most).
+    const t = setTimeout(() => {
+      setLoading(false);
+      setCapped(true);
+    }, MAX_MS);
+    const giveUp = setTimeout(() => setNavTarget(null), 15_000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(giveUp);
+    };
+  }, [busy]);
 
-  if (!loading) return null;
+  if (!visible) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[90] grid place-items-center" role="status" aria-label="Loading page">
-      <span className="grid size-14 place-items-center rounded-full bg-card/90 shadow-lg ring-1 ring-line">
-        <span className="page-spinner block size-8 rounded-full border-[3px] border-brand-100 border-t-brand-600" aria-hidden />
-      </span>
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px] overflow-hidden bg-brand-600/20" role="status" aria-label="Loading page">
+      <span className="page-progress block h-full w-1/3 rounded-full bg-brand-600" aria-hidden />
     </div>
   );
 }
