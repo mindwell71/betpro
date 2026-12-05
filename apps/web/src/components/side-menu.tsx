@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Menu, X } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
@@ -42,18 +43,18 @@ export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[
 
   return (
     <>
-      {/* Lives in the bottom bar's left corner, styled like the other bottom-bar items. */}
+      {/* Top-left corner of the header, before the logo (phones and tablets). */}
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full flex-col items-center gap-0.5 pb-1 text-[11px] font-medium text-white/70"
+        className="-ml-1 grid size-8 shrink-0 place-items-center rounded-lg text-ink hover:bg-surface sm:size-9 lg:hidden"
         aria-label="Open menu"
         aria-expanded={open}
       >
         <Menu className="size-6" aria-hidden />
-        <span aria-hidden>Menu</span>
       </button>
-      {open && (
+      {/* Opened over the whole page (outside the sticky header, which would otherwise clip it). */}
+      {open && createPortal(
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <button className="absolute inset-0 bg-navy-900/50" aria-label="Close menu" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 flex w-[82%] max-w-xs flex-col overflow-y-auto bg-white shadow-xl">
@@ -92,7 +93,7 @@ export function SideMenu({ sports, signedIn, isAgent = false }: { sports: Sport[
             <p className="mt-auto border-t border-line p-4 text-xs text-muted">18+ only. Please gamble responsibly.</p>
           </aside>
         </div>
-      )}
+      , document.body)}
     </>
   );
 }

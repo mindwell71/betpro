@@ -4,13 +4,15 @@ import { formatUsd, type Sport } from '@betpro/shared';
 import { Logo } from './logo';
 import { SupportHeaderIcon } from './chat/chat-icons';
 import { ThemeToggle } from './theme-toggle';
+import { SideMenu } from './side-menu';
 
 export function Header({ sports, phone, isAgent = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; balanceCents?: number; unread?: number }) {
   const balance = formatUsd(balanceCents);
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur lg:pl-[260px] 2xl:pl-[280px]">
       <div className="flex h-14 w-full items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-5 2xl:px-8">
-        {/* On desktop the logo sits at the top of the left menu. */}
+        {/* Phones: menu button in the top-left corner, then the logo. On desktop the logo sits at the top of the left menu. */}
+        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} />
         <span className="lg:hidden">
           <Logo />
         </span>

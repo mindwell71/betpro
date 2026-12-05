@@ -245,8 +245,8 @@ test.describe('with fixtures', () => {
       await first.click();
       await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
       const bar = page.getByRole('navigation', { name: 'Primary' });
-      // The bottom bar: menu, Live, bet slip, Upcoming, My Bets. No Home or Aviator.
-      await expect(bar.getByRole('link', { name: 'Home' })).toHaveCount(0);
+      // The bottom bar: Home, Live, bet slip, Upcoming, My Bets. No menu or Aviator.
+      await expect(bar.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
       await expect(bar.getByRole('link', { name: 'Aviator' })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Live' }).click();
       await expect(page).toHaveURL(/\/live$/);
@@ -261,11 +261,11 @@ test.describe('with fixtures', () => {
       await expect(page).toHaveURL(/\/upcoming\?sport=basketball/);
       await expect(up).toContainText('Demo Dunkers');
       await expect(up).not.toContainText('Sample United');
-      // The logo goes back home.
-      await page.locator('header').first().getByRole('link', { name: 'BetProStar home' }).click();
+      await bar.getByRole('link', { name: 'Home' }).click();
       await expect(page).toHaveURL(/\/$/);
+      await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
       // Every label in the bar is shown whole.
-      for (const name of ['Live', 'Upcoming', 'My Bets']) {
+      for (const name of ['Home', 'Live', 'Upcoming', 'My Bets']) {
         const link = bar.getByRole('link', { name });
         expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
@@ -285,7 +285,7 @@ test.describe('with fixtures', () => {
     const pro = logo.getByText('ProStar', { exact: true });
     const [b, p] = [(await bet.boundingBox())!, (await pro.boundingBox())!];
     expect(Math.abs(b.y - p.y)).toBeLessThan(2); // same line, nothing floating
-    expect(b.x).toBeLessThan(60);
+    expect(b.x).toBeLessThan(110); // top left, just after the menu button on phones
     const color = async (l: typeof bet) => l.evaluate((el) => getComputedStyle(el).color);
     expect(await color(bet)).toMatch(/rgb\(\s*(21, 80, 224|47, 107, 255)\)/);
     expect(await color(pro)).toMatch(/rgb\(\s*(21, 128, 61|22, 163, 74)\)/);
@@ -294,17 +294,22 @@ test.describe('with fixtures', () => {
   test('mobile menu opens and closes; desktop shows sidebars', async ({ page, isMobile }) => {
     await page.goto('/');
     if (isMobile) {
-      // The star logo sits top-left; the menu button is in the bottom bar's left corner.
+      // The menu button sits in the top-left corner, then the logo; Home is in the bottom bar's left corner.
       const header = page.locator('header').first();
       await expect(header.getByRole('link', { name: 'BetProStar home' })).toBeVisible();
-      await expect(header.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
-      const menuButton = page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Open menu' });
-      const box = (await menuButton.boundingBox())!;
-      expect(box.x).toBeLessThan(100);
-      expect(box.y).toBeGreaterThan(page.viewportSize()!.height - 150);
+      const menuButton = header.getByRole('button', { name: 'Open menu' });
+      const [mb, lg] = [(await menuButton.boundingBox())!, (await header.getByRole('link', { name: 'BetProStar home' }).boundingBox())!];
+      expect(mb.x).toBeLessThan(lg.x);
+      expect(mb.x).toBeLessThan(16);
+      const bar = page.getByRole('navigation', { name: 'Primary' });
+      await expect(bar.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+      expect((await bar.getByRole('link', { name: 'Home' }).boundingBox())!.x).toBeLessThan(80);
+      expect(mb.y).toBeLessThan(60); // top of the screen
       await menuButton.click();
       const menu = page.getByRole('dialog', { name: 'Menu' });
       await expect(menu).toContainText('Responsible gambling');
+      // The menu covers the screen (not squeezed inside the header).
+      expect((await menu.boundingBox())!.height).toBeGreaterThan(page.viewportSize()!.height - 2);
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
       await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
@@ -353,6 +358,7 @@ test('Home, Live and Upcoming each have their own banner', async ({ page }) => {
     await expect(banner).toBeVisible();
     await expect(banner).toContainText(title);
     seen.push(await banner.evaluate((el) => getComputedStyle(el).backgroundImage));
+    expect((await banner.boundingBox())!.height).toBeLessThan(90); // a slim strip, not a big block
   }
   expect(new Set(seen).size).toBe(3); // three different colours
 });

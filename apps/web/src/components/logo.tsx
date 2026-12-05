@@ -5,7 +5,7 @@ import { StarMark } from './star-mark';
 export function Logo() {
   return (
     <Link href="/" className="flex shrink-0 items-center gap-1" aria-label="BetProStar home">
-      <StarMark className="size-6 shrink-0 min-[440px]:size-7 sm:size-8" />
+      <StarMark className="hidden size-7 shrink-0 min-[420px]:block sm:size-8" />
       <span className="whitespace-nowrap text-[17px] font-black leading-none tracking-tight min-[440px]:text-[21px] sm:text-2xl">
         <span className="text-brand-600">Bet</span>
         <span className="text-go-600">ProStar</span>

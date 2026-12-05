@@ -125,7 +125,7 @@ test('players can switch to light mode; the choice is remembered', async ({ page
   await page.goto('/');
   await noSplash(page);
   if (isMobile) {
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Open menu' }).click();
+    await page.locator('header').first().getByRole('button', { name: 'Open menu' }).click();
     const sw = page.getByRole('dialog', { name: 'Menu' }).getByRole('switch', { name: 'Dark mode' });
     await expect(sw).toHaveAttribute('aria-checked', 'true');
     await sw.click();

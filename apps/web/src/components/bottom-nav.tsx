@@ -2,10 +2,8 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, ChevronUp, Tv, UserRound } from 'lucide-react';
-import type { Sport } from '@betpro/shared';
+import { CalendarClock, ChevronUp, House, Tv, UserRound } from 'lucide-react';
 import { accumulatorOdds, formatOdds } from '@betpro/shared/odds';
-import { SideMenu } from './side-menu';
 import { useBetSlip } from './bet-slip/context';
 import { useNavTarget } from '@/lib/nav-target';
 
@@ -42,7 +40,7 @@ function LiveIcon({ active }: { active: boolean }) {
 }
 
 const ITEMS = [
-  'menu',
+  { href: '/', label: 'Home', icon: (_: { active: boolean }) => <House className="size-[22px]" />, match: (p: string) => p === '/' },
   { href: '/live', label: 'Live', icon: LiveIcon, match: (p: string) => p === '/live' },
   null,
   { href: '/upcoming', label: 'Upcoming', icon: (_: { active: boolean }) => <CalendarClock className="size-[22px]" />, match: (p: string) => p.startsWith('/upcoming') },
@@ -53,7 +51,7 @@ const ITEMS = [
  * Mobile footer: a blue strip that flows down into a bell-shaped curve around the chip button, over
  * the dark navy navigation bar.
  */
-export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; signedIn: boolean; isAgent: boolean }) {
+export function BottomNav() {
   // The tapped button lights up at once, before its page has loaded.
   const target = useNavTarget();
   const current = usePathname();
@@ -80,13 +78,6 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
         <NavBackground />
         <ul className="relative mx-auto grid h-[56px] max-w-lg grid-cols-[1fr_1fr_64px_1fr_1fr] grid-rows-[56px] items-end">
           {ITEMS.map((item) => {
-            if (item === 'menu') {
-              return (
-                <li key="menu">
-                  <SideMenu sports={sports} signedIn={signedIn} isAgent={isAgent} />
-                </li>
-              );
-            }
             if (!item) {
               return (
                 <li key="slip" className="flex justify-center">
