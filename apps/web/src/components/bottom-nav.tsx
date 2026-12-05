@@ -63,15 +63,8 @@ const ITEMS = [
 ] as const;
 
 /**
- * Zimbabwe's flag colours as horizontal bands, in the flag's order (green, yellow, red, black, red,
- * yellow, green). They fill the message strip and run on into the curve around the bet slip button.
- */
-const ZIM_BANDS =
-  'linear-gradient(to bottom, #006400 0 9px, #ffd200 9px 18px, #d40000 18px 27px, #000000 27px 36px, #d40000 36px 45px, #ffd200 45px 54px, #006400 54px)';
-
-/**
- * Mobile footer: a message strip in Zimbabwe's flag colours that flows down into a bell-shaped curve around the
- * chip button, over a blue navigation bar.
+ * Mobile footer: a blue strip that flows down into a bell-shaped curve around the chip button, over
+ * the dark navy navigation bar.
  */
 export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; signedIn: boolean; isAgent: boolean }) {
   const pathname = usePathname();
@@ -79,14 +72,14 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
   const n = count;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden" style={{ background: ZIM_BANDS }}>
-      {/* With picks, their count and total odds sit on a dark pill so they read clearly over the flag's bands. */}
+    <div className="fixed inset-x-0 bottom-0 z-40 bg-[#1550e0] lg:hidden">
+      {/* With picks, their count and total odds show on the blue strip. */}
       {n === 0 ? (
-        // Empty slip: just a slim band of the flag's colours, no message.
+        // Empty slip: just a slim blue band, no message.
         <div className="h-3" aria-hidden />
       ) : (
         <button onClick={() => setOpen(true)} className="flex w-full justify-center py-1">
-          <span className="flex items-center gap-1.5 rounded-full bg-[#0b1220]/80 px-3 py-0.5 text-[13px] font-bold text-white shadow-sm">
+          <span className="flex items-center gap-1.5 py-0.5 text-[13px] font-bold text-white">
             {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds([...selections.map((s) => s.odds), ...combos.map((c) => c.odds)]))}
             <ChevronUp className="size-4" aria-hidden />
           </span>
