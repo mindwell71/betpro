@@ -1,7 +1,7 @@
 'use client';
 
 import { Lock } from 'lucide-react';
-import { formatOdds } from '@betpro/shared';
+import { formatOdds } from '@betpro/shared/odds';
 import { useBetSlip, type SlipSelection } from './bet-slip/context';
 import { oddsRing } from '@/components/odds-ring';
 

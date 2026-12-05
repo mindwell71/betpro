@@ -192,3 +192,12 @@ export function oneLossRefund(units: readonly { result: LegResult; oddsMilli: nu
   if (refundCents <= 0) return { eligible: false, reason: 'zero' };
   return { eligible: true, refundCents, totalOddsMilli, losingOddsMilli };
 }
+
+/**
+ * Winning free-bet (or bonus) ticket: the stake was never the player's money, so it is not
+ * returned. The player receives all of the net winnings (gross − stake).
+ */
+export function splitFreeBetWinnings(stakeCents: number, grossCents: number) {
+  const net = Math.max(0, grossCents - stakeCents);
+  return { grossCents, netWinningsCents: net, payoutCents: net };
+}

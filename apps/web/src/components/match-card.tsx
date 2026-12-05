@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
-import { pickName, withTeams, type Market, type MatchSummary } from '@betpro/shared';
+import type { Market, MatchSummary } from '@betpro/shared';
+// Browser-safe part of the shared package (this file also runs in the browser).
+import { pickName, withTeams } from '@betpro/shared/combined';
 import { sportEmoji } from '@/lib/sports';
 import { KickoffTime } from './kickoff-time';
 import { OddsButton } from './odds-button';
 import { TeamBadge } from './team-badge';
 import { CombinedButton } from './combined-builder';
-import { MatchTable } from './match-table';
 import { MatchInsights } from './match-insights';
 
 /** Markets whose button label ("1", "Over", "Yes"…) is already clear. */
@@ -143,21 +144,5 @@ export function MatchRow({ match }: { match: MatchSummary }) {
         </div>
       )}
     </article>
-  );
-}
-
-/** Phones: compact rows. Desktop: the full match table (sport and league headings, price columns). */
-export function MatchList({ matches }: { matches: MatchSummary[] }) {
-  return (
-    <>
-      <div className="divide-y divide-line overflow-hidden border-y border-line lg:hidden">
-        {matches.map((m) => (
-          <MatchRow key={m.id} match={m} />
-        ))}
-      </div>
-      <div className="hidden lg:block">
-        <MatchTable matches={matches} />
-      </div>
-    </>
   );
 }

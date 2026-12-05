@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { BadgeCheck, ImagePlus, MoreVertical, PenLine, SendHorizontal, X } from 'lucide-react';
 import { ImageAnnotator } from '@betpro/annotate';
-import { CHAT_MAX_LENGTH } from '@betpro/shared';
+import { CHAT_MAX_LENGTH } from '@betpro/shared/chat';
 import { blockPlayerAction, latestChatAction, markChatReadAction, olderChatAction, openDirectChatAction, reportMessageAction, sendChatAction } from '@/app/chat/actions';
 import { useChat } from './chat-provider';
 import type { ChatMessage } from './types';

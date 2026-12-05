@@ -31,6 +31,18 @@ if [[ -n "$DOMAIN" && -n "$INSTALL_EMAIL" && -f /etc/nginx/sites-available/betpr
   bash scripts/setup-nginx.sh "$DOMAIN" "$INSTALL_EMAIL" || echo "   HTTPS needs attention: run   sudo bash $APP_DIR/scripts/install.sh"
 fi
 
+# Compression for the page-update data (less mobile data): changes only the gzip lines of the site
+# settings, so HTTPS settings are untouched; the old file is put back if nginx rejects the change.
+SITE=/etc/nginx/sites-available/betpro
+if [[ -f "$SITE" ]] && ! grep -q 'text/x-component' "$SITE"; then
+  echo "==> Turning on compression for page updates (uses less data)"
+  cp "$SITE" "/root/betpro-nginx-before-gzip-$(date +%F-%H%M).conf"
+  cp "$SITE" /tmp/betpro-site.bak
+  sed -i -e '/^\s*gzip_types /d' -e '/^\s*gzip_proxied /d' -e '/^\s*gzip_vary /d' -e '/^\s*gzip_comp_level /d' -e '/^\s*gzip_min_length /d' "$SITE"
+  sed -i 's#^\(\s*\)gzip on;#\1gzip on;\n\1gzip_types text/plain text/css text/xml text/x-component application/json application/javascript application/manifest+json application/xml image/svg+xml;\n\1gzip_proxied any;\n\1gzip_vary on;\n\1gzip_comp_level 6;\n\1gzip_min_length 512;#' "$SITE"
+  if nginx -t 2>/dev/null; then systemctl reload nginx; else cp /tmp/betpro-site.bak "$SITE"; echo "   (kept the previous web server settings)"; fi
+fi
+
 # Agent link domain (set with scripts/setup-link-domain.sh): keep its web server settings in place.
 LINK_DOMAIN="$(grep -E '^LINK_DOMAIN=' .env.production | cut -d= -f2- || true)"
 if [[ -n "$LINK_DOMAIN" && ! -e /etc/nginx/sites-enabled/betpro-link ]]; then

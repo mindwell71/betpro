@@ -4,7 +4,7 @@ export function TeamBadge({ name, logoUrl, size = 56 }: { name: string; logoUrl:
   if (logoUrl) {
     // Provider logos are external URLs; a plain img avoids configuring image domains per provider.
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={logoUrl} alt="" width={size} height={size} className="object-contain" style={{ width: size, height: size }} loading="lazy" />;
+    return <img src={logoUrl} alt="" width={size} height={size} className="object-contain" style={{ width: size, height: size }} loading="lazy" decoding="async" />;
   }
   const hue = teamHue(name);
   return (

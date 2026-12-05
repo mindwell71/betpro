@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { HandCoins, Lock } from 'lucide-react';
-import { formatUsd } from '@betpro/shared';
+import { formatUsd } from '@betpro/shared/commission';
 import { cashoutAction } from '@/app/bets/actions';
 
 type Offer = { available: true; amountCents: number } | { available: false; reason: string };

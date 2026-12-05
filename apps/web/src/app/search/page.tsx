@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 import { getMatches } from '@/lib/api';
-import { MatchList } from '@/components/match-card';
+import { MatchList } from '@/components/match-list';
 import { EmptyState } from '@/components/empty-state';
 
 export const dynamic = 'force-dynamic';

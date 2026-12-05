@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { CalendarClock, ChevronUp, House, Plane, UserRound } from 'lucide-react';
-import { accumulatorOdds, formatOdds, type Sport } from '@betpro/shared';
+import type { Sport } from '@betpro/shared';
+import { accumulatorOdds, formatOdds } from '@betpro/shared/odds';
 import { SideMenu } from './side-menu';
 import { useBetSlip } from './bet-slip/context';
 

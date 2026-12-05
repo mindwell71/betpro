@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2, ShieldCheck, Store, X, XCircle } from 'lucide-react';
-import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, type PaymentMethod } from '@betpro/shared';
+import type { PaymentMethod } from '@betpro/shared';
+import { formatUsd } from '@betpro/shared/commission';
+import { mobileMoneyNumber, PAYMENT_METHOD_INFO } from '@betpro/shared/payments';
 import { BrandBadge } from './pay-brand';
 import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, type DepositView, type WithdrawalView } from './actions';
 

@@ -73,7 +73,7 @@ export default async function MatchPage({ params }: MatchProps) {
     <div className="space-y-3 px-4 pt-3 lg:px-0 lg:pt-0">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(event) }} />
       {/* Live: refresh every few seconds so padlocks lift and decided markets disappear by themselves. */}
-      {live && <AutoRefresh seconds={5} />}
+      {live && <AutoRefresh seconds={15} />}
       <Link href={live ? '/live' : '/'} className="inline-flex items-center gap-1 text-sm font-semibold text-muted hover:text-ink">
         <ChevronLeft className="size-4" aria-hidden /> Back
       </Link>

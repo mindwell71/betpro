@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { clearFixtures, insertSampleFixtures, withDb } from './db';
 
 test.describe.configure({ mode: 'serial' });
+// Live pages refresh themselves every 15 seconds: allow time for a few refreshes.
+test.setTimeout(90_000);
 
 test.beforeAll(async () => {
   await clearFixtures();
@@ -37,12 +39,12 @@ test('live: prices lock after a goal and unlock by themselves', async ({ page })
   // A minute later the goal lock lifts: the page refreshes itself. At 2-0 the leading team's win stays
   // locked (big lead), while the draw and the other team reopen.
   await withDb((h) => h.sql`update events set score_changed_at = now() - interval '2 minutes' where id = ${id}`);
-  await expect(page.getByRole('status').filter({ hasText: 'Prices are locked' })).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByRole('status').filter({ hasText: 'Prices are locked' })).toHaveCount(0, { timeout: 25_000 });
   await expect(page.getByRole('button', { name: 'Placeholder FC locked' })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Example Town at/ })).toBeEnabled();
   // The other team pulls one back (2-1): the leading team's win unlocks by itself.
   await withDb((h) => h.sql`update events set away_score = 1 where id = ${id}`);
-  await expect(page.getByRole('button', { name: /Placeholder FC at 1.80/ })).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /Placeholder FC at 1.80/ })).toBeEnabled({ timeout: 25_000 });
   // Back to 2-0 for the next test.
   await withDb((h) => h.sql`update events set away_score = 0 where id = ${id}`);
 });
@@ -53,7 +55,7 @@ test('live: a market the score has decided disappears by itself', async ({ page 
   await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toBeVisible();
   // Third goal: Over/Under 2.5 is decided.
   await withDb((h) => h.sql`update events set home_score = 2, away_score = 1, score_changed_at = now() - interval '2 minutes' where id = ${id}`);
-  await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toHaveCount(0, { timeout: 25_000 });
   await expect(page.getByRole('region', { name: 'Match result' })).toBeVisible();
 });
 

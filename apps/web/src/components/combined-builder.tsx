@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronUp, Info, Layers, X } from 'lucide-react';
-import { formatOdds, type MatchDetail } from '@betpro/shared';
+import type { MatchDetail } from '@betpro/shared';
+import { formatOdds } from '@betpro/shared/odds';
 import { matchMarketsAction } from '@/app/bets/actions';
 import { useBetSlip } from './bet-slip/context';
 import { oddsRing } from '@/components/odds-ring';

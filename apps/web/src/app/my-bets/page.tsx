@@ -56,7 +56,7 @@ export default async function MyBetsPage({ searchParams }: { searchParams: Promi
       ) : (
         <>
           {/* Cash-out offers follow the odds: keep them current while open tickets are on screen. */}
-          {r.data.data.some((t) => t.status === 'open') && <AutoRefresh seconds={10} />}
+          {r.data.data.some((t) => t.status === 'open') && <AutoRefresh seconds={30} />}
           {r.data.data.map((t) => <TicketCard key={t.id} t={t} />)}
           <div className="flex justify-between text-sm">
             {page > 1 ? <Link className="font-semibold text-brand-600" href={`/my-bets?${new URLSearchParams({ ...(status && { status }), page: String(page - 1) })}`}>Previous</Link> : <span />}

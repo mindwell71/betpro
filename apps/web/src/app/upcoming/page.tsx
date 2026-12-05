@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CalendarClock, ChevronDown } from 'lucide-react';
 import { getMatches, getSports } from '@/lib/api';
 import { dayOptions, parseMatchFilters } from '@/lib/sports';
-import { MatchList } from '@/components/match-card';
+import { MatchList } from '@/components/match-list';
 import { MatchFilters } from '@/components/match-filters';
 import { EmptyState } from '@/components/empty-state';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -33,7 +33,7 @@ export default async function UpcomingPage({ searchParams }: { searchParams: Pro
   const filtered = Boolean(f.sport || f.day !== undefined);
   return (
     <div className="space-y-3">
-      <AutoRefresh seconds={60} />
+      <AutoRefresh seconds={180} />
       <h1 className="flex items-center gap-2 px-4 pt-2 text-2xl font-bold lg:px-0">
         <CalendarClock className="size-6 text-brand-600" aria-hidden /> Upcoming matches
       </h1>

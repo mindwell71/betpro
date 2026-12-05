@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import { Barcode, X } from 'lucide-react';
-import { formatUsd } from '@betpro/shared';
+import { formatUsd } from '@betpro/shared/commission';
 
 /** The ticket reference printed in the barcode, e.g. BPS-000123. */
 export const ticketRef = (id: number) => `BPS-${String(id).padStart(6, '0')}`;

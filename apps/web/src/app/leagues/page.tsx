@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ChevronLeft, ListChecks } from 'lucide-react';
 import { getMatches } from '@/lib/api';
-import { MatchList } from '@/components/match-card';
+import { MatchList } from '@/components/match-list';
 import { EmptyState } from '@/components/empty-state';
 import { AutoRefresh } from '@/components/auto-refresh';
 
@@ -16,7 +16,7 @@ export default async function PickedLeaguesPage({ searchParams }: { searchParams
   const leagues = result?.ok ? new Set(result.data.map((m) => m.competition.id)).size : 0;
   return (
     <div className="space-y-3">
-      <AutoRefresh seconds={60} />
+      <AutoRefresh seconds={180} />
       <div className="flex items-center gap-2 px-4 pt-2 lg:px-0">
         <Link href="/?tab=countries" className="grid size-9 place-items-center rounded-lg hover:bg-surface" aria-label="Back to countries">
           <ChevronLeft className="size-5" aria-hidden />
