@@ -750,6 +750,111 @@ export class SportsSyncService {
     }
   }
 
+  /**
+   * "Diagnose" button (admin): a handful of real requests with the stored key, compared with what the
+   * site has, written as plain findings. About 5 requests; nothing is changed.
+   */
+  async diagnose() {
+    const c = this.client;
+    const findings: { level: 'ok' | 'warn' | 'bad'; text: string }[] = [];
+    if (!c) return { checkedAt: new Date().toISOString(), requests: 0, findings: [{ level: 'bad' as const, text: 'No API-Football key is set. Enter it under Integrations.' }], samples: [] };
+    const before = c.requests;
+    const fail = (what: string, err: unknown) => findings.push({ level: 'bad', text: `${what} failed: ${err instanceof Error ? err.message : String(err)}` });
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 1. The account.
+    try {
+      const st = await c.status();
+      const a = { plan: st.plan, active: st.active, end: st.endsAt, used: st.requestsToday, limit: st.dailyLimit };
+      if (!a.active) findings.push({ level: 'bad', text: `The API-Football subscription (${a.plan ?? 'plan unknown'}) is NOT active. Nothing can be fetched until it is renewed.` });
+      else findings.push({ level: 'ok', text: `Subscription ${a.plan ?? ''} is active${a.end ? ` until ${a.end.slice(0, 10)}` : ''}.` });
+      if (a.used !== null && a.limit !== null) {
+        const left = a.limit - a.used;
+        findings.push({ level: left <= 0 ? 'bad' : left < a.limit * 0.05 ? 'warn' : 'ok', text: `Requests today (API-Football's own count): ${a.used.toLocaleString()} of ${a.limit.toLocaleString()} used, ${Math.max(0, left).toLocaleString()} left.` });
+        if (a.limit !== this.config.API_FOOTBALL_DAILY_LIMIT) findings.push({ level: 'warn', text: `Your plan allows ${a.limit.toLocaleString()} a day but the site is set for ${this.config.API_FOOTBALL_DAILY_LIMIT.toLocaleString()} (API_FOOTBALL_DAILY_LIMIT).` });
+      }
+    } catch (err) {
+      fail('Checking the account', err);
+    }
+
+    // 2. Today's matches: API-Football against the site.
+    try {
+      const list = await c.fixturesByDate(today);
+      const wanted = list.filter((f) => this.wantedLeague(f.league.id));
+      const ids = list.map((f) => String(f.fixture.id));
+      const stored = ids.length
+        ? Number((await this.db.select({ n: count() }).from(events).where(and(eq(events.provider, PROVIDER), inArray(events.externalId, ids))))[0]?.n ?? 0)
+        : 0;
+      const countries = new Set(list.map((f) => f.league.country ?? 'World')).size;
+      const leagues = new Set(list.map((f) => f.league.id)).size;
+      findings.push({ level: 'ok', text: `API-Football has ${list.length.toLocaleString()} matches today (${today}, UTC) in ${leagues} leagues from ${countries} countries.` });
+      if (wanted.length < list.length) findings.push({ level: 'warn', text: `Only ${wanted.length} of them are in the leagues the site is limited to (API_FOOTBALL_LEAGUES). Clear that setting to take every league.` });
+      findings.push({ level: stored >= wanted.length ? 'ok' : 'warn', text: `The site has stored ${stored.toLocaleString()} of them.${stored < wanted.length ? ' The rest arrive at the next fixtures run (every 15 minutes), or press "Run now" on Upcoming fixtures.' : ''}` });
+    } catch (err) {
+      fail("Fetching today's matches", err);
+    }
+
+    // 3. Leagues and countries the site knows.
+    const [comp] = await this.db.select({ leagues: count(), countries: sql<number>`count(distinct ${competitions.countryName})` }).from(competitions).where(eq(competitions.provider, PROVIDER));
+    findings.push({
+      level: Number(comp?.leagues ?? 0) > 0 ? 'ok' : 'bad',
+      text: Number(comp?.leagues ?? 0) > 0 ? `The site knows ${Number(comp!.leagues).toLocaleString()} leagues in ${Number(comp!.countries)} countries.` : 'The site has no leagues yet: the daily leagues import has not run. Press "Import now" under Leagues.',
+    });
+
+    // 4. Odds for today: how many matches API-Football has prices for, and what one sends.
+    const samples: { match: string; bookmakers: number; bets: number; options: number; marketsWeMake: number; marketsStored: number }[] = [];
+    try {
+      const page = await c.oddsByDate(today, 1);
+      findings.push({ level: page.totalPages > 0 ? 'ok' : 'bad', text: `API-Football has odds for about ${(page.totalPages * 10).toLocaleString()} matches today (${page.totalPages} pages of 10).` });
+      for (const item of page.items.slice(0, 3)) {
+        const [ev] = await this.db.select({ id: events.id, home: events.homeTeamId }).from(events).where(and(eq(events.provider, PROVIDER), eq(events.externalId, String(item.fixture.id))));
+        const storedN = ev ? Number((await this.db.select({ n: count() }).from(markets).where(and(eq(markets.eventId, ev.id), eq(markets.open, true))))[0]?.n ?? 0) : 0;
+        samples.push({
+          match: `Fixture ${item.fixture.id}${ev ? '' : ' (not stored on the site)'}`,
+          bookmakers: item.bookmakers.length,
+          bets: new Set(item.bookmakers.flatMap((b) => b.bets.map((x) => x.id))).size,
+          options: item.bookmakers.reduce((n, b) => n + b.bets.reduce((m, x) => m + x.values.length, 0), 0),
+          marketsWeMake: mergeBookmakers(item.bookmakers, this.config.API_FOOTBALL_BOOKMAKER).length,
+          marketsStored: storedN,
+        });
+      }
+    } catch (err) {
+      fail("Fetching today's odds", err);
+    }
+
+    // 5. One upcoming match the site has without prices: does API-Football have odds for it?
+    try {
+      const [bare] = await this.db
+        .select({ id: events.id, externalId: events.externalId })
+        .from(events)
+        .where(
+          and(
+            eq(events.provider, PROVIDER),
+            eq(events.status, 'scheduled'),
+            sql`${events.startsAt} between now() and now() + interval '48 hours'`,
+            sql`not exists (select 1 from ${markets} m where m.event_id = ${events.id} and m.open)`,
+          ),
+        )
+        .orderBy(asc(events.startsAt))
+        .limit(1);
+      if (bare) {
+        const items = await c.oddsByFixture(Number(bare.externalId));
+        const n = items.reduce((k, i) => k + mergeBookmakers(i.bookmakers, this.config.API_FOOTBALL_BOOKMAKER).length, 0);
+        findings.push(
+          n > 0
+            ? { level: 'warn', text: `Fixture ${bare.externalId} has no prices on the site, but API-Football has ${n} markets for it: they will be fetched by the next odds run.` }
+            : { level: 'ok', text: `Fixture ${bare.externalId} has no prices on the site, and API-Football has none for it either: the bookmakers have not priced it (it is hidden until they do).` },
+        );
+      } else findings.push({ level: 'ok', text: 'Every match in the next 48 hours already has prices on the site.' });
+    } catch (err) {
+      fail('Checking a match without prices', err);
+    }
+
+    const used = c.requests - before;
+    this.budget.record('fixtures', used);
+    return { checkedAt: new Date().toISOString(), requests: used, findings, samples };
+  }
+
   /** Status for the admin dashboard: recent runs and today's usage per job since 02:00 CAT. */
   async status() {
     await this.loadBudget();

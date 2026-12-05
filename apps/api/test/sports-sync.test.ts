@@ -417,6 +417,32 @@ describe('sync into the database', () => {
     expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/)]); // day 4
   });
 
+  it('diagnose: a few real requests compared with the site, in plain findings', async () => {
+    const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 1001, date: soon }), fixture({ id: 1002, date: soon })])));
+    await sync.syncFixtures();
+    await handle.sql`delete from events where external_id = '1002'`; // one of today's matches not stored yet
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url);
+      if (u.includes('/status')) return json({ errors: [], response: { subscription: { plan: 'Mega', active: true, end: '2027-01-01T00:00:00+00:00' }, requests: { current: 12_000, limit_day: 75_000 } } });
+      if (u.includes('/fixtures?date=')) return json(page([fixture({ id: 1001, date: soon }), fixture({ id: 1002, date: soon })]));
+      if (u.includes('/odds?date=')) return json(page([oddsItem(1001)], 3));
+      if (u.includes('/odds?fixture=')) return json(page([]));
+      return json(page([]));
+    });
+    const r = await sync.diagnose();
+    const text = r.findings.map((f) => f.text).join('\n');
+    expect(text).toContain('Subscription Mega is active until 2027-01-01');
+    expect(text).toContain('12,000 of 75,000 used');
+    expect(text).toContain('API-Football has 2 matches today');
+    expect(text).toContain('The site has stored 1 of them');
+    expect(text).toContain('odds for about 30 matches today');
+    expect(text).toContain('API-Football has none for it either'); // 1001 has no prices on the site and none at the API
+    expect(r.samples[0]).toMatchObject({ bookmakers: 1, marketsWeMake: 4 });
+    expect(r.requests).toBe(4);
+  });
+
   it('quiet periods: no live requests when no match is on or about to start', async () => {
     fetchMock.mockResolvedValueOnce(json(page([fixture()]))); // kicks off tomorrow
     await sync.syncFixtures();

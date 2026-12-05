@@ -26,6 +26,16 @@ export class AdminSyncController {
     return this.sync.status();
   }
 
+  /** "Diagnose" button: a few real requests compared with what the site has (changes nothing). */
+  @Post('diagnose/run')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async diagnose(@CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const report = await this.sync.diagnose();
+    await this.audit.record({ adminId: admin.id, action: 'sync.diagnose', details: { requests: report.requests }, ip });
+    return report;
+  }
+
   /** "Sync now" button for staff (e.g. right after setting the API key). */
   @Post(':job')
   @HttpCode(200)

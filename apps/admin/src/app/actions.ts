@@ -168,6 +168,24 @@ export async function runSyncAction(job: (typeof SYNC_JOBS)[number]): Promise<vo
   revalidatePath('/');
 }
 
+export type DiagnoseReport = {
+  checkedAt: string;
+  requests: number;
+  findings: { level: 'ok' | 'warn' | 'bad'; text: string }[];
+  samples: { match: string; bookmakers: number; bets: number; options: number; marketsWeMake: number; marketsStored: number }[];
+};
+export type DiagnoseState = { report?: DiagnoseReport; error?: string };
+
+/** "Diagnose API-Football": a few real requests with the stored key, compared with what the site has. */
+export async function diagnoseAction(): Promise<DiagnoseState> {
+  try {
+    return { report: await apiRequest<DiagnoseReport>('/sync/diagnose/run', { method: 'POST' }) };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not run the check') };
+  }
+}
+
 export type PasswordState = { error?: string; ok?: boolean };
 
 export async function changePasswordAction(_prev: PasswordState, form: FormData): Promise<PasswordState> {

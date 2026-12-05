@@ -1,4 +1,5 @@
 import { runSyncAction } from '../actions';
+import { DiagnoseBox } from './diagnose-box';
 import { ActionButton } from '@/components/action-button';
 import { Card } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -87,6 +88,7 @@ export function SyncPanel({ s, writable }: { s: SyncStatus; writable: boolean })
           <span className="font-bold tabular-nums">{s.catalogue.avgMarkets}</span> (most: {s.catalogue.maxMarkets})
         </p>
       )}
+      {writable && <DiagnoseBox />}
       {s.catalogueByDay && s.catalogueByDay.length > 0 && (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[480px] text-xs" aria-label="Odds by day">

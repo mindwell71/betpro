@@ -54,6 +54,10 @@ test('dashboard shows live numbers and the session cookie is locked down', async
   await expect(page.getByRole('link', { name: 'Upcoming matches' })).toBeVisible();
   await expect(page.getByLabel('Catalogue')).toContainText('average markets per match');
   // Day by day: how many matches each day has, and how many of them have odds.
+  // "Diagnose API-Football": with no key it says so in plain words.
+  const diag = page.getByRole('region', { name: 'Diagnose API-Football' });
+  await diag.getByRole('button', { name: 'Run check' }).click();
+  await expect(diag.getByRole('status')).toContainText('No API-Football key is set');
   const byDay = page.getByRole('table', { name: 'Odds by day' });
   await expect(byDay).toBeVisible();
   await expect(byDay.getByRole('row').nth(1)).toContainText('%');
