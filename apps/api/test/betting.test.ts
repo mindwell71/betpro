@@ -436,7 +436,7 @@ describe('postponed matches: void after 2 hours', () => {
     expect(await wallet.balanceCents(p.id)).toBe(1000);
   });
 
-  it('removes the leg from an accumulator and recalculates the rest', async () => {
+  it('removes the leg, recalculates the rest, and takes 40% off the winnings (postponement rule)', async () => {
     const p = await player('+263771100001');
     const [a, b] = [await match('A'), await match('B')];
     await deposit(p.id, 10);
@@ -444,12 +444,29 @@ describe('postponed matches: void after 2 hours', () => {
     expect(t0).toMatchObject({ totalOdds: 3.6, potentialPayoutCents: 1800 });
     await postpone(a.eventId, 3);
     await betting.settlePending();
-    // Only the 1.80 leg is left: $5 × 1.80 = $9
+    // Only the 1.80 leg is left: $5 × 1.80 = $9, less 40% = $5.40 (shown straight away as the potential return)
     const t1 = (await req('GET', `/api/v1/tickets/${t0.id}`, { token: p.token })).json();
-    expect(t1).toMatchObject({ status: 'open', totalOdds: 1.8, potentialGrossCents: 900, potentialPayoutCents: 900 });
+    expect(t1).toMatchObject({ status: 'open', totalOdds: 1.8, potentialGrossCents: 900, potentialPayoutCents: 540 });
     await finish(b.eventId, 2, 1); // over 2.5 wins
     const t2 = (await req('GET', `/api/v1/tickets/${t0.id}`, { token: p.token })).json();
-    expect(t2).toMatchObject({ status: 'won', grossPayoutCents: 900, payoutCents: 900 });
+    expect(t2).toMatchObject({ status: 'won', grossPayoutCents: 900, payoutCents: 540, postponedDeductionCents: 360 });
+    expect(await wallet.balanceCents(p.id)).toBe(500 + 540);
+  });
+
+  it('a cancelled match does not bring the postponement deduction; staff can change the percentage', async () => {
+    const p = await player('+263771100001');
+    const [a, b] = [await match('A'), await match('B')];
+    await deposit(p.id, 10);
+    const t0 = (await place(p.token, [{ selectionId: a.home.id, odds: 2 }, { selectionId: b.over.id, odds: 1.8 }], 5)).json();
+    await handle.sql`update events set status = 'cancelled' where id = ${a.eventId}`;
+    await betting.settlePending();
+    await finish(b.eventId, 2, 1);
+    const t = (await req('GET', `/api/v1/tickets/${t0.id}`, { token: p.token })).json();
+    expect(t).toMatchObject({ status: 'won', payoutCents: 900, postponedDeductionCents: null });
+    // The percentage is a setting.
+    const r = await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { postponedDeductionPercent: 25 } });
+    expect(r.statusCode).toBe(200);
+    expect((await req('GET', '/api/admin/settings', { token: adminToken })).json().betting.postponedDeductionBp).toBe(2500);
   });
 
   it('the countdown runs from the kick-off time when the bet was placed, even if the match is rescheduled', async () => {

@@ -11,6 +11,8 @@ export const bettingSettingsSchema = z
     maxPayoutCents: z.number().int().min(1).max(1_000_000_000),
     maxSelections: z.number().int().min(1).max(50),
     postponedVoidHours: z.number().min(0.25).max(240),
+    /** Postponement rule: taken off the winnings of a ticket that had a match dropped for not starting in time (basis points: 4000 = 40%). */
+    postponedDeductionBp: z.number().int().min(0).max(9000),
     liveBetDelaySeconds: z.number().min(0).max(30),
     liveOddsMaxAgeSeconds: z.number().int().min(5).max(600),
     /** Live prices lock for this long after a goal. */
@@ -80,6 +82,7 @@ export const BETTING_SETTING_KEYS = [
   'maxPayoutCents',
   'maxSelections',
   'postponedVoidHours',
+  'postponedDeductionBp',
   'liveBetDelaySeconds',
   'liveOddsMaxAgeSeconds',
   'liveGoalLockSeconds',
@@ -127,6 +130,7 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     maxWin: formatUsd(s.maxPayoutCents),
     maxSelections: String(s.maxSelections),
     postponedHours: String(s.postponedVoidHours),
+    postponedDeduction: pct(s.postponedDeductionBp),
     liveDelay: String(s.liveBetDelaySeconds),
     goalLock: String(s.liveGoalLockSeconds),
     liveCutoff: String(s.liveCutoffMinute),
@@ -189,8 +193,9 @@ export const DEFAULT_BETTING_RULES = `1. General
 - Markets in the "More markets" section (for example corners, cards and goal scorers) are settled by our team from the official match information after the match, usually within a few hours. If a result can't be confirmed within 72 hours of kick-off, that selection is void. During a match, the ones our live price feed covers are also offered in play; markets that refer to the rest of the match or the next event (for example "next goal" or "rest of match" corners) count only from the moment the bet was placed.
 
 5. Postponed and abandoned matches
-- If a match has not started within {postponedHours} hours of its scheduled kick-off, that selection is void.
-- A void selection is removed from a multiple and the odds are recalculated. If every selection is void, the stake is refunded.
+- If a match has not started within {postponedHours} hours of its scheduled kick-off, that selection is removed from the ticket.
+- The remaining selections are recalculated at their own odds. If they win, {postponedDeduction} is taken off the winnings under this postponement rule.
+- If every selection is removed, the stake is refunded.
 
 6. Live betting
 - Live bets are accepted only while odds are current. After you tap Place bet there is a {liveDelay}-second check; if the odds changed or the market was suspended in that time, the bet is not accepted.

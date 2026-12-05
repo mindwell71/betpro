@@ -20,6 +20,8 @@ export interface TicketView {
   voidReason?: string | null;
   /** One losing match refund paid on a lost ticket. */
   refundCents?: number | null;
+  /** Postponement rule: taken off the winnings because a match on the ticket did not start in time. */
+  postponedDeductionCents?: number | null;
   selections: {
     eventName: string;
     marketName: string;
@@ -177,6 +179,15 @@ export function TicketCard({ t }: { t: TicketView }) {
         {refund ? (
           <p className="mt-2 rounded-lg bg-green-50 px-2 py-1.5 text-sm font-semibold text-green-800">
             One losing match refund: {formatUsd(refund)} added to your balance
+          </p>
+        ) : null}
+        {t.postponedDeductionCents ? (
+          <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-sm text-amber-800">
+            Postponement rule: {formatUsd(t.postponedDeductionCents)} taken off the winnings, because a match on this ticket did not start in time.
+          </p>
+        ) : t.status === 'open' && t.selections.some((x) => x.result === 'void' && x.voidReason?.endsWith('(postponed)')) ? (
+          <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-sm text-amber-800">
+            A match did not start in time and was removed. If the ticket wins, the postponement rule deduction applies (already taken off the potential return).
           </p>
         ) : null}
         {t.voidReason && <p className="mt-2 px-1 text-xs text-muted">Voided: {t.voidReason}</p>}

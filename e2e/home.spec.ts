@@ -303,3 +303,22 @@ test.describe('with fixtures', () => {
     expect(res.headers()['x-powered-by']).toBeUndefined();
   });
 });
+
+test.describe('legal pages', () => {
+  test('terms summarise the rules with the right numbers; privacy explains the data', async ({ page }) => {
+    await page.goto('/terms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Terms and Conditions' })).toBeVisible();
+    await expect(page.getByText('Effective 5 December 2026')).toBeVisible();
+    const main = page.locator('main');
+    await expect(main).toContainText('every option locks from the 75th minute');
+    await expect(main).toContainText('40% is taken off the winnings');
+    await expect(main).toContainText('Refund = (total odds ÷ 25) ÷ odds of the losing match');
+    await expect(main).toContainText('the fee is 0%');
+    await page.getByRole('navigation', { name: 'Contents' }).getByRole('link', { name: /One losing match refund/ }).click();
+    await expect(page).toHaveURL(/#refund$/);
+    await page.goto('/privacy');
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeVisible();
+    await expect(page.locator('main')).toContainText('We never sell your personal information');
+    await expect(page.locator('main')).toContainText('No advertising cookies');
+  });
+});

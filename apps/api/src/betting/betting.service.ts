@@ -54,6 +54,9 @@ class OddsChanged extends HttpException {
   }
 }
 
+/** Marks a selection removed because its match did not start in time (the postponement rule applies). */
+export const POSTPONED_MARK = '(postponed)';
+
 @Injectable()
 export class BettingService {
   private readonly logger = new Logger('Betting');
@@ -432,7 +435,7 @@ export class BettingService {
         voidReason = 'Match cancelled';
       } else if (p.status === 'scheduled' || p.status === 'postponed') {
         result = 'void';
-        voidReason = `Match not started within ${this.settings.betting.postponedVoidHours} hours (postponed)`;
+        voidReason = `Match not started within ${this.settings.betting.postponedVoidHours} hours ${POSTPONED_MARK}`;
         postponedVoids++;
       } else if ((p.home === null || p.away === null) && p.betKickoff < noResultCutoff) {
         result = 'void';
@@ -486,9 +489,12 @@ export class BettingService {
       const [t] = await tx.select().from(tickets).where(eq(tickets.id, ticketId)).for('update');
       if (!t || t.status !== 'open') return null;
       const legRows = await tx
-        .select({ result: ticketSelections.result, oddsMilli: ticketSelections.oddsMilli, comboGroup: ticketSelections.comboGroup, comboOddsMilli: ticketSelections.comboOddsMilli })
+        .select({ result: ticketSelections.result, oddsMilli: ticketSelections.oddsMilli, comboGroup: ticketSelections.comboGroup, comboOddsMilli: ticketSelections.comboOddsMilli, voidReason: ticketSelections.voidReason })
         .from(ticketSelections)
         .where(eq(ticketSelections.ticketId, ticketId));
+      // Postponement rule: a match was removed for not starting in time, so the winnings are reduced.
+      const deductBp = legRows.some((l) => l.result === 'void' && l.voidReason?.endsWith(POSTPONED_MARK)) ? this.settings.betting.postponedDeductionBp : 0;
+      const afterRule = (cents: number) => cents - Math.floor((cents * deductBp) / 10_000);
       // A COMBINED selection settles as one unit at its combined price.
       const legs = ticketUnits(legRows);
       const outcome = opts.forceVoid ? ({ status: 'void', payoutCents: t.stakeCents } as const) : evaluateTicket(t.stakeCents, legs);
@@ -499,7 +505,8 @@ export class BettingService {
         const split = t.freeBetId || t.bonusStake
           ? splitFreeBetWinnings(t.stakeCents, payoutCents(t.stakeCents, live))
           : potentialPayout(t.stakeCents, live);
-        const potential = t.bonusStake && t.bonusMaxWinCents ? Math.min(split.payoutCents, t.bonusMaxWinCents) : split.payoutCents;
+        const capped = t.bonusStake && t.bonusMaxWinCents ? Math.min(split.payoutCents, t.bonusMaxWinCents) : split.payoutCents;
+        const potential = afterRule(capped);
         await tx
           .update(tickets)
           .set({ totalOddsMilli: combinedOddsMilli(live), potentialPayoutCents: potential, potentialGrossCents: split.grossCents })
@@ -519,7 +526,10 @@ export class BettingService {
       // Bonus ticket: never more than its maximum win (shown to the player before they bet).
       const capExcess = split && t.bonusStake && t.bonusMaxWinCents ? Math.max(0, split.payoutCents - t.bonusMaxWinCents) : 0;
       // Void free-bet / bonus ticket: nothing is paid; the free bet or bonus money is given back instead (below).
-      const paid = split ? split.payoutCents - capExcess : isFree ? 0 : outcome.payoutCents;
+      const beforeRule = split ? split.payoutCents - capExcess : isFree ? 0 : outcome.payoutCents;
+      // Only winnings are reduced (a ticket whose every match was removed gets its stake back in full).
+      const paid = outcome.status === 'won' ? afterRule(beforeRule) : beforeRule;
+      const postponedDeduction = beforeRule - paid;
       const credited = paid;
       const wonLegs = legs.filter((l) => l.result === 'won').map((l) => l.oddsMilli);
 
@@ -530,6 +540,7 @@ export class BettingService {
           payoutCents: paid,
           grossPayoutCents: split?.grossCents ?? null,
           commissionCents: null,
+          postponedDeductionCents: postponedDeduction > 0 ? postponedDeduction : null,
           ...(outcome.status === 'won' ? { totalOddsMilli: combinedOddsMilli(wonLegs) } : {}),
           settledAt: new Date(),
           voidReason: opts.voidReason ?? null,
@@ -854,6 +865,7 @@ export class BettingService {
     payoutCents: tickets.payoutCents,
     grossPayoutCents: tickets.grossPayoutCents,
     commissionCents: tickets.commissionCents,
+    postponedDeductionCents: tickets.postponedDeductionCents,
     placedAt: tickets.placedAt,
     settledAt: tickets.settledAt,
     voidReason: tickets.voidReason,

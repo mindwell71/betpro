@@ -40,6 +40,7 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
       {num('maxPayoutUsd', 'Maximum win per ticket ($)', usd(s.maxPayoutCents), usd(d.maxPayoutCents), { min: 0.01, step: 0.01 })}
       {num('maxSelections', 'Most selections per ticket', s.maxSelections, d.maxSelections, { min: 1, max: 50, step: 1 })}
       {num('postponedVoidHours', 'Void a selection if not started after (hours)', s.postponedVoidHours, d.postponedVoidHours, { min: 0.25, max: 240, step: 0.25 })}
+      {num('postponedDeductionPercent', 'Postponement rule: % taken off the winnings', s.postponedDeductionBp / 100, d.postponedDeductionBp / 100, { min: 0, max: 90, step: 0.01 }, 'When a ticket that had a match removed for not starting in time wins')}
       {num('liveBetDelaySeconds', 'Live bet delay (seconds)', s.liveBetDelaySeconds, d.liveBetDelaySeconds, { min: 0, max: 30, step: 1 })}
       {num('liveOddsMaxAgeSeconds', 'Suspend live odds older than (seconds)', s.liveOddsMaxAgeSeconds, d.liveOddsMaxAgeSeconds, { min: 5, max: 600, step: 1 })}
       {num('liveGoalLockSeconds', 'Lock live prices after a goal (seconds)', s.liveGoalLockSeconds, d.liveGoalLockSeconds, { min: 0, max: 600, step: 1 })}

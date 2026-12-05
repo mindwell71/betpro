@@ -522,6 +522,8 @@ export const tickets = pgTable(
     /** For won tickets: gross return. commissionCents is only set on old tickets from when BetProStar took a share of winnings. */
     grossPayoutCents: bigint('gross_payout_cents', { mode: 'number' }),
     commissionCents: bigint('commission_cents', { mode: 'number' }),
+    /** Postponement rule: taken off the winnings because a match on the ticket was removed for not starting in time. */
+    postponedDeductionCents: bigint('postponed_deduction_cents', { mode: 'number' }),
     placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp('settled_at', { withTimezone: true }),
     /** Why a ticket was voided by staff, if it was. */

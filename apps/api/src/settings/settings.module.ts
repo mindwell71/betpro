@@ -51,10 +51,11 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       maxPayoutCents: c.BET_MAX_PAYOUT_CENTS,
       maxSelections: c.BET_MAX_SELECTIONS,
       postponedVoidHours: c.POSTPONED_VOID_HOURS,
+      postponedDeductionBp: 4000,
       liveBetDelaySeconds: c.LIVE_BET_DELAY_SECONDS,
       liveOddsMaxAgeSeconds: c.LIVE_ODDS_MAX_AGE_SECONDS,
       liveGoalLockSeconds: 60,
-      liveCutoffMinute: 85,
+      liveCutoffMinute: 75,
       cashoutEnabled: true,
       cashoutMarginBp: 1000,
       combinedEnabled: true,
@@ -172,6 +173,7 @@ const bettingPatch = z
     maxPayoutUsd: usd,
     maxSelections: z.number().int(),
     postponedVoidHours: z.number(),
+    postponedDeductionPercent: z.number().min(0).max(90).multipleOf(0.01),
     liveBetDelaySeconds: z.number(),
     liveOddsMaxAgeSeconds: z.number().int(),
     liveGoalLockSeconds: z.number().int(),
@@ -245,6 +247,7 @@ export class AdminSettingsController {
     if (v.liveCutoffMinute !== undefined) changes.liveCutoffMinute = v.liveCutoffMinute;
     if (v.cashoutEnabled !== undefined) changes.cashoutEnabled = v.cashoutEnabled;
     if (v.cashoutPercent !== undefined) changes.cashoutMarginBp = Math.round(v.cashoutPercent * 100);
+    if (v.postponedDeductionPercent !== undefined) changes.postponedDeductionBp = Math.round(v.postponedDeductionPercent * 100);
     if (v.combinedEnabled !== undefined) changes.combinedEnabled = v.combinedEnabled;
     if (v.combinedMarginPercent !== undefined) changes.combinedMarginBp = Math.round(v.combinedMarginPercent * 100);
     if (v.oneLossRefundEnabled !== undefined) changes.oneLossRefundEnabled = v.oneLossRefundEnabled;
