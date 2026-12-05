@@ -80,11 +80,10 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden" style={{ background: ZIM_BANDS }}>
-      {/* The message sits on a dark pill so it reads clearly over the flag's bands. */}
+      {/* With picks, their count and total odds sit on a dark pill so they read clearly over the flag's bands. */}
       {n === 0 ? (
-        <p className="flex justify-center py-1">
-          <span className="rounded-full bg-[#0b1220]/80 px-3 py-0.5 text-[13px] font-semibold text-white shadow-sm">Tap any odds to build your bet slip</span>
-        </p>
+        // Empty slip: just a slim band of the flag's colours, no message.
+        <div className="h-3" aria-hidden />
       ) : (
         <button onClick={() => setOpen(true)} className="flex w-full justify-center py-1">
           <span className="flex items-center gap-1.5 rounded-full bg-[#0b1220]/80 px-3 py-0.5 text-[13px] font-bold text-white shadow-sm">
