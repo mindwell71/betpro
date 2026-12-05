@@ -56,15 +56,20 @@ export class SportsService {
   }
 
   /**
-   * Only matches with odds are listed. Before kick-off a market must be open; in play a market may
-   * be locked for a moment (shown with a padlock) but must exist.
+   * Whether a match has prices. Before kick-off a market must be open; in play a market may be locked
+   * for a moment (shown with a padlock) but must exist. Live matches are only listed with prices.
    */
   private hasOdds(openOnly: boolean) {
     return sql`exists (select 1 from ${markets} m join ${selections} s on s.market_id = m.id where m.event_id = ${events.id}${openOnly ? sql` and m.open and s.open` : sql``})`;
   }
 
+  /**
+   * Every fixture of the next API_FOOTBALL_DAYS_AHEAD days, priced or not: a match whose odds have
+   * not arrived yet is still listed ("Odds soon"), so the whole week's fixtures can be seen.
+   */
   private upcomingFilter() {
-    return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)), this.hasOdds(true));
+    const until = new Date(Date.now() + (this.config.API_FOOTBALL_DAYS_AHEAD + 1) * 86_400_000);
+    return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)), lt(events.startsAt, until));
   }
 
   async listSports(): Promise<Sport[]> {
@@ -233,13 +238,16 @@ export class SportsService {
         ),
       )
       .orderBy(
-        // Live first; then soonest kick-off, or (by league) top leagues first, grouped by league.
+        // Live first, then matches you can bet on now (priced) before those still waiting for odds;
+        // then soonest kick-off, or (by league) top leagues first, grouped by league.
         sql`case when ${events.status} = 'live' then 0 else 1 end`,
+        sql`case when ${this.hasOdds(true)} then 0 else 1 end`,
         ...(q.sort === 'league' ? [sql`${competitions.top} desc`, asc(competitions.topOrder), asc(competitions.countryName), asc(competitions.name)] : []),
         asc(events.startsAt),
         asc(events.id),
       )
-      .limit(q.limit);
+      .limit(q.limit)
+      .offset(q.offset);
 
     if (rows.length === 0) return [];
     const all = await this.marketRows(rows.map((r) => r.id), false);

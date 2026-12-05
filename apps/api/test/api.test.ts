@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { competitions, createDb, runMigrations, events, markets, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { competitions, createDb, eq, runMigrations, events, markets, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { catDayStart } from '../src/sports/sports.service';
@@ -213,6 +213,27 @@ describe('GET /api/v1/matches', () => {
     expect(swapped.extraMarkets).toBe(1); // the match result is now one of the others
     expect((await get('btts')).mainMarket).toBeNull(); // not offered: no prices, never made up
     expect((await app.inject({ method: 'GET', url: '/api/v1/matches?market=corners' })).statusCode).toBe(400);
+  });
+
+  it('lists every fixture of the next 7 days: priced matches first, then those waiting for odds', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    const priced = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 5 * 3_600_000) });
+    const waiting = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    await handle.db.delete(markets).where(eq(markets.eventId, waiting.id)); // no odds yet
+    const tooFar = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 10 * 86_400_000) });
+    await handle.db.delete(markets).where(eq(markets.eventId, tooFar.id));
+
+    const list = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming' })).json().data;
+    expect(list.map((m: { id: number }) => m.id)).toEqual([priced.id, waiting.id]); // the week only
+    expect(list[1].mainMarket).toBeNull(); // shown as "Odds soon"
+    // "Show more": the next page.
+    const next = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming&limit=1&offset=1' })).json().data;
+    expect(next.map((m: { id: number }) => m.id)).toEqual([waiting.id]);
+    // Its sport counts it too.
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sports' })).json().data[0].eventCount).toBe(2);
   });
 
   it('a Zimbabwe day starts at 22:00 UTC the evening before', () => {

@@ -1,4 +1,5 @@
-import { CalendarClock } from 'lucide-react';
+import Link from 'next/link';
+import { CalendarClock, ChevronDown } from 'lucide-react';
 import { getMatches, getSports } from '@/lib/api';
 import { dayOptions, parseMatchFilters } from '@/lib/sports';
 import { MatchList } from '@/components/match-card';
@@ -13,8 +14,22 @@ export const metadata = { title: 'Upcoming Matches – Pre-Match Odds for the Ne
 export default async function UpcomingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sports = await getSports();
   const sportList = sports.ok ? sports.data : [];
-  const f = parseMatchFilters(await searchParams, sportList.map((s) => s.slug));
-  const matches = await getMatches({ status: 'upcoming', sport: f.sport, day: f.day, sort: f.sort, limit: 100 });
+  const query = await searchParams;
+  const f = parseMatchFilters(query, sportList.map((s) => s.slug));
+  // "Show more" loads the next 100 each time (the address keeps how many are shown).
+  const shown = Math.min(2000, Math.max(1, Number(Array.isArray(query.show) ? query.show[0] : query.show) || 1));
+  const matches = await getMatches({ status: 'upcoming', sport: f.sport, day: f.day, sort: f.sort, limit: 100, offset: 0 });
+  const more = shown > 1 ? await Promise.all(Array.from({ length: shown - 1 }, (_, i) => getMatches({ status: 'upcoming', sport: f.sport, day: f.day, sort: f.sort, limit: 100, offset: (i + 1) * 100 }))) : [];
+  const all = matches.ok ? [...matches.data, ...more.flatMap((r) => (r.ok ? r.data : []))] : [];
+  const hasMore = all.length === shown * 100;
+  const moreHref = () => {
+    const sp = new URLSearchParams();
+    if (f.sport) sp.set('sport', f.sport);
+    if (f.day !== undefined) sp.set('day', String(f.day));
+    if (f.sort === 'league') sp.set('sort', 'league');
+    sp.set('show', String(shown + 1));
+    return `/upcoming?${sp.toString()}`;
+  };
   const filtered = Boolean(f.sport || f.day !== undefined);
   return (
     <div className="space-y-3">
@@ -26,10 +41,22 @@ export default async function UpcomingPage({ searchParams }: { searchParams: Pro
         <MatchFilters sports={sportList} basePath="/upcoming" sport={f.sport} day={f.day} sort={f.sort} days={dayOptions()} showDay showSort />
         {!matches.ok ? (
           <EmptyState error title="Couldn't load matches" text="Please check your connection and try again in a moment." />
-        ) : matches.data.length === 0 ? (
+        ) : all.length === 0 ? (
           filtered ? <EmptyState title="No matches for this choice" text="Try another sport or day." /> : <EmptyState title="No upcoming matches yet" text="Fixtures and odds appear here as soon as our sports data feed publishes them." />
         ) : (
-          <MatchList matches={matches.data} />
+          <>
+            <MatchList matches={all} />
+            <p className="px-4 text-center text-sm text-muted lg:px-0">
+              {all.length} match{all.length === 1 ? '' : 'es'} shown{all.some((m) => !m.mainMarket) ? ' · “Odds soon” means prices have not arrived yet' : ''}
+            </p>
+            {hasMore && (
+              <div className="flex justify-center px-4 pb-2 lg:px-0">
+                <Link href={moreHref()} scroll={false} className="flex items-center gap-1.5 rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-brand-600/30 hover:bg-brand-700">
+                  Show more matches <ChevronDown className="size-4" aria-hidden />
+                </Link>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

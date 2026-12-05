@@ -168,7 +168,9 @@ export const matchListQuerySchema = z.object({
   q: z.string().trim().min(2).max(60).optional(),
   /** Market shown in the list instead of the match result (the quick market buttons). */
   market: z.enum(LIST_MARKETS).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(30),
+  limit: z.coerce.number().int().min(1).max(200).default(30),
+  /** Skip this many ("Show more"). */
+  offset: z.coerce.number().int().min(0).max(10_000).default(0),
 });
 export type MatchListQuery = z.infer<typeof matchListQuerySchema>;
 

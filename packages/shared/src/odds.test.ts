@@ -24,16 +24,18 @@ describe('formatOdds', () => {
 });
 
 describe('matchListQuerySchema', () => {
-  it('applies defaults', () => expect(matchListQuerySchema.parse({})).toEqual({ limit: 30 }));
+  it('applies defaults', () => expect(matchListQuerySchema.parse({})).toEqual({ limit: 30, offset: 0 }));
   it('parses booleans and numbers from query strings', () => {
     expect(matchListQuerySchema.parse({ featured: 'true', limit: '5', status: 'live' })).toEqual({
       featured: true,
       limit: 5,
+      offset: 0,
       status: 'live',
     });
   });
   it('rejects unsafe sport slugs and huge limits', () => {
     expect(matchListQuerySchema.safeParse({ sport: "x'; drop" }).success).toBe(false);
     expect(matchListQuerySchema.safeParse({ limit: '1000' }).success).toBe(false);
+    expect(matchListQuerySchema.safeParse({ offset: '-1' }).success).toBe(false);
   });
 });

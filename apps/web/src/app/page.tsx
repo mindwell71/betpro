@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { MatchSummary } from '@betpro/shared';
 import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
 import { dayOptions, parseHomeTab, parseMatchFilters, type HomeTab } from '@/lib/sports';
@@ -25,11 +26,22 @@ const EMPTY_TEXT: Record<HomeTab, { title: string; text: string }> = {
   countries: { title: 'No countries available', text: 'Countries with open matches will be listed here.' },
 };
 
-function MatchesOrEmpty({ result, tab, filtered }: { result: ApiResult<MatchSummary[]>; tab: HomeTab; filtered: boolean }) {
+function MatchesOrEmpty({ result, tab, filtered, seeAll }: { result: ApiResult<MatchSummary[]>; tab: HomeTab; filtered: boolean; seeAll?: string }) {
   if (!result.ok) return <EmptyState error title="Couldn't load matches" text="Please check your connection and try again in a moment." />;
   if (result.data.length === 0)
     return filtered ? <EmptyState title="No matches for this choice" text="Try another sport or day." /> : <EmptyState {...EMPTY_TEXT[tab]} />;
-  return <MatchList matches={result.data} />;
+  return (
+    <>
+      <MatchList matches={result.data} />
+      {seeAll && (
+        <div className="flex justify-center px-4 pb-2 lg:px-0">
+          <Link href={seeAll} className="rounded-xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-brand-600/30 hover:bg-brand-700">
+            See all upcoming matches →
+          </Link>
+        </div>
+      )}
+    </>
+  );
 }
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -76,7 +88,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             ? await getMatches({ featured: true, sport, day, sort, market: m, limit: 50 })
             : featured
           : await getMatches({ status: 'upcoming', sport, day, sort, market: m, limit: day === undefined ? 50 : 100 });
-    tabContent = <MatchesOrEmpty result={result} tab={tab} filtered={Boolean(sport || day !== undefined)} />;
+    // Upcoming shows the first 50 here; the Upcoming page has the whole week with "Show more".
+    const seeAll = tab === 'upcoming' && result.ok && result.data.length >= 50 ? `/upcoming${keep ? `?${keep}` : ''}` : undefined;
+    tabContent = <MatchesOrEmpty result={result} tab={tab} filtered={Boolean(sport || day !== undefined)} seeAll={seeAll} />;
   }
 
   return (

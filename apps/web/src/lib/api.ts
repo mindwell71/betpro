@@ -65,6 +65,7 @@ export async function getMatches(params: {
   q?: string;
   market?: string;
   limit?: number;
+  offset?: number;
 }): Promise<ApiResult<MatchSummary[]>> {
   const r = await get(`/v1/matches${qs(params)}`, listResponse(matchSummarySchema));
   return r.ok ? { ok: true, data: r.data.data } : r;
