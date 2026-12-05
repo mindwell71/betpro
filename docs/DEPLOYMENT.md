@@ -119,8 +119,10 @@ Sign in with your **owner** account and open **Keys & integrations**:
 1. **API-Football**: paste your key from dashboard.api-football.com and press **Save**, then **Test connection**.
    It shows your plan and today's request count. Matches appear within a few minutes.
 2. **SMS** (needed before players can register): choose **Africa's Talking** (good coverage in Africa: create an
-   account, top up SMS credit, *Settings → API Key*) or **Twilio**, fill in its fields, **Save**, then send a test SMS
-   to your own phone. Request an approved sender ID if you want messages to show "BetProStar".
+   account, top up SMS credit, *Settings → API Key*), **Beem Africa** (beem.africa: for Zimbabwe numbers ask Beem to
+   enable **Multicountry SMS** and enter the username, password and your approved sender ID; or use the local SMS API
+   key and secret from *SMS → API Setup*) or **Twilio**, fill in its fields, **Save**, then send a test SMS to your own
+   phone. Request an approved sender ID if you want messages to show "BetProStar".
 3. **Push notifications**: enter a contact (`mailto:you@yourdomain.com`), press **Generate keys**, then **Save**.
    Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add BetProStar to the Home Screen.
 

@@ -73,6 +73,55 @@ export class TwilioSender implements SmsSender {
   }
 }
 
+/**
+ * Beem Africa — https://docs.beem.africa
+ * Two Beem products, used by whichever credentials are filled in:
+ * - Multicountry SMS (international numbers, e.g. Zimbabwe): USERNAME / PASSWORD form fields,
+ *   POST https://api.blsmsgw.com:8443/send.json — status "0" means accepted.
+ * - SMS API (local numbers): API key + secret (Basic auth), JSON to POST https://apisms.beem.africa/v1/send
+ *   — "successful": true with at least one valid recipient means accepted.
+ * Numbers go in international format without the leading + (263771234567).
+ */
+export class BeemSender implements SmsSender {
+  readonly name = 'beem';
+  constructor(
+    private readonly opts: { senderId: string } & ({ username: string; password: string } | { apiKey: string; secretKey: string }),
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  async send(to: string, text: string): Promise<void> {
+    const dest = to.replace(/^\+/, '');
+    if ('username' in this.opts) {
+      const body = new URLSearchParams({ USERNAME: this.opts.username, PASSWORD: this.opts.password, DESTADDR: dest, SOURCEADDR: this.opts.senderId, MESSAGE: text, CHARCODE: '0' });
+      const res = await this.fetchImpl('https://api.blsmsgw.com:8443/send.json', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+        body,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const data = (await res.json().catch(() => null)) as { results?: { status?: string; statustext?: string }[]; error?: string } | null;
+      if (!res.ok) throw new SmsError(`Beem responded ${res.status}: ${data?.error ?? 'unknown error'}`);
+      const r = data?.results?.[0];
+      if (!r || String(r.status) !== '0') throw new SmsError(`Beem rejected the message: ${r?.statustext ?? 'no result'}`);
+      return;
+    }
+    const res = await this.fetchImpl('https://apisms.beem.africa/v1/send', {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${this.opts.apiKey}:${this.opts.secretKey}`).toString('base64')}`,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({ source_addr: this.opts.senderId, schedule_time: '', encoding: 0, message: text, recipients: [{ recipient_id: 1, dest_addr: dest }] }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const data = (await res.json().catch(() => null)) as { successful?: boolean; valid?: number; message?: string; code?: number } | null;
+    if (!res.ok || !data?.successful || (data.valid !== undefined && data.valid < 1)) {
+      throw new SmsError(`Beem rejected the message (${res.status}): ${data?.message ?? 'unknown error'}`);
+    }
+  }
+}
+
 /** Development only: writes the message to the server log instead of sending it. */
 export class LogSender implements SmsSender {
   readonly name = 'log';
@@ -119,6 +168,11 @@ export class ConfiguredSmsSender implements SmsSender {
         break;
       case 'twilio':
         if (k('TWILIO_ACCOUNT_SID') && k('TWILIO_AUTH_TOKEN') && k('TWILIO_FROM')) sender = new TwilioSender({ accountSid: k('TWILIO_ACCOUNT_SID')!, authToken: k('TWILIO_AUTH_TOKEN')!, from: k('TWILIO_FROM')! });
+        break;
+      case 'beem':
+        // Multicountry (username/password) when filled in, otherwise the SMS API (key/secret).
+        if (k('BEEM_SENDER_ID') && k('BEEM_USERNAME') && k('BEEM_PASSWORD')) sender = new BeemSender({ senderId: k('BEEM_SENDER_ID')!, username: k('BEEM_USERNAME')!, password: k('BEEM_PASSWORD')! });
+        else if (k('BEEM_SENDER_ID') && k('BEEM_API_KEY') && k('BEEM_SECRET_KEY')) sender = new BeemSender({ senderId: k('BEEM_SENDER_ID')!, apiKey: k('BEEM_API_KEY')!, secretKey: k('BEEM_SECRET_KEY')! });
         break;
       case 'log':
         if (!this.production) sender = new LogSender();

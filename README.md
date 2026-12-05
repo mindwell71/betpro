@@ -28,7 +28,7 @@ Done:
   markets), sports and leagues (show/hide, order), audit log of every action, change password
 
 - **Player accounts**: register and log in with phone number + password; a 6-digit SMS code verifies the number
-  (Africa's Talking or Twilio), forgot-password by SMS, lockout after 5 wrong passwords, admin Players page
+  (Africa's Talking, Beem Africa or Twilio), forgot-password by SMS, lockout after 5 wrong passwords, admin Players page
 
 - **Wallet**: double-entry ledger in US cents, balances never negative, idempotent movements; staff record cash
   deposits and corrections (audited) until online payments are connected

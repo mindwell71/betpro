@@ -81,8 +81,10 @@ Temporary password:  Kq7…
 3. Open **Keys & integrations** and fill in:
    - **API-Football**: paste your key (from dashboard.api-football.com) → **Save** → **Test connection**.
      Matches appear on your site within a few minutes.
-   - **SMS**: choose **Africa's Talking** (or Twilio), fill in its username and API key → **Save** → send a
-     test SMS to your own phone. *Players cannot register until this works.*
+   - **SMS**: choose **Africa's Talking**, **Beem Africa** or Twilio, fill in its fields → **Save** → send a
+     test SMS to your own phone. *Players cannot register until this works.* For Beem with Zimbabwe numbers, ask
+     Beem (support@beem.africa) to turn on **Multicountry SMS**, then enter its username, password and your
+     approved sender ID (the default "INFO" no longer works).
    - **Push notifications**: type `mailto:` followed by your email (e.g. `mailto:you@example.com`) →
      **Generate keys**.
    - **Payments: Paynow** (deposits with EcoCash, OneMoney, InnBucks and Visa/Mastercard): log in to

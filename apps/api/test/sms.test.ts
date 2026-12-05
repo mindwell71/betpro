@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AfricasTalkingSender, SmsError, TwilioSender } from '../src/sms/sms';
+import { AfricasTalkingSender, BeemSender, ConfiguredSmsSender, SmsError, TwilioSender } from '../src/sms/sms';
 import { loadConfig } from '../src/config';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -21,6 +21,40 @@ describe("Africa's Talking", () => {
   it('treats rejected recipients as failures', async () => {
     const fetchMock = vi.fn().mockResolvedValue(json(201, { SMSMessageData: { Recipients: [{ status: 'InsufficientBalance', statusCode: 405 }] } }));
     await expect(new AfricasTalkingSender({ username: 'u', apiKey: 'k', sandbox: false }, fetchMock).send('+254712345678', 'hi')).rejects.toThrow(SmsError);
+  });
+});
+
+describe('Beem Africa', () => {
+  it('Multicountry (Zimbabwe numbers): username/password form, number without +, status 0 = accepted', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(200, { results: [{ status: '0', msgid: '25593581', statustext: 'OK' }], balance: '10.5' }));
+    await new BeemSender({ senderId: 'BETPROSTAR', username: 'betpro', password: 'pw' }, fetchMock).send('+263771234567', 'Your code is 123456');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://api.blsmsgw.com:8443/send.json');
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({ USERNAME: 'betpro', PASSWORD: 'pw', DESTADDR: '263771234567', SOURCEADDR: 'BETPROSTAR', MESSAGE: 'Your code is 123456', CHARCODE: '0' });
+  });
+  it('Multicountry errors are failures (access denied, bad login)', async () => {
+    const denied = vi.fn().mockResolvedValue(json(200, { results: [{ status: '10', msgid: '-1', statustext: 'Access denied' }] }));
+    await expect(new BeemSender({ senderId: 'S', username: 'u', password: 'p' }, denied).send('+263771234567', 'x')).rejects.toThrow('Access denied');
+    const unauth = vi.fn().mockResolvedValue(json(401, { error: 'Authentication failed' }));
+    await expect(new BeemSender({ senderId: 'S', username: 'u', password: 'p' }, unauth).send('+263771234567', 'x')).rejects.toThrow('Authentication failed');
+  });
+  it('SMS API (local): basic auth with key:secret, JSON body, successful + valid recipient', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(json(200, { successful: true, request_id: 'r1', code: 100, message: 'Message Submitted Successfully', valid: 1, invalid: 0 }));
+    await new BeemSender({ senderId: 'BETPROSTAR', apiKey: 'key', secretKey: 'sec' }, fetchMock).send('+255712345678', 'hi');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://apisms.beem.africa/v1/send');
+    expect(init.headers.authorization).toBe(`Basic ${Buffer.from('key:sec').toString('base64')}`);
+    expect(JSON.parse(init.body as string)).toEqual({ source_addr: 'BETPROSTAR', schedule_time: '', encoding: 0, message: 'hi', recipients: [{ recipient_id: 1, dest_addr: '255712345678' }] });
+    const rejected = vi.fn().mockResolvedValue(json(200, { successful: true, valid: 0, invalid: 1, message: 'Invalid recipients' }));
+    await expect(new BeemSender({ senderId: 'S', apiKey: 'k', secretKey: 's' }, rejected).send('+255712345678', 'x')).rejects.toThrow(SmsError);
+  });
+  it('chosen in the admin panel: Multicountry when username/password are set, otherwise the API key pair', () => {
+    const reader = (v: Record<string, string>) => ({ version: 1, get: (n: string) => v[n] });
+    const multi = new ConfiguredSmsSender(reader({ SMS_PROVIDER: 'beem', BEEM_SENDER_ID: 'BETPROSTAR', BEEM_USERNAME: 'u', BEEM_PASSWORD: 'p' }), true);
+    expect(multi.name).toBe('beem');
+    expect(multi.ready).toBe(true);
+    const missing = new ConfiguredSmsSender(reader({ SMS_PROVIDER: 'beem', BEEM_USERNAME: 'u', BEEM_PASSWORD: 'p' }), true); // no sender ID
+    expect(missing.ready).toBe(false);
   });
 });
 
