@@ -11,12 +11,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { agents, and, eq, gt, isNull, sql, userSessions, users, type DbHandle } from '@betpro/db';
-import { maskPhone, normalizePhone } from '@betpro/shared';
+import { normalizePhone } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { generatePassword, hashPassword, PLAYER_SCRYPT_N, verifyPassword } from '../common/password';
 import { WindowCounter } from '../common/limiter';
-import { CodesService, TooManyRequests, type CheckResult } from './codes.service';
+
 import { FraudService } from '../fraud/fraud.service';
 
 export interface PlayerIdentity {
@@ -40,11 +40,12 @@ const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
 
-const CODE_MESSAGES: Record<Exclude<CheckResult, 'ok'>, string> = {
-  invalid: 'That code is not correct. Check the SMS and try again.',
-  expired: 'That code has expired. Request a new one.',
-  too_many_attempts: 'Too many wrong codes. Request a new one.',
-};
+/** 429 with a plain message (too many failed logins from one network). */
+export class TooManyRequests extends HttpException {
+  constructor(message: string, retryAfterSeconds?: number) {
+    super({ message, reason: 'rate_limited', retryAfter: retryAfterSeconds }, HttpStatus.TOO_MANY_REQUESTS);
+  }
+}
 
 @Injectable()
 export class PlayersService {
@@ -54,7 +55,6 @@ export class PlayersService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-    @Inject(CodesService) private readonly codes: CodesService,
     @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
 
@@ -73,9 +73,6 @@ export class PlayersService {
     return parsed;
   }
 
-  private codeError(result: Exclude<CheckResult, 'ok'>): never {
-    throw new BadRequestException({ message: CODE_MESSAGES[result], reason: `code_${result}` });
-  }
 
   private async createSession(userId: number, ip: string, ua?: string): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(32).toString('base64url');
@@ -143,15 +140,6 @@ export class PlayersService {
     return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId), frozen: Boolean(row?.frozenAt) };
   }
 
-  /** Resend a password-reset code. Never reveals whether the number is registered. */
-  async resend(phoneInput: string, purpose: 'reset_password', ip: string) {
-    const phone = this.parsePhone(phoneInput);
-    const [user] = await this.db.select({ status: users.status }).from(users).where(eq(users.phone, phone.e164)).limit(1);
-    if (user?.status !== 'active') return { maskedPhone: maskPhone(phone.e164), resendAfter: 60 };
-    const { resendAfter } = await this.codes.send(phone.e164, purpose, ip);
-    return { maskedPhone: maskPhone(phone.e164), resendAfter };
-  }
-
   /* ---------------- login ---------------- */
 
   async login(phoneInput: string, country: string | undefined, password: string, ip: string, ua?: string): Promise<SessionResult> {
@@ -166,7 +154,7 @@ export class PlayersService {
       throw new UnauthorizedException({ message: 'Wrong phone number or password', reason: 'invalid' });
     }
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      throw new HttpException({ message: 'Too many failed attempts. Try again in 15 minutes or reset your password.', reason: 'locked' }, HttpStatus.UNAUTHORIZED);
+      throw new HttpException({ message: 'Too many failed attempts. Try again in 15 minutes, or contact support to reset your password.', reason: 'locked' }, HttpStatus.UNAUTHORIZED);
     }
     if (!(await verifyPassword(password, user.passwordHash))) {
       this.ipFailures.add(ip);
@@ -178,7 +166,7 @@ export class PlayersService {
         .where(eq(users.id, user.id));
       throw new UnauthorizedException(
         lock
-          ? { message: 'Too many failed attempts. Try again in 15 minutes or reset your password.', reason: 'locked' }
+          ? { message: 'Too many failed attempts. Try again in 15 minutes, or contact support to reset your password.', reason: 'locked' }
           : { message: 'Wrong phone number or password', reason: 'invalid' },
       );
     }
@@ -193,36 +181,6 @@ export class PlayersService {
     await this.db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, user.id));
     const s = await this.createSession(user.id, ip, ua);
     return { ...s, player: { id: user.id, phone: user.phone, countryCode: user.countryCode } };
-  }
-
-  /* ---------------- password reset ---------------- */
-
-  async forgotPassword(phoneInput: string, country: string | undefined, ip: string) {
-    const phone = this.parsePhone(phoneInput, country);
-    const [user] = await this.db.select({ status: users.status }).from(users).where(eq(users.phone, phone.e164)).limit(1);
-    if (user?.status === 'active') {
-      try {
-        await this.codes.send(phone.e164, 'reset_password', ip);
-      } catch (err) {
-        // Don't reveal whether the number exists via the cool-down message.
-        if (!(err instanceof TooManyRequests)) throw err;
-      }
-    }
-    return { phone: phone.e164, maskedPhone: maskPhone(phone.e164), resendAfter: 60 };
-  }
-
-  async resetPassword(phoneInput: string, code: string, newPassword: string, ip: string, ua?: string): Promise<SessionResult> {
-    const phone = this.parsePhone(phoneInput);
-    const [user] = await this.db.select().from(users).where(eq(users.phone, phone.e164)).limit(1);
-    const result = user && user.status === 'active' ? await this.codes.check(phone.e164, 'reset_password', code) : 'invalid';
-    if (result !== 'ok') this.codeError(result);
-    await this.db
-      .update(users)
-      .set({ passwordHash: await hashPassword(newPassword, PLAYER_SCRYPT_N), failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() })
-      .where(eq(users.id, user!.id));
-    await this.db.delete(userSessions).where(eq(userSessions.userId, user!.id));
-    const s = await this.createSession(user!.id, ip, ua);
-    return { ...s, player: { id: user!.id, phone: user!.phone, countryCode: user!.countryCode } };
   }
 
   /* ---------------- sessions ---------------- */

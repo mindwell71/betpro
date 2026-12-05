@@ -27,8 +27,8 @@ Done:
   passwords, httpOnly cookies), roles (owner / admin / viewer), dashboard, matches (choose Top matches, suspend
   markets), sports and leagues (show/hide, order), audit log of every action, change password
 
-- **Player accounts**: register and log in with phone number + password; a 6-digit SMS code verifies the number
-  (SMSPoP for Zimbabwe, Africa's Talking, Beem Africa or Twilio), forgot-password by SMS, lockout after 5 wrong passwords, admin Players page
+- **Player accounts**: register and log in with phone number + password (no SMS: the account is active at once),
+  lockout after 5 wrong passwords; forgotten passwords are reset by staff on the admin Players page
 
 - **Wallet**: double-entry ledger in US cents, balances never negative, idempotent movements; staff record cash
   deposits and corrections (audited) until online payments are connected

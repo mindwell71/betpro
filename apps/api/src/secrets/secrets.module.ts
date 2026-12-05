@@ -10,7 +10,6 @@ import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
-import { SMS_SENDER, type SmsSender } from '../sms/sms';
 import { SecretsService } from './secrets.service';
 import { APP_CONFIG, type AppConfig } from '../config';
 
@@ -31,18 +30,12 @@ export class AdminIntegrationsController {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
-  private sms() {
-    return this.moduleRef.get<SmsSender>(SMS_SENDER, { strict: false });
-  }
-
   private async status() {
     const site = this.config.PUBLIC_SITE_URL?.replace(/\/$/, '') ?? null;
-    const sms = this.sms() as SmsSender & { ready?: boolean };
     const { API_FOOTBALL_CLIENT } = await import('../sports-data/sports-sync.service');
     const af = this.moduleRef.get<{ current(): unknown }>(API_FOOTBALL_CLIENT, { strict: false });
     return {
       sports: { ready: Boolean(af.current()) },
-      sms: { ready: sms.ready ?? sms.name !== 'log', provider: sms.name },
       push: { ready: Boolean(this.secrets.get('VAPID_PUBLIC_KEY') && this.secrets.get('VAPID_PRIVATE_KEY') && this.secrets.get('VAPID_SUBJECT')) },
       payments: {
         ready: Boolean(this.secrets.get('PAYNOW_INTEGRATION_ID') && this.secrets.get('PAYNOW_INTEGRATION_KEY') && this.secrets.get('PAYNOW_AUTH_EMAIL') && this.config.PUBLIC_SITE_URL),
@@ -104,21 +97,6 @@ export class AdminIntegrationsController {
       return { ok: true, ...(await client.status()) };
     } catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : 'API-Football could not be reached' };
-    }
-  }
-
-  @Post('test/sms')
-  @HttpCode(200)
-  @Roles('owner', 'admin')
-  async testSms(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const phone = normalizePhone(parse(phoneBody, body).phone, 'ZW');
-    if (!phone) throw new BadRequestException({ message: 'Enter a valid phone number', reason: 'invalid_phone' });
-    await this.audit.record({ adminId: admin.id, action: 'integrations.test_sms', details: { to: `${phone.e164.slice(0, 6)}…` }, ip });
-    try {
-      await this.sms().send(phone.e164, `${this.secrets.get('SMS_BRAND') ?? 'BetProStar'}: this is a test message from your admin panel. SMS is working.`);
-      return { ok: true, provider: this.sms().name };
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : 'The SMS could not be sent' };
     }
   }
 

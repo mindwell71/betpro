@@ -3,7 +3,6 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { MemorySender, SMS_SENDER } from '../src/sms/sms';
 import { hashPassword } from '../src/common/password';
 import { SecretsService } from '../src/secrets/secrets.service';
 import { BettingService } from '../src/betting/betting.service';
@@ -12,7 +11,6 @@ import { WalletService } from '../src/wallet/wallet.service';
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
 let handle: DbHandle;
-let sms: MemorySender;
 let adminToken: string;
 let betting: BettingService;
 let secrets: SecretsService;
@@ -50,10 +48,9 @@ const finish = async (eventId: number, h: number, a: number) => {
 beforeAll(async () => {
   handle = createDb(TEST_DB, { max: 3 });
   await runMigrations(handle.db);
-  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', SMS_PROVIDER: 'memory', SMS_MAX_PER_IP_PER_HOUR: '100000' }));
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000' }));
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
-  sms = app.get(SMS_SENDER);
   betting = app.get(BettingService);
   secrets = app.get(SecretsService);
   wallet = app.get(WalletService);
@@ -66,7 +63,6 @@ beforeEach(async () => {
   await handle.sql`truncate app_secrets, chat_reports, chat_reads, chat_blocks, chat_messages, chat_images, chat_conversations, notifications, push_subscriptions, app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts,
     agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
     selections, markets, events, teams, competitions, sports restart identity cascade`;
-  sms.outbox.length = 0;
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'owner' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
 });
@@ -104,8 +100,7 @@ describe('keys entered in the admin panel', () => {
 
   it('checks formats and refuses unknown keys', async () => {
     expect((await put({ API_FOOTBALL_KEY: 'short' })).json().message).toMatch(/20 to 64/);
-    expect((await put({ TWILIO_ACCOUNT_SID: 'XX123' })).statusCode).toBe(400);
-    expect((await put({ SMS_PROVIDER: 'carrier-pigeon' })).statusCode).toBe(400);
+    for (const k of ['SMS_PROVIDER', 'SMSPOP_API_TOKEN', 'BEEM_API_KEY', 'AT_API_KEY', 'TWILIO_ACCOUNT_SID']) expect((await put({ [k]: 'x'.repeat(30) })).statusCode).toBe(400);
     expect((await put({ DATABASE_URL: 'postgres://evil' })).statusCode).toBe(400);
     expect((await put({ VAPID_SUBJECT: 'not-a-contact' })).statusCode).toBe(400);
   });
@@ -148,38 +143,13 @@ describe('keys entered in the admin panel', () => {
   });
 });
 
-describe('SMS keys from the admin panel', () => {
-  it('sends codes through the provider entered in the panel, without a restart', async () => {
-    // A separate app without the in-memory test sender, like production.
-    const real = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', SMS_MAX_PER_IP_PER_HOUR: '100000' }));
-    await real.init();
-    await real.getHttpAdapter().getInstance().ready();
-    try {
-      const sms = real.get(SMS_SENDER);
-      expect(sms.name).toBe('log'); // development fallback while nothing is set
-      await put({ SMS_PROVIDER: 'africastalking', AT_USERNAME: 'betpro', AT_API_KEY: 'atsk_' + '0123456789abcdef'.repeat(5), SMS_BRAND: 'BetProStar' });
-      await real.get(SecretsService).refresh(); // the other app reads within 15 s; force it here
-      const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
-        expect((init.headers as Record<string, string>).apiKey).toBe('atsk_' + '0123456789abcdef'.repeat(5));
-        return new Response(JSON.stringify({ SMSMessageData: { Recipients: [{ status: 'Success', statusCode: 101 }] } }), { headers: { 'content-type': 'application/json' } });
-      });
-      vi.stubGlobal('fetch', fetchMock);
-      expect(sms.name).toBe('africastalking');
-      const test = await real.inject({ method: 'POST', url: '/api/admin/integrations/test/sms', payload: { phone: '0771200006' }, headers: { authorization: `Bearer ${adminToken}` } });
-      expect(test.json()).toEqual({ ok: true, provider: 'africastalking' });
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-    } finally {
-      await real.close();
-    }
-  });
-
-  it("accepts Africa's Talking delivery reports and incoming messages at the callback URLs", async () => {
-    const form = { 'content-type': 'application/x-www-form-urlencoded' };
-    const ok = await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/delivery', headers: form, payload: 'id=ATXid_1&status=Success&phoneNumber=%2B263771200005&networkCode=64804&retryCount=0' });
-    expect(ok.statusCode).toBe(200);
-    const failed = await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/delivery', headers: form, payload: 'id=ATXid_2&status=Failed&phoneNumber=%2B263771200005&failureReason=InsufficientCredit' });
-    expect(failed.statusCode).toBe(200);
-    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/incoming', headers: form, payload: 'from=%2B263771200005&text=hi' })).statusCode).toBe(200);
+describe('stored keys', () => {
+  it('has no SMS section and no SMS test', async () => {
+    const r = (await req('GET', '/api/admin/integrations', { token: adminToken })).json();
+    expect(r.status.sms).toBeUndefined();
+    expect(JSON.stringify(r.keys)).not.toMatch(/SMS|BEEM|TWILIO|AT_API/);
+    expect((await req('POST', '/api/admin/integrations/test/sms', { token: adminToken, body: { phone: '0771200006' } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/v1/sms/africastalking/delivery', payload: {} })).statusCode).toBe(404);
   });
 
   it('keys saved under another AUTH_SECRET cannot be read (and are reported as unreadable)', async () => {

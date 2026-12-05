@@ -4,7 +4,7 @@ import { appSecrets, inArray, sql, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 
-export type SecretGroup = 'sports' | 'sms' | 'push' | 'payments';
+export type SecretGroup = 'sports' | 'push' | 'payments';
 
 export interface SecretDef {
   name: string;
@@ -31,43 +31,6 @@ export const SECRETS: SecretDef[] = [
     pattern: /^[A-Za-z0-9]{20,64}$/,
     patternMessage: 'An API-Football key is 20 to 64 letters and numbers',
   },
-  {
-    name: 'SMS_PROVIDER',
-    group: 'sms',
-    label: 'SMS provider',
-    secret: false,
-    options: [
-      { value: 'smspop', label: 'SMSPoP (Zimbabwe: Econet and NetOne)' },
-      { value: 'africastalking', label: "Africa's Talking" },
-      { value: 'twilio', label: 'Twilio' },
-      { value: 'beem', label: 'Beem Africa' },
-    ],
-  },
-  { name: 'SMS_BRAND', group: 'sms', label: 'Name in SMS messages', secret: false, help: 'e.g. BetProStar', pattern: /^[\p{L}\p{N} .&'-]{1,20}$/u, patternMessage: 'Up to 20 letters, numbers and spaces' },
-  { name: 'AT_USERNAME', group: 'sms', label: "Africa's Talking username", secret: false, help: 'Your app username (not your email)', pattern: /^[A-Za-z0-9_.-]{1,60}$/, patternMessage: 'Letters, numbers, dots, dashes or underscores', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
-  { name: 'AT_API_KEY', group: 'sms', label: "Africa's Talking API key", secret: true, help: 'Settings → API Key (new keys start with atsk_)', pattern: /^[A-Za-z0-9_-]{20,200}$/, patternMessage: 'This does not look like an API key', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
-  { name: 'AT_SENDER_ID', group: 'sms', label: 'Sender ID (optional)', secret: false, help: 'An approved sender name or short code', pattern: /^([A-Za-z0-9 ]{1,11}|\d{3,15})$/, patternMessage: 'Up to 11 letters/numbers, or a short code', showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] } },
-  {
-    name: 'AT_SANDBOX',
-    group: 'sms',
-    label: 'Sandbox mode',
-    secret: false,
-    options: [
-      { value: 'false', label: 'Off (real SMS)' },
-      { value: 'true', label: 'On (testing only)' },
-    ],
-    showWhen: { name: 'SMS_PROVIDER', values: ['africastalking'] },
-  },
-  { name: 'TWILIO_ACCOUNT_SID', group: 'sms', label: 'Twilio Account SID', secret: false, pattern: /^AC[0-9a-f]{32}$/, patternMessage: 'Starts with AC followed by 32 characters', showWhen: { name: 'SMS_PROVIDER', values: ['twilio'] } },
-  { name: 'TWILIO_AUTH_TOKEN', group: 'sms', label: 'Twilio Auth Token', secret: true, pattern: /^[0-9a-f]{32}$/, patternMessage: 'A 32-character token', showWhen: { name: 'SMS_PROVIDER', values: ['twilio'] } },
-  { name: 'TWILIO_FROM', group: 'sms', label: 'Twilio sender', secret: false, help: 'A Twilio number (+1...) or Messaging Service SID (MG...)', pattern: /^(\+\d{6,15}|MG[0-9a-f]{32})$/, patternMessage: 'A phone number in +format or an MG... SID', showWhen: { name: 'SMS_PROVIDER', values: ['twilio'] } },
-  { name: 'SMSPOP_API_TOKEN', group: 'sms', label: 'SMSPoP API token', secret: true, help: 'SMSPoP dashboard → API Tokens → Generate New Token (shown once)', pattern: /^\S{16,300}$/, patternMessage: 'This does not look like an API token', showWhen: { name: 'SMS_PROVIDER', values: ['smspop'] } },
-  { name: 'SMSPOP_SENDER_ID', group: 'sms', label: 'SMSPoP sender ID', secret: false, help: 'Your approved sender ID, 3-11 letters and numbers, no spaces (e.g. BETPROSTAR). Approved separately by Econet and NetOne.', pattern: /^[A-Za-z0-9]{3,11}$/, patternMessage: '3 to 11 letters and numbers, no spaces', showWhen: { name: 'SMS_PROVIDER', values: ['smspop'] } },
-  { name: 'BEEM_SENDER_ID', group: 'sms', label: 'Beem sender ID', secret: false, help: 'Your approved sender name in Beem (up to 11 letters/numbers). The default INFO no longer works.', pattern: /^[A-Za-z0-9 ]{1,11}$/, patternMessage: 'Up to 11 letters, numbers and spaces', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
-  { name: 'BEEM_USERNAME', group: 'sms', label: 'Beem Multicountry username', secret: false, help: 'For Zimbabwe and other international numbers: the username Beem gives you for Multicountry SMS. Fill this pair OR the API key pair below.', pattern: /^[A-Za-z0-9_.@-]{1,80}$/, patternMessage: 'Letters, numbers, dots, dashes, @ or underscores', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
-  { name: 'BEEM_PASSWORD', group: 'sms', label: 'Beem Multicountry password', secret: true, pattern: /^\S{1,128}$/, patternMessage: 'No spaces', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
-  { name: 'BEEM_API_KEY', group: 'sms', label: 'Beem API key (local SMS)', secret: false, help: 'Beem dashboard → SMS → API Setup. Only needed if you do not use Multicountry.', pattern: /^[A-Za-z0-9_-]{8,128}$/, patternMessage: 'This does not look like an API key', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
-  { name: 'BEEM_SECRET_KEY', group: 'sms', label: 'Beem secret key (local SMS)', secret: true, help: 'Shown only once when you generate the key in Beem.', pattern: /^[A-Za-z0-9_=+/-]{8,256}$/, patternMessage: 'This does not look like a secret key', showWhen: { name: 'SMS_PROVIDER', values: ['beem'] } },
   { name: 'VAPID_SUBJECT', group: 'push', label: 'Contact for push services', secret: false, help: 'mailto:you@yourdomain.com or https://yourdomain.com', pattern: /^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/\S+)$/, patternMessage: 'Use mailto:you@domain.com or https://...' },
   { name: 'VAPID_PUBLIC_KEY', group: 'push', label: 'Public key', secret: false, pattern: /^[A-Za-z0-9_-]{80,100}$/, patternMessage: 'Use the Generate button' },
   { name: 'VAPID_PRIVATE_KEY', group: 'push', label: 'Private key', secret: true, pattern: /^[A-Za-z0-9_-]{40,50}$/, patternMessage: 'Use the Generate button' },

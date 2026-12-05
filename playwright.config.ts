@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Run `pnpm build` first. The sample fixtures created by e2e/db.ts exist only in that database.
  */
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
-/** Known only to the test run, so tests can set a code they know (SMS is not really sent in tests). */
+/** Known only to the test run. */
 export const E2E_AUTH_SECRET = 'e2e-auth-secret-0123456789abcdef0123456789';
 const API_PORT = 4100;
 const WEB_PORT = 3100;
@@ -32,8 +32,6 @@ export default defineConfig({
         API_PORT: String(API_PORT),
         RATE_LIMIT_PER_MINUTE: '10000',
         ADMIN_MAX_FAILED_LOGINS_PER_IP: '1000',
-        SMS_PROVIDER: 'log',
-        SMS_MAX_PER_IP_PER_HOUR: '1000',
         AUTH_SECRET: E2E_AUTH_SECRET,
         ALLOWED_PHONE_COUNTRIES: '',
         DEFAULT_PHONE_COUNTRY: 'ZW',

@@ -3,7 +3,6 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { adminUsers, createDb, runMigrations, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { MemorySender, SMS_SENDER } from '../src/sms/sms';
 import { hashPassword } from '../src/common/password';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
@@ -13,13 +12,9 @@ const PASSWORD = 'goodpass123';
 
 let app: NestFastifyApplication;
 let handle: DbHandle;
-let sms: MemorySender;
 
 const post = (url: string, payload: unknown, headers: Record<string, string> = {}) =>
   app.inject({ method: 'POST', url: `/api/v1${url}`, payload: payload as object, headers });
-const lastCode = () => /(\d{6})/.exec(sms.outbox.at(-1)!.text)![1]!;
-/** Pretend the 60-second resend cool-down has passed. */
-const skipCooldown = () => handle.sql`update phone_codes set created_at = created_at - interval '2 minutes'`;
 
 async function registerAndVerify(phone = PHONE) {
   const res = await post('/auth/register', { phone, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
@@ -31,11 +26,10 @@ beforeAll(async () => {
   handle = createDb(TEST_DB, { max: 2 });
   await runMigrations(handle.db);
   app = await createApp(
-    loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '10000', SMS_PROVIDER: 'memory', SMS_MAX_PER_IP_PER_HOUR: '1000' }),
+    loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '10000' }),
   );
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
-  sms = app.get(SMS_SENDER);
 });
 
 afterAll(async () => {
@@ -45,16 +39,13 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await handle.sql`truncate app_secrets, chat_reports, chat_reads, chat_blocks, chat_messages, chat_images, chat_conversations, notifications, push_subscriptions, app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
-  sms.outbox.length = 0;
-  sms.fail = false;
 });
 
 describe('registration with phone + password', () => {
-  it('creates an active account and signs the player in straight away, with no SMS code', async () => {
+  it('creates an active account and signs the player in straight away, with no phone code', async () => {
     const res = await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ token: expect.any(String), player: { phone: E164, countryCode: 'KE' } });
-    expect(sms.outbox).toHaveLength(0);
     const [u] = await handle.sql`select status, password_hash, phone_verified_at from users`;
     expect(u!.status).toBe('active');
     expect(u!.phone_verified_at).not.toBeNull();
@@ -62,11 +53,6 @@ describe('registration with phone + password', () => {
     const me = await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${res.json().token}` } });
     expect(me.json()).toMatchObject({ phone: E164, countryCode: 'KE', status: 'active' });
     expect((await post('/auth/verify-phone', { phone: E164, code: '123456' })).statusCode).toBe(404);
-  });
-
-  it('sign-up works even when no SMS provider is set up', async () => {
-    sms.fail = true;
-    expect((await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' })).statusCode).toBe(201);
   });
 
   it('requires a real full name at registration and stores it tidied', async () => {
@@ -87,7 +73,6 @@ describe('registration with phone + password', () => {
     expect((await post('/auth/register', { phone: '+442079460958', password: PASSWORD, acceptTerms: true, fullName: 'Test Player' })).json().reason).toBe('invalid_phone');
     expect((await post('/auth/register', { phone: PHONE, country: 'KE', password: 'short', acceptTerms: true, fullName: 'Test Player' })).statusCode).toBe(400);
     expect((await post('/auth/register', { phone: PHONE, country: 'KE', password: PASSWORD, acceptTerms: false })).statusCode).toBe(400);
-    expect(sms.outbox).toHaveLength(0);
   });
 
   it('refuses a number that is already registered', async () => {
@@ -130,23 +115,11 @@ describe('login with phone + password', () => {
   });
 });
 
-describe('forgot password', () => {
-  it('texts a reset code, sets the new password and signs out old sessions', async () => {
-    const oldToken = await registerAndVerify();
-    await skipCooldown();
-    const res = await post('/auth/forgot-password', { phone: PHONE, country: 'KE' });
-    expect(res.json().maskedPhone).toBe('+254 ••• ••• 678');
-    expect(sms.outbox.at(-1)!.text).toMatch(/password reset code/);
-    const reset = await post('/auth/reset-password', { phone: E164, code: lastCode(), password: 'brandnew456' });
-    expect(reset.statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${oldToken}` } })).statusCode).toBe(401);
-    expect((await post('/auth/login', { phone: E164, password: 'brandnew456' })).statusCode).toBe(200);
-  });
-
-  it('does not reveal whether a number is registered', async () => {
-    const res = await post('/auth/forgot-password', { phone: '+254799999999' });
-    expect(res.statusCode).toBe(200);
-    expect(sms.outbox).toHaveLength(0);
+describe('no SMS anywhere', () => {
+  it('the old phone-code endpoints are gone', async () => {
+    for (const url of ['/auth/forgot-password', '/auth/reset-password', '/auth/resend-code']) {
+      expect((await post(url, { phone: E164, code: '123456', password: 'brandnew456' })).statusCode).toBe(404);
+    }
   });
 });
 

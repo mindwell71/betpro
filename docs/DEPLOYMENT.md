@@ -62,13 +62,11 @@ nano .env.production        # set DOMAIN, POSTGRES_PASSWORD and AUTH_SECRET
 chmod 600 .env.production
 ```
 
-The keys for SMS, push notifications and API-Football are **not** put in this file: you enter them in the admin
+The keys for Paynow, push notifications and API-Football are **not** put in this file: you enter them in the admin
 panel after the first start (step 9). `AUTH_SECRET` also encrypts those keys, so never change it once they are saved.
 
-`ALLOWED_PHONE_COUNTRIES` is empty, so players from every country can register. The API limits codes per number
-(5/hour) and per network, but bots can still try to trigger SMS to expensive foreign numbers ("SMS pumping"):
-set a monthly spending cap and turn on your provider's fraud/geo protection (Twilio: *Messaging → Settings → Geo
-permissions*; Africa's Talking: keep a modest prepaid balance). To restrict countries later, list them, e.g.
+`ALLOWED_PHONE_COUNTRIES` is empty, so players from every country can register. BetProStar sends no SMS.
+To restrict countries later, list them, e.g.
 `ALLOWED_PHONE_COUNTRIES=KE,UG,TZ`. Never commit `.env.production`.
 
 ## 5. Point your domain at the server
@@ -118,14 +116,7 @@ Sign in with your **owner** account and open **Keys & integrations**:
 
 1. **API-Football**: paste your key from dashboard.api-football.com and press **Save**, then **Test connection**.
    It shows your plan and today's request count. Matches appear within a few minutes.
-2. **SMS** (needed before players can register): for Zimbabwe choose **SMSPoP** (smspop.co.zw; Econet 077/078/079 and
-   NetOne 071/072; enter the API token from *API Tokens* and your approved sender ID; sends are limited to 10 a minute
-   per account and 5 codes per number in 10 minutes), or **Africa's Talking** (good coverage in Africa: create an
-   account, top up SMS credit, *Settings → API Key*), **Beem Africa** (beem.africa: for Zimbabwe numbers ask Beem to
-   enable **Multicountry SMS** and enter the username, password and your approved sender ID; or use the local SMS API
-   key and secret from *SMS → API Setup*) or **Twilio**, fill in its fields, **Save**, then send a test SMS to your own
-   phone. Request an approved sender ID if you want messages to show "BetProStar".
-3. **Push notifications**: enter a contact (`mailto:you@yourdomain.com`), press **Generate keys**, then **Save**.
+2. **Push notifications**: enter a contact (`mailto:you@yourdomain.com`), press **Generate keys**, then **Save**.
    Push needs HTTPS (step 7). On iPhone (iOS 16.4+), players must first add BetProStar to the Home Screen.
 
 Keys are stored encrypted and never shown again (only their last 4 characters). Changes apply within 15 seconds,

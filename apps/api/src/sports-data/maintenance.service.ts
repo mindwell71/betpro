@@ -11,7 +11,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
  *   closed. If real data arrives later, the next update brings them back;
  * - old matches: finished/cancelled/postponed/frozen and older than OLD_MATCH_DAYS, with no
  *   tickets on them → deleted (with their markets). Matches with tickets are kept as records;
- * - old job logs, expired login sessions and old SMS codes → deleted, so tables don't grow forever.
+ * - old job logs, expired login sessions and leftover codes from the old phone-code system → deleted, so tables don't grow forever.
  */
 @Injectable()
 export class MaintenanceService {
@@ -66,7 +66,7 @@ export class MaintenanceService {
     const logs = await sqlc`delete from sync_runs where started_at < now() - interval '7 days'`;
     const sessions = await sqlc`delete from user_sessions where expires_at < now() - interval '1 day'`;
     const adminSessions = await sqlc`delete from admin_sessions where expires_at < now() - interval '1 day'`;
-    const codes = await sqlc`delete from phone_codes where created_at < now() - interval '2 days'`;
+    const codes = await sqlc`delete from phone_codes`;
     return {
       staleMatches: stale.length,
       frozenMatches: frozen.length,

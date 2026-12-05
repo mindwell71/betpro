@@ -176,11 +176,11 @@ export interface ChatReport {
 }
 
 export interface IntegrationKey {
-  name: string; group: 'sports' | 'sms' | 'push' | 'payments'; label: string; secret: boolean; help: string | null;
+  name: string; group: 'sports' | 'push' | 'payments'; label: string; secret: boolean; help: string | null;
   options: { value: string; label: string }[] | null; showWhen: { name: string; values: string[] } | null;
   source: 'panel' | 'env' | 'none'; set: boolean; unreadable: boolean; value: string | null; hint: string | null; updatedAt: string | null;
 }
 export interface IntegrationsResponse {
   keys: IntegrationKey[];
-  status: { sports: { ready: boolean }; sms: { ready: boolean; provider: string }; push: { ready: boolean }; payments?: { ready: boolean; resultUrl?: string | null; returnUrl?: string | null } };
+  status: { sports: { ready: boolean }; push: { ready: boolean }; payments?: { ready: boolean; resultUrl?: string | null; returnUrl?: string | null } };
 }

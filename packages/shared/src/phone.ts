@@ -21,7 +21,7 @@ export function normalizePhone(input: string, defaultCountry?: string): ParsedPh
   const parsed = parsePhoneNumberFromString(cleaned, country);
   if (!parsed || !parsed.isValid() || !parsed.country) return null;
   const type = parsed.getType();
-  // Landlines can't receive SMS. "FIXED_LINE_OR_MOBILE" is allowed where countries don't distinguish.
+  // Accounts need a mobile number (mobile money, contact by support). "FIXED_LINE_OR_MOBILE" is allowed where countries don't distinguish.
   if (type && type !== 'MOBILE' && type !== 'FIXED_LINE_OR_MOBILE') return null;
   return { e164: parsed.number, country: parsed.country };
 }

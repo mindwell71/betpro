@@ -161,6 +161,6 @@ if [[ -n "$ADMIN_OUTPUT" ]]; then
 fi
 echo
 echo "  Next: sign in to the admin panel and open 'Keys & integrations' to add your"
-echo "  API-Football key, your SMS provider and push notifications."
+echo "  API-Football key, Paynow and push notifications."
 echo "  Backups are saved every night in $BACKUP_DIR"
 echo "  To update later:   sudo bash $APP_DIR/scripts/update.sh"

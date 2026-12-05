@@ -47,7 +47,7 @@ const bet = (token: string, selectionId: number, stake = 1) => req('POST', '/api
 beforeAll(async () => {
   handle = createDb(TEST_DB, { max: 3 });
   await runMigrations(handle.db);
-  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', SMS_PROVIDER: 'memory', LIVE_BET_DELAY_SECONDS: '0' }));
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', LIVE_BET_DELAY_SECONDS: '0' }));
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   promos = app.get(PromotionsService);

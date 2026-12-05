@@ -3,14 +3,12 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { adminUsers, createDb, runMigrations, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { MemorySender, SMS_SENDER } from '../src/sms/sms';
 import { hashPassword } from '../src/common/password';
 import { CommissionService } from '../src/agents/commission.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
 let handle: DbHandle;
-let sms: MemorySender;
 let adminToken: string;
 
 const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: string; body?: unknown; ip?: string } = {}) =>
@@ -40,10 +38,9 @@ async function makeAgent(phone: string, name: string) {
 beforeAll(async () => {
   handle = createDb(TEST_DB, { max: 2 });
   await runMigrations(handle.db);
-  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '10000', SMS_PROVIDER: 'memory', SMS_MAX_PER_IP_PER_HOUR: '10000', TRUST_PROXY: 'false' }));
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '10000', TRUST_PROXY: 'false' }));
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
-  sms = app.get(SMS_SENDER);
 });
 
 afterAll(async () => {
@@ -53,7 +50,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await handle.sql`truncate app_secrets, chat_reports, chat_reads, chat_blocks, chat_messages, chat_images, chat_conversations, notifications, push_subscriptions, app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, referral_clicks, agents, phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
-  sms.outbox.length = 0;
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
 });
@@ -102,7 +98,7 @@ describe('referral links', () => {
     await player('+263771000010', ONE.toLowerCase());
     await player('+263771000011', ONE);
     await player('+263771000012'); // no link
-    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000013', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: ONE } }); // no SMS code needed: counts too
+    await req('POST', '/api/v1/auth/register', { body: { phone: '+263771000013', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player', referralCode: ONE } }); // active at once: counts too
     await player('+263771000014', 'bad code!'); // malformed codes never block sign-up
 
     const stats = (await req('GET', '/api/v1/agent/stats?period=all_time', { token })).json();

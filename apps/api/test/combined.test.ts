@@ -3,7 +3,6 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
-import { MemorySender, SMS_SENDER } from '../src/sms/sms';
 import { hashPassword } from '../src/common/password';
 import { SettingsService } from '../src/settings/settings.module';
 import { BettingService } from '../src/betting/betting.service';
@@ -12,7 +11,6 @@ import { WalletService } from '../src/wallet/wallet.service';
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
 let handle: DbHandle;
-let sms: MemorySender;
 let adminToken: string;
 let betting: BettingService;
 let wallet: WalletService;
@@ -73,10 +71,9 @@ const place = (token: string, legs: { selectionId: number; odds: number }[], sta
 beforeAll(async () => {
   handle = createDb(TEST_DB, { max: 3 });
   await runMigrations(handle.db);
-  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', SMS_PROVIDER: 'memory', SMS_MAX_PER_IP_PER_HOUR: '100000', LIVE_BET_DELAY_SECONDS: '0.2' }));
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', LIVE_BET_DELAY_SECONDS: '0.2' }));
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
-  sms = app.get(SMS_SENDER);
   betting = app.get(BettingService);
   wallet = app.get(WalletService);
 });
@@ -89,7 +86,6 @@ afterAll(async () => {
 beforeEach(async () => {
   await handle.sql`truncate app_secrets, chat_reports, chat_reads, chat_blocks, chat_messages, chat_images, chat_conversations, notifications, push_subscriptions, app_settings, agent_competitions, promotion_grants, free_bets, promotions, sync_runs, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, agent_commissions, referral_clicks, agents,
     phone_codes, user_sessions, users, admin_audit_log, admin_sessions, admin_users, selections, markets, events, teams, competitions, sports restart identity cascade`;
-  sms.outbox.length = 0;
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
   await app.get(SettingsService).refresh(); // settings were reset above; don't wait for the 15 s cache

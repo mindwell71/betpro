@@ -98,7 +98,7 @@ test('forgot password: the page explains that support resets it', async ({ page 
   await page.goto('/login');
   await page.getByRole('link', { name: 'Forgot password?' }).click();
   await expect(page).toHaveURL(/\/forgot-password$/);
-  await expect(page.getByText('Contact BetProStar support or your agent.')).toBeVisible();
+  await expect(page.getByText(/Contact BetProStar support or your agent/)).toBeVisible();
   await expect(page.getByLabel('6-digit code')).toHaveCount(0);
 });
 

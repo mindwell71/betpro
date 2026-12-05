@@ -52,11 +52,13 @@ test('the owner enters keys in the admin panel; saved keys are never shown again
   expect(await page.content()).not.toContain('abcdef0123456789abcdef0123456789');
 
   // Wrong format is refused with a clear message.
-  const sms = page.getByRole('region', { name: /SMS/ });
-  await sms.getByLabel('SMS provider').selectOption('twilio');
-  await sms.getByLabel('Twilio Account SID').fill('not-a-sid');
-  await sms.getByRole('button', { name: 'Save' }).click();
-  await expect(sms.getByRole('alert')).toContainText('Starts with AC');
+  await page.getByRole('region', { name: 'Sports data: API-Football' }).getByLabel('API-Football key').fill('short');
+  await page.getByRole('region', { name: 'Sports data: API-Football' }).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('region', { name: 'Sports data: API-Football' }).getByRole('alert')).toContainText('20 to 64');
+
+  // No SMS anywhere.
+  await expect(page.getByRole('region', { name: /SMS/ })).toHaveCount(0);
+  await expect(page.getByText(/SMS/)).toHaveCount(0);
 });
 
 test('generating push keys turns on notifications for players straight away', async ({ page, browser }) => {

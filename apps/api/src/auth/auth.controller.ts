@@ -9,7 +9,6 @@ import { AllowInStaffView, CurrentPlayer, PlayerGuard } from './player.guard';
 
 const phone = z.string().trim().min(4).max(40);
 const country = z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional();
-const code = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code');
 const newPassword = z.string().max(128).superRefine((v, ctx) => {
   const problem = playerPasswordProblem(v);
   if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
@@ -33,10 +32,7 @@ const registerSchema = z.object({
   // An unknown or malformed code is simply ignored: it must never block a sign-up.
   referralCode: z.string().trim().max(20).regex(/^[A-Za-z0-9]*$/).optional().catch(undefined),
 });
-const resendSchema = z.object({ phone, purpose: z.enum(['reset_password']) });
 const loginSchema = z.object({ phone, country, password: z.string().min(1).max(128) });
-const forgotSchema = z.object({ phone, country });
-const resetSchema = z.object({ phone, code, password: newPassword });
 
 const session = (s: SessionResult) => ({ token: s.token, expiresAt: s.expiresAt.toISOString(), player: s.player });
 
@@ -60,32 +56,11 @@ export class AuthController {
     return session(await this.players.register(v.phone, v.country, v.password, v.fullName, ip, v.referralCode || undefined, ua));
   }
 
-  @Post('resend-code')
-  @HttpCode(200)
-  resend(@Body() body: unknown, @ClientIp() ip: string) {
-    const v = parse(resendSchema, body);
-    return this.players.resend(v.phone, v.purpose, ip);
-  }
-
   @Post('login')
   @HttpCode(200)
   async login(@Body() body: unknown, @ClientIp() ip: string, @Headers('user-agent') ua?: string) {
     const v = parse(loginSchema, body);
     return session(await this.players.login(v.phone, v.country, v.password, ip, ua));
-  }
-
-  @Post('forgot-password')
-  @HttpCode(200)
-  forgot(@Body() body: unknown, @ClientIp() ip: string) {
-    const v = parse(forgotSchema, body);
-    return this.players.forgotPassword(v.phone, v.country, ip);
-  }
-
-  @Post('reset-password')
-  @HttpCode(200)
-  async reset(@Body() body: unknown, @ClientIp() ip: string, @Headers('user-agent') ua?: string) {
-    const v = parse(resetSchema, body);
-    return session(await this.players.resetPassword(v.phone, v.code, v.password, ip, ua));
   }
 
   @Post('logout')

@@ -15,7 +15,6 @@ import { SettingsModule } from './settings/settings.module';
 import { SecretsModule } from './secrets/secrets.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
-import { SmsModule } from './sms/sms.module';
 import { PaymentsModule } from './payments/payments.module';
 import { FraudModule } from './fraud/fraud.module';
 
@@ -34,7 +33,6 @@ export class AppModule {
         FraudModule,
         SportsModule,
         AdminModule,
-        SmsModule,
         AuthModule,
         AgentsModule,
         WalletModule,

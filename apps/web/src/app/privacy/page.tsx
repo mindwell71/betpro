@@ -32,7 +32,7 @@ const sections: LegalSection[] = [
         </p>
         <ul>
           <li>Your bets, tickets, balances, deposits, withdrawals, bonuses and free bets.</li>
-          <li>Security information: the IP address and device/browser type used to sign up, log in and make payments, and the one-time codes sent to your phone.</li>
+          <li>Security information: the IP address and device/browser type used to sign up, log in and make payments.</li>
           <li>If you came through an agent&rsquo;s link, which agent referred you.</li>
           <li>If you turn on notifications, the code your browser gives us to deliver them.</li>
         </ul>
@@ -49,7 +49,7 @@ const sections: LegalSection[] = [
         <li>To keep accounts safe: confirm it is you, spot fraud, multiple accounts, bonus abuse and stolen payment methods.</li>
         <li>To answer your support requests and complaints.</li>
         <li>To pay agents their commission on the customers they referred.</li>
-        <li>To send messages you asked for (for example results, deposits, promotions) and the codes needed to log in.</li>
+        <li>To send notifications you asked for (for example results, deposits, promotions).</li>
         <li>To meet our legal and regulatory duties, including age and responsible gambling checks.</li>
       </ul>
     ),
@@ -62,7 +62,6 @@ const sections: LegalSection[] = [
         <p>We never sell your personal information. We share only what is needed with:</p>
         <ul>
           <li>payment providers, to process your deposits and withdrawals;</li>
-          <li>our SMS provider, to send codes and messages to your phone;</li>
           <li>game providers, when you play casino or Aviator games;</li>
           <li>the agent who referred you: your name, mobile number and activity totals (amount deposited, tickets played and won) needed for their commission, never your password or payment details;</li>
           <li>authorities, regulators or courts, when the law requires it or to prevent fraud.</li>
