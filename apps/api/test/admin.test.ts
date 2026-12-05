@@ -183,12 +183,10 @@ describe('admin endpoints', () => {
     await app.inject({ method: 'PATCH', url: `/api/admin/markets/${market.id}`, headers: auth(token), payload: { open: false } });
     const detail = (await app.inject({ method: 'GET', url: `/api/admin/events/${event.id}`, headers: auth(token) })).json();
     expect(detail.markets[0].open).toBe(false);
-    // Its only market is suspended: the match stays listed, with no prices to bet on.
-    const listed = (await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data;
-    expect(listed).toHaveLength(1);
-    expect(listed[0].mainMarket).toBeNull();
+    // Its only market is suspended, so the match has no odds and is not listed (never shown without prices).
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data).toHaveLength(0);
     await app.inject({ method: 'PATCH', url: `/api/admin/markets/${market.id}`, headers: auth(token), payload: { open: true } });
-    expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data[0].mainMarket).not.toBeNull();
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data).toHaveLength(1);
 
     await app.inject({ method: 'PATCH', url: `/api/admin/sports/${sport.id}`, headers: auth(token), payload: { active: false } });
     expect((await app.inject({ method: 'GET', url: '/api/v1/sports' })).json().data).toHaveLength(0);

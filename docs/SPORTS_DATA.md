@@ -32,7 +32,7 @@ visitor: one request serves all customers.
 | Upcoming fixtures (today + 7 days) | `/fixtures?date=…` | every **15 min** | 8 (1 per day, every league) |
 | Pre-match odds, next 48 h | `/odds?date=…&page=n` | every **3 h** | 1 per 10 matches |
 | Pre-match odds, days 2–7 | `/odds?date=…&page=n` | every **3 h** (after the 48 h run) | 1 per 10 matches |
-| Odds of matches with no or few markets (all 7 days) | `/odds?fixture=…` | every **3 h**, after each odds run | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (500) a run; no prices first; a match with no odds at API-Football is asked again after 6 h |
+| Odds of matches with no or few markets (all 7 days) | `/odds?fixture=…` | every **3 h**, after each odds run | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (1,000) a run; no prices first; asked again every 3 h until it has odds |
 | League standings | `/standings?league=&season=` | every **hour** | 1 per league with matches this week |
 | Head to head (earlier meetings) | `/fixtures/headtohead?h2h=…&last=10` | every **hour**, each match once a day | 1 per match in the next 48 h, at most `SYNC_H2H_MAX_PER_RUN` (150) |
 | Team information | `/teams?league=&season=` | **once a day** per league | 1 per league with matches this week |

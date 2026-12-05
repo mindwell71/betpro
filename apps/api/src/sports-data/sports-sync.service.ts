@@ -479,9 +479,9 @@ export class SportsSyncService {
           .sort((a, b) => Number(a.open > 0) - Number(b.open > 0));
       });
     const now = Date.now();
-    // Asked again after 3 hours; a match API-Football had no odds for at all, after 6 hours.
+    // Asked again after 3 hours, also when API-Football had no odds for it yet: no match is left without.
     for (const [id, at] of this.fillTried) if (now - at > 3 * 3_600_000) this.fillTried.delete(id);
-    for (const [id, at] of this.noOddsYet) if (now - at > 6 * 3_600_000) this.noOddsYet.delete(id);
+    for (const [id, at] of this.noOddsYet) if (now - at > 3 * 3_600_000) this.noOddsYet.delete(id);
     const due = thin.filter((t) => !this.fillTried.has(t.id) && !this.noOddsYet.has(t.id)).slice(0, max);
     let filled = 0;
     for (const t of due) {

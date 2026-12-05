@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Search } from 'lucide-react';
 import type { MatchSummary } from '@betpro/shared';
 import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
 import { dayOptions, parseHomeTab, parseMatchFilters, type HomeTab } from '@/lib/sports';
@@ -100,6 +101,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {/* The page's main heading, for search engines and screen readers. */}
       <h1 className="sr-only">BetProStar: online sports betting with live odds on football, basketball, tennis and more</h1>
       <SportChips sports={sportList} />
+      {/* Phones: search any match (desktop has the search box in the top bar). */}
+      <form action="/search" role="search" className="mx-4 flex items-center gap-2 rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-500 lg:hidden">
+        <Search className="size-5 shrink-0 text-muted" aria-hidden />
+        <input type="search" name="q" minLength={2} maxLength={60} required placeholder="Search any team, league or country" aria-label="Search matches" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted" />
+      </form>
       <HeroBanner promotions={promos.ok ? promos.data.data.slice(0, 6) : []} signedIn={Boolean(player)} />
 
       {/* Top matches, with the Aviator card right after the first match (always in view). */}

@@ -215,7 +215,7 @@ describe('GET /api/v1/matches', () => {
     expect((await app.inject({ method: 'GET', url: '/api/v1/matches?market=corners' })).statusCode).toBe(400);
   });
 
-  it('lists every fixture of the next 7 days: priced matches first, then those waiting for odds', async () => {
+  it('lists the next 7 days of matches, only with odds (a match without prices is never shown)', async () => {
     const [football] = await handle.db
       .insert(sports)
       .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
@@ -227,13 +227,32 @@ describe('GET /api/v1/matches', () => {
     await handle.db.delete(markets).where(eq(markets.eventId, tooFar.id));
 
     const list = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming' })).json().data;
-    expect(list.map((m: { id: number }) => m.id)).toEqual([priced.id, waiting.id]); // the week only
-    expect(list[1].mainMarket).toBeNull(); // shown as "Odds soon"
+    expect(list.map((m: { id: number }) => m.id)).toEqual([priced.id]); // no odds yet: not shown; too far: not shown
+    expect((await app.inject({ method: 'GET', url: '/api/v1/sports' })).json().data[0].eventCount).toBe(1);
+    // Its odds arrive: it appears.
+    const [mk] = await handle.db.insert(markets).values({ eventId: waiting.id, key: '1x2', name: 'Match result', isMain: true }).returning();
+    await handle.db.insert(selections).values([
+      { marketId: mk!.id, label: '1', name: 'Home', odds: '2.000' },
+      { marketId: mk!.id, label: 'X', name: 'Draw', odds: '3.000' },
+      { marketId: mk!.id, label: '2', name: 'Away', odds: '4.000' },
+    ]);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming' })).json().data.map((m: { id: number }) => m.id)).toEqual([waiting.id, priced.id]);
     // "Show more": the next page.
     const next = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=upcoming&limit=1&offset=1' })).json().data;
-    expect(next.map((m: { id: number }) => m.id)).toEqual([waiting.id]);
-    // Its sport counts it too.
-    expect((await app.inject({ method: 'GET', url: '/api/v1/sports' })).json().data[0].eventCount).toBe(2);
+    expect(next.map((m: { id: number }) => m.id)).toEqual([priced.id]);
+  });
+
+  it('shows the matches of several ticked leagues at once', async () => {
+    const [football] = await handle.db
+      .insert(sports)
+      .values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 })
+      .returning();
+    const a = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 3_600_000) });
+    const b = await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 7_200_000) });
+    await insertMatch({ sportId: football!.id, startsAt: new Date(Date.now() + 9_000_000) });
+    const ids = async (url: string) => (await app.inject({ method: 'GET', url })).json().data.map((m: { id: number }) => m.id);
+    expect(await ids(`/api/v1/matches?competitions=${a.competitionId},${b.competitionId}`)).toEqual([a.id, b.id]);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/matches?competitions=1,abc' })).statusCode).toBe(400);
   });
 
   it('a Zimbabwe day starts at 22:00 UTC the evening before', () => {

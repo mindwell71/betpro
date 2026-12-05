@@ -370,7 +370,7 @@ describe('sync into the database', () => {
     expect(info.form.away).toEqual([{ date: new Date(lastWeek).toISOString(), opponent: 'Northside FC', venue: 'A', goalsFor: 1, goalsAgainst: 3, result: 'L' }]);
   });
 
-  it('matches with no prices at all are fetched first; one API-Football has no odds for waits 6 hours', async () => {
+  it('matches with no prices at all are fetched first, and asked again every 3 hours until they have odds', async () => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
     fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 1001, date: at(2) }), fixture({ id: 1002, date: at(5) })])));
     await sync.syncFixtures();
@@ -381,12 +381,16 @@ describe('sync into the database', () => {
     await sync.syncOddsNear();
     const perMatch = () => fetchMock.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('fixture='));
     expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/), expect.stringMatching(/fixture=1001$/)]); // empty one first
-    // 4 hours later: 1001 is asked again, 1002 (no odds at API-Football) not yet.
+    // Not again within 3 hours…
+    fetchMock.mockClear();
+    await sync.syncOddsFar();
+    expect(perMatch()).toEqual([]);
+    // …but 4 hours later both are asked again, including 1002 that had no odds at API-Football yet.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 4 * 3_600_000 });
     try {
       fetchMock.mockClear();
       await sync.syncOddsFar();
-      expect(perMatch().some((u) => u.endsWith('fixture=1002'))).toBe(false);
+      expect(perMatch()).toEqual([expect.stringMatching(/fixture=1002$/), expect.stringMatching(/fixture=1001$/)]);
     } finally {
       vi.useRealTimers();
     }

@@ -115,9 +115,40 @@ test.describe('with fixtures', () => {
     await expect(page.locator('main')).not.toContainText('Sample United');
   });
 
-  test('leagues and countries tabs group competitions', async ({ page }) => {
+  test('countries fold open with match counts; ticked leagues show their matches together', async ({ page, isMobile }) => {
     await page.goto('/?tab=countries');
-    await expect(page.getByRole('heading', { name: 'Sampleland' })).toBeVisible();
+    const land = page.getByRole('region', { name: 'Sampleland' });
+    const header = land.getByRole('button', { name: /Sampleland/ });
+    await expect(header).toHaveAttribute('aria-expanded', 'true');
+    await expect(land).toContainText('Sample League'); // shown in capitals
+    await expect(land).toContainText(/\(\d+\)/); // match counts
+    await header.click(); // folds away
+    await expect(land.getByRole('link', { name: /Sample League/ })).toHaveCount(0);
+    await header.click();
+    // Tick the whole country (its leagues), plus Demoland's basketball league.
+    await land.getByRole('checkbox', { name: 'Pick every Sampleland league' }).check();
+    await expect(land.getByRole('checkbox', { name: 'Pick Sample League' })).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Pick Demo Basketball League' }).check();
+    const bar = page.getByRole('region', { name: 'Picked leagues' });
+    await expect(bar).toContainText('2 leagues');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/countries-${isMobile ? 'mobile' : 'desktop'}.png` });
+    await bar.getByRole('link', { name: 'Show matches' }).click();
+    await expect(page).toHaveURL(/\/leagues\?ids=\d+,\d+/);
+    await expect(page.getByRole('heading', { name: 'Your leagues' })).toBeVisible();
+    await expect(page.locator('main')).toContainText('Sample United');
+    await expect(page.locator('main')).toContainText('Demo Dunkers');
+  });
+
+  test('phones have a search bar on the home page for any match', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'desktop searches from the top bar');
+    await page.goto('/');
+    await page.getByRole('searchbox', { name: 'Search matches' }).fill('dunkers');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/search\?q=dunkers/);
+    await expect(page.locator('main')).toContainText('Demo Dunkers');
+  });
+
+  test('leagues tab lists competitions', async ({ page }) => {
     await page.goto('/?tab=leagues');
     await page.getByRole('link', { name: /Sample League/ }).click();
     await expect(page).toHaveURL(/\/sports\/football\?competition=\d+/);

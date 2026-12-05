@@ -64,12 +64,12 @@ export class SportsService {
   }
 
   /**
-   * Every fixture of the next API_FOOTBALL_DAYS_AHEAD days, priced or not: a match whose odds have
-   * not arrived yet is still listed ("Odds soon"), so the whole week's fixtures can be seen.
+   * Fixtures of the next API_FOOTBALL_DAYS_AHEAD days that have odds. A match is never shown without
+   * prices: it appears as soon as its odds arrive (the worker keeps asking for them).
    */
   private upcomingFilter() {
     const until = new Date(Date.now() + (this.config.API_FOOTBALL_DAYS_AHEAD + 1) * 86_400_000);
-    return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)), lt(events.startsAt, until));
+    return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)), lt(events.startsAt, until), this.hasOdds(true));
   }
 
   async listSports(): Promise<Sport[]> {
@@ -233,6 +233,7 @@ export class SportsService {
           // "Top matches": matches staff featured plus every match in a league marked as a top league.
           q.featured === true ? or(eq(events.featured, true), eq(competitions.top, true)) : q.featured === false ? and(eq(events.featured, false), eq(competitions.top, false)) : undefined,
           q.competitionId ? eq(events.competitionId, q.competitionId) : undefined,
+          q.competitions?.length ? inArray(events.competitionId, q.competitions) : undefined,
           q.q ? this.nameMatches(q.q) : undefined,
           q.day !== undefined ? and(gte(events.startsAt, catDayStart(q.day)), lt(events.startsAt, catDayStart(q.day + 1))) : undefined,
         ),

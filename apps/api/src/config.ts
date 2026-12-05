@@ -68,7 +68,7 @@ const envSchema = z
   SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(15),
   /** After each 3-hourly odds run (both), upcoming matches (next 7 days) with no or fewer open markets than this are fetched one by one. */
   SYNC_ODDS_FILL_BELOW_MARKETS: z.coerce.number().int().min(0).default(40),
-  SYNC_ODDS_FILL_MAX_PER_RUN: z.coerce.number().int().min(0).default(500),
+  SYNC_ODDS_FILL_MAX_PER_RUN: z.coerce.number().int().min(0).default(1000),
   SYNC_STANDINGS_MINUTES: z.coerce.number().int().min(10).default(60),
   /** Most league tables fetched in one hourly run (leagues with the oldest table go first). */
   SYNC_STANDINGS_MAX_PER_RUN: z.coerce.number().int().min(1).default(400),

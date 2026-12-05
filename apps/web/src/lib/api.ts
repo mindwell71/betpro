@@ -60,6 +60,8 @@ export async function getMatches(params: {
   status?: 'live' | 'upcoming';
   featured?: boolean;
   competitionId?: number;
+  /** Comma-separated league ids. */
+  competitions?: string;
   day?: number;
   sort?: 'time' | 'league';
   q?: string;

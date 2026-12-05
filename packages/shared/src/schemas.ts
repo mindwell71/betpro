@@ -160,6 +160,12 @@ export const matchListQuerySchema = z.object({
     .transform((v) => v === 'true')
     .optional(),
   competitionId: z.coerce.number().int().positive().optional(),
+  /** Several leagues at once ("1,7,42"), as ticked in the countries list (at most 50). */
+  competitions: z
+    .string()
+    .regex(/^\d{1,9}(,\d{1,9}){0,49}$/)
+    .transform((v) => [...new Set(v.split(',').map(Number))])
+    .optional(),
   /** Kick-off day, Zimbabwe time: 0 = today, 1 = tomorrow … 6. */
   day: z.coerce.number().int().min(0).max(6).optional(),
   /** "time" (default): live first, then soonest kick-off. "league": grouped by league, top leagues first. */
