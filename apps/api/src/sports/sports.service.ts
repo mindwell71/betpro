@@ -19,7 +19,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import { buildCombinedTables, decidedByScore, type FormItem, type HeadToHeadItem, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
+import { buildCombinedTables, decidedByScore, type FormItem, type HeadToHeadItem, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -127,6 +127,7 @@ export class SportsService {
         elapsedMinutes: events.elapsedMinutes,
         liveOddsUpdatedAt: events.liveOddsUpdatedAt,
         scoreChangedAt: events.scoreChangedAt,
+        redCardAt: events.redCardAt,
         sportSlug: sports.slug,
         sportName: sports.name,
         sportIcon: sports.icon,
@@ -180,7 +181,7 @@ export class SportsService {
    *   (locked) when the market is suspended or live prices can't be used right now.
    */
   private buildMarkets(
-    ev: { status: string; providerStatus: string | null; elapsedMinutes: number | null; liveOddsUpdatedAt: Date | null; scoreChangedAt: Date | null; homeScore: number | null; awayScore: number | null },
+    ev: { status: string; providerStatus: string | null; elapsedMinutes: number | null; liveOddsUpdatedAt: Date | null; scoreChangedAt: Date | null; redCardAt?: Date | null; homeScore: number | null; awayScore: number | null },
     rows: Awaited<ReturnType<SportsService['marketRows']>>,
   ): { markets: Market[]; locked: boolean } {
     const live = ev.status === 'live';
@@ -195,7 +196,16 @@ export class SportsService {
         label: r.label,
         name: r.selectionName,
         odds: Number(r.odds),
-        ...(live ? { locked: Boolean(lock) || !r.marketOpen || !r.selectionOpen } : {}),
+        ...(live
+          ? {
+              locked:
+                Boolean(lock) ||
+                !r.marketOpen ||
+                !r.selectionOpen ||
+                // The leading team's options while it leads by a big margin; very low prices.
+                selectionLock(r.key, r.label, Number(r.odds), { home: ev.homeScore, away: ev.awayScore }, this.settings.betting) !== null,
+            }
+          : {}),
       });
     }
     return { markets: [...byMarket.values()].filter((m) => m.selections.length > 0), locked: live && Boolean(lock) };

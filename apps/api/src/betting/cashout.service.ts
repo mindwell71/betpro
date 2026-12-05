@@ -56,6 +56,7 @@ export class CashoutService {
         elapsedMinutes: events.elapsedMinutes,
         liveOddsUpdatedAt: events.liveOddsUpdatedAt,
         scoreChangedAt: events.scoreChangedAt,
+        redCardAt: events.redCardAt,
         homeScore: events.homeScore,
         awayScore: events.awayScore,
       })

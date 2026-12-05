@@ -132,6 +132,9 @@ export const events = pgTable(
     liveOddsUpdatedAt: timestamp('live_odds_updated_at', { withTimezone: true }),
     /** When the live score last changed (live prices lock for a short time after a goal). */
     scoreChangedAt: timestamp('score_changed_at', { withTimezone: true }),
+    /** Red cards shown so far, and when the last one was shown (live prices lock for a short time after it). */
+    redCards: smallint('red_cards'),
+    redCardAt: timestamp('red_card_at', { withTimezone: true }),
     /** Half-time score (shown on tickets). */
     halftimeHomeScore: smallint('halftime_home_score'),
     halftimeAwayScore: smallint('halftime_away_score'),

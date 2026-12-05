@@ -34,10 +34,17 @@ test('live: prices lock after a goal and unlock by themselves', async ({ page })
   await expect(page.getByRole('status').filter({ hasText: 'Prices are locked' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Placeholder FC locked' })).toBeDisabled();
 
-  // A minute later the lock lifts: the page refreshes itself.
+  // A minute later the goal lock lifts: the page refreshes itself. At 2-0 the leading team's win stays
+  // locked (big lead), while the draw and the other team reopen.
   await withDb((h) => h.sql`update events set score_changed_at = now() - interval '2 minutes' where id = ${id}`);
+  await expect(page.getByRole('status').filter({ hasText: 'Prices are locked' })).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Placeholder FC locked' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Example Town at/ })).toBeEnabled();
+  // The other team pulls one back (2-1): the leading team's win unlocks by itself.
+  await withDb((h) => h.sql`update events set away_score = 1 where id = ${id}`);
   await expect(page.getByRole('button', { name: /Placeholder FC at 1.80/ })).toBeEnabled({ timeout: 10_000 });
-  await expect(page.getByRole('status').filter({ hasText: 'Prices are locked' })).toHaveCount(0);
+  // Back to 2-0 for the next test.
+  await withDb((h) => h.sql`update events set away_score = 0 where id = ${id}`);
 });
 
 test('live: a market the score has decided disappears by itself', async ({ page }) => {

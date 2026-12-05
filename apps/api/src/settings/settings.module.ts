@@ -56,6 +56,9 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       liveOddsMaxAgeSeconds: c.LIVE_ODDS_MAX_AGE_SECONDS,
       liveGoalLockSeconds: 60,
       liveCutoffMinute: 75,
+      liveRedCardLockSeconds: 60,
+      liveBigLeadGoals: 2,
+      liveMinOddsMilli: 1150,
       cashoutEnabled: true,
       cashoutMarginBp: 1000,
       combinedEnabled: true,
@@ -178,6 +181,9 @@ const bettingPatch = z
     liveOddsMaxAgeSeconds: z.number().int(),
     liveGoalLockSeconds: z.number().int(),
     liveCutoffMinute: z.number().int(),
+    liveRedCardLockSeconds: z.number().int(),
+    liveBigLeadGoals: z.number().int(),
+    liveMinOdds: z.number().min(1).max(3).multipleOf(0.01),
     cashoutEnabled: z.boolean(),
     cashoutPercent: z.number().min(0).max(50).multipleOf(0.01),
     combinedEnabled: z.boolean(),
@@ -245,6 +251,9 @@ export class AdminSettingsController {
     if (v.liveOddsMaxAgeSeconds !== undefined) changes.liveOddsMaxAgeSeconds = v.liveOddsMaxAgeSeconds;
     if (v.liveGoalLockSeconds !== undefined) changes.liveGoalLockSeconds = v.liveGoalLockSeconds;
     if (v.liveCutoffMinute !== undefined) changes.liveCutoffMinute = v.liveCutoffMinute;
+    if (v.liveRedCardLockSeconds !== undefined) changes.liveRedCardLockSeconds = v.liveRedCardLockSeconds;
+    if (v.liveBigLeadGoals !== undefined) changes.liveBigLeadGoals = v.liveBigLeadGoals;
+    if (v.liveMinOdds !== undefined) changes.liveMinOddsMilli = Math.round(v.liveMinOdds * 1000);
     if (v.cashoutEnabled !== undefined) changes.cashoutEnabled = v.cashoutEnabled;
     if (v.cashoutPercent !== undefined) changes.cashoutMarginBp = Math.round(v.cashoutPercent * 100);
     if (v.postponedDeductionPercent !== undefined) changes.postponedDeductionBp = Math.round(v.postponedDeductionPercent * 100);

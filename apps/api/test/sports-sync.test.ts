@@ -443,6 +443,22 @@ describe('sync into the database', () => {
     expect(r.requests).toBe(4);
   });
 
+  it('a red card in the live feed starts the red-card lock; the same feed again does not restart it', async () => {
+    fetchMock.mockResolvedValueOnce(json(page([fixture({ status: '1H', goals: [0, 0] })])));
+    await sync.syncFixtures();
+    const withRed: AfFixture = { ...fixture({ status: '1H', goals: [0, 0] }), events: [{ time: { elapsed: 30 }, team: { id: 2 }, player: { name: 'C. Defender' }, type: 'Card', detail: 'Red Card' }], statistics: [] };
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValueOnce(json(page([withRed])));
+    await sync.syncLiveDetails();
+    const [a] = await handle.db.select({ redCards: events.redCards, redCardAt: events.redCardAt }).from(events);
+    expect(a!.redCards).toBe(1);
+    expect(a!.redCardAt).not.toBeNull();
+    fetchMock.mockResolvedValueOnce(json(page([withRed])));
+    await sync.syncLiveDetails();
+    const [b] = await handle.db.select({ redCardAt: events.redCardAt }).from(events);
+    expect(b!.redCardAt!.getTime()).toBe(a!.redCardAt!.getTime());
+  });
+
   it('quiet periods: no live requests when no match is on or about to start', async () => {
     fetchMock.mockResolvedValueOnce(json(page([fixture()]))); // kicks off tomorrow
     await sync.syncFixtures();

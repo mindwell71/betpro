@@ -45,6 +45,9 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
       {num('liveOddsMaxAgeSeconds', 'Suspend live odds older than (seconds)', s.liveOddsMaxAgeSeconds, d.liveOddsMaxAgeSeconds, { min: 5, max: 600, step: 1 })}
       {num('liveGoalLockSeconds', 'Lock live prices after a goal (seconds)', s.liveGoalLockSeconds, d.liveGoalLockSeconds, { min: 0, max: 600, step: 1 })}
       {num('liveCutoffMinute', 'Close live betting and cash out at minute', s.liveCutoffMinute, d.liveCutoffMinute, { min: 1, max: 130, step: 1 })}
+      {num('liveRedCardLockSeconds', 'Lock live prices after a red card (seconds)', s.liveRedCardLockSeconds, d.liveRedCardLockSeconds, { min: 0, max: 600, step: 1 }, '0 = off')}
+      {num('liveBigLeadGoals', 'Lock the leading team’s prices when it leads by (goals)', s.liveBigLeadGoals, d.liveBigLeadGoals, { min: 0, max: 10, step: 1 }, 'Its win, double chances with it and draw no bet on it. Unlocks when the lead drops. 0 = off')}
+      {num('liveMinOdds', 'Lock live prices below', s.liveMinOddsMilli / 1000, d.liveMinOddsMilli / 1000, { min: 1, max: 3, step: 0.01 }, '1.00 = off')}
       {num('combinedMarginPercent', 'COMBINED margin (%)', s.combinedMarginBp / 100, d.combinedMarginBp / 100, { min: 0, max: 50, step: 0.01 }, 'On the fair combined price')}
       {num('cashoutPercent', 'Cash-out deduction (% taken off the value)', s.cashoutMarginBp / 100, d.cashoutMarginBp / 100, { min: 0, max: 50, step: 0.01 }, 'On top of the margin in the odds')}
       <p className="col-span-full rounded-lg bg-brand-50 px-3 py-2 text-sm">

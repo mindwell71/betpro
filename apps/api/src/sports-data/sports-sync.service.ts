@@ -175,6 +175,7 @@ export class SportsSyncService {
       regulationAwayScore: finished ? (f.score.fulltime.away ?? f.goals.away) : null,
       // Only /fixtures?ids= responses carry events and statistics: keep what we have otherwise.
       ...(f.events ? { matchEvents: compactEvents(f.events, f.teams.home.id), detailsUpdatedAt: new Date() } : {}),
+      ...(f.events ? { redCards: f.events.filter((e) => /red card/i.test(e.detail ?? '') || (e.type === 'Card' && /second yellow/i.test(e.detail ?? ''))).length } : {}),
       ...(f.statistics ? { matchStats: compactStats(f.statistics, f.teams.home.id) } : {}),
     };
     const [ev] = await db
@@ -186,6 +187,10 @@ export class SportsSyncService {
           ...values,
           // Remember when the score changes: live prices lock for a short time after a goal.
           scoreChangedAt: sql`case when ${events.homeScore} is distinct from ${f.goals.home}::int or ${events.awayScore} is distinct from ${f.goals.away}::int then now() else ${events.scoreChangedAt} end`,
+          // A new red card: live prices lock for a short time, like after a goal.
+          ...(values.redCards !== undefined
+            ? { redCardAt: sql`case when ${values.redCards}::int > coalesce(${events.redCards}, 0) then now() else ${events.redCardAt} end` }
+            : {}),
         },
       })
       .returning({ id: events.id });

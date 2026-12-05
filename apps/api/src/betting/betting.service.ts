@@ -21,7 +21,7 @@ import {
   users,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -120,6 +120,7 @@ export class BettingService {
         providerStatus: events.providerStatus,
         elapsedMinutes: events.elapsedMinutes,
         scoreChangedAt: events.scoreChangedAt,
+        redCardAt: events.redCardAt,
         homeScore: events.homeScore,
         awayScore: events.awayScore,
         sportActive: sports.active,
@@ -145,7 +146,13 @@ export class BettingService {
     // Live: refused while prices are locked (goal just scored, late in the match, extra time,
     // feed paused...) and for markets the score has already decided.
     // Staff markets have pre-match prices only, so they close at kick-off.
-    const liveOk = r.status === 'live' && (!isStaffMarket(r.marketKey) || isLiveStaffMarket(r.marketKey)) && liveLock(r, this.settings.betting, new Date(now)) === null && !decidedByScore(r.marketKey, r.homeScore, r.awayScore);
+    // Also each price's own rules: the leading team's options while it leads big, very low prices.
+    const liveOk =
+      r.status === 'live' &&
+      (!isStaffMarket(r.marketKey) || isLiveStaffMarket(r.marketKey)) &&
+      liveLock(r, this.settings.betting, new Date(now)) === null &&
+      !decidedByScore(r.marketKey, r.homeScore, r.awayScore) &&
+      selectionLock(r.marketKey, r.label, Number(r.odds), { home: r.homeScore, away: r.awayScore }, this.settings.betting) === null;
     return preMatch || liveOk;
   }
 

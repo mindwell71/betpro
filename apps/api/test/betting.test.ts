@@ -273,6 +273,42 @@ describe('live safety: locks and decided markets', () => {
     expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).statusCode).toBe(201);
   });
 
+  it('a team leading by 2 goals: its win locks, the other options stay open; unlocks when the lead drops', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 20);
+    const sel = async (label: string) => (await handle.sql`select s.id from selections s join markets m on m.id = s.market_id where m.event_id = ${m.eventId} and m.key = '1x2' and s.label = ${label}`)[0]!.id as number;
+    const [homeId, awayId] = [await sel('1'), await sel('2')];
+    await goLive(m.eventId, { home: 2, away: 0, goalSecondsAgo: 300 });
+    let detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    const locks = () => Object.fromEntries(detail.markets[0].selections.map((s: { label: string; locked: boolean }) => [s.label, s.locked]));
+    expect(locks()).toEqual({ '1': true, X: false, '2': false });
+    expect((await place(p.token, [{ selectionId: homeId, odds: 2 }], 5)).json().reason).toBe('odds_changed'); // refused
+    expect((await place(p.token, [{ selectionId: awayId, odds: 4 }], 5)).statusCode).toBe(201); // the trailing team is still open
+    // The away team pulls one back: 2-1, the home win unlocks.
+    await goLive(m.eventId, { home: 2, away: 1, goalSecondsAgo: 300 });
+    detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    expect(locks()).toEqual({ '1': false, X: false, '2': false });
+    expect((await place(p.token, [{ selectionId: homeId, odds: 2 }], 5)).statusCode).toBe(201);
+  });
+
+  it('locks every price for a minute after a red card, and any live price below 1.15', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    await goLive(m.eventId);
+    await handle.sql`update events set red_card_at = now() - interval '20 seconds' where id = ${m.eventId}`;
+    expect((await req('GET', `/api/v1/matches/${m.eventId}`)).json().locked).toBe(true);
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
+    await handle.sql`update events set red_card_at = now() - interval '2 minutes' where id = ${m.eventId}`;
+    expect((await req('GET', `/api/v1/matches/${m.eventId}`)).json().locked).toBe(false);
+    // A price that has dropped to 1.10 locks.
+    await handle.sql`update selections set odds = '1.100' where id = ${m.home.id}`;
+    const one = (await req('GET', `/api/v1/matches/${m.eventId}`)).json().markets[0].selections.find((x: { label: string }) => x.label === '1');
+    expect(one).toMatchObject({ odds: 1.1, locked: true });
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 1.1 }], 5)).json().reason).toBe('odds_changed');
+  });
+
   it('closes live betting late in the match and during extra time or penalties', async () => {
     const p = await player('+263771100001');
     const m = await match();

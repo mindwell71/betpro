@@ -19,6 +19,12 @@ export const bettingSettingsSchema = z
     liveGoalLockSeconds: z.number().int().min(0).max(600),
     /** Live betting (and cash out) closes at this minute of play. */
     liveCutoffMinute: z.number().int().min(1).max(130),
+    /** Live prices lock for this long after a red card (0 = off). */
+    liveRedCardLockSeconds: z.number().int().min(0).max(600),
+    /** A team leading by this many goals: prices backing it lock until the lead drops (0 = off). */
+    liveBigLeadGoals: z.number().int().min(0).max(10),
+    /** Live prices below this lock (milli-odds: 1150 = 1.15; 1000 = off). */
+    liveMinOddsMilli: z.number().int().min(1000).max(3000),
     cashoutEnabled: z.boolean(),
     /** Taken off the cash-out value, on top of the margin already in the odds (basis points). */
     cashoutMarginBp: z.number().int().min(0).max(5000),
@@ -87,6 +93,9 @@ export const BETTING_SETTING_KEYS = [
   'liveOddsMaxAgeSeconds',
   'liveGoalLockSeconds',
   'liveCutoffMinute',
+  'liveRedCardLockSeconds',
+  'liveBigLeadGoals',
+  'liveMinOddsMilli',
   'cashoutEnabled',
   'cashoutMarginBp',
   'combinedEnabled',
@@ -134,6 +143,9 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     liveDelay: String(s.liveBetDelaySeconds),
     goalLock: String(s.liveGoalLockSeconds),
     liveCutoff: String(s.liveCutoffMinute),
+    redCardLock: String(s.liveRedCardLockSeconds),
+    bigLead: String(s.liveBigLeadGoals),
+    liveMinOdds: (s.liveMinOddsMilli / 1000).toFixed(2),
     cashoutDeduction: pct(s.cashoutMarginBp),
     refundMinOdds: (s.oneLossMinOddsMilli / 1000).toFixed(2),
     refundDivisor: (s.oneLossDivisorMilli / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }),
@@ -199,7 +211,9 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 6. Live betting
 - Live bets are accepted only while odds are current. After you tap Place bet there is a {liveDelay}-second check; if the odds changed or the market was suspended in that time, the bet is not accepted.
-- A padlock means a price is locked for a moment (for example just after a goal, for {goalLock} seconds, or while prices update). It unlocks by itself.
+- A padlock means a price is locked for a moment (for example just after a goal, for {goalLock} seconds, after a red card, for {redCardLock} seconds, or while prices update). It unlocks by itself.
+- When a team leads by {bigLead} goals or more, the options backing that team (its win, double chances with it, draw no bet on it) are locked. They unlock when the lead drops.
+- Live prices below {liveMinOdds} are locked.
 - Markets already decided by the score disappear (for example Over/Under 2.5 once three goals are scored).
 - Live betting on a match closes at the {liveCutoff}th minute, and during extra time, penalties or if the match is interrupted.
 
