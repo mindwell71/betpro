@@ -266,6 +266,16 @@ export class SportsSyncService {
     return parsed.length;
   }
 
+  /** One match's odds; if anything in it cannot be read, that match is skipped and logged, never the whole page. */
+  private async applyOddsSafely(item: AfOddsItem, from: 'page' | 'match'): Promise<number> {
+    try {
+      return await this.applyOdds(item, from);
+    } catch (err) {
+      this.logger.warn(`Odds for fixture ${item?.fixture?.id} skipped: ${err instanceof Error ? err.message : err}`);
+      return 0;
+    }
+  }
+
   /** In-play prices for one match. Blocked/stopped matches have every market suspended. */
   async applyLiveOdds(item: AfLiveOddsItem): Promise<boolean> {
     const [ev] = await this.db
@@ -422,7 +432,7 @@ export class SportsSyncService {
         }
         pages++;
         total = res.totalPages;
-        for (const item of res.items) if ((await this.applyOdds(item, 'page')) > 0) priced++;
+        for (const item of res.items) if ((await this.applyOddsSafely(item, 'page')) > 0) priced++;
       }
       first = 1;
     }
@@ -495,7 +505,7 @@ export class SportsSyncService {
       this.fillTried.set(t.id, now);
       if (items.length === 0) this.noOddsYet.set(t.id, now);
       for (const item of items) {
-        const got = await this.applyOdds(item, 'match');
+        const got = await this.applyOddsSafely(item, 'match');
         if (got > 0) {
           filled++;
           this.fullCount.set(t.id, got);
@@ -558,7 +568,14 @@ export class SportsSyncService {
       const items = await this.call('live_odds', (c) => c.liveOdds());
       if (!items) return { budgetPaused: true };
       let priced = 0;
-      for (const item of items) if (await this.applyLiveOdds(item)) priced++;
+      for (const item of items) {
+        // One bad match never stops the others.
+        try {
+          if (await this.applyLiveOdds(item)) priced++;
+        } catch (err) {
+          this.logger.warn(`Live odds for fixture ${item?.fixture?.id} skipped: ${err instanceof Error ? err.message : err}`);
+        }
+      }
       return { matches: items.length, priced };
     });
   }

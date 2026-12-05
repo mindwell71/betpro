@@ -54,4 +54,17 @@ describe('every option in the feed reaches players', () => {
   it('14 bets from the feed become 46 markets to pick from (each half-goal line on its own)', () => {
     expect(parsed.length).toBe(46);
   });
+
+  it('options sent as numbers (API-Football does this for exact goals) are read, never crash the import', () => {
+    const asNumbers = [
+      { id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '2.10' }, { value: 'Draw', odd: '3.40' }, { value: 'Away', odd: '3.30' }] },
+      { id: 38, name: 'Exact Goals Number', values: [0, 1, 2, 3, 4, 5].map((n) => ({ value: n, odd: '5.00' })) },
+      { id: 40, name: 'Home Team Exact Goals Number', values: [0, 1, 2].map((n) => ({ value: n, odd: 3 })) },
+      { id: 99, name: null, values: [{ value: null, odd: '2' }, { value: 'Yes', odd: undefined }] },
+    ] as unknown as Parameters<typeof parseMarkets>[0];
+    const out = parseMarkets(asNumbers);
+    expect(out.map((m) => m.key)).toEqual(['1x2', 'exact_goals', 'af_40']);
+    expect(out.find((m) => m.key === 'exact_goals')!.selections.map((s) => s.label)).toEqual(['0', '1', '2', '3', '4', '5']);
+    expect(out.find((m) => m.key === 'af_40')!.selections.map((s) => [s.name, s.odds])).toEqual([['0', 3], ['1', 3], ['2', 3]]);
+  });
 });

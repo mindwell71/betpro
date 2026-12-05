@@ -494,9 +494,22 @@ function staffMarket(bet: AfOddsItem['bookmakers'][number]['bets'][number], out:
  * Every market in a bookmaker's bets. Markets with an automatic rule are kept only when every outcome
  * it needs is there with a valid price (1.01–1000). All other bets become staff markets (see staffMarket).
  */
-export function parseMarkets(bets: AfOddsItem['bookmakers'][number]['bets']): ParsedMarket[] {
+/**
+ * The feed does not always send text: "Exact Goals Number" options come as numbers (0, 1, 2…), and
+ * names or prices may be missing. Every option is turned into text first, so nothing can stop an import.
+ */
+function asText(v: unknown): string {
+  return v === null || v === undefined ? '' : typeof v === 'string' ? v : String(v);
+}
+
+export function parseMarkets(rawBets: AfOddsItem['bookmakers'][number]['bets']): ParsedMarket[] {
   const out: ParsedMarket[] = [];
   const seen = new Set<string>();
+  const bets = (Array.isArray(rawBets) ? rawBets : []).map((b) => ({
+    id: b?.id,
+    name: asText(b?.name),
+    values: (Array.isArray(b?.values) ? b.values : []).map((v) => ({ value: asText(v?.value), odd: asText(v?.odd) })),
+  }));
   for (const bet of bets) {
     const reader = BETS[norm(bet.name ?? '')] ?? BETS[BY_ID[bet.id] ?? ''];
     const found: ParsedMarket[] = [];
@@ -538,8 +551,18 @@ export interface ParsedLiveMarket extends ParsedMarket {
  * .5 line) are matched by name (in-play bet ids differ from pre-match ones) and settled from the score;
  * every other in-play bet is offered as "af_l<bet id>" and settled by staff after the match.
  */
-export function parseLiveMarkets(odds: AfLiveOddsItem['odds']): ParsedLiveMarket[] {
+export function parseLiveMarkets(rawOdds: AfLiveOddsItem['odds']): ParsedLiveMarket[] {
   const out: ParsedLiveMarket[] = [];
+  const odds = (Array.isArray(rawOdds) ? rawOdds : []).map((b) => ({
+    ...b,
+    name: asText(b?.name),
+    values: (Array.isArray(b?.values) ? b.values : []).map((v) => ({
+      ...v,
+      value: asText(v?.value),
+      odd: asText(v?.odd),
+      handicap: v?.handicap === null || v?.handicap === undefined ? v?.handicap : asText(v.handicap),
+    })),
+  }));
   const num = (v: string) => {
     const n = Number(v);
     return Number.isFinite(n) && n >= 1.01 && n <= 1000 ? Math.round(n * 1000) / 1000 : null;
