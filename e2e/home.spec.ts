@@ -13,7 +13,7 @@ test.describe('with no fixtures from the data feed', () => {
     await expect(page.getByRole('link', { name: 'Register' }).first()).toBeVisible();
     await expect(page.getByText('No upcoming matches yet')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Top matches' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Aviator: open the crash game' })).toBeVisible(); // Aviator is still there
+    if (isMobile) await expect(page.getByRole('navigation', { name: 'Choose a sport' }).getByRole('link', { name: 'Aviator' })).toBeVisible(); // Aviator is still there
     await expect(page.getByRole('link', { name: /Football/ }).first()).toBeVisible();
     if (isMobile) await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible();
   });
@@ -28,10 +28,8 @@ test.describe('with fixtures', () => {
   test('top matches show teams, odds and extra markets', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Top matches' })).toBeVisible();
-    // Aviator sits right after the first top match, in the same row.
-    const row = page.getByRole('region', { name: 'Top matches' });
-    const cards = row.locator(':scope > div > *');
-    await expect(cards.nth(1)).toHaveAccessibleName('Aviator: open the crash game');
+    // No big Aviator card any more: the row holds matches only.
+    await expect(page.getByRole('link', { name: 'Aviator: open the crash game' })).toHaveCount(0);
     const card = page.locator('article', { hasText: 'Sample United' }).first();
     await expect(card).toContainText('Demo City');
     await expect(card.getByRole('button', { name: 'Sample United at 2.30' })).toBeVisible();
@@ -230,7 +228,7 @@ test.describe('with fixtures', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('sports row has sports only; Home, Live, Upcoming and Aviator are always one tap away', async ({ page, isMobile }) => {
+  test('sports row has a small Aviator icon then sports; Live and Upcoming are in the bottom bar', async ({ page, isMobile }) => {
     await page.goto('/');
     // Phones: the swipe row of sports. Desktop: the sports list in the left menu.
     const chips = page.getByRole('navigation', { name: isMobile ? 'Choose a sport' : 'Sports' });
@@ -239,12 +237,17 @@ test.describe('with fixtures', () => {
       await expect(chips.getByRole('link', { name: /Live/ })).toHaveCount(0);
       await expect(chips.getByText('Crash games')).toHaveCount(0);
     }
-    // Aviator on the home page, without searching.
-    await page.getByRole('link', { name: 'Aviator: open the crash game' }).click();
-    await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
     if (isMobile) {
+      // Aviator is the first, small tile of the sports row.
+      const first = chips.getByRole('link').first();
+      await expect(first).toHaveAccessibleName('Aviator');
+      expect((await first.boundingBox())!.height).toBeLessThan(80);
+      await first.click();
+      await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
       const bar = page.getByRole('navigation', { name: 'Primary' });
-      await expect(bar.getByRole('link', { name: 'Aviator' })).toHaveAttribute('aria-current', 'page');
+      // The bottom bar: menu, Live, bet slip, Upcoming, My Bets. No Home or Aviator.
+      await expect(bar.getByRole('link', { name: 'Home' })).toHaveCount(0);
+      await expect(bar.getByRole('link', { name: 'Aviator' })).toHaveCount(0);
       await bar.getByRole('link', { name: 'Live' }).click();
       await expect(page).toHaveURL(/\/live$/);
       await expect(bar.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
@@ -258,19 +261,34 @@ test.describe('with fixtures', () => {
       await expect(page).toHaveURL(/\/upcoming\?sport=basketball/);
       await expect(up).toContainText('Demo Dunkers');
       await expect(up).not.toContainText('Sample United');
-      await bar.getByRole('link', { name: 'Home' }).click();
+      // The logo goes back home.
+      await page.locator('header').first().getByRole('link', { name: 'BetProStar home' }).click();
       await expect(page).toHaveURL(/\/$/);
-      await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
       // Every label in the bar is shown whole.
-      for (const name of ['Home', 'Live', 'Upcoming', 'Aviator', 'My Bets']) {
+      for (const name of ['Live', 'Upcoming', 'My Bets']) {
         const link = bar.getByRole('link', { name });
         expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
       await page.goto('/');
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-nav-mobile.png` });
     } else {
-      await expect(page.getByRole('navigation', { name: 'Games' }).getByRole('link', { name: 'Aviator' })).toBeVisible();
+      await page.getByRole('navigation', { name: 'Games' }).getByRole('link', { name: 'Aviator' }).click();
+      await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
     }
+  });
+
+  test('the name BetProStar sits on one line at the top left: Bet in blue, ProStar in green', async ({ page }) => {
+    await page.goto('/');
+    const logo = page.getByRole('link', { name: 'BetProStar home' }).filter({ visible: true }).first();
+    await expect(logo).toHaveText('BetProStar');
+    const bet = logo.getByText('Bet', { exact: true });
+    const pro = logo.getByText('ProStar', { exact: true });
+    const [b, p] = [(await bet.boundingBox())!, (await pro.boundingBox())!];
+    expect(Math.abs(b.y - p.y)).toBeLessThan(2); // same line, nothing floating
+    expect(b.x).toBeLessThan(60);
+    const color = async (l: typeof bet) => l.evaluate((el) => getComputedStyle(el).color);
+    expect(await color(bet)).toMatch(/rgb\(\s*(21, 80, 224|47, 107, 255)\)/);
+    expect(await color(pro)).toMatch(/rgb\(\s*(21, 128, 61|22, 163, 74)\)/);
   });
 
   test('mobile menu opens and closes; desktop shows sidebars', async ({ page, isMobile }) => {

@@ -252,6 +252,9 @@ export class SportsService {
         // Live first, then matches you can bet on now (priced) before those still waiting for odds;
         // then soonest kick-off, or (by league) top leagues first, grouped by league.
         sql`case when ${events.status} = 'live' then 0 else 1 end`,
+        // Among live matches, top events (featured or in a top league) come first, in top-league order.
+        sql`case when ${events.status} = 'live' and (${events.featured} or ${competitions.top}) then 0 else 1 end`,
+        sql`case when ${events.status} = 'live' and ${competitions.top} then ${competitions.topOrder} end asc nulls last`,
         sql`case when ${this.hasOdds(true)} then 0 else 1 end`,
         ...(q.sort === 'league' ? [sql`${competitions.top} desc`, asc(competitions.topOrder), asc(competitions.countryName), asc(competitions.name)] : []),
         asc(events.startsAt),

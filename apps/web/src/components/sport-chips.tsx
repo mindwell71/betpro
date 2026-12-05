@@ -1,13 +1,22 @@
 import Link from 'next/link';
+import { Plane } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 
-/** Sports to swipe through: an icon tile with the name under it; the open sport is green. */
+/** Sports to swipe through (Aviator first, as a small red tile): an icon tile with the name under it; the open sport is green. */
 export function SportChips({ sports, active }: { sports: Sport[]; active?: string }) {
   if (sports.length === 0) return null;
   return (
     <nav aria-label="Choose a sport" className="border-b border-line bg-white lg:hidden">
       <ul className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
+        <li className="shrink-0">
+          <Link href="/aviator" aria-current={active === 'aviator' ? 'page' : undefined} className="group flex w-[4.5rem] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center">
+            <span className="grid size-11 place-items-center rounded-2xl bg-red-600 text-white shadow-sm shadow-red-900/30 transition group-hover:bg-red-500" aria-hidden>
+              <Plane className="size-5 -rotate-45" />
+            </span>
+            <span className="w-full truncate text-[11px] font-bold leading-tight text-red-600">Aviator</span>
+          </Link>
+        </li>
         {sports.map((s) => {
           const on = active === s.slug;
           return (

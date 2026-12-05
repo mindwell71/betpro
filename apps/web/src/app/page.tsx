@@ -4,7 +4,6 @@ import type { MatchSummary } from '@betpro/shared';
 import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
 import { dayOptions, parseHomeTab, parseMatchFilters, type HomeTab } from '@/lib/sports';
 import { SportChips } from '@/components/sport-chips';
-import { AviatorBanner } from '@/components/aviator-banner';
 import { HeroBanner, type BannerPromotion } from '@/components/hero-banner';
 import { apiCall, getPlayer } from '@/lib/auth';
 import { TopMatchCard } from '@/components/match-card';
@@ -109,19 +108,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </form>
       <HeroBanner promotions={promos.ok ? promos.data.data.slice(0, 6) : []} signedIn={Boolean(player)} />
 
-      {/* Top matches, with the Aviator card right after the first match (always in view). */}
+      {/* Top matches (hidden when there are none). */}
+      {featuredMatches.length > 0 && (
       <section aria-labelledby="top-matches">
-        <h2 id="top-matches" className="px-4 text-lg font-bold lg:px-0">{featuredMatches.length > 0 ? 'Top matches' : 'Play now'}</h2>
+        <h2 id="top-matches" className="px-4 text-lg font-bold lg:px-0">Top matches</h2>
         <div className="no-scrollbar mt-2 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 lg:px-0">
-          {featuredMatches.slice(0, 1).map((m) => (
-            <TopMatchCard key={m.id} match={m} />
-          ))}
-          <AviatorBanner />
-          {featuredMatches.slice(1).map((m) => (
+          {featuredMatches.map((m) => (
             <TopMatchCard key={m.id} match={m} />
           ))}
         </div>
       </section>
+      )}
 
       <section aria-label="Matches" className="space-y-2.5">
         <HomeTabs active={tab} keep={keep} />

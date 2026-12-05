@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, ChevronUp, House, Plane, UserRound } from 'lucide-react';
+import { CalendarClock, ChevronUp, Tv, UserRound } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { accumulatorOdds, formatOdds } from '@betpro/shared/odds';
 import { SideMenu } from './side-menu';
@@ -27,39 +27,24 @@ function ChipIcon() {
   );
 }
 
-/** Live: a red "LIVE" badge with a pulsing dot and signal waves. */
+/** Live: a TV screen with a red "on air" dot that pulses. */
 function LiveIcon({ active }: { active: boolean }) {
   return (
-    <span className={`relative flex h-5 items-center gap-0.5 rounded-md px-1 text-[9px] font-black tracking-wider text-white ${active ? 'bg-red-500 ring-2 ring-white/80' : 'bg-red-600'}`}>
-      <span className="relative flex size-2" aria-hidden>
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#fff] opacity-75" />
-        <span className="relative inline-flex size-2 rounded-full bg-[#fff]" />
+    <span className="relative grid size-6 place-items-center">
+      <Tv className={`size-[22px] ${active ? 'text-green-400' : 'text-white/80'}`} strokeWidth={2} />
+      <span className="absolute -right-0.5 -top-0.5 flex size-2" aria-hidden>
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-75" />
+        <span className="relative inline-flex size-2 rounded-full bg-red-500 ring-2 ring-[#0f1729]" />
       </span>
-      LIVE
-      <svg viewBox="0 0 12 12" className="absolute -right-2 -top-1.5 size-3 text-red-300" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden>
-        <path d="M3 5.5a4 4 0 0 1 6 0" />
-        <path d="M1 3.5a7 7 0 0 1 10 0" />
-      </svg>
-    </span>
-  );
-}
-
-/** Aviator: a red plane taking off. */
-function AviatorIcon({ active }: { active: boolean }) {
-  return (
-    <span className={`grid size-6 place-items-center rounded-full ${active ? 'bg-[#fff] text-[#dc2626]' : 'bg-red-600 text-white'}`}>
-      <Plane className="size-4 -rotate-45" aria-hidden />
     </span>
   );
 }
 
 const ITEMS = [
   'menu',
-  { href: '/', label: 'Home', icon: (_: { active: boolean }) => <House className="size-[22px]" />, match: (p: string) => p === '/' },
   { href: '/live', label: 'Live', icon: LiveIcon, match: (p: string) => p === '/live' },
   null,
   { href: '/upcoming', label: 'Upcoming', icon: (_: { active: boolean }) => <CalendarClock className="size-[22px]" />, match: (p: string) => p.startsWith('/upcoming') },
-  { href: '/aviator', label: 'Aviator', icon: AviatorIcon, match: (p: string) => p.startsWith('/aviator') },
   { href: '/my-bets', label: 'My Bets', icon: (_: { active: boolean }) => <UserRound className="size-[22px]" />, match: (p: string) => p.startsWith('/my-bets') },
 ] as const;
 
@@ -89,7 +74,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
 
       <nav className="pb-safe relative" aria-label="Primary">
         <NavBackground />
-        <ul className="relative mx-auto grid h-[60px] max-w-lg grid-cols-[1fr_1fr_1fr_76px_1fr_1fr_1fr] grid-rows-[60px] items-end">
+        <ul className="relative mx-auto grid h-[56px] max-w-lg grid-cols-[1fr_1fr_64px_1fr_1fr] grid-rows-[56px] items-end">
           {ITEMS.map((item) => {
             if (item === 'menu') {
               return (
@@ -107,7 +92,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
                     className="relative flex flex-col items-center gap-0 pb-1"
                     aria-label={`Open bet slip, ${n} selections`}
                   >
-                    <span className="block size-11 rounded-full shadow-md shadow-black/30">
+                    <span className="block size-10 rounded-full shadow-md shadow-black/30">
                       <ChipIcon />
                     </span>
                     {n > 0 && (
@@ -126,7 +111,7 @@ export function BottomNav({ sports, signedIn, isAgent }: { sports: Sport[]; sign
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`flex flex-col items-center gap-0.5 whitespace-nowrap pb-1 text-[10px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
+                  className={`flex flex-col items-center gap-0.5 whitespace-nowrap pb-1 text-[11px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
                   aria-current={active ? 'page' : undefined}
                 >
                   <span className="grid h-6 place-items-center">
@@ -151,8 +136,8 @@ function NavBackground() {
   return (
     <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
       <div className="flex-1 bg-[#0f1729]" />
-      <div className="-mx-px flex w-[126px] shrink-0 flex-col">
-        <svg width="126" height="60" viewBox="0 0 160 76" className="block shrink-0 fill-[#0f1729]">
+      <div className="-mx-px flex w-[96px] shrink-0 flex-col">
+        <svg width="96" height="56" viewBox="0 0 160 76" className="block shrink-0 fill-[#0f1729]">
           {/* Notch: circle centred at (80, 28), r = 33, joined to the edges by S-curves. */}
           <path d="M0 0 C25 0 39.4 19.7 51.4 40.5 A33 33 0 0 0 108.6 40.5 C120.6 19.7 135 0 160 0 V88 H0 Z" />
         </svg>

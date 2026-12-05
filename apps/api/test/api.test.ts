@@ -163,6 +163,17 @@ describe('GET /api/v1/matches', () => {
     expect(upcomingOnly.map((m: { id: number }) => m.id)).toEqual([upcoming.id]);
   });
 
+  it('live: top events (top leagues and featured matches) come first', async () => {
+    const [football] = await handle.db.insert(sports).values({ slug: 'football', name: 'Football', icon: 'football', sortOrder: 1 }).returning();
+    const ago = (min: number) => new Date(Date.now() - min * 60_000);
+    const plain = await insertMatch({ sportId: football!.id, startsAt: ago(80), status: 'live' });
+    const featured = await insertMatch({ sportId: football!.id, startsAt: ago(30), status: 'live', featured: true });
+    const top = await insertMatch({ sportId: football!.id, startsAt: ago(20), status: 'live' });
+    await handle.db.update(competitions).set({ top: true, topOrder: 1 }).where(eq(competitions.id, top.competitionId));
+    const ids = (await app.inject({ method: 'GET', url: '/api/v1/matches?status=live' })).json().data.map((m: { id: number }) => m.id);
+    expect(ids).toEqual([top.id, featured.id, plain.id]);
+  });
+
   it('filters by kick-off day (Zimbabwe time) and sorts by league on request', async () => {
     const [football] = await handle.db
       .insert(sports)
