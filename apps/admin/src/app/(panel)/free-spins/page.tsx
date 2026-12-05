@@ -3,7 +3,6 @@ import { apiRequest, canWrite, type Me, type BettingSettings } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { GiveFreeSpinsForm } from '../bonuses/give-form';
 import { cancelFreeSpinsAction } from '../../actions';
 
 export const metadata = { title: 'Free spins' };
@@ -25,19 +24,12 @@ export default async function FreeSpinsPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader title="Free spins" subtitle="Aviator free spins for players. They are played once Aviator is connected through your game provider (Spribe or an aggregator); until then players see them waiting in My bonuses." />
       <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-        Aviator is not connected yet. Free spins you give now are saved for players and can be played when it launches (before they expire). Winnings will go to the player&apos;s bonus account.
+        Aviator is not connected yet. Free spins players already have are saved and can be played when it launches (before they expire). Winnings will go to the player&apos;s bonus account.
       </p>
-      <Card className="mb-4 p-4">
-        <h2 className="mb-3 font-bold">Give free spins</h2>
-        {s.freeSpinsEnabled ? (
-          <GiveFreeSpinsForm disabled={!writable} defaults={{ spinValueUsd: s.freeSpinValueCents / 100, expiryDays: s.freeSpinExpiryDays, maxSpins: s.freeSpinMaxSpins }} />
-        ) : (
-          <p className="text-sm text-muted">Free spins are switched off. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Turn them on in Betting settings</Link>.</p>
-        )}
-        <p className="mt-3 text-xs text-muted">
-          Rules: up to {s.freeSpinMaxSpins} spins at a time, max win {s.freeSpinMaxWinCents > 0 ? formatUsd(s.freeSpinMaxWinCents) : 'no limit'} per batch. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Change rules</Link>
-        </p>
-      </Card>
+      <p className="mb-4 rounded-lg bg-brand-50 px-3 py-2 text-sm">
+        Staff cannot give free spins to a chosen player: rewards come only from promotions, with the same rules for every customer.
+        Free-spin rules: up to {s.freeSpinMaxSpins} spins at a time, max win {s.freeSpinMaxWinCents > 0 ? formatUsd(s.freeSpinMaxWinCents) : 'no limit'} per batch. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Change rules</Link>
+      </p>
       <Card className="overflow-x-auto">
         {list.data.length === 0 ? (
           <Empty>No free spins given yet.</Empty>

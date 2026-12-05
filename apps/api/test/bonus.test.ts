@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { adminUsers, competitions, createDb, eq, events, freeSpins, markets, runMigrations, selections, sports, teams, users, type DbHandle } from '@betpro/db';
+import { normalizePhone } from '@betpro/shared';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
@@ -109,8 +110,14 @@ async function matches(odds: [number, number, number]) {
 }
 
 
-const giveBonus = (phone: string, amountUsd: number, extra: Record<string, unknown> = {}) =>
-  req('POST', '/api/admin/bonuses', { token: adminToken, body: { phone, amountUsd, note: 'loyalty gift', requestId: rid(), ...extra } });
+/** Bonus money as a promotion credits it (staff can no longer give a bonus to a chosen player). */
+async function giveBonus(phone: string, amountUsd: number, extra: { expiryDays?: number } = {}) {
+  const [u] = await handle.db.select({ id: users.id }).from(users).where(eq(users.phone, normalizePhone(phone, 'ZW')!.e164));
+  const given = await handle.db.transaction((tx) =>
+    app.get(BonusService).credit(tx, { userId: u!.id, amountCents: Math.round(amountUsd * 100), source: 'Promotion: loyalty reward', reference: `test:${rid()}`, expiresAt: new Date(Date.now() + (extra.expiryDays ?? 7) * 86_400_000) }),
+  );
+  return { given, bonusBalanceCents: await wallet.bonusBalanceCents(u!.id) };
+}
 const overview = async (token: string) => (await req('GET', '/api/v1/bonuses', { token })).json();
 const placeBonus = (token: string, legs: { selectionId: number; odds: number }[], stake: number) =>
   req('POST', '/api/v1/tickets', { token, body: { selections: legs, stake, clientRequestId: rid(), useBonus: true } });
@@ -120,17 +127,23 @@ beforeEach(() => {
 });
 
 describe('bonus account', () => {
-  it('staff give a bonus: it goes to the bonus account, not the main balance', async () => {
+  it('staff cannot give a bonus, free bet or free spins to a chosen player', async () => {
+    await player('+263771600009');
+    for (const url of ['/api/admin/bonuses', '/api/admin/free-bets', '/api/admin/free-spins']) {
+      const r = await req('POST', url, { token: adminToken, body: { phone: '0771600009', amountUsd: 5, spins: 5, note: 'gift', requestId: rid() } });
+      expect(r.statusCode, url).toBe(404);
+    }
+    expect(await wallet.bonusBalanceCents((await player('+263771600008')).id)).toBe(0);
+  });
+
+  it('a bonus goes to the bonus account, not the main balance', async () => {
     const p = await player('+263771600001');
     const r = await giveBonus('0771600001', 10);
-    expect(r.statusCode).toBe(201);
-    expect(r.json()).toMatchObject({ given: true, bonusBalanceCents: 1000 });
+    expect(r).toMatchObject({ given: true, bonusBalanceCents: 1000 });
     expect(await wallet.balanceCents(p.id)).toBe(0);
     const o = await overview(p.token);
     expect(o).toMatchObject({ balanceCents: 1000, rules: { minSelections: 3, minSelectionOdds: 1.2, minTotalOdds: 3, maxWinCents: 10_000, expiryDays: 7 } });
-    expect(o.bonuses[0]).toMatchObject({ amountCents: 1000, remainingCents: 1000, source: 'Given by staff: loyalty gift' });
-    const [n] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'bonus'`;
-    expect(n!.body).toContain('$10.00 has been added to your bonus account');
+    expect(o.bonuses[0]).toMatchObject({ amountCents: 1000, remainingCents: 1000, source: 'Promotion: loyalty reward' });
     expect(await bonus.consistent()).toBe(true);
   });
 
@@ -334,7 +347,7 @@ describe('100% deposit bonus: 3x wagering', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
-  it('bonuses without wagering (e.g. staff gifts) still pay bonus ticket winnings to the main balance', async () => {
+  it('bonuses without wagering (e.g. claimed offers) still pay bonus ticket winnings to the main balance', async () => {
     const p = await player('+263771660003');
     await giveBonus('+263771660003', 5);
     const t = await three();
@@ -346,31 +359,20 @@ describe('100% deposit bonus: 3x wagering', () => {
 });
 
 describe('free spins (Aviator)', () => {
-  const give = (body: Record<string, unknown>) => req('POST', '/api/admin/free-spins', { token: adminToken, body: { phone: '0771700001', note: 'weekend gift', requestId: rid(), ...body } });
-
-  it('staff give free spins within the rules; players see them waiting for the game', async () => {
+  it('players see free spins waiting for the game; unused ones can be cancelled and they expire', async () => {
     const p = await player('+263771700001');
-    const r = await give({ spins: 10 });
-    expect(r.statusCode).toBe(201);
-    expect(r.json()).toMatchObject({ game: 'aviator', spins: 10, spinsLeft: 10, spinValueCents: 10, maxWinCents: 5000, status: 'available' });
-    expect((await give({ spins: 101 })).json().reason).toBe('too_many_spins');
+    const add = async (spins: number, spinValueCents: number, days: number) =>
+      (await handle.db.insert(freeSpins).values({ userId: p.id, spins, spinValueCents, maxWinCents: 5000, expiresAt: new Date(Date.now() + days * 86_400_000), source: 'Promotion: weekend spins', requestId: rid() }).returning())[0]!;
+    await add(10, 10, 7);
+    const custom = await add(5, 50, 1);
     const o = await overview(p.token);
     expect(o.casinoConnected).toBe(false);
-    expect(o.freeSpins[0]).toMatchObject({ spins: 10, status: 'available' });
-    const [n] = await handle.sql`select title from notifications where user_id = ${p.id} and kind = 'free_spins'`;
-    expect(n!.title).toBe('You received 10 Aviator free spins');
-
-    const custom = (await give({ spins: 5, spinValueUsd: 0.5, expiryDays: 1 })).json();
-    expect(custom.spinValueCents).toBe(50);
+    expect(o.freeSpins.map((f: { spins: number; status: string }) => [f.spins, f.status])).toEqual(expect.arrayContaining([[10, 'available'], [5, 'available']]));
     expect((await req('POST', `/api/admin/free-spins/${custom.id}/cancel`, { token: adminToken })).statusCode).toBe(200);
     expect((await req('POST', `/api/admin/free-spins/${custom.id}/cancel`, { token: adminToken })).json().reason).toBe('not_available');
 
     await handle.sql`update free_spins set expires_at = now() - interval '1 minute' where status = 'available'`;
     expect(await bonus.expire()).toMatchObject({ freeSpins: 1 });
-    expect((await overview(p.token)).freeSpins.map((f: { status: string }) => f.status)).toEqual(['cancelled', 'expired']);
-
-    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { freeSpinsEnabled: false } });
-    await settingsSvc.refresh();
-    expect((await give({ spins: 1 })).json().reason).toBe('free_spins_disabled');
+    expect((await overview(p.token)).freeSpins.map((f: { status: string }) => f.status).sort()).toEqual(['cancelled', 'expired']);
   });
 });

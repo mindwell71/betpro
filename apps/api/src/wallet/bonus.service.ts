@@ -1,9 +1,8 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, bonusGrants, count, desc, eq, freeSpins, gt, lte, sql, tickets, users, type Database, type DbHandle } from '@betpro/db';
 import { formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { SettingsService } from '../settings/settings.module';
-import { NotificationsService } from '../notifications/notifications.service';
 import { WalletService, type Tx } from './wallet.service';
 
 const DAY = 86_400_000;
@@ -27,7 +26,6 @@ export class BonusService {
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(SettingsService) private readonly settings: SettingsService,
-    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   private get db() {
@@ -355,50 +353,6 @@ export class BonusService {
   }
 
   /* ---------------- staff ---------------- */
-
-  private async playerByPhoneOrId(userId: number) {
-    const [u] = await this.db.select({ id: users.id, status: users.status }).from(users).where(eq(users.id, userId));
-    if (!u) throw new NotFoundException({ message: 'Player not found', reason: 'no_player' });
-    if (u.status !== 'active') throw new BadRequestException({ message: 'Only active, verified players can receive bonuses', reason: 'player_not_active' });
-    return u;
-  }
-
-  /** Staff give bonus money to a player's bonus account. */
-  async giveBonus(adminId: number, v: { userId: number; amountCents: number; expiryDays?: number; wagering?: number; note: string; requestId: string }) {
-    await this.playerByPhoneOrId(v.userId);
-    const expiresAt = new Date(Date.now() + (v.expiryDays ?? this.settings.betting.bonusExpiryDays) * DAY);
-    const given = await this.db.transaction((tx) =>
-      this.credit(tx, { userId: v.userId, amountCents: v.amountCents, source: `Given by staff: ${v.note}`, reference: `admin-bonus:${v.requestId}`, adminId, expiresAt, wageringRequiredCents: v.amountCents * (v.wagering ?? 0) }),
-    );
-    if (given) await this.notifications.notifyUser(v.userId, 'bonus', 'You received a bonus', `${formatUsd(v.amountCents)} has been added to your bonus account. Use it on a bonus ticket.`, '/bonuses');
-    return { given, bonusBalanceCents: await this.wallet.bonusBalanceCents(v.userId) };
-  }
-
-  /** Staff give free spins (e.g. for Aviator) within the free-spin rules. */
-  async giveFreeSpins(adminId: number, v: { userId: number; spins: number; spinValueCents?: number; expiryDays?: number; note: string; requestId: string; game?: string }) {
-    const s = this.settings.betting;
-    if (!s.freeSpinsEnabled) throw new BadRequestException({ message: 'Free spins are switched off in Betting settings', reason: 'free_spins_disabled' });
-    if (v.spins < 1 || v.spins > s.freeSpinMaxSpins) throw new BadRequestException({ message: `Give between 1 and ${s.freeSpinMaxSpins} spins at a time`, reason: 'too_many_spins' });
-    await this.playerByPhoneOrId(v.userId);
-    const [existing] = await this.db.select().from(freeSpins).where(eq(freeSpins.requestId, v.requestId));
-    if (existing) return this.spinView(existing);
-    const [row] = await this.db
-      .insert(freeSpins)
-      .values({
-        userId: v.userId,
-        game: v.game ?? 'aviator',
-        spins: v.spins,
-        spinValueCents: v.spinValueCents ?? s.freeSpinValueCents,
-        maxWinCents: s.freeSpinMaxWinCents,
-        expiresAt: new Date(Date.now() + (v.expiryDays ?? s.freeSpinExpiryDays) * DAY),
-        source: `Given by staff: ${v.note}`.slice(0, 120),
-        requestId: v.requestId,
-        createdByAdminId: adminId,
-      })
-      .returning();
-    await this.notifications.notifyUser(v.userId, 'free_spins', `You received ${v.spins} Aviator free spins`, `Each spin is worth ${formatUsd(row!.spinValueCents)}. See them in My bonuses.`, '/bonuses');
-    return this.spinView(row!);
-  }
 
   async cancelFreeSpins(id: number) {
     const [r] = await this.db.update(freeSpins).set({ status: 'cancelled', updatedAt: new Date() }).where(and(eq(freeSpins.id, id), eq(freeSpins.status, 'available'))).returning({ id: freeSpins.id });

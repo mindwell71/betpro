@@ -48,7 +48,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
           <p className="text-sm text-muted">Balance</p>
           <p className="text-3xl font-black tabular-nums">{formatUsd(wallet.balanceCents)}</p>
           <p className="mt-1 text-sm text-muted">
-            Bonus account <b className="tabular-nums text-ink">{formatUsd(wallet.bonusBalanceCents ?? 0)}</b> · <Link href="/bonuses" className="font-semibold text-brand-600 hover:underline">Give a bonus</Link>
+            Bonus account <b className="tabular-nums text-ink">{formatUsd(wallet.bonusBalanceCents ?? 0)}</b>
           </p>
           {writable && player.status === 'active' && (
             <div className="mt-4 border-t border-line pt-4">

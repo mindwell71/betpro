@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { adminUsers, competitions, createDb, events, freeBets, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { lastCompletedFriday } from '@betpro/shared';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
@@ -101,14 +101,15 @@ describe('deposit bonus', () => {
 });
 
 describe('free bets', () => {
+  /** A free bet as a promotion creates it (staff can no longer give one to a chosen player). */
+  const addFreeBet = async (userId: number, amountUsd: number, minOdds = 1) =>
+    (await handle.db.insert(freeBets).values({ userId, amountCents: Math.round(amountUsd * 100), minOddsMilli: Math.round(minOdds * 1000), expiresAt: new Date(Date.now() + 7 * 86_400_000), source: 'Promotion: welcome free bet' }).returning({ id: freeBets.id }))[0]!.id;
   async function withFreeBet(amountUsd = 5, minOdds = 1) {
     const p = await player('+263771200001');
-    const g = await req('POST', '/api/admin/free-bets', { token: adminToken, body: { phone: '+263771200001', amountUsd, minOdds, expiryDays: 7, note: 'welcome gift', requestId: rid() } });
-    expect(g.json()).toMatchObject({ granted: true });
-    return { ...p, freeBetId: g.json().freeBetId as number };
+    return { ...p, freeBetId: await addFreeBet(p.id, amountUsd, minOdds) };
   }
 
-  it('staff grant a free bet; the player bets with it without touching the balance; a win pays all of the net winnings', async () => {
+  it('with a free bet from a promotion, the player bets without touching the balance; a win pays all of the net winnings', async () => {
     const p = await withFreeBet(5);
     const m = await match();
     const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId: p.freeBetId, clientRequestId: rid() } });
@@ -148,9 +149,9 @@ describe('free bets', () => {
     const agentP = await player('+263771200009');
     const agent = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200009', displayName: 'Agent' } })).json();
     const c = await player('+263771200001', agent.code);
-    const g = (await req('POST', '/api/admin/free-bets', { token: adminToken, body: { phone: '+263771200001', amountUsd: 5, note: 'gift', requestId: rid() } })).json();
+    const freeBetId = await addFreeBet(c.id, 5);
     const m = await match();
-    await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId: g.freeBetId, clientRequestId: rid() } });
+    await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 5, freeBetId, clientRequestId: rid() } });
     expect((await req('GET', '/api/v1/agent/stats?period=today', { token: agentP.token })).json().commissionTickets.value).toBe(0);
   });
 });

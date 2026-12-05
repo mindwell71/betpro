@@ -5,7 +5,6 @@ import { cancelFreeBet } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { GrantFreeBetForm } from './grant-form';
 
 export const metadata = { title: 'Free bets' };
 
@@ -40,10 +39,9 @@ export default async function FreeBetsPageView({ searchParams }: { searchParams:
           </Card>
         ))}
       </div>
-      <Card className="mb-4 p-4">
-        <h2 className="mb-3 font-bold">Give a free bet</h2>
-        <GrantFreeBetForm disabled={!writable} />
-      </Card>
+      <p className="mb-4 rounded-lg bg-brand-50 px-3 py-2 text-sm">
+        Free bets come only from promotions, with the same rules for every customer. Staff cannot give one to a chosen player. <Link href="/promotions" className="font-semibold text-brand-600 hover:underline">Promotions</Link>
+      </p>
       <div className="mb-3 flex flex-wrap gap-2">{[undefined, ...STATUSES].map((s) => tab(s))}</div>
       <Card className="overflow-x-auto">
         {list.data.length === 0 ? (

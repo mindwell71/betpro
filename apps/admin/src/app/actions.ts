@@ -286,27 +286,6 @@ export async function runPromotionsAction(): Promise<void> {
   revalidatePath('/promotions');
 }
 
-export async function grantFreeBetAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
-  try {
-    const r = await apiRequest<{ granted: boolean }>('/free-bets', {
-      method: 'POST',
-      body: {
-        phone: String(form.get('phone') ?? '').slice(0, 40),
-        amountUsd: Math.round(Number(form.get('amountUsd')) * 100) / 100,
-        minOdds: Number(form.get('minOdds') || 1),
-        expiryDays: Math.round(Number(form.get('expiryDays') || 7)),
-        note: String(form.get('note') ?? '').slice(0, 150),
-        requestId: String(form.get('requestId') ?? '').slice(0, 64),
-      },
-    });
-    revalidatePath('/free-bets');
-    return { ok: r.granted ? 'Free bet given.' : 'Already given.' };
-  } catch (err) {
-    unstable_rethrow(err);
-    return { error: errorMessage(err, 'Could not give the free bet') };
-  }
-}
-
 export async function cancelFreeBet(freeBetId: number) {
   await apiRequest(`/free-bets/${id(freeBetId)}/cancel`, { method: 'POST' });
   revalidatePath('/free-bets');
@@ -598,51 +577,6 @@ export async function checkDepositAction(depositId: number): Promise<SimpleState
 }
 
 /* ---------------- bonus account and free spins ---------------- */
-
-export async function giveBonusAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
-  try {
-    const expiry = String(form.get('expiryDays') ?? '').trim();
-    const r = await apiRequest<{ given: boolean; bonusBalanceCents: number }>('/bonuses', {
-      method: 'POST',
-      body: {
-        phone: String(form.get('phone') ?? '').slice(0, 40),
-        amountUsd: Math.round(Number(form.get('amountUsd')) * 100) / 100,
-        ...(expiry ? { expiryDays: Math.round(Number(expiry)) } : {}),
-        wagering: Math.max(0, Math.round(Number(form.get('wagering') || 0))),
-        note: String(form.get('note') ?? '').slice(0, 80),
-        requestId: String(form.get('requestId') ?? '').slice(0, 64),
-      },
-    });
-    revalidatePath('/bonuses');
-    return { ok: r.given ? `Bonus given. The player's bonus account now has $${(r.bonusBalanceCents / 100).toFixed(2)}.` : 'Already given.' };
-  } catch (err) {
-    unstable_rethrow(err);
-    return { error: errorMessage(err, 'Could not give the bonus') };
-  }
-}
-
-export async function giveFreeSpinsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
-  try {
-    const value = String(form.get('spinValueUsd') ?? '').trim();
-    const expiry = String(form.get('expiryDays') ?? '').trim();
-    await apiRequest('/free-spins', {
-      method: 'POST',
-      body: {
-        phone: String(form.get('phone') ?? '').slice(0, 40),
-        spins: Math.round(Number(form.get('spins'))),
-        ...(value ? { spinValueUsd: Math.round(Number(value) * 100) / 100 } : {}),
-        ...(expiry ? { expiryDays: Math.round(Number(expiry)) } : {}),
-        note: String(form.get('note') ?? '').slice(0, 80),
-        requestId: String(form.get('requestId') ?? '').slice(0, 64),
-      },
-    });
-    revalidatePath('/free-spins');
-    return { ok: 'Free spins given.' };
-  } catch (err) {
-    unstable_rethrow(err);
-    return { error: errorMessage(err, 'Could not give the free spins') };
-  }
-}
 
 export async function cancelFreeSpinsAction(freeSpinsId: number) {
   try {

@@ -36,26 +36,35 @@ async function adminLogin(page: Page) {
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
 
-test('staff give a bonus and Aviator free spins', async ({ page }) => {
+test('staff cannot give a bonus, free bet or free spins to a chosen player: rewards come from promotions for all', async ({ page, request }) => {
   await adminLogin(page);
   await page.getByRole('link', { name: 'Bonuses' }).first().click();
   await expect(page.getByRole('heading', { name: 'Bonuses' })).toBeVisible();
   await expect(page.getByText('at least 2 selections')).toBeVisible();
-  await page.getByLabel('Player phone').fill('0771239990');
-  await page.getByLabel('Amount $').fill('6');
-  await page.getByLabel('Reason').fill('loyalty gift');
-  await page.getByRole('button', { name: 'Give bonus' }).click();
-  await expect(page.getByRole('status')).toContainText("Bonus given. The player's bonus account now has $6.00.");
-  await expect(page.locator('table')).toContainText('Given by staff: loyalty gift');
-
+  await expect(page.getByText('Staff cannot give a bonus to a chosen player')).toBeVisible();
+  await expect(page.getByLabel('Player phone')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Free bets' }).first().click();
+  await expect(page.getByText('Staff cannot give one to a chosen player')).toBeVisible();
+  await expect(page.getByLabel('Player phone')).toHaveCount(0);
   await page.getByRole('link', { name: 'Free spins' }).first().click();
   await expect(page.getByText('Aviator is not connected yet')).toBeVisible();
-  await page.getByLabel('Player phone').fill('0771239990');
-  await page.getByLabel('Number of spins').fill('20');
-  await page.getByLabel('Reason').fill('weekend promo');
-  await page.getByRole('button', { name: 'Give free spins' }).click();
-  await expect(page.getByRole('status')).toContainText('Free spins given.');
-  await expect(page.locator('table')).toContainText('20/20 × $0.10');
+  await expect(page.getByText('Staff cannot give free spins to a chosen player')).toBeVisible();
+  await expect(page.getByLabel('Player phone')).toHaveCount(0);
+
+  // A promotion for everyone: an offer any player can claim, $6 to the bonus account.
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'bonus@betpro.test', password: 'bonus-pass-1234' } })).json()).token;
+  const now = Date.now();
+  const r = await request.post(`${API}/admin/promotions`, {
+    headers: { authorization: `Bearer ${token}` },
+    data: { type: 'offer', name: 'Loyalty reward', active: true, startsAt: new Date(now - 60_000).toISOString(), endsAt: new Date(now + 86_400_000).toISOString(), rules: { reward: 'cash', amountCents: 600, target: 'none', targetValue: 0, useBy: new Date(now + 2 * 86_400_000).toISOString() } },
+  });
+  expect(r.ok()).toBe(true);
+  // Free spins as a future promotion would add them.
+  await withDb(async (h) => {
+    const [u] = await h.sql`select id from users where phone = ${PHONE}`;
+    await h.sql`delete from free_spins where user_id = ${u!.id}`;
+    await h.sql`insert into free_spins (user_id, spins, spin_value_cents, max_win_cents, expires_at, source, request_id) values (${u!.id}, 20, 10, 5000, now() + interval '7 days', 'Promotion: weekend spins', ${`e2e-${now}`})`;
+  });
 });
 
 test('the player sees the bonus account and places a bonus ticket; winnings rules shown on the slip', async ({ page }) => {
@@ -65,9 +74,13 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible();
 
+  // The player claims the offer that every customer can claim.
+  await page.goto('/promotions');
+  await page.getByRole('button', { name: 'Claim' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Claimed' })).toContainText('bonus account');
   await page.goto('/bonuses');
   await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$6.00');
-  await expect(page.getByRole('region', { name: 'Bonuses' })).toContainText('Given by staff: loyalty gift');
+  await expect(page.getByRole('region', { name: 'Bonuses' })).toContainText('Loyalty reward (offer)');
   await expect(page.getByRole('region', { name: 'Bonus ticket rules' })).toContainText('At least 2 selections');
   const spins = page.getByRole('region', { name: 'Free spins' });
   await expect(spins).toContainText('20 of 20 free spins · $0.10 each');
@@ -88,6 +101,7 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible(); // main balance untouched
   await page.goto('/wallet');
   await expect(page.getByRole('link', { name: /Bonus account \$2\.00/ })).toBeVisible();
+  await withDb((h) => h.sql`update promotions set active = false where name = 'Loyalty reward'`);
 });
 
 test('100% deposit bonus: wagering progress, and a withdrawal needs the player to accept the bonus is cancelled', async ({ page, request }) => {

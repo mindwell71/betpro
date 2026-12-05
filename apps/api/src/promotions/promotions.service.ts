@@ -355,23 +355,6 @@ export class PromotionsService {
   /* ---------------- free bets ---------------- */
 
   /** Staff give a player a free bet (recorded like any promotion reward). */
-  async grantFreeBet(input: { userId: number; amountCents: number; minOddsMilli: number; expiryDays: number; note: string; requestId: string }, adminId: number) {
-    const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, input.userId));
-    if (!u) throw new NotFoundException('Player not found');
-    if (u.status !== 'active') throw new BadRequestException({ message: 'Only active, verified players can receive free bets', reason: 'player_not_active' });
-    return this.grant({
-      promotionId: null,
-      userId: input.userId,
-      reference: `manual:${input.requestId}`,
-      amountCents: input.amountCents,
-      baseAmountCents: input.amountCents,
-      spec: { reward: 'free_bet', freeBetMinOddsMilli: input.minOddsMilli, freeBetExpiryDays: input.expiryDays },
-      source: `Free bet from BetProStar: ${input.note}`,
-      note: input.note,
-      adminId,
-    });
-  }
-
   async availableFreeBets(userId: number) {
     const rows = await this.db
       .select()

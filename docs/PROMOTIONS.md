@@ -1,6 +1,7 @@
 # Promotions, free bets and agent competitions
 
-All three are managed in the admin panel. Every reward is paid **once**: the database refuses a
+All three are managed in the admin panel. **Bonus and promotion rules apply to all customers:** staff cannot
+choose a player to receive a bonus, free bet or free spins. Every reward is paid **once**: the database refuses a
 second payment for the same deposit, period or level, so re-running a job never pays twice.
 
 ## Promotions (admin → Promotions)
@@ -58,7 +59,7 @@ Each alert has two buttons: **Not fraud** closes it and unfreezes the player onc
 - **If it wins**, the player receives all of the net winnings (gross − stake). The stake is not paid. BetProStar takes no commission from winnings.
 - **If the ticket is voided**, the free bet becomes available again, or expired if its date has passed.
 - Free-bet tickets earn agents no commission.
-- Staff can give one to any player by phone number, and cancel an unused one.
+- Free bets come only from promotions, with the same rules for every customer. Staff cannot give one to a chosen player; they can cancel an unused one.
 
 ## Agent competitions (admin → Agent competitions)
 

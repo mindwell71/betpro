@@ -1,9 +1,8 @@
 import Link from 'next/link';
-import { apiRequest, canWrite, type Me, type BettingSettings } from '@/lib/api';
+import { apiRequest, type BettingSettings } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { GiveBonusForm } from './give-form';
 
 export const metadata = { title: 'Bonuses' };
 
@@ -13,19 +12,17 @@ const CLS = { active: 'bg-green-100 text-green-800', used: 'bg-gray-100 text-gra
 export default async function BonusesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const [me, list, settings] = await Promise.all([
-    apiRequest<Me>('/me'),
+  const [list, settings] = await Promise.all([
     apiRequest<{ data: Grant[]; total: number; outstandingCents: number; page: number; pageSize: number }>(`/bonuses?page=${page}&pageSize=50`),
     apiRequest<{ betting: BettingSettings }>('/settings'),
   ]);
   const s = settings.betting;
   return (
     <>
-      <PageHeader title="Bonuses" subtitle="Bonuses go to each player's bonus account, not their main balance. Players use them on bonus tickets; winnings go to their main balance." />
-      <Card className="mb-4 p-4">
-        <h2 className="mb-3 font-bold">Give a bonus</h2>
-        <GiveBonusForm disabled={!canWrite(me.role)} defaultExpiryDays={s.bonusExpiryDays} />
-      </Card>
+      <PageHeader title="Bonuses" subtitle="Bonuses come only from promotions, with the same rules for every customer. They go to the bonus account, not the main balance; players use them on bonus tickets and winnings go to their main balance." />
+      <p className="mb-3 rounded-lg bg-brand-50 px-3 py-2 text-sm">
+        Staff cannot give a bonus to a chosen player. To reward customers, create a promotion: its rules apply to all customers. <Link href="/promotions" className="font-semibold text-brand-600 hover:underline">Promotions</Link>
+      </p>
       <p className="mb-3 text-sm">
         Bonus ticket rules: at least <b>{s.bonusMinSelections}</b> selections, each <b>{(s.bonusMinSelectionOddsMilli / 1000).toFixed(2)}</b>+, total odds <b>{(s.bonusMinTotalOddsMilli / 1000).toFixed(2)}</b>+, max win <b>{s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit'}</b>{s.bonusBettingEnabled ? '' : ' (bonus tickets are switched off)'}. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Change rules</Link>
         <span className="block text-muted">Unused bonus money in players' bonus accounts: <b className="text-ink">{formatUsd(list.outstandingCents)}</b></span>

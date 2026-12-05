@@ -38,7 +38,7 @@ async function adminLogin(page: Page) {
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
 
-test('staff create a deposit bonus and give a free bet', async ({ page }) => {
+test('staff create a deposit bonus, and a free bet offer that every player can claim', async ({ page }) => {
   await adminLogin(page);
   await page.getByRole('link', { name: 'Promotions' }).first().click();
   await page.getByLabel('Name (players see it)').fill('Welcome bonus');
@@ -48,13 +48,13 @@ test('staff create a deposit bonus and give a free bet', async ({ page }) => {
   await expect(row).toContainText('100% bonus on your first deposit up to $20.00');
   await expect(row).toContainText('Active');
 
+  // Free bets are not given to chosen players; this offer (same rule for everyone) gives one.
   await page.getByRole('link', { name: 'Free bets' }).first().click();
-  await page.getByLabel('Player phone').fill(LOCAL);
-  await page.getByLabel('Amount $').fill('5');
-  await page.getByLabel('Reason').fill('Welcome gift');
-  await page.getByRole('button', { name: 'Give free bet' }).click();
-  await expect(page.getByRole('status')).toContainText('Free bet given');
-  await expect(page.getByRole('row', { name: /Tendai Promo/ })).toContainText('$5.00');
+  await expect(page.getByLabel('Player phone')).toHaveCount(0);
+  await withDb(async (h) => {
+    const now = Date.now();
+    await h.sql`insert into promotions (type, name, active, starts_at, ends_at, rules) values ('offer', 'Free bet Friday', true, ${new Date(now - 60_000).toISOString()}, ${new Date(now + 86_400_000).toISOString()}, ${JSON.stringify({ reward: 'free_bet', amountCents: 500, freeBetMinOddsMilli: 1500, target: 'none', targetValue: 0, useBy: new Date(now + 2 * 86_400_000).toISOString() })}::jsonb)`;
+  });
 });
 
 test('the player sees promotions and bets with the free bet without paying', async ({ page }) => {
@@ -66,6 +66,9 @@ test('the player sees promotions and bets with the free bet without paying', asy
 
   await page.goto('/promotions');
   await expect(page.getByRole('heading', { name: 'Welcome bonus' })).toBeVisible();
+  await page.getByRole('button', { name: 'Claim' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Claimed' })).toContainText('free bet');
+  await page.reload();
   await expect(page.getByRole('region', { name: 'Your free bets' })).toContainText('$5.00');
 
   await page.goto('/');
@@ -79,6 +82,7 @@ test('the player sees promotions and bets with the free bet without paying', asy
 
   await page.goto('/promotions');
   await expect(page.getByRole('region', { name: 'Your free bets' })).toHaveCount(0);
+  await withDb((h) => h.sql`update promotions set active = false where name = 'Free bet Friday'`);
 });
 
 test('staff create an agent competition and see its standings', async ({ page }) => {

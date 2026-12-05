@@ -1,8 +1,5 @@
-import { Body, Controller, Get, HttpCode, Inject, Module, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { eq, users, type DbHandle } from '@betpro/db';
-import { normalizePhone } from '@betpro/shared';
-import { DB } from '../db/db.module';
 import { parse } from '../common/validation';
 import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
@@ -153,22 +150,13 @@ export class AdminPromotionsController {
   }
 }
 
-const grantSchema = z.object({
-  phone: z.string().trim().min(4).max(40),
-  amountUsd: z.number().positive().max(10_000).multipleOf(0.01),
-  minOdds: z.number().min(1).max(1000).default(1),
-  expiryDays: z.number().int().min(1).max(365).default(7),
-  note: z.string().trim().min(3, 'Add a short note').max(150),
-  requestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
-});
-
+/** Free bets come only from promotions (same rules for all customers); staff can list and cancel them. */
 @Controller('admin/free-bets')
 @UseGuards(AdminGuard)
 export class AdminFreeBetsController {
   constructor(
     @Inject(PromotionsService) private readonly promos: PromotionsService,
     @Inject(AuditService) private readonly audit: AuditService,
-    @Inject(DB) private readonly handle: DbHandle,
   ) {}
 
   @Get()
@@ -177,18 +165,6 @@ export class AdminFreeBetsController {
     return this.promos.listFreeBets({ status: q.status, userId: q.userId }, q.page, q.pageSize);
   }
 
-  @Post()
-  @Roles('owner', 'admin')
-  async grant(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const v = parse(grantSchema, body);
-    const phone = normalizePhone(v.phone, 'ZW');
-    const [u] = phone ? await this.handle.db.select({ id: users.id }).from(users).where(eq(users.phone, phone.e164)) : [];
-    if (!u) throw new NotFoundException({ message: 'No player has registered with this phone number', reason: 'no_player' });
-    const amountCents = Math.round(v.amountUsd * 100);
-    const r = await this.promos.grantFreeBet({ userId: u.id, amountCents, minOddsMilli: Math.round(v.minOdds * 1000), expiryDays: v.expiryDays, note: v.note, requestId: v.requestId }, admin.id);
-    if (r.granted) await this.audit.record({ adminId: admin.id, action: 'free_bet.grant', entity: 'player', entityId: u.id, details: { amountCents, note: v.note, freeBetId: r.freeBetId }, ip });
-    return { ...r, userId: u.id };
-  }
 
   @Post(':id/cancel')
   @HttpCode(200)
