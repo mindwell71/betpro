@@ -14,7 +14,10 @@ export function WhatsappForm({ url, disabled }: { url: string | null; disabled: 
         WhatsApp group invite link
         <input
           name="url"
-          type="url"
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
           defaultValue={url ?? ''}
           disabled={disabled}
           placeholder="https://chat.whatsapp.com/…"

@@ -175,7 +175,8 @@ test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" but
   await form.getByLabel('WhatsApp group invite link').fill('https://example.com/not-whatsapp');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByRole('alert')).toContainText('chat.whatsapp.com');
-  await form.getByLabel('WhatsApp group invite link').fill('https://chat.whatsapp.com/BetProStarTest123');
+  // A link copied from WhatsApp, with extra text after the code: accepted and cleaned.
+  await form.getByLabel('WhatsApp group invite link').fill('https://chat.whatsapp.com/BetProStarTest123?s=cl&p=a&iam=2');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByRole('status')).toContainText('now shows on the site');
 

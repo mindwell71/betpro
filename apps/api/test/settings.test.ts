@@ -147,6 +147,11 @@ describe('WhatsApp group button', () => {
     expect(ok.statusCode).toBe(200);
     expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/AbCdEf123456GhIj' });
     expect((await req('GET', '/api/admin/settings', { token: adminToken })).json().whatsappGroupUrl).toBe('https://chat.whatsapp.com/AbCdEf123456GhIj');
+    // Links copied from WhatsApp carry extra text after the code: it is accepted and cleaned.
+    expect((await put('https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb?s=cl&p=a&iam=2')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb' });
+    expect((await put('chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb' });
+    expect((await put('https://chat.whatsapp.com.evil.example/E2ALTxsU8ZqCikg2TrKVUb')).statusCode).toBe(400);
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb' });
     await put(null);
     expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null });
     const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((a: { action: string }) => a.action);

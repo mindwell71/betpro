@@ -14,6 +14,16 @@ const RULES_KEY = 'bettingRules';
 const WHATSAPP_KEY = 'whatsappGroupUrl';
 /** A WhatsApp group invite link (https://chat.whatsapp.com/…). */
 export const WHATSAPP_GROUP_URL = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;
+
+/**
+ * The clean group link from what staff paste: links copied from WhatsApp often carry extra text
+ * after the code (?s=cl&p=a…) or lack "https://". Returns null if it is not a group invite link.
+ */
+export function cleanWhatsappGroupUrl(input: string): string | null {
+  const text = input.trim();
+  const m = /^(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,40})(?:[/?#].*)?$/i.exec(text);
+  return m ? `https://chat.whatsapp.com/${m[1]}` : null;
+}
 const REFRESH_MS = 15_000;
 
 /**
@@ -269,7 +279,17 @@ export class AdminSettingsController {
   @Roles('owner', 'admin')
   async whatsapp(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     const { url } = parse(
-      z.object({ url: z.string().trim().regex(WHATSAPP_GROUP_URL, 'Paste a WhatsApp group invite link: https://chat.whatsapp.com/…').nullable() }),
+      z.object({
+        url: z
+          .string()
+          .max(500)
+          .transform((v, ctx) => {
+            const clean = cleanWhatsappGroupUrl(v);
+            if (!clean) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Paste a WhatsApp group invite link: https://chat.whatsapp.com/…' });
+            return clean ?? '';
+          })
+          .nullable(),
+      }),
       body,
     );
     const r = await this.settings.setWhatsappGroupUrl(url, admin.id);
