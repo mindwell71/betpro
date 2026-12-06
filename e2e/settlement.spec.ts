@@ -70,3 +70,46 @@ test('staff review a ticket’s settlement history and correct a result with a r
   await expect(page.getByText('Official score was 1-2 (home and away swapped)')).toBeVisible();
   await expect(page.getByText('Corrected 1×')).toBeVisible();
 });
+
+test('players copy the team names and delete a settled ticket from My bets', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill(PHONE.replace('+263', '0'));
+  await page.getByLabel('Password', { exact: true }).fill('settlepass1');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: /^Balance/ })).toBeVisible();
+  await page.goto('/my-bets');
+  const card = page.getByRole('article', { name: `Ticket ${ticketId}` });
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: /^Copy Sample United - / }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Sample United - /);
+  await expect(card.getByRole('button', { name: 'Copied' })).toBeVisible();
+  page.once('dialog', (d) => void d.accept());
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('article', { name: `Ticket ${ticketId}` })).toHaveCount(0);
+});
+
+test('the owner deletes a player from the Players list', async ({ page }) => {
+  await withDb(async (h) => {
+    await h.sql`delete from users where phone = '+263771239978'`;
+    await h.db.insert(users).values({ phone: '+263771239978', countryCode: 'ZW', fullName: 'Remove Me', passwordHash: await hashPassword('removeme12', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() });
+    await h.sql`delete from admin_users where email = 'boss@betpro.test'`;
+    await h.db.insert(adminUsers).values({ email: 'boss@betpro.test', passwordHash: await hashPassword('boss-pass-12345'), role: 'owner' });
+  });
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('boss@betpro.test');
+  await page.getByLabel('Password').fill('boss-pass-12345');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.goto(`${ADMIN}/users?search=771239978`);
+  await page.getByRole('row', { name: /Remove Me/ }).getByRole('link', { name: 'Delete' }).click();
+  const form = page.getByRole('form', { name: 'Delete player' });
+  await form.getByLabel('Reason').fill('Player asked to close the account');
+  await form.getByLabel('Type DELETE to confirm').fill('delete');
+  await form.getByRole('button', { name: 'Delete player' }).click();
+  await expect(form.getByRole('alert')).toContainText('Type DELETE');
+  await form.getByLabel('Type DELETE to confirm').fill('DELETE');
+  await form.getByRole('button', { name: 'Delete player' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Player deleted' })).toBeVisible();
+  expect((await withDb((h) => h.sql`select count(*)::int as n from users where phone = '+263771239978'`))[0]!.n).toBe(0);
+});

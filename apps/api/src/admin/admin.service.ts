@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   adminAuditLog,
   adminUsers,
@@ -277,7 +277,7 @@ export class AdminService {
 
   /* ---------------- players ---------------- */
 
-  async listPlayers(q: { search?: string; status?: 'pending' | 'active' | 'suspended'; page: number; pageSize: number }) {
+  async listPlayers(q: { search?: string; status?: 'pending' | 'active' | 'suspended' | 'deleted'; page: number; pageSize: number }) {
     const digits = q.search?.replace(/\D/g, '');
     const where = and(
       q.status ? eq(users.status, q.status) : undefined,
@@ -312,7 +312,7 @@ export class AdminService {
       total: Number(total!.n),
       page: q.page,
       pageSize: q.pageSize,
-      counts: Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)])) as Partial<Record<'pending' | 'active' | 'suspended', number>>,
+      counts: Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)])) as Partial<Record<'pending' | 'active' | 'suspended' | 'deleted', number>>,
     };
   }
 
@@ -324,6 +324,67 @@ export class AdminService {
     if (!r) throw new NotFoundException('Player not found');
     const iso = (d: Date | null) => d?.toISOString() ?? null;
     return { ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() };
+  }
+
+  /**
+   * Deletes a player account (owner only, with a reason). The balance must be $0 and nothing may be
+   * waiting (open tickets, pending withdrawals). A player with no history at all is removed
+   * completely; otherwise the account is closed for good and their name and phone number are
+   * removed, while their betting and payment records are kept (accounts and the law need them).
+   */
+  async deletePlayer(id: number, reason: string, actor: Actor) {
+    const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, id));
+    if (!u) throw new NotFoundException('Player not found');
+    if (u.status === 'deleted') throw new ConflictException({ message: 'This player was already deleted', reason: 'already_deleted' });
+    const [money] = await this.db.execute<{ main: string; bonus: string; open: string; withdrawals: string; agent: string }>(sql`
+      select
+        (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = ${id} and kind = 'player') as main,
+        (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = ${id} and kind = 'player_bonus') as bonus,
+        (select count(*) from tickets where user_id = ${id} and status = 'open') as open,
+        (select count(*) from withdrawals where user_id = ${id} and status = 'pending') as withdrawals,
+        (select count(*) from agents where user_id = ${id} and status = 'active') as agent`);
+    if (Number(money!.main) !== 0) throw new ConflictException({ message: `The player's balance is $${(Number(money!.main) / 100).toFixed(2)}: bring it to $0 first (pay it out or adjust it).`, reason: 'balance_not_zero' });
+    if (Number(money!.bonus) !== 0) throw new ConflictException({ message: 'The bonus account is not empty: cancel the bonus first.', reason: 'bonus_not_zero' });
+    if (Number(money!.open) > 0) throw new ConflictException({ message: 'The player has open tickets: wait until they are settled, or void them first.', reason: 'open_tickets' });
+    if (Number(money!.withdrawals) > 0) throw new ConflictException({ message: 'A withdrawal is waiting: approve or reject it first.', reason: 'pending_withdrawal' });
+    if (Number(money!.agent) > 0) throw new ConflictException({ message: 'This player is an active agent: stop the agent account first.', reason: 'active_agent' });
+
+    // No history at all: removed completely. If anything is linked to it (tickets, payments…), the
+    // database refuses, and the account is closed and anonymised instead.
+    let removed = false;
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.delete(userSessions).where(eq(userSessions.userId, id));
+        await tx.execute(sql`delete from notifications where user_id = ${id}`);
+        await tx.execute(sql`delete from push_subscriptions where user_id = ${id}`);
+        await tx.execute(sql`delete from wallet_accounts w where w.user_id = ${id} and not exists (select 1 from ledger_entries e where e.account_id = w.id)`);
+        await tx.delete(users).where(eq(users.id, id));
+      });
+      removed = true;
+    } catch {
+      removed = false;
+    }
+    if (!removed) {
+      await this.db.transaction(async (tx) => {
+        await tx
+          .update(users)
+          .set({
+            status: 'deleted',
+            deletedAt: new Date(),
+            phone: `deleted-${id}`.slice(0, 20),
+            fullName: null,
+            // Can never be used to log in.
+            passwordHash: `deleted$${crypto.randomUUID()}`,
+            signupIp: null,
+            lockedUntil: null,
+          })
+          .where(eq(users.id, id));
+        await tx.delete(userSessions).where(eq(userSessions.userId, id));
+        await tx.execute(sql`delete from push_subscriptions where user_id = ${id}`);
+      });
+    }
+    await this.audit.record({ adminId: actor.id, action: removed ? 'player.delete' : 'player.delete_anonymise', entity: 'player', entityId: id, details: { reason }, ip: actor.ip });
+    return { id, removed, anonymised: !removed };
   }
 
   /** Suspend (signs the player out everywhere) or reactivate a verified player. */

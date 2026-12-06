@@ -11,12 +11,13 @@ const STATUS_STYLE = {
   active: 'bg-green-100 text-green-800',
   pending: 'bg-amber-100 text-amber-800',
   suspended: 'bg-red-100 text-red-700',
+  deleted: 'bg-gray-200 text-gray-700',
 } as const;
-const STATUS_LABEL = { active: 'Active', pending: 'Not verified', suspended: 'Suspended' } as const;
+const STATUS_LABEL = { active: 'Active', pending: 'Not verified', suspended: 'Suspended', deleted: 'Deleted' } as const;
 
 export default async function PlayersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const status = ['active', 'pending', 'suspended'].includes(sp.status ?? '') ? sp.status! : '';
+  const status = ['active', 'pending', 'suspended', 'deleted'].includes(sp.status ?? '') ? sp.status! : '';
   const search = (sp.search ?? '').slice(0, 40);
   const page = Math.max(1, Number(sp.page) || 1);
   const qs = new URLSearchParams({ page: String(page), pageSize: '25', ...(status && { status }), ...(search && { search }) });
@@ -28,12 +29,14 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader title="Players" subtitle={`${list.counts.active ?? 0} active · ${list.counts.pending ?? 0} not verified · ${list.counts.suspended ?? 0} suspended`} />
+      {sp.deleted && <p role="status" className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Player deleted. They had no history, so the account was removed completely.</p>}
       <form className="mb-4 flex flex-wrap gap-2" role="search">
         <select name="status" defaultValue={status} aria-label="Status" className="rounded-lg border border-line bg-white px-3 py-2 text-sm">
           <option value="">All players</option>
           <option value="active">Active</option>
           <option value="pending">Not verified</option>
           <option value="suspended">Suspended</option>
+          <option value="deleted">Deleted</option>
         </select>
         <input name="search" defaultValue={search} inputMode="tel" placeholder="Search phone number" className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm" />
         <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Search</button>
@@ -77,7 +80,12 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
                           </ActionButton>
                         </form>
                       )}
-                      {p.status !== 'pending' && (
+                      {me.role === 'owner' && p.status !== 'deleted' && (
+                        <Link href={`/users/${p.id}#delete`} className="inline-block rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100">
+                          Delete
+                        </Link>
+                      )}
+                      {p.status !== 'pending' && p.status !== 'deleted' && (
                         <form action={setPlayerStatus.bind(null, p.id, p.status === 'active' ? 'suspended' : 'active')} className="inline">
                           <ActionButton variant={p.status === 'active' ? 'danger' : 'default'} disabled={!writable}>
                             {p.status === 'active' ? 'Suspend' : 'Reactivate'}

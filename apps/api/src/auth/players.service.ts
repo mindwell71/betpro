@@ -23,7 +23,7 @@ export interface PlayerIdentity {
   id: number;
   phone: string;
   countryCode: string;
-  status: 'pending' | 'active' | 'suspended';
+  status: 'pending' | 'active' | 'suspended' | 'deleted';
   sessionId: number;
   createdAt: Date;
   /** Staff opened this session from the admin panel ("Log in as player"): view only. */

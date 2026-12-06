@@ -84,7 +84,7 @@ export class TicketsController {
   @Get()
   async list(@CurrentPlayer() p: PlayerIdentity, @Query() query: Record<string, unknown>) {
     const q = parse(listSchema, query);
-    const r = await this.betting.list({ userId: p.id, status: q.status }, q.page, q.pageSize);
+    const r = await this.betting.list({ userId: p.id, status: q.status, hideRemoved: true }, q.page, q.pageSize);
     const data = await Promise.all(r.data.map(async (t) => (t.status === 'open' ? { ...t, cashout: await this.offer(p.id, t.id) } : t)));
     return { ...r, data };
   }
@@ -98,6 +98,13 @@ export class TicketsController {
   async one(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
     const t = await this.betting.ticket(p.id, id);
     return t.status === 'open' ? { ...t, cashout: await this.offer(p.id, id) } : t;
+  }
+
+  /** Remove a settled ticket from My bets (records are kept; staff still see it). */
+  @Post(':id/delete')
+  @HttpCode(200)
+  hide(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
+    return this.betting.hideTicket(p.id, id);
   }
 
   @Get(':id/cashout')

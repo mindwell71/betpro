@@ -153,6 +153,24 @@ export async function correctSelectionAction(ticketId: number, ticketSelectionId
   }
 }
 
+/** Owner only: delete a player (typed DELETE + reason). */
+export async function deletePlayerAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const confirm = String(form.get('confirm') ?? '').trim();
+  if (confirm !== 'DELETE') return { error: 'Type DELETE (in capitals) to confirm' };
+  const reason = String(form.get('reason') ?? '').trim().slice(0, 200);
+  let r: { removed: boolean };
+  try {
+    r = await apiRequest<{ removed: boolean }>(`/players/${id(playerId)}/delete`, { method: 'POST', body: { confirm, reason } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not delete the player') };
+  }
+  revalidatePath('/users');
+  if (r.removed) redirect('/users?deleted=1');
+  revalidatePath(`/users/${id(playerId)}`);
+  return { ok: 'Player deleted: name and phone removed, records kept.' };
+}
+
 export async function recordMoneyAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
   const type = String(form.get('type'));
   if (!['deposit', 'credit', 'debit'].includes(type)) return { error: 'Choose a type' };

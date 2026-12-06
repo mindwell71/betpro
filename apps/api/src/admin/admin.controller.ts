@@ -29,7 +29,7 @@ const featuredPatch = z.object({ featured: z.boolean() });
 const openPatch = z.object({ open: z.boolean() });
 const playerQuery = z.object({
   search: z.string().trim().max(40).optional().transform((v) => v || undefined),
-  status: z.enum(['pending', 'active', 'suspended']).optional(),
+  status: z.enum(['pending', 'active', 'suspended', 'deleted']).optional(),
   page,
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -138,6 +138,18 @@ export class AdminController {
   updatePlayer(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
     const v = parse(playerPatch, body);
     return this.admin.setPlayerStatus(pid, v.status, v.reason, { id: a.id, ip });
+  }
+
+  /**
+   * Delete a player (owner only): type DELETE to confirm and give a reason. Their name and phone
+   * are removed; betting and payment records are kept. See AdminService.deletePlayer.
+   */
+  @Post('players/:id/delete')
+  @HttpCode(200)
+  @Roles('owner')
+  deletePlayer(@Param('id', ParseIntPipe) pid: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ confirm: z.literal('DELETE', { errorMap: () => ({ message: 'Type DELETE to confirm' }) }), reason: z.string().trim().min(5, 'Say why (at least 5 characters)').max(200) }), body);
+    return this.admin.deletePlayer(pid, v.reason, { id: a.id, ip });
   }
 
   /** Correct a player's name or the phone number they log in with (e.g. they changed number). */

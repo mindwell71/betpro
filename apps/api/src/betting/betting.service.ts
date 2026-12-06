@@ -986,6 +986,15 @@ export class BettingService {
     };
   }
 
+  /** A player removes a settled ticket from their own list (it stays in every record and for staff). */
+  async hideTicket(userId: number, ticketId: number) {
+    const [t] = await this.db.select({ status: tickets.status, hidden: tickets.hiddenByPlayerAt }).from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.userId, userId)));
+    if (!t) throw new NotFoundException({ message: 'Ticket not found', reason: 'not_found' });
+    if (t.status === 'open') throw new ConflictException({ message: 'An open ticket can’t be deleted. Wait until it is settled.', reason: 'open' });
+    if (!t.hidden) await this.db.update(tickets).set({ hiddenByPlayerAt: new Date() }).where(eq(tickets.id, ticketId));
+    return { id: ticketId, deleted: true };
+  }
+
   async oneLossRefundReport(limit: number) {
     const weekAgo = new Date(Date.now() - 7 * 86_400_000);
     const [[all], [week], rows] = await Promise.all([
@@ -1097,8 +1106,10 @@ export class BettingService {
     return withLegs!;
   }
 
-  async list(filter: { userId?: number; userIds?: number[]; status?: 'open' | 'won' | 'lost' | 'void' | 'cashed_out'; from?: Date | null; to?: Date | null }, page: number, pageSize: number) {
+  async list(filter: { userId?: number; userIds?: number[]; status?: 'open' | 'won' | 'lost' | 'void' | 'cashed_out'; from?: Date | null; to?: Date | null; hideRemoved?: boolean }, page: number, pageSize: number) {
     const where = and(
+      // The player's own list leaves out tickets they removed (staff and agents still see them).
+      filter.hideRemoved ? isNull(tickets.hiddenByPlayerAt) : undefined,
       filter.userId !== undefined ? eq(tickets.userId, filter.userId) : undefined,
       filter.userIds ? inArray(tickets.userId, filter.userIds.length ? filter.userIds : [-1]) : undefined,
       filter.status ? eq(tickets.status, filter.status) : undefined,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DeletePlayerForm } from './delete-form';
 import { notFound } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import { apiRequest, ApiError, canWrite, type AdminPlayer, type Me } from '@/lib/api';
@@ -70,6 +71,12 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
               <PasswordForm playerId={Number(id)} />
             </div>
           )}
+          {me.role === 'owner' && player.status !== 'deleted' && (
+            <div className="mt-4 border-t border-line pt-4">
+              <DeletePlayerForm playerId={Number(id)} />
+            </div>
+          )}
+          {player.status === 'deleted' && <p className="mt-4 rounded-lg bg-gray-100 p-3 text-sm">This player was deleted: name and phone removed, records kept.</p>}
         </Card>
         <Card className="overflow-hidden lg:col-span-2">
           <h2 className="border-b border-line px-4 py-3 font-bold">Wallet history <span className="text-sm font-normal text-muted">({wallet.history.total})</span></h2>

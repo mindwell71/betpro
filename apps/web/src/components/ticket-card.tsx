@@ -2,6 +2,7 @@ import { ThumbsDown, ThumbsUp, Clock, Ban, Radio } from 'lucide-react';
 import { formatUsd } from '@betpro/shared';
 import { CashoutButton } from './cashout-button';
 import { TicketBarcode } from './ticket-barcode';
+import { CopyTeams, DeleteTicketButton } from './ticket-actions';
 import { oddsRing } from '@/components/odds-ring';
 import { betLine, kickoff, shortWhen, teamsLine } from '@/lib/pick-format';
 
@@ -109,7 +110,8 @@ const STATUS = {
   cashed_out: { label: 'Cashed out', cls: 'bg-amber-100 text-amber-800' },
 } as const;
 
-export function TicketCard({ t }: { t: TicketView }) {
+/** `canDelete`: the player's own My bets (settled tickets get a Delete button). */
+export function TicketCard({ t, canDelete = false }: { t: TicketView; canDelete?: boolean }) {
   const s = STATUS[t.status];
   const gs = groups(t.selections);
   const settled = t.status !== 'open';
@@ -135,7 +137,7 @@ export function TicketCard({ t }: { t: TicketView }) {
                 <Badge result={result} live={live} />
                 <p className="pr-28"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
                 {league(first) && <p className="mt-2">{league(first)}</p>}
-                <p>{teams(first)}</p>
+                <p>{teams(first)}<CopyTeams text={teams(first)} /></p>
                 <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-muted">COMBINED · {g.legs.length} Selections</p>
                 <div className="flex items-start justify-between gap-3">
                   <ul className="min-w-0">
@@ -159,7 +161,7 @@ export function TicketCard({ t }: { t: TicketView }) {
               <Badge result={first.result} live={live} />
               <p className="pr-28"><b>{n + 1}.</b> {kickoff(first.startsAt)}</p>
               {league(first) && <p className="mt-2">{league(first)}</p>}
-              <p>{teams(first)}</p>
+              <p>{teams(first)}<CopyTeams text={teams(first)} /></p>
               <div className="flex items-baseline justify-between gap-3">
                 <p className="min-w-0 font-bold">{betLine(first)}</p>
                 <span className={oddsRing(false, 'sm')}>{first.odds.toFixed(2)}</span>
@@ -200,6 +202,11 @@ export function TicketCard({ t }: { t: TicketView }) {
         <span className="text-sm text-muted">{settled && t.settledAt ? `Settled ${shortWhen(t.settledAt)}` : `Placed ${shortWhen(t.placedAt)}`}</span>
         <TicketBarcode ticketId={t.id} placedAt={t.placedAt} stakeCents={t.stakeCents} status={t.status} />
       </div>
+      {canDelete && settled && (
+        <div className="flex justify-end border-t border-line px-4 py-2">
+          <DeleteTicketButton ticketId={t.id} />
+        </div>
+      )}
       {t.status === 'open' && t.cashout && <CashoutButton ticketId={t.id} offer={t.cashout} />}
     </article>
   );

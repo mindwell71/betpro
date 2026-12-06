@@ -270,7 +270,8 @@ export const adminAuditLog = pgTable(
 /* ------------------------------------------------------------------ */
 
 /** pending: registered but phone not verified yet · active · suspended (by staff) */
-export const userStatus = pgEnum('user_status', ['pending', 'active', 'suspended']);
+/** deleted: closed by staff; name and phone removed, money and betting history kept. */
+export const userStatus = pgEnum('user_status', ['pending', 'active', 'suspended', 'deleted']);
 
 export const users = pgTable(
   'users',
@@ -302,6 +303,8 @@ export const users = pgTable(
     frozenReason: varchar('frozen_reason', { length: 200 }),
     /** Network address the account was created from (anti-fraud: many accounts from one place). */
     signupIp: varchar('signup_ip', { length: 64 }),
+    /** When staff deleted the account (personal details removed). */
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -561,6 +564,8 @@ export const tickets = pgTable(
     refundedAt: timestamp('refunded_at', { withTimezone: true }),
     /** Raised each time a settled ticket is corrected; its money movements carry it so none is posted twice. */
     settlementVersion: integer('settlement_version').notNull().default(0),
+    /** The player removed this settled ticket from their own list (staff still see it). */
+    hiddenByPlayerAt: timestamp('hidden_by_player_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('tickets_client_request_uq').on(t.userId, t.clientRequestId),

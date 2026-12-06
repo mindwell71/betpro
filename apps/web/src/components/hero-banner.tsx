@@ -95,7 +95,7 @@ export function HeroBanner({ promotions = [], signedIn = false, page = 'home' }:
   const s = slides[i]!;
   return (
     <section
-      className={`relative mx-4 mt-2 overflow-hidden rounded-xl bg-gradient-to-br px-3.5 pb-3 pt-2 text-white transition-colors duration-500 sm:px-5 sm:py-3 lg:mx-0 ${s.gradient}`}
+      className={`relative mx-4 mt-2 overflow-hidden rounded-2xl bg-gradient-to-br px-4 pb-5 pt-3.5 text-white transition-colors duration-500 sm:px-6 sm:py-5 lg:mx-0 ${s.gradient}`}
       aria-roledescription="carousel"
       aria-label={LABEL[page]}
       data-banner={page}
@@ -123,16 +123,15 @@ export function HeroBanner({ promotions = [], signedIn = false, page = 'home' }:
           <p className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.18em] text-cyan-200 sm:text-[10px]">
             {s.promo && <Gift className="size-3" aria-hidden />} {s.kicker}
           </p>
-          <h2 className="line-clamp-2 text-[15px] font-black italic leading-tight sm:truncate sm:text-xl">{s.title}</h2>
-          {/* Phones: just the title, so the banner stays slim. */}
-          <p className="hidden truncate text-sm text-white/85 sm:block">{s.text}</p>
+          <h2 className="line-clamp-2 text-[17px] font-black italic leading-tight sm:truncate sm:text-2xl">{s.title}</h2>
+          <p className="mt-0.5 line-clamp-1 text-xs text-white/85 sm:text-sm">{s.text}</p>
         </div>
-        <Link href={s.href} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#fff] px-2.5 py-1.5 text-xs font-black italic text-brand-700 shadow-lg hover:bg-brand-50 sm:px-3.5 sm:text-sm">
+        <Link href={s.href} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#fff] px-3 py-2 text-xs font-black italic text-brand-700 shadow-lg hover:bg-brand-50 sm:px-4 sm:text-sm">
           {s.cta} <ChevronsRight className="size-3.5" aria-hidden />
         </Link>
       </div>
       {count > 1 && (
-        <div className="absolute inset-x-0 bottom-0.5 flex justify-center gap-1" role="tablist" aria-label="Choose a banner">
+        <div className="absolute inset-x-0 bottom-1.5 flex justify-center gap-1" role="tablist" aria-label="Choose a banner">
           {slides.map((x, n) => (
             <button
               key={x.key}

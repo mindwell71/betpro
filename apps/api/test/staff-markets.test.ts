@@ -355,3 +355,66 @@ describe('settlement history, corrections and half results', () => {
     expect(await wallet.balanceCents(p.id)).toBe(2000 - 1400 + 1450 + 200);
   });
 });
+
+describe('deleting players and removing tickets from My bets', () => {
+  const ownerToken = async () => {
+    await handle.db.insert(adminUsers).values({ email: 'owner@example.com', passwordHash: await hashPassword('owner-pass-123456'), role: 'owner' }).onConflictDoNothing();
+    return (await req('POST', '/api/admin/auth/login', { body: { email: 'owner@example.com', password: 'owner-pass-123456' } })).json().token as string;
+  };
+  const del = (id: number, token: string, body: Record<string, unknown> = { confirm: 'DELETE', reason: 'Asked to close the account' }) => req('POST', `/api/admin/players/${id}/delete`, { token, body });
+
+  it('a player with no history is removed completely; only the owner can delete, with DELETE and a reason', async () => {
+    const owner = await ownerToken();
+    const p = await player('+263771300031');
+    expect((await del(p.id, adminToken)).statusCode).toBe(403); // admins can't, only the owner
+    expect((await del(p.id, owner, { confirm: 'yes', reason: 'Asked to close the account' })).statusCode).toBe(400);
+    expect((await del(p.id, owner, { confirm: 'DELETE', reason: 'no' })).statusCode).toBe(400);
+    const r = await del(p.id, owner);
+    expect(r.json()).toMatchObject({ removed: true });
+    expect((await handle.sql`select count(*)::int as n from users where id = ${p.id}`)[0]!.n).toBe(0);
+    expect((await req('GET', '/api/v1/me', { token: p.token })).statusCode).toBe(401);
+    // The number can register again.
+    expect((await req('POST', '/api/v1/auth/register', { body: { phone: '+263771300031', password: 'goodpass123', acceptTerms: true, fullName: 'New Player' } })).statusCode).toBe(201);
+  });
+
+  it('a player with history: balance must be $0 and nothing waiting; then name and phone are removed, records kept', async () => {
+    const owner = await ownerToken();
+    const m = await match('J');
+    const p = await player('+263771300032');
+    await deposit(p.id, 10);
+    const t = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json();
+    expect((await del(p.id, owner)).json()).toMatchObject({ reason: 'balance_not_zero' });
+    await req('POST', `/api/admin/players/${p.id}/wallet`, { token: adminToken, body: { type: 'debit', amountUsd: 5, note: 'cash paid out', requestId: rid() } });
+    expect((await del(p.id, owner)).json()).toMatchObject({ reason: 'open_tickets' });
+    await finish(m.eventId, 0, 1); // lost: balance stays $0
+    const r = await del(p.id, owner);
+    expect(r.json()).toMatchObject({ removed: false, anonymised: true });
+    const [u] = await handle.sql`select status, phone, full_name, deleted_at from users where id = ${p.id}`;
+    expect(u).toMatchObject({ status: 'deleted', phone: `deleted-${p.id}`, full_name: null });
+    expect(u!.deleted_at).not.toBeNull();
+    expect((await handle.sql`select count(*)::int as n from tickets where id = ${t.id}`)[0]!.n).toBe(1); // records kept
+    expect((await req('POST', '/api/v1/auth/login', { body: { phone: '+263771300032', password: 'goodpass123' } })).statusCode).toBe(401);
+    expect((await del(p.id, owner)).json()).toMatchObject({ reason: 'already_deleted' });
+    const audit = (await req('GET', '/api/admin/audit', { token: owner })).json().data.map((a: { action: string }) => a.action);
+    expect(audit).toContain('player.delete_anonymise');
+  });
+
+  it('players remove settled tickets from My bets (not open ones); staff still see them', async () => {
+    const m = await match('K');
+    const n = await match('L');
+    const p = await player('+263771300033');
+    await deposit(p.id, 10);
+    const settled = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 2)).json();
+    const open = (await place(p.token, [{ selectionId: n.home.id, odds: 2 }], 2)).json();
+    await finish(m.eventId, 1, 0);
+    expect((await req('POST', `/api/v1/tickets/${open.id}/delete`, { token: p.token })).json()).toMatchObject({ reason: 'open' });
+    expect((await req('POST', `/api/v1/tickets/${settled.id}/delete`, { token: p.token })).json()).toMatchObject({ deleted: true });
+    const mine = (await req('GET', '/api/v1/tickets', { token: p.token })).json().data.map((x: { id: number }) => x.id);
+    expect(mine).toEqual([open.id]);
+    const staff = (await req('GET', `/api/admin/tickets?userId=${p.id}`, { token: adminToken })).json().data.map((x: { id: number }) => x.id);
+    expect(staff).toContain(settled.id);
+    // Someone else's ticket: not found.
+    const other = await player('+263771300034');
+    expect((await req('POST', `/api/v1/tickets/${open.id}/delete`, { token: other.token })).statusCode).toBe(404);
+  });
+});

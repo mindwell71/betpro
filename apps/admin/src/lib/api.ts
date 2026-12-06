@@ -93,7 +93,7 @@ export interface AuditRow { id: number; createdAt: string; action: string; entit
 
 export const canWrite = (role: Role) => role === 'owner' || role === 'admin';
 export interface AdminPlayer {
-  id: number; phone: string; fullName: string | null; countryCode: string; status: 'pending' | 'active' | 'suspended';
+  id: number; phone: string; fullName: string | null; countryCode: string; status: 'pending' | 'active' | 'suspended' | 'deleted';
   phoneVerifiedAt: string | null; lastLoginAt: string | null; lockedUntil: string | null; createdAt: string;
   frozenAt: string | null; frozenReason: string | null; signupIp?: string | null;
 }

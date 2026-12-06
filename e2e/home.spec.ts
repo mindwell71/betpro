@@ -358,7 +358,9 @@ test('Home, Live and Upcoming each have their own banner', async ({ page }) => {
     await expect(banner).toBeVisible();
     await expect(banner).toContainText(title);
     seen.push(await banner.evaluate((el) => getComputedStyle(el).backgroundImage));
-    expect((await banner.boundingBox())!.height).toBeLessThan(90); // a slim strip, not a big block
+    const h = (await banner.boundingBox())!.height;
+    expect(h).toBeGreaterThan(75); // a little taller than the slim strip…
+    expect(h).toBeLessThan(140); // …but not a big block
   }
   expect(new Set(seen).size).toBe(3); // three different colours
 });
