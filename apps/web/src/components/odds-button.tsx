@@ -6,6 +6,8 @@ import { useBetSlip, type SlipSelection } from './bet-slip/context';
 import { oddsRing } from '@/components/odds-ring';
 
 const SIZES = {
+  /** Over/under tables: name left, price right, filling a table cell. */
+  row: { box: 'h-12', label: 'text-[15px]', odds: 'text-[15px]' },
   /** Desktop match table: just the price; the column heading says which outcome it is. */
   cell: { box: 'h-12 rounded-xl', label: 'text-xs', odds: 'text-[15px]' },
   /** Top matches cards: label and odds side by side on one short line. */
@@ -30,6 +32,21 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
       >
         <span className={`font-semibold ${size === 'cell' ? 'sr-only' : size === 'sm' ? 'max-w-full truncate text-xs font-bold leading-none text-ink/60' : `min-w-0 truncate pr-1 ${sz.label}`}`}>{selection.display ?? selection.label}</span>
         <Lock className="size-4" aria-hidden />
+      </button>
+    );
+  }
+  if (size === 'row') {
+    // Over/under tables: one cell of a row ("under 2.5 ……… 2.60"), name left and price right.
+    return (
+      <button
+        type="button"
+        onClick={() => toggle(selection)}
+        aria-pressed={active}
+        aria-label={`${selection.selectionName} at ${formatOdds(selection.odds)}`}
+        className={`flex h-12 w-full items-center justify-between gap-2 px-4 text-[15px] tabular-nums transition-colors ${active ? 'bg-brand-600 text-white' : 'bg-white text-ink hover:bg-brand-50'}`}
+      >
+        <span className="truncate">{selection.display ?? selection.label}</span>
+        <span className="font-semibold">{formatOdds(selection.odds)}</span>
       </button>
     );
   }

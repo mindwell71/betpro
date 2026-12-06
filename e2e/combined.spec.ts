@@ -85,7 +85,7 @@ test('the match page shows the COMBINED tables; a cell is picked, tapped again t
   // COMBINED tables come after the normal markets, not at the top.
   const regions = await page.locator('section[aria-label]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
   expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.indexOf('Match result'));
-  expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.lastIndexOf('Total goals 2.5'));
+  expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.lastIndexOf('Total goals'));
   if (process.env.SHOT_DIR) {
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 412, height: 900 });

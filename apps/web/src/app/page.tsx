@@ -6,7 +6,7 @@ import { dayOptions, parseHomeTab, parseMatchFilters, type HomeTab } from '@/lib
 import { SportChips } from '@/components/sport-chips';
 import { HeroBanner, type BannerPromotion } from '@/components/hero-banner';
 import { apiCall, getPlayer } from '@/lib/auth';
-import { TopMatchCard } from '@/components/match-card';
+import { TopMatchesRow } from '@/components/top-matches-row';
 import { MatchList } from '@/components/match-list';
 import { HomeTabs } from '@/components/home-tabs';
 import { MatchFilters } from '@/components/match-filters';
@@ -108,17 +108,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </form>
       <HeroBanner promotions={promos.ok ? promos.data.data.slice(0, 6) : []} signedIn={Boolean(player)} />
 
-      {/* Top matches (hidden when there are none). */}
-      {featuredMatches.length > 0 && (
-      <section aria-labelledby="top-matches">
-        <h2 id="top-matches" className="px-4 text-lg font-bold lg:px-0">Top matches</h2>
-        <div className="no-scrollbar mt-2 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 lg:px-0">
-          {featuredMatches.map((m) => (
-            <TopMatchCard key={m.id} match={m} />
-          ))}
-        </div>
-      </section>
-      )}
+      <TopMatchesRow matches={featuredMatches} />
 
       <section aria-label="Matches" className="space-y-2.5">
         <HomeTabs active={tab} keep={keep} />

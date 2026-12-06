@@ -13,10 +13,51 @@ export interface BrowserMarket {
   /** Settled by staff after the match (no automatic rule). */
   staff?: boolean;
   items: { selection: SlipSelection; locked: boolean }[];
+  /** Over/under lines shown together as one table (see groupLines). */
+  lines?: { line: number; under?: Item; over?: Item }[];
+}
+type Item = { selection: SlipSelection; locked: boolean };
+
+/** Families of over/under lines (2.5 → over_under_2_5…), each shown as one table. */
+const LINE_FAMILIES: RegExp[] = [/^(over_under)_(\d{1,2})_5$/, /^(over_under_1h)_(\d{1,2})_5$/, /^(over_under_2h)_(\d{1,2})_5$/, /^(home_total)_(\d{1,2})_5$/, /^(away_total)_(\d{1,2})_5$/];
+
+/**
+ * Puts each family's lines (Total goals 0.5, 1.5, 2.5…) into one market with a row per line, in
+ * the place of its first line. Everything else stays as it is.
+ */
+export function groupLines(markets: BrowserMarket[]): BrowserMarket[] {
+  const out: BrowserMarket[] = [];
+  const tables = new Map<string, BrowserMarket>();
+  for (const m of markets) {
+    const fam = LINE_FAMILIES.map((re) => re.exec(m.key)).find(Boolean);
+    const under = m.items.find((i) => i.selection.label === 'Under');
+    const over = m.items.find((i) => i.selection.label === 'Over');
+    if (!fam || (!under && !over)) {
+      out.push(m);
+      continue;
+    }
+    const line = Number(fam[2]) + 0.5;
+    const row = {
+      line,
+      under: under && { ...under, selection: { ...under.selection, display: `under  ${line}` } },
+      over: over && { ...over, selection: { ...over.selection, display: `over  ${line}` } },
+    };
+    let t = tables.get(fam[1]!);
+    if (!t) {
+      t = { ...m, key: fam[1]!, name: m.name.replace(/\s*[\d.]+$/, ''), items: [], lines: [] };
+      tables.set(fam[1]!, t);
+      out.push(t);
+    }
+    t.items.push(...m.items);
+    t.lines!.push(row);
+  }
+  for (const t of tables.values()) t.lines!.sort((a, b) => a.line - b.line);
+  return out;
 }
 
 /** The match page's markets: section tabs (Main, Goals, Halves…) and a search box. */
-export function MarketBrowser({ markets, groups, combined }: { markets: BrowserMarket[]; groups: { id: string; name: string }[]; combined?: ReactNode }) {
+export function MarketBrowser({ markets: all, groups, combined }: { markets: BrowserMarket[]; groups: { id: string; name: string }[]; combined?: ReactNode }) {
+  const markets = useMemo(() => groupLines(all), [all]);
   const [group, setGroup] = useState('all');
   const [q, setQ] = useState('');
   // Every tab that has something to show; COMBINED when the match has COMBINED tables.
@@ -40,7 +81,25 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
     const longest = Math.max(...m.items.map((i) => (i.selection.display ?? i.selection.label).length));
     return longest <= 3 && (m.items.length === 3 || m.items.length > 4) ? 'grid-cols-3' : 'grid-cols-2';
   };
-  const card = (market: BrowserMarket) => (
+  const card = (market: BrowserMarket) => (market.lines ? linesTable(market) : marketCard(market));
+
+  /** Over/under lines of one kind in one table: a row per line, under on the left, over on the right. */
+  const linesTable = (market: BrowserMarket) => (
+    <section key={market.id} className="overflow-hidden rounded-2xl bg-white ring-1 ring-line" aria-label={market.name}>
+      <h2 className="px-3 pb-2 pt-3 text-sm font-bold">{market.name}</h2>
+      <div className="divide-y divide-line border-t border-line">
+        {market.lines!.map((row) => (
+          <div key={row.line} className="grid grid-cols-2 divide-x divide-line">
+            {[row.under, row.over].map((it, i) =>
+              it ? <OddsButton key={it.selection.selectionId} selection={it.selection} locked={it.locked} size="row" /> : <span key={i} className="h-12 bg-surface" aria-hidden />,
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+
+  const marketCard = (market: BrowserMarket) => (
     <section key={market.id} className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
       <h2 className="mb-2 flex items-start justify-between gap-2 text-sm font-bold">
         {market.name}
@@ -90,7 +149,7 @@ export function MarketBrowser({ markets, groups, combined }: { markets: BrowserM
       </label>
       {/* The tab row: swipe sideways and tap to go straight to a kind of market. */}
       <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0" aria-label="Market sections">
-        {chip('all', `All (${markets.length})`)}
+        {chip('all', `All (${all.length})`)}
         {present.map((g) => chip(g.id, g.name))}
       </nav>
       {shown.length === 0 && query && <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No markets match “{q}”.</p>}

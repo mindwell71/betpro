@@ -18,9 +18,9 @@ test('"more markets" opens the match page with every market', async ({ page }) =
   await page.getByRole('link', { name: '+12 more markets' }).first().click();
   await expect(page).toHaveURL(/\/match\/\d+$/);
   await expect(page.getByRole('heading', { name: 'Sample United' })).toBeVisible();
-  for (const m of ['Match result', 'Total goals 2.5', 'Both teams to score']) await expect(page.getByRole('region', { name: m })).toBeVisible();
-  await page.getByRole('region', { name: 'Total goals 2.5' }).getByRole('button', { name: /Over 2.5 at 1.90/ }).click();
-  await expect(page.getByRole('region', { name: 'Total goals 2.5' }).getByRole('button', { name: /Over 2.5 at 1.90/ })).toHaveAttribute('aria-pressed', 'true');
+  for (const m of ['Match result', 'Total goals', 'Both teams to score']) await expect(page.getByRole('region', { name: m, exact: true })).toBeVisible();
+  await page.getByRole('region', { name: 'Total goals', exact: true }).getByRole('button', { name: /Over 2.5 at 1.90/ }).click();
+  await expect(page.getByRole('region', { name: 'Total goals', exact: true }).getByRole('button', { name: /Over 2.5 at 1.90/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('live: prices lock after a goal and unlock by themselves', async ({ page }) => {
@@ -52,10 +52,10 @@ test('live: prices lock after a goal and unlock by themselves', async ({ page })
 test('live: a market the score has decided disappears by itself', async ({ page }) => {
   const id = await liveId();
   await page.goto(`/match/${id}`);
-  await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Over 2\.5 at/ })).toBeVisible();
   // Third goal: Over/Under 2.5 is decided.
   await withDb((h) => h.sql`update events set home_score = 2, away_score = 1, score_changed_at = now() - interval '2 minutes' where id = ${id}`);
-  await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toHaveCount(0, { timeout: 25_000 });
+  await expect(page.getByRole('button', { name: /^Over 2\.5 at/ })).toHaveCount(0, { timeout: 25_000 });
   await expect(page.getByRole('region', { name: 'Match result' })).toBeVisible();
 });
 

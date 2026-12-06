@@ -362,3 +362,42 @@ test('Home, Live and Upcoming each have their own banner', async ({ page }) => {
   }
   expect(new Set(seen).size).toBe(3); // three different colours
 });
+
+test.describe('over/under and top matches everywhere', () => {
+  test.beforeAll(async () => {
+    await clearFixtures();
+    await insertSampleFixtures();
+  });
+
+  test('over/under lines show as one table: a row per line, under on the left, over on the right', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('link', { name: '+12 more markets' }).first().click();
+    const table = page.getByRole('region', { name: 'Total goals', exact: true });
+    await expect(table).toBeVisible();
+    // No separate box per line any more.
+    await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toHaveCount(0);
+    const cells = await table.getByRole('button').allInnerTexts();
+    expect(cells.map((c) => c.replace(/\s+/g, ' ').trim())).toEqual([
+      'under 1.5 3.40', 'over 1.5 1.30',
+      'under 2.5 1.90', 'over 2.5 1.90',
+      'under 3.5 1.35', 'over 3.5 3.10',
+      'under 4.5 1.13', 'over 4.5 5.80',
+    ]);
+    // Under sits left of over on the same row.
+    const u = (await table.getByRole('button', { name: /^Under 2\.5 at/ }).boundingBox())!;
+    const o = (await table.getByRole('button', { name: /^Over 2\.5 at/ }).boundingBox())!;
+    expect(Math.abs(u.y - o.y)).toBeLessThan(2);
+    expect(u.x).toBeLessThan(o.x);
+    await table.getByRole('button', { name: /^Over 3\.5 at/ }).click();
+    await expect(table.getByRole('button', { name: /^Over 3\.5 at/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('the Top matches row is on Home, Live and Upcoming', async ({ page }) => {
+    for (const path of ['/', '/live', '/upcoming']) {
+      await page.goto(path);
+      const row = page.getByRole('region', { name: 'Top matches' });
+      await expect(row, path).toBeVisible();
+      await expect(row.locator('article').first()).toBeVisible();
+    }
+  });
+});
