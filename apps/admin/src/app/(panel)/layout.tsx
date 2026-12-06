@@ -3,6 +3,8 @@ import { apiRequest, type Me } from '@/lib/api';
 import { logoutAction } from '../actions';
 import { MobileNav, Sidebar } from '@/components/nav';
 import { Logo } from '@/components/logo';
+import { PageLoader, PageSkeleton } from '@/components/page-loader';
+import { Suspense } from 'react';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const [me, chat, fraud, staff] = await Promise.all([
@@ -14,6 +16,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length };
   return (
     <div className="flex min-h-dvh">
+      <Suspense fallback={null}>
+        <PageLoader />
+      </Suspense>
       <Sidebar badges={badges} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white px-4 lg:px-6">
@@ -31,7 +36,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             </form>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
+          <PageSkeleton />
+          {children}
+        </main>
       </div>
     </div>
   );

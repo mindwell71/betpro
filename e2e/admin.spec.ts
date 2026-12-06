@@ -147,3 +147,23 @@ test('sign out ends the session', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, OWNER);
 });
+
+test('a click in the admin menu lights up at once, the old page makes way for placeholders, then the page opens', async ({ page }) => {
+  await signIn(page, OWNER);
+  // Make the next page slow on purpose (2 s).
+  await page.route('**/admin/audit**', async (route) => {
+    await new Promise((r) => setTimeout(r, 2000));
+    await route.continue().catch(() => undefined);
+  });
+  const menu = page.getByRole('navigation', { name: 'Admin' });
+  await menu.getByRole('link', { name: 'Audit log' }).click();
+  await expect(menu.getByRole('link', { name: 'Audit log' })).toHaveAttribute('aria-current', 'page', { timeout: 300 });
+  await expect(menu.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible({ timeout: 300 });
+  await expect(page.getByRole('status', { name: 'Opening page' })).toBeVisible({ timeout: 300 });
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeHidden();
+  // Then the real page.
+  await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible({ timeout: 6000 });
+  await expect(page).toHaveURL(`${ADMIN}/audit`);
+  await expect(page.getByRole('status', { name: 'Opening page' })).toBeHidden();
+});

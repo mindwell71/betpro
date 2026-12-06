@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useNavTarget } from '@/lib/nav-target';
 import { useEffect, useState } from 'react';
 import { ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
@@ -62,8 +63,15 @@ function Links({ pathname, badges = {} }: { pathname: string; badges?: NavBadges
   );
 }
 
+/** The page being shown, or the one just clicked (lit up at once, before it has loaded). */
+function useActivePath() {
+  const current = usePathname();
+  const target = useNavTarget();
+  return target?.pathname ?? current;
+}
+
 export function Sidebar({ badges }: { badges?: NavBadges }) {
-  const pathname = usePathname();
+  const pathname = useActivePath();
   return (
     <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 p-4 lg:flex">
       <div className="px-3 py-2"><Logo light /></div>
@@ -73,8 +81,9 @@ export function Sidebar({ badges }: { badges?: NavBadges }) {
 }
 
 export function MobileNav({ badges }: { badges?: NavBadges }) {
-  const pathname = usePathname();
+  const pathname = useActivePath();
   const [open, setOpen] = useState(false);
+  // Close as soon as an item is clicked (the item lights up, the page follows).
   useEffect(() => setOpen(false), [pathname]);
   return (
     <>
