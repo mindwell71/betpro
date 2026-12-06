@@ -183,17 +183,33 @@ test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" but
   const site = await browser.newPage();
   for (const path of ['/', '/live', '/upcoming']) {
     await site.goto(`http://localhost:3100${path}`);
-    const button = site.getByRole('link', { name: 'Join our WhatsApp group' });
+    const button = site.getByRole('button', { name: 'Join our WhatsApp group' });
     await expect(button, path).toBeVisible();
-    await expect(button).toHaveAttribute('href', 'https://chat.whatsapp.com/BetProStarTest123');
-    await expect(button).toHaveAttribute('target', '_blank');
+    // Tapping asks which app to join with.
+    await button.click();
+    const choose = site.getByRole('dialog', { name: 'Join with which WhatsApp?' });
+    await expect(choose.getByRole('link', { name: /^WhatsApp The usual/ })).toHaveAttribute('href', 'https://chat.whatsapp.com/BetProStarTest123');
+    await expect(choose.getByRole('link', { name: /^WhatsApp Business/ })).toHaveAttribute('href', 'https://chat.whatsapp.com/BetProStarTest123');
+    await site.keyboard.press('Escape');
+    await expect(choose).toHaveCount(0);
   }
+
+  // On Android each choice opens that exact app (falling back to the normal join page).
+  const android = await browser.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36' });
+  const phone = await android.newPage();
+  await phone.goto('http://localhost:3100/');
+  await phone.getByRole('button', { name: 'Join our WhatsApp group' }).click();
+  const sheet = phone.getByRole('dialog', { name: 'Join with which WhatsApp?' });
+  const fallback = encodeURIComponent('https://chat.whatsapp.com/BetProStarTest123');
+  await expect(sheet.getByRole('link', { name: /^WhatsApp The usual/ })).toHaveAttribute('href', `intent://chat.whatsapp.com/BetProStarTest123#Intent;scheme=https;package=com.whatsapp;S.browser_fallback_url=${fallback};end`);
+  await expect(sheet.getByRole('link', { name: /^WhatsApp Business/ })).toHaveAttribute('href', `intent://chat.whatsapp.com/BetProStarTest123#Intent;scheme=https;package=com.whatsapp.w4b;S.browser_fallback_url=${fallback};end`);
+  await android.close();
 
   // Removing the link removes the button.
   await form.getByLabel('WhatsApp group invite link').fill('');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByRole('status')).toContainText('no longer shows');
   await site.goto('http://localhost:3100/');
-  await expect(site.getByRole('link', { name: 'Join our WhatsApp group' })).toHaveCount(0);
+  await expect(site.getByRole('button', { name: 'Join our WhatsApp group' })).toHaveCount(0);
   await site.close();
 });
