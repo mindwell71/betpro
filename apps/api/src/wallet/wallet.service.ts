@@ -16,7 +16,7 @@ import {
 import { DB } from '../db/db.module';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
-export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired';
+export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired' | 'correction';
 export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions' | 'paynow' | 'withdrawals_pending' | 'cash_out';
 
 export class InsufficientFunds extends BadRequestException {
@@ -73,7 +73,7 @@ export class WalletService {
    */
   async post(
     tx: Tx,
-    t: { kind: TxnKind; reference: string; description?: string; adminId?: number; legs: { accountId: number; amountCents: number }[] },
+    t: { kind: TxnKind; reference: string; description?: string; adminId?: number; legs: { accountId: number; amountCents: number }[]; allowNegative?: boolean },
   ): Promise<PostResult> {
     const total = t.legs.reduce((s, l) => s + l.amountCents, 0);
     if (t.legs.length < 2 || total !== 0 || t.legs.some((l) => !Number.isSafeInteger(l.amountCents) || l.amountCents === 0)) {
@@ -94,7 +94,8 @@ export class WalletService {
       const acc = balances.get(leg.accountId);
       if (!acc) throw new Error(`Unknown wallet account ${leg.accountId}`);
       const next = acc.balance + leg.amountCents;
-      if ((acc.kind === 'player' || acc.kind === 'player_bonus') && next < 0) throw new InsufficientFunds(acc.balance);
+      // Only a settlement correction may take a player below zero (winnings paid in error and already spent).
+      if ((acc.kind === 'player' || acc.kind === 'player_bonus') && next < 0 && !t.allowNegative) throw new InsufficientFunds(acc.balance);
       acc.balance = next;
       await tx.insert(ledgerEntries).values({ transactionId: txn.id, accountId: leg.accountId, amountCents: leg.amountCents, balanceAfterCents: next });
     }

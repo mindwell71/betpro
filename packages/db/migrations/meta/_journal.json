@@ -253,6 +253,27 @@
       "when": 1796526792260,
       "tag": "0035_settle_details",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796528098295,
+      "tag": "0036_settlement_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796528317244,
+      "tag": "0037_result_verified",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796528389941,
+      "tag": "0038_correction_balance",
+      "breakpoints": true
     }
   ]
 }

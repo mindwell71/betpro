@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "result_verified_at" timestamp with time zone;

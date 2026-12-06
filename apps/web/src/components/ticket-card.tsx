@@ -27,7 +27,7 @@ export interface TicketView {
     marketName: string;
     selectionName: string;
     odds: number;
-    result: 'pending' | 'won' | 'lost' | 'void';
+    result: 'pending' | 'won' | 'lost' | 'void' | 'half_won' | 'half_lost';
     voidReason?: string | null;
     startsAt: string;
     eventStatus: string;
@@ -71,6 +71,10 @@ function Badge({ result, live }: { result: Leg['result']; live: boolean }) {
         ? { text: 'Lost', cls: 'bg-red-600', Icon: ThumbsDown }
         : result === 'void'
           ? { text: 'Void', cls: 'bg-gray-500', Icon: Ban }
+          : result === 'half_won'
+            ? { text: 'Half won', cls: 'bg-green-600', Icon: ThumbsUp }
+            : result === 'half_lost'
+              ? { text: 'Half lost', cls: 'bg-orange-600', Icon: ThumbsDown }
           : live
             ? { text: 'Live', cls: 'bg-red-500', Icon: Radio }
             : { text: 'Open', cls: 'bg-brand-600', Icon: Clock };
@@ -96,7 +100,7 @@ function groups(legs: Leg[]): { combo: number | null; legs: Leg[] }[] {
   return out;
 }
 
-const RESULT_TEXT: Record<Leg['result'], string> = { pending: 'Open', won: 'Won', lost: 'Lost', void: 'Void' };
+const RESULT_TEXT: Record<Leg['result'], string> = { pending: 'Open', won: 'Won', lost: 'Lost', void: 'Void', half_won: 'Half won', half_lost: 'Half lost' };
 const STATUS = {
   open: { label: 'Open', cls: 'bg-blue-100 text-blue-700' },
   won: { label: 'Won', cls: 'bg-green-100 text-green-800' },
@@ -137,7 +141,7 @@ export function TicketCard({ t }: { t: TicketView }) {
                   <ul className="min-w-0">
                     {g.legs.map((l, j) => (
                       <li key={j} className="flex items-center gap-1.5">
-                        <span className={`size-2 shrink-0 rounded-full ${l.result === 'won' ? 'bg-green-600' : l.result === 'lost' ? 'bg-red-600' : 'bg-brand-600'}`} aria-hidden />
+                        <span className={`size-2 shrink-0 rounded-full ${l.result === 'won' || l.result === 'half_won' ? 'bg-green-600' : l.result === 'lost' ? 'bg-red-600' : l.result === 'half_lost' ? 'bg-orange-600' : 'bg-brand-600'}`} aria-hidden />
                         <span className="font-bold">{betLine(l)}</span>
                         <span className="sr-only">{RESULT_TEXT[l.result]}</span>
                       </li>

@@ -19,6 +19,8 @@ import {
   sql,
   teams,
   ticketSelections,
+  settlementHistory,
+  adminUsers,
   tickets,
   users,
   type DbHandle,
@@ -58,6 +60,8 @@ class OddsChanged extends HttpException {
 
 /** Marks a selection removed because its match did not start in time (the postponement rule applies). */
 export const POSTPONED_MARK = '(postponed)';
+
+const isOutcome = (v: unknown): v is SelectionOutcome => v === 'won' || v === 'lost' || v === 'void' || v === 'half_won' || v === 'half_lost';
 
 /** A match still "live" this long after kick-off has a stuck feed: staff may enter results from official sources. */
 const STUCK_HOURS = 4;
@@ -411,6 +415,7 @@ export class BettingService {
       .select({
         id: ticketSelections.id,
         ticketId: ticketSelections.ticketId,
+        eventId: ticketSelections.eventId,
         status: events.status,
         betKickoff: ticketSelections.eventStartsAt,
         home: events.regulationHomeScore,
@@ -452,22 +457,28 @@ export class BettingService {
     let settledSelections = 0;
     let postponedVoids = 0;
     for (const p of pending) {
-      let result: 'won' | 'lost' | 'void';
+      let result: SelectionOutcome;
       let voidReason: string | null = null;
+      // What decided it, and the data used (kept in the settlement history).
+      let source: 'score' | 'statistics' | 'staff' | 'match_rule';
+      const ht = p.htHome !== null && p.htAway !== null ? { home: p.htHome, away: p.htAway } : null;
+      const data: Record<string, unknown> = { market: p.marketName, selection: p.selectionName, score: p.home === null || p.away === null ? null : `${p.home}-${p.away}`, halfTime: ht ? `${ht.home}-${ht.away}` : null };
       if (p.status === 'cancelled') {
         result = 'void';
         voidReason = 'Match cancelled';
+        source = 'match_rule';
       } else if (p.status === 'scheduled' || p.status === 'postponed') {
         result = 'void';
         voidReason = `Match not started within ${this.settings.betting.postponedVoidHours} hours ${POSTPONED_MARK}`;
+        source = 'match_rule';
         postponedVoids++;
-      } else if (p.staffResult === 'won' || p.staffResult === 'lost' || p.staffResult === 'void') {
+      } else if (isOutcome(p.staffResult)) {
         // A result entered by staff (any market) comes first.
         result = p.staffResult;
+        source = 'staff';
         if (result === 'void') voidReason = 'Voided by our team';
       } else if (p.home === null || p.away === null) continue; // no verified final score yet: stays pending
       else {
-        const ht = p.htHome !== null && p.htAway !== null ? { home: p.htHome, away: p.htAway } : null;
         const r = settleMarket(p.marketKey, p.label, { home: p.home, away: p.away }, ht);
         if (r === 'staff') {
           // Corners, cards, goal scorers…: read from the final match statistics, events and line-ups.
@@ -475,10 +486,15 @@ export class BettingService {
           const auto = this.autoResult(p, { home: p.home, away: p.away }, ht);
           if (auto) {
             result = auto;
+            source = 'statistics';
+            data.statistics = Array.isArray(p.matchStats) ? p.matchStats : null;
             if (auto === 'void') voidReason = 'Stake returned under the market rules';
           } else continue; // no verified data and no staff decision yet: stays pending (never guessed)
         } else if (r === 'needs_ht') continue; // waits for the official half-time score
-        else result = r;
+        else {
+          result = r;
+          source = 'score';
+        }
       }
       const updated = await this.db
         .update(ticketSelections)
@@ -488,6 +504,7 @@ export class BettingService {
       if (updated.length) {
         settledSelections++;
         touched.add(p.ticketId);
+        await this.db.insert(settlementHistory).values({ ticketSelectionId: p.id, ticketId: p.ticketId, eventId: p.eventId, result, source, reason: voidReason, data });
       }
     }
 
@@ -506,7 +523,7 @@ export class BettingService {
    * (never live or partial figures).
    */
   private autoResult(
-    p: { finishedAt: Date | null; finalDetailsAt: Date | null; providerStatus: string | null; matchStats: unknown; matchEvents: unknown; matchPlayers: unknown; marketName: string; selectionName: string },
+    p: { finishedAt: Date | null; finalDetailsAt: Date | null; providerStatus: string | null; matchStats: unknown; matchEvents: unknown; matchPlayers: unknown; marketName: string; selectionName: string; marketKey: string },
     ft: Score,
     ht: Score | null,
   ): SelectionOutcome | null {
@@ -519,7 +536,7 @@ export class BettingService {
       events: Array.isArray(p.matchEvents) ? (p.matchEvents as MatchEventItem[]) : null,
       players: p.matchPlayers && typeof p.matchPlayers === 'object' ? (p.matchPlayers as MatchPlayers) : null,
       extraTime: p.providerStatus === 'AET' || p.providerStatus === 'PEN',
-    });
+    }, { live: isLiveStaffMarket(p.marketKey) });
   }
 
   /** Decides a ticket once its legs allow it, and pays winnings/refunds exactly once. */
@@ -609,7 +626,7 @@ export class BettingService {
         // Each movement has a unique reference per ticket, so it can never be posted twice.
         await this.wallet.post(tx, {
           kind: outcome.status === 'void' ? 'refund' : 'payout',
-          reference: `${outcome.status === 'void' ? 'refund' : 'payout'}:ticket:${ticketId}`,
+          reference: `${outcome.status === 'void' ? 'refund' : 'payout'}:ticket:${ticketId}${t.settlementVersion ? `:v${t.settlementVersion}` : ''}`,
           description: outcome.status === 'void' ? `Refund for void ticket #${ticketId}` : `Winnings from ${t.bonusStake ? 'bonus ' : isFree ? 'free bet ' : ''}ticket #${ticketId}`,
           legs: [
             { accountId: house, amountCents: -credited },
@@ -689,7 +706,7 @@ export class BettingService {
       await tx.update(tickets).set({ refundCents: r.refundCents, refundedAt: new Date() }).where(eq(tickets.id, ticketId));
       await this.wallet.post(tx, {
         kind: 'refund',
-        reference: `oneloss:ticket:${ticketId}`,
+        reference: `oneloss:ticket:${ticketId}${t.settlementVersion ? `:v${t.settlementVersion}` : ''}`,
         description: `One losing match refund on ticket #${ticketId} (odds ${(r.totalOddsMilli / 1000).toFixed(2)}, lost at ${(r.losingOddsMilli / 1000).toFixed(2)})`,
         legs: [
           { accountId: await this.wallet.systemAccountId('house', tx), amountCents: -r.refundCents },
@@ -786,7 +803,7 @@ export class BettingService {
    * Staff enter the result of a staff market: every option must be marked won, lost or void, once.
    * Tickets are then settled straight away.
    */
-  async setStaffResults(marketId: number, results: { selectionId: number; result: 'won' | 'lost' | 'void' }[], adminId: number) {
+  async setStaffResults(marketId: number, results: { selectionId: number; result: SelectionOutcome }[], adminId: number) {
     const [m] = await this.db
       .select({ key: markets.key, status: events.status, startsAt: events.startsAt })
       .from(markets)
@@ -813,6 +830,160 @@ export class BettingService {
       }
     });
     return this.settlePending();
+  }
+
+  /* ---------------- corrections ---------------- */
+
+  /**
+   * Changes the result of one settled (or pending) selection, with a recorded reason, and
+   * recalculates its ticket: what the ticket paid is taken back and it is settled again with the
+   * corrected result (new ledger references, so nothing is ever paid twice). Used by staff (review)
+   * and automatically when the official result is corrected by the feed.
+   */
+  async correctSelection(
+    ticketSelectionId: number,
+    result: SelectionOutcome,
+    reason: string,
+    by: { adminId?: number; source: 'correction' | 'feed_correction'; data?: Record<string, unknown> },
+  ): Promise<{ changed: boolean; ticketId: number; status: string; manualBonusCheck?: boolean }> {
+    const [ts] = await this.db.select().from(ticketSelections).where(eq(ticketSelections.id, ticketSelectionId));
+    if (!ts) throw new NotFoundException({ message: 'Selection not found', reason: 'not_found' });
+    const outcome = await this.db.transaction(async (tx) => {
+      const [t] = await tx.select().from(tickets).where(eq(tickets.id, ts.ticketId)).for('update');
+      if (!t) throw new NotFoundException({ message: 'Ticket not found', reason: 'not_found' });
+      if (t.status === 'cashed_out') throw new ConflictException({ message: 'This ticket was cashed out: its result is final', reason: 'cashed_out' });
+      const [cur] = await tx.select({ result: ticketSelections.result }).from(ticketSelections).where(eq(ticketSelections.id, ticketSelectionId)).for('update');
+      if (cur!.result === result) return { changed: false, ticketId: t.id, status: t.status };
+      // A bonus ticket whose earlier result moved bonus money (bonus returned, or winnings locked in
+      // the bonus account) is corrected and recorded, but its bonus account is adjusted by staff.
+      const manualBonusCheck = t.bonusStake && (t.status === 'void' || t.status === 'won');
+      if (t.status !== 'open' && !manualBonusCheck) {
+        // Take back everything this ticket put in the player's main balance (winnings, refunds,
+        // one-loss refund, earlier corrections), then reopen it under a new version.
+        const back = await tx.execute<{ cents: string }>(sql`
+          select coalesce(sum(e.amount_cents), 0) as cents
+          from ledger_transactions lt
+          join ledger_entries e on e.transaction_id = lt.id
+          join wallet_accounts a on a.id = e.account_id
+          where a.kind = 'player' and a.user_id = ${t.userId}
+            and (lt.reference like ${`payout:ticket:${t.id}`} or lt.reference like ${`payout:ticket:${t.id}:v%`}
+              or lt.reference like ${`refund:ticket:${t.id}`} or lt.reference like ${`refund:ticket:${t.id}:v%`}
+              or lt.reference like ${`oneloss:ticket:${t.id}`} or lt.reference like ${`oneloss:ticket:${t.id}:v%`}
+              or lt.reference like ${`correction:ticket:${t.id}:%`})`);
+        const credited = Number(back[0]?.cents ?? 0);
+        const version = t.settlementVersion + 1;
+        if (credited !== 0) {
+          await this.wallet.post(tx, {
+            kind: 'correction',
+            reference: `correction:ticket:${t.id}:v${version}`,
+            description: `Settlement corrected on ticket #${t.id}: ${reason}`.slice(0, 200),
+            adminId: by.adminId,
+            allowNegative: true,
+            legs: [
+              { accountId: await this.wallet.playerAccountId(t.userId, tx), amountCents: -credited },
+              { accountId: await this.wallet.systemAccountId('house', tx), amountCents: credited },
+            ],
+          });
+        }
+        // A free bet given back when the ticket was void is used again by the reopened ticket.
+        if (t.freeBetId && t.status === 'void') {
+          const used = await tx
+            .update(freeBets)
+            .set({ status: 'used', usedTicketId: t.id, usedAt: new Date() })
+            .where(and(eq(freeBets.id, t.freeBetId), sql`${freeBets.usedTicketId} is null`))
+            .returning({ id: freeBets.id });
+          if (!used.length) throw new ConflictException({ message: 'The free bet of this void ticket was used again since: correct it by hand', reason: 'free_bet_reused' });
+        }
+        await tx
+          .update(tickets)
+          .set({ status: 'open', payoutCents: null, grossPayoutCents: null, postponedDeductionCents: null, settledAt: null, refundCents: null, refundedAt: null, settlementVersion: version })
+          .where(eq(tickets.id, t.id));
+      }
+      await tx
+        .update(ticketSelections)
+        .set({ result, voidReason: result === 'void' ? `Corrected: ${reason}`.slice(0, 120) : null, settledAt: new Date() })
+        .where(eq(ticketSelections.id, ticketSelectionId));
+      await tx.insert(settlementHistory).values({
+        ticketSelectionId,
+        ticketId: t.id,
+        eventId: ts.eventId,
+        result,
+        previousResult: cur!.result,
+        source: by.source,
+        reason: reason.slice(0, 300),
+        data: { ...(by.data ?? {}), ...(manualBonusCheck ? { bonusAccountToCheck: true } : {}) },
+        adminId: by.adminId ?? null,
+      });
+      return { changed: true, ticketId: t.id, status: t.status, manualBonusCheck, userId: t.userId };
+    });
+    if (!outcome.changed) return outcome;
+    if (!outcome.manualBonusCheck) {
+      await this.settleTicket(outcome.ticketId);
+      await this.applyOneLossRefund(outcome.ticketId);
+    }
+    const [after] = await this.db.select({ status: tickets.status, userId: tickets.userId }).from(tickets).where(eq(tickets.id, outcome.ticketId));
+    if (outcome.status !== 'open') {
+      await this.notifications.notifyUser(after!.userId, 'ticket_corrected', `Ticket #${outcome.ticketId} corrected`, `A result on this ticket was corrected (${reason}). It is now ${after!.status === 'open' ? 'waiting for other matches' : after!.status}.`.slice(0, 500), '/my-bets');
+    }
+    this.logger.log(`Ticket #${outcome.ticketId}: selection ${ticketSelectionId} corrected to ${result} (${by.source})`);
+    return { changed: true, ticketId: outcome.ticketId, status: after!.status, manualBonusCheck: outcome.manualBonusCheck || undefined };
+  }
+
+  /**
+   * After the feed sends a finished match again, re-check every selection that was settled from
+   * the data (score or statistics): if the official data now gives another result, correct it.
+   * Nothing changes when the new data cannot decide the selection.
+   */
+  async recheckEvent(eventId: number): Promise<number> {
+    const [e] = await this.db.select().from(events).where(eq(events.id, eventId));
+    if (!e || e.status !== 'finished' || e.regulationHomeScore === null || e.regulationAwayScore === null) return 0;
+    const ft = { home: e.regulationHomeScore, away: e.regulationAwayScore };
+    const ht = e.halftimeHomeScore !== null && e.halftimeAwayScore !== null ? { home: e.halftimeHomeScore, away: e.halftimeAwayScore } : null;
+    const rows = await this.db
+      .select({ id: ticketSelections.id, result: ticketSelections.result, key: markets.key, label: selections.label, marketName: markets.name, selectionName: selections.name, staffResult: selections.staffResult })
+      .from(ticketSelections)
+      .innerJoin(selections, eq(selections.id, ticketSelections.selectionId))
+      .innerJoin(markets, eq(markets.id, selections.marketId))
+      .where(and(eq(ticketSelections.eventId, eventId), inArray(ticketSelections.result, ['won', 'lost', 'void', 'half_won', 'half_lost'])));
+    let corrected = 0;
+    for (const row of rows) {
+      // Only selections the data decided (not staff results, match rules or earlier corrections).
+      const [last] = await this.db.select({ source: settlementHistory.source }).from(settlementHistory).where(eq(settlementHistory.ticketSelectionId, row.id)).orderBy(desc(settlementHistory.id)).limit(1);
+      if (!last || (last.source !== 'score' && last.source !== 'statistics' && last.source !== 'feed_correction') || row.staffResult) continue;
+      let now: SelectionOutcome | null;
+      const r = settleMarket(row.key, row.label, ft, ht);
+      if (r === 'staff') {
+        now = this.autoResult({ ...e, marketName: row.marketName, selectionName: row.selectionName, marketKey: row.key }, ft, ht);
+      } else now = r === 'needs_ht' ? null : r;
+      if (!now || now === row.result) continue;
+      await this.correctSelection(row.id, now, `Official result corrected (now ${ft.home}-${ft.away}${ht ? `, HT ${ht.home}-${ht.away}` : ''})`, {
+        source: 'feed_correction',
+        data: { score: `${ft.home}-${ft.away}`, halfTime: ht ? `${ht.home}-${ht.away}` : null, ...(r === 'staff' ? { statistics: e.matchStats } : {}) },
+      });
+      corrected++;
+    }
+    return corrected;
+  }
+
+  /** A ticket's selections with every settlement decision (for staff review). */
+  async settlementReview(ticketId: number) {
+    const [t] = await this.db.select().from(tickets).where(eq(tickets.id, ticketId));
+    if (!t) throw new NotFoundException({ message: 'Ticket not found', reason: 'not_found' });
+    const legs = await this.db
+      .select({ id: ticketSelections.id, eventName: ticketSelections.eventName, marketName: ticketSelections.marketName, selectionName: ticketSelections.selectionName, oddsMilli: ticketSelections.oddsMilli, result: ticketSelections.result, voidReason: ticketSelections.voidReason })
+      .from(ticketSelections)
+      .where(eq(ticketSelections.ticketId, ticketId))
+      .orderBy(ticketSelections.id);
+    const history = await this.db
+      .select({ id: settlementHistory.id, ticketSelectionId: settlementHistory.ticketSelectionId, result: settlementHistory.result, previousResult: settlementHistory.previousResult, source: settlementHistory.source, reason: settlementHistory.reason, data: settlementHistory.data, adminEmail: adminUsers.email, createdAt: settlementHistory.createdAt })
+      .from(settlementHistory)
+      .leftJoin(adminUsers, eq(adminUsers.id, settlementHistory.adminId))
+      .where(eq(settlementHistory.ticketId, ticketId))
+      .orderBy(settlementHistory.id);
+    return {
+      ticket: { id: t.id, userId: t.userId, status: t.status, stakeCents: t.stakeCents, payoutCents: t.payoutCents, settlementVersion: t.settlementVersion, bonusStake: t.bonusStake, freeBetId: t.freeBetId },
+      selections: legs.map((l) => ({ ...l, odds: l.oddsMilli / 1000, history: history.filter((h) => h.ticketSelectionId === l.id).map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })) })),
+    };
   }
 
   async oneLossRefundReport(limit: number) {

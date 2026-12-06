@@ -278,3 +278,80 @@ describe('automatic settlement from the final match data', () => {
     expect(await wallet.balanceCents(p.id)).toBe(1400);
   });
 });
+
+describe('settlement history, corrections and half results', () => {
+  const review = async (ticketId: number) => (await req('GET', `/api/admin/tickets/${ticketId}/settlement`, { token: adminToken })).json();
+  const correct = (tsId: number, result: string, reason: string) => req('POST', `/api/admin/tickets/selections/${tsId}/correct`, { token: adminToken, body: { result, reason } });
+
+  it('records every decision with its data; staff correct a result with a reason and the ticket is recalculated', async () => {
+    const m = await match('G');
+    const p = await player('+263771300021');
+    await deposit(p.id, 10);
+    const t = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json();
+    await finish(m.eventId, 1, 0);
+    expect(await wallet.balanceCents(p.id)).toBe(1500);
+    let r = await review(t.id);
+    expect(r.selections[0].history).toEqual([expect.objectContaining({ result: 'won', previousResult: null, source: 'score', data: expect.objectContaining({ score: '1-0' }) })]);
+
+    // A reason is required; players can't correct.
+    expect((await correct(r.selections[0].id, 'lost', 'no')).statusCode).toBe(400);
+    expect((await req('POST', `/api/admin/tickets/selections/${r.selections[0].id}/correct`, { token: p.token, body: { result: 'lost', reason: 'wrong score' } })).statusCode).toBe(401);
+
+    // The player spent part of the winnings: the correction may take the balance below zero.
+    await req('POST', `/api/admin/players/${p.id}/wallet`, { token: adminToken, body: { type: 'debit', amountUsd: 12, note: 'cash paid out', requestId: rid() } });
+    expect(await wallet.balanceCents(p.id)).toBe(300);
+    const c = await correct(r.selections[0].id, 'lost', 'Official score was 0-1');
+    expect(c.statusCode).toBe(200);
+    expect(c.json()).toMatchObject({ changed: true, status: 'lost' });
+    expect(await wallet.balanceCents(p.id)).toBe(-700); // the $10 winnings taken back
+    expect((await ticket(p.token, t.id)).status).toBe('lost');
+    // Same result again: nothing happens.
+    expect((await correct(r.selections[0].id, 'lost', 'Official score was 0-1')).json()).toMatchObject({ changed: false });
+    // Corrected back: paid again (a new, versioned payment), never twice.
+    expect((await correct(r.selections[0].id, 'won', 'Score confirmed 1-0 after review')).json()).toMatchObject({ changed: true, status: 'won' });
+    expect(await wallet.balanceCents(p.id)).toBe(300);
+    await betting.settlePending();
+    expect(await wallet.balanceCents(p.id)).toBe(300);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+    r = await review(t.id);
+    expect(r.ticket.settlementVersion).toBe(2);
+    expect(r.selections[0].history.map((h: { source: string; result: string; adminEmail: string | null }) => [h.source, h.result, h.adminEmail])).toEqual([
+      ['score', 'won', null],
+      ['correction', 'lost', 'ops@example.com'],
+      ['correction', 'won', 'ops@example.com'],
+    ]);
+    const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data;
+    expect(audit.filter((a: { action: string }) => a.action === 'settlement.correct')).toHaveLength(3);
+  });
+
+  it('an official score corrected by the feed recalculates the tickets settled from it', async () => {
+    const m = await match('H');
+    const p = await player('+263771300022');
+    await deposit(p.id, 10);
+    const t = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json();
+    await finish(m.eventId, 1, 0);
+    expect((await ticket(p.token, t.id)).status).toBe('won');
+    await handle.sql`update events set regulation_home_score = 1, regulation_away_score = 1 where id = ${m.eventId}`;
+    expect(await betting.recheckEvent(m.eventId)).toBe(1);
+    expect((await ticket(p.token, t.id)).status).toBe('lost');
+    expect(await wallet.balanceCents(p.id)).toBe(500);
+    const h = (await review(t.id)).selections[0].history;
+    expect(h.at(-1)).toMatchObject({ source: 'feed_correction', result: 'lost', previousResult: 'won', reason: expect.stringMatching(/Official result corrected \(now 1-1/) });
+    // Nothing more to do on a second check.
+    expect(await betting.recheckEvent(m.eventId)).toBe(0);
+  });
+
+  it('half won / half lost from staff results pay the right amounts', async () => {
+    const m = await match('I');
+    const p = await player('+263771300023');
+    await deposit(p.id, 20);
+    const a = (await place(p.token, [{ selectionId: m.over.id, odds: 1.9 }], 10)).json();
+    const b = (await place(p.token, [{ selectionId: m.under.id, odds: 1.85 }], 4)).json();
+    await finish(m.eventId, 2, 0);
+    const r = await enter(m.cornersId, [{ selectionId: m.over.id, result: 'half_won' }, { selectionId: m.under.id, result: 'half_lost' }]);
+    expect(r.statusCode).toBe(200);
+    expect(await ticket(p.token, a.id)).toMatchObject({ status: 'won', payoutCents: 1450 }); // 10 × (1 + 1.9) / 2
+    expect(await ticket(p.token, b.id)).toMatchObject({ status: 'won', payoutCents: 200 }); // half of 4 back
+    expect(await wallet.balanceCents(p.id)).toBe(2000 - 1400 + 1450 + 200);
+  });
+});

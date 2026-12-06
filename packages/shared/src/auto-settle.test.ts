@@ -38,7 +38,7 @@ describe('corners, cards and shots', () => {
     expect(autoSettle('Corners Asian Handicap', 'Home -2.5', facts())).toBe('won');
     expect(autoSettle('Corners Asian Handicap', 'Away +2.5', facts())).toBe('lost');
     expect(autoSettle('Corners Asian Handicap', 'Home -3', facts())).toBe('void');
-    expect(autoSettle('Corners Asian Handicap', 'Home -2.75', facts())).toBeNull(); // quarter line: staff
+    expect(autoSettle('Corners Asian Handicap', 'Home -2.75', facts())).toBe('half_won'); // half on −2.5 wins, half on −3 void
   });
 
   it('counts cards as yellow + red, and red-card markets', () => {
@@ -133,5 +133,27 @@ describe('other goal markets', () => {
     expect(autoSettle('First 10 min Winner', 'Home', facts())).toBeNull();
     expect(autoSettle('Which team will score the 2nd goal?', 'Away', facts())).toBeNull();
     expect(autoSettle('Some New Market', 'Yes', facts())).toBeNull();
+  });
+});
+
+describe('quarter lines and half results', () => {
+  it('Asian handicap on goals (whole and quarter lines) from the "(more lines)" market', () => {
+    // Home 2–1
+    expect(autoSettle('Asian Handicap (more lines)', 'Home -1', facts())).toBe('void');
+    expect(autoSettle('Asian Handicap', 'Home -1.25', facts())).toBe('half_lost'); // −1 void, −1.5 lost
+    expect(autoSettle('Asian Handicap', 'Home -0.75', facts())).toBe('half_won'); // −0.5 won, −1 void
+    expect(autoSettle('Asian Handicap', 'Away +0.25', facts())).toBe('lost');
+    expect(autoSettle('Asian Handicap', 'Away +1.25', facts())).toBe('half_won'); // +1 void, +1.5 won
+    expect(autoSettle('Asian Handicap', 'Home -1.25', facts(), { live: true })).toBeNull(); // in-play: staff
+  });
+
+  it('goal totals on whole and quarter lines', () => {
+    // 3 goals
+    expect(autoSettle('Goals Over/Under (more lines)', 'Over 3', facts())).toBe('void');
+    expect(autoSettle('Goals Over/Under', 'Over 2.75', facts())).toBe('half_won'); // 2.5 won, 3 void
+    expect(autoSettle('Goals Over/Under', 'Under 3.25', facts())).toBe('half_won'); // 3 void, 3.5 won
+    expect(autoSettle('Goals Over/Under', 'Over 3.25', facts())).toBe('half_lost');
+    expect(autoSettle('Total - Home', 'Over 1.75', facts())).toBe('half_won'); // home 2: 1.5 won, 2 void
+    expect(autoSettle('Total - Away', 'Under 0.75', facts())).toBe('half_lost'); // away 1: 0.5 lost, 1 void
   });
 });

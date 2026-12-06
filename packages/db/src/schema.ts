@@ -139,6 +139,8 @@ export const events = pgTable(
     finishedAt: timestamp('finished_at', { withTimezone: true }),
     /** When the final statistics, events and line-ups were fetched (a few minutes after the end). */
     finalDetailsAt: timestamp('final_details_at', { withTimezone: true }),
+    /** When the result was checked again about an hour after the end (late official corrections). */
+    resultVerifiedAt: timestamp('result_verified_at', { withTimezone: true }),
     /** Names of the players who played (line-ups + substitutes who came on), for goal-scorer bets. */
     matchPlayers: jsonb('match_players'),
     /** Half-time score (shown on tickets). */
@@ -198,7 +200,7 @@ export const selections = pgTable(
      * Result entered by staff, for markets the score can't settle (corners, cards, scorers…):
      * 'won' | 'lost' | 'void'. Null until staff decide; never set for score-settled markets.
      */
-    staffResult: varchar('staff_result', { length: 4 }),
+    staffResult: varchar('staff_result', { length: 9 }),
     staffResultAt: timestamp('staff_result_at', { withTimezone: true }),
     staffResultBy: integer('staff_result_by'),
     ...timestamps,
@@ -207,7 +209,7 @@ export const selections = pgTable(
     index('selections_market_idx').on(t.marketId),
     uniqueIndex('selections_market_label_uq').on(t.marketId, t.label),
     check('selections_odds_min', sql`${t.odds} >= 1`),
-    check('selections_staff_result', sql`${t.staffResult} in ('won', 'lost', 'void')`),
+    check('selections_staff_result', sql`${t.staffResult} in ('won', 'lost', 'void', 'half_won', 'half_lost')`),
   ],
 );
 
@@ -459,12 +461,14 @@ export const walletAccounts = pgTable(
     uniqueIndex('wallet_accounts_user_kind_uq').on(t.userId, t.kind),
     uniqueIndex('wallet_accounts_system_uq').on(t.kind).where(sql`${t.userId} is null`),
     // Compared as text: a brand-new enum value can't be used in the migration that adds it.
-    check('wallet_player_nonneg', sql`${t.kind}::text not in ('player', 'player_bonus') or ${t.balanceCents} >= 0`),
+    // The bonus account never goes below zero. The main balance only can, and only through a settlement
+    // correction (winnings paid in error and already spent); the wallet service refuses it otherwise.
+    check('wallet_player_nonneg', sql`${t.kind}::text <> 'player_bonus' or ${t.balanceCents} >= 0`),
     check('wallet_player_has_user', sql`(${t.kind}::text in ('player', 'player_bonus')) = (${t.userId} is not null)`),
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -509,7 +513,8 @@ export const ledgerEntries = pgTable(
 /* ------------------------------------------------------------------ */
 
 export const ticketStatus = pgEnum('ticket_status', ['open', 'won', 'lost', 'void', 'cashed_out']);
-export const selectionResult = pgEnum('selection_result', ['pending', 'won', 'lost', 'void']);
+/** half_won / half_lost: quarter lines (Asian handicap −0.25, over 2.75…) where half the stake wins or loses and the other half is returned. */
+export const selectionResult = pgEnum('selection_result', ['pending', 'won', 'lost', 'void', 'half_won', 'half_lost']);
 
 export const tickets = pgTable(
   'tickets',
@@ -554,6 +559,8 @@ export const tickets = pgTable(
     /** One losing match refund paid on this lost ticket, and when (null = none). */
     refundCents: bigint('refund_cents', { mode: 'number' }),
     refundedAt: timestamp('refunded_at', { withTimezone: true }),
+    /** Raised each time a settled ticket is corrected; its money movements carry it so none is posted twice. */
+    settlementVersion: integer('settlement_version').notNull().default(0),
   },
   (t) => [
     uniqueIndex('tickets_client_request_uq').on(t.userId, t.clientRequestId),
@@ -602,6 +609,33 @@ export const ticketSelections = pgTable(
     // The same pick never twice on a ticket.
     uniqueIndex('ticket_selections_unique_pick').on(t.ticketId, t.selectionId),
   ],
+);
+
+/**
+ * Every settlement decision for a selection, oldest first: what decided it (the score, the final
+ * statistics, a staff result, a match rule, a correction), the data used and, for corrections, who
+ * and why. Rows are only ever added.
+ */
+export const settlementHistory = pgTable(
+  'settlement_history',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    ticketSelectionId: bigint('ticket_selection_id', { mode: 'number' })
+      .notNull()
+      .references(() => ticketSelections.id, { onDelete: 'cascade' }),
+    ticketId: bigint('ticket_id', { mode: 'number' }).notNull(),
+    eventId: integer('event_id').notNull(),
+    result: selectionResult('result').notNull(),
+    previousResult: selectionResult('previous_result'),
+    /** score | statistics | staff | match_rule | correction | feed_correction */
+    source: varchar('source', { length: 20 }).notNull(),
+    reason: varchar('reason', { length: 300 }),
+    /** The data the decision was based on (score, half-time score, statistic values…). */
+    data: jsonb('data'),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('settlement_history_selection_idx').on(t.ticketSelectionId), index('settlement_history_ticket_idx').on(t.ticketId), index('settlement_history_event_idx').on(t.eventId)],
 );
 
 /* ------------------------------------------------------------------ */

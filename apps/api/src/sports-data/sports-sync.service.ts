@@ -769,6 +769,7 @@ export class SportsSyncService {
       .orderBy(events.finishedAt)
       .limit(100);
     let finalDetails = 0;
+    let corrected = 0;
     for (let i = 0; i < due.length; i += 20) {
       const part = due.slice(i, i + 20);
       const list = await this.call('results', (c) => c.fixturesByIds(part.map((d) => Number(d.externalId)).filter(Number.isInteger)));
@@ -776,8 +777,44 @@ export class SportsSyncService {
       await this.upsertFixtures(list);
       await this.db.update(events).set({ finalDetailsAt: new Date() }).where(inArray(events.id, part.map((d) => d.id)));
       finalDetails += part.length;
+      // The score may have been corrected since the whistle: re-check anything already settled.
+      for (const d of part) corrected += await this.betting.recheckEvent(d.id);
     }
-    return { finalDetails };
+    return { finalDetails, ...(await this.verifyResults()), corrected };
+  }
+
+  /**
+   * Late official corrections: about an hour after the end, finished matches with settled bets are
+   * fetched once more; if the score or statistics changed, the affected tickets are recalculated.
+   */
+  async verifyResults() {
+    const due = await this.db
+      .select({ id: events.id, externalId: events.externalId })
+      .from(events)
+      .where(
+        and(
+          eq(events.provider, PROVIDER),
+          eq(events.status, 'finished'),
+          sql`${events.resultVerifiedAt} is null`,
+          sql`${events.finishedAt} < now() - interval '60 minutes'`,
+          sql`${events.finishedAt} > now() - interval '3 days'`,
+          sql`exists (select 1 from ticket_selections ts where ts.event_id = ${events.id})`,
+        ),
+      )
+      .orderBy(events.finishedAt)
+      .limit(100);
+    let verified = 0;
+    let recorrected = 0;
+    for (let i = 0; i < due.length; i += 20) {
+      const part = due.slice(i, i + 20);
+      const list = await this.call('results', (c) => c.fixturesByIds(part.map((d) => Number(d.externalId)).filter(Number.isInteger)));
+      if (!list) break;
+      await this.upsertFixtures(list);
+      await this.db.update(events).set({ resultVerifiedAt: new Date() }).where(inArray(events.id, part.map((d) => d.id)));
+      for (const d of part) recorrected += await this.betting.recheckEvent(d.id);
+      verified += part.length;
+    }
+    return { verified, recorrected };
   }
 
   /** How often a job runs, in words (admin dashboard). */

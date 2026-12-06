@@ -1,0 +1,2 @@
+ALTER TABLE "wallet_accounts" DROP CONSTRAINT "wallet_player_nonneg";--> statement-breakpoint
+ALTER TABLE "wallet_accounts" ADD CONSTRAINT "wallet_player_nonneg" CHECK ("wallet_accounts"."kind"::text <> 'player_bonus' or "wallet_accounts"."balance_cents" >= 0);

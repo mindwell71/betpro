@@ -102,3 +102,15 @@ describe('ticketUnits (COMBINED selections settle as one)', () => {
     expect(ticketUnits([{ result: 'void', oddsMilli: 1500, comboGroup: 1, comboOddsMilli: 2400 }, { result: 'won', oddsMilli: 1700, comboGroup: 1, comboOddsMilli: 2400 }])[0]!.result).toBe('void');
   });
 });
+
+describe('half results in a ticket', () => {
+  it('half won pays (1 + odds) / 2 on that selection, half lost pays half, void drops out', () => {
+    // Single: $10 at 1.90 half won → 10 × 1.45 = 14.50; half lost → 5.00
+    expect(evaluateTicket(1000, [{ result: 'half_won', oddsMilli: 1900 }])).toEqual({ status: 'won', payoutCents: 1450 });
+    expect(evaluateTicket(1000, [{ result: 'half_lost', oddsMilli: 1900 }])).toEqual({ status: 'won', payoutCents: 500 });
+    // Accumulator: 2.00 won × 1.90 half won × void → 10 × 2 × 1.45 = 29.00
+    expect(evaluateTicket(1000, [{ result: 'won', oddsMilli: 2000 }, { result: 'half_won', oddsMilli: 1900 }, { result: 'void', oddsMilli: 3000 }])).toEqual({ status: 'won', payoutCents: 2900 });
+    // Any full loss still loses the ticket.
+    expect(evaluateTicket(1000, [{ result: 'half_won', oddsMilli: 1900 }, { result: 'lost', oddsMilli: 2000 }])).toEqual({ status: 'lost', payoutCents: 0 });
+  });
+});

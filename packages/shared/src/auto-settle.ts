@@ -107,10 +107,23 @@ function overUnder(name: string): { kind: 'over' | 'under' | 'exactly'; line: nu
   const kind = m[1] === 'o' ? 'over' : m[1] === 'u' ? 'under' : (m[1] as 'over' | 'under' | 'exactly');
   return { kind, line: Number(m[2]) };
 }
+/** Two half-stakes on neighbouring lines (a quarter line) → one result. */
+export function combineHalves(a: 'won' | 'lost' | 'void', b: 'won' | 'lost' | 'void'): SelectionOutcome {
+  if (a === b) return a;
+  const pair = [a, b].sort().join('+');
+  return pair === 'void+won' ? 'half_won' : pair === 'lost+void' ? 'half_lost' : 'void'; // won+lost cannot happen on neighbouring lines
+}
+const isQuarter = (line: number) => Math.abs(Math.round(line * 4)) % 2 === 1 && Math.abs(line * 4 - Math.round(line * 4)) < 1e-9;
+
+function totalOnLine(value: number, kind: 'over' | 'under', line: number): 'won' | 'lost' | 'void' {
+  if (value === line) return 'void';
+  return (value > line) === (kind === 'over') ? 'won' : 'lost';
+}
 function totalOutcome(value: number, sel: { kind: 'over' | 'under' | 'exactly'; line: number }, threeWayMarket = false): Outcome {
   if (sel.kind === 'exactly') return value === sel.line ? 'won' : 'lost';
-  // Quarter lines (9.25 / 9.75) split the stake: not offered automatically.
-  if ((sel.line * 4) % 2 === 1) return null;
+  // Quarter line (2.75 = half on 2.5, half on 3): half results possible.
+  if (isQuarter(sel.line)) return threeWayMarket ? null : combineHalves(totalOnLine(value, sel.kind, sel.line - 0.25), totalOnLine(value, sel.kind, sel.line + 0.25));
+  if (Math.round(sel.line * 2) !== sel.line * 2) return null; // not a whole, half or quarter line
   // Whole line hit exactly: the stake is returned, unless "Exactly" is an option of its own (3-way).
   if (value === sel.line) return threeWayMarket ? 'lost' : 'void';
   return (value > sel.line) === (sel.kind === 'over') ? 'won' : 'lost';
@@ -136,12 +149,17 @@ function handicap(name: string): { side: Side; line: number } | null {
   if (!m) return null;
   return { side: m[1] === 'home' || m[1] === '1' ? 'home' : 'away', line: Number(m[2]) };
 }
-function handicapOutcome(v: { home: number; away: number }, sel: { side: Side; line: number }): Outcome {
-  if ((Math.abs(sel.line) * 4) % 2 === 1) return null; // quarter lines: not settled automatically
-  const mine = sel.side === 'home' ? v.home : v.away;
-  const theirs = sel.side === 'home' ? v.away : v.home;
-  const diff = mine + sel.line - theirs;
+function handicapOnLine(v: { home: number; away: number }, side: Side, line: number): 'won' | 'lost' | 'void' {
+  const mine = side === 'home' ? v.home : v.away;
+  const theirs = side === 'home' ? v.away : v.home;
+  const diff = mine + line - theirs;
   return diff === 0 ? 'void' : diff > 0 ? 'won' : 'lost';
+}
+/** Asian handicap on goals, corners or cards: whole lines can be void, quarter lines give half results. */
+function handicapOutcome(v: { home: number; away: number }, sel: { side: Side; line: number }): Outcome {
+  if (isQuarter(sel.line)) return combineHalves(handicapOnLine(v, sel.side, sel.line - 0.25), handicapOnLine(v, sel.side, sel.line + 0.25));
+  if (Math.round(sel.line * 2) !== sel.line * 2) return null;
+  return handicapOnLine(v, sel.side, sel.line);
 }
 
 /* ---------------- players ---------------- */
@@ -191,9 +209,24 @@ const HALF = /(1st|first|2nd|second) half|\bhalf ?time\b|\bht\b|\b1h\b|\b2h\b|mi
  * automatically. `market` is the market name from the feed ("Corners Over Under", "Anytime Goal
  * Scorer"…), `selection` the option's name ("Over 9.5", "Mohamed Salah"…).
  */
-export function autoSettle(market: string, selection: string, f: MatchFacts): Outcome {
-  const m = norm(market).replace(/\s*\((more lines|live)\)$/, '');
+export function autoSettle(market: string, selection: string, f: MatchFacts, opts: { live?: boolean } = {}): Outcome {
+  const m = norm(market.replace(/\s*\((more lines|live)\)\s*$/i, ''));
   const ft = f.ft;
+
+  // Goal lines the score-only rules don't take (whole and quarter lines): Asian handicap and totals.
+  if (/^asian handicap$/.test(m)) {
+    if (opts.live) return null; // in-play handicaps count only the goals after the bet: staff decide
+    const h = handicap(selection);
+    return h ? handicapOutcome(ft, h) : null;
+  }
+  if (/^(goals over\/under|goal line|total goals|over\/under line|over\/under)$/.test(m)) {
+    const ou = overUnder(selection);
+    return ou && ou.kind !== 'exactly' ? totalOutcome(ft.home + ft.away, ou) : null;
+  }
+  if (/^total - home$|^home total goals$/.test(m) || /^total - away$|^away total goals$/.test(m)) {
+    const ou = overUnder(selection);
+    return ou && ou.kind !== 'exactly' ? totalOutcome(/home/.test(m) ? ft.home : ft.away, ou) : null;
+  }
 
   // Goal scorers (normal time; own goals do not count).
   if (/first goal ?scorer|first scorer/.test(m)) return scorer(f, selection, 'first');

@@ -94,10 +94,10 @@ test('a corners bet from More markets is settled by staff in Settle markets, and
   await expect(form).toContainText('1 bet');
 
   // Every option must be marked first.
-  await form.getByText('Won').first().click();
+  await form.getByText('Won', { exact: true }).first().click();
   await form.getByRole('button', { name: 'Save result' }).click();
   await expect(form.getByRole('alert')).toContainText('Mark every option');
-  await form.getByRole('radiogroup', { name: 'Under 9.5' }).getByText('Lost').click();
+  await form.getByRole('radiogroup', { name: 'Under 9.5' }).getByText('Lost', { exact: true }).click();
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/settle-markets.png`, fullPage: true });
   await form.getByRole('button', { name: 'Save result' }).click();
   await expect(page.getByRole('status')).toContainText('Result saved. 1 ticket settled.');

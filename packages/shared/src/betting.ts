@@ -32,7 +32,31 @@ export function combinedOddsMilli(oddsMilli: readonly number[]): number {
 
 /* ---------------- settlement ---------------- */
 
-export type SelectionOutcome = 'won' | 'lost' | 'void';
+/**
+ * won / lost / void (stake returned), and for quarter lines (Asian handicap −0.25, over 2.75…):
+ * half_won (half the stake wins, half is returned) and half_lost (half is lost, half returned).
+ */
+export type SelectionOutcome = 'won' | 'lost' | 'void' | 'half_won' | 'half_lost';
+export const SELECTION_OUTCOMES: readonly SelectionOutcome[] = ['won', 'lost', 'void', 'half_won', 'half_lost'];
+
+/**
+ * The odds a settled selection counts at in an accumulator: won = its odds, half won = (1 + odds) / 2,
+ * half lost = 0.5, void = 1 (removed from the calculation).
+ */
+export function settledOddsMilli(result: SelectionOutcome, oddsMilli: number): number {
+  switch (result) {
+    case 'won':
+      return oddsMilli;
+    case 'half_won':
+      return Math.floor((1000 + oddsMilli) / 2);
+    case 'half_lost':
+      return 500;
+    case 'void':
+      return 1000;
+    case 'lost':
+      return 0;
+  }
+}
 
 /** Market keys the platform offers. Selections are identified by their label within a market. */
 export const MARKETS = {
@@ -96,9 +120,13 @@ export type TicketOutcome =
 export function evaluateTicket(stakeCents: number, legs: readonly { result: 'pending' | SelectionOutcome; oddsMilli: number }[]): TicketOutcome {
   if (legs.some((l) => l.result === 'lost')) return { status: 'lost', payoutCents: 0 };
   if (legs.some((l) => l.result === 'pending')) return { status: 'open' };
-  const won = legs.filter((l) => l.result === 'won').map((l) => l.oddsMilli);
-  if (won.length === 0) return { status: 'void', payoutCents: stakeCents };
-  return { status: 'won', payoutCents: payoutCents(stakeCents, won) };
+  // Void selections drop out; half results count at their settled odds (see settledOddsMilli).
+  const counted = legs.filter((l) => l.result !== 'void').map((l) => settledOddsMilli(l.result as SelectionOutcome, l.oddsMilli));
+  if (counted.length === 0) return { status: 'void', payoutCents: stakeCents };
+  // A half-lost selection counts at 0.5, below the usual 1.00 minimum: multiply exactly, round down.
+  let num = BigInt(stakeCents);
+  for (const o of counted) num *= BigInt(o);
+  return { status: 'won', payoutCents: Number(num / 1000n ** BigInt(counted.length)) };
 }
 
 /* ---------------- winnings ---------------- */
@@ -144,7 +172,8 @@ export function ticketUnits(legs: readonly { result: LegResult; oddsMilli: numbe
   }
   for (const g of groups.values()) {
     const r = g.results;
-    const result: LegResult = r.includes('lost') ? 'lost' : r.includes('pending') ? 'pending' : r.includes('void') ? 'void' : 'won';
+    // (COMBINED picks are never on quarter lines; a half result would make the whole unit void.)
+    const result: LegResult = r.includes('lost') ? 'lost' : r.includes('pending') ? 'pending' : r.some((x) => x !== 'won') ? 'void' : 'won';
     units.push({ result, oddsMilli: g.oddsMilli });
   }
   return units;

@@ -135,6 +135,24 @@ export async function voidTicketAction(ticketId: number, _prev: SimpleState, for
   return { ok: 'Ticket voided and stake refunded.' };
 }
 
+/** Staff correct the result of one selection (with a reason); the ticket is recalculated by the API. */
+export async function correctSelectionAction(ticketId: number, ticketSelectionId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const result = String(form.get('result') ?? '');
+  if (!['won', 'lost', 'void', 'half_won', 'half_lost'].includes(result)) return { error: 'Choose the correct result' };
+  const reason = String(form.get('reason') ?? '').trim().slice(0, 300);
+  if (reason.length < 5) return { error: 'Say why (at least 5 characters)' };
+  try {
+    const r = await apiRequest<{ changed: boolean; status: string; manualBonusCheck?: boolean }>(`/tickets/selections/${id(ticketSelectionId)}/correct`, { method: 'POST', body: { result, reason } });
+    revalidatePath(`/bets/${id(ticketId)}`);
+    revalidatePath('/bets');
+    if (!r.changed) return { ok: 'That is already the result: nothing changed.' };
+    return { ok: `Corrected. The ticket is now ${r.status}.${r.manualBonusCheck ? ' Bonus ticket: check the bonus account by hand.' : ''}` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not correct the result') };
+  }
+}
+
 export async function recordMoneyAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
   const type = String(form.get('type'));
   if (!['deposit', 'credit', 'debit'].includes(type)) return { error: 'Choose a type' };
@@ -748,11 +766,13 @@ export async function saveStaffResultAction(_prev: SimpleState, form: FormData):
     .map(Number)
     .filter((n) => Number.isInteger(n) && n > 0);
   const voidAll = form.get('all') === 'void';
-  const results: { selectionId: number; result: 'won' | 'lost' | 'void' }[] = [];
+  const RESULTS = ['won', 'lost', 'void', 'half_won', 'half_lost'] as const;
+  type R = (typeof RESULTS)[number];
+  const results: { selectionId: number; result: R }[] = [];
   for (const selectionId of ids) {
     const r = voidAll ? 'void' : String(form.get(`r_${selectionId}`) ?? '');
-    if (r !== 'won' && r !== 'lost' && r !== 'void') return { error: 'Mark every option as Won, Lost or Void first.' };
-    results.push({ selectionId, result: r });
+    if (!(RESULTS as readonly string[]).includes(r)) return { error: 'Mark every option as Won, Lost or Void first.' };
+    results.push({ selectionId, result: r as R });
   }
   if (!results.length) return { error: 'Mark every option as Won, Lost or Void first.' };
   let settled: { selections: number; tickets: number };

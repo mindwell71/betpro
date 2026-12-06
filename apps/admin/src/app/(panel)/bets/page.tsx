@@ -61,7 +61,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
               {list.data.map((t) => (
                 <tr key={t.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-2.5">
-                    <span className="block font-semibold">#{t.id}</span>
+                    <Link href={`/bets/${t.id}`} className="block font-semibold text-brand-600 hover:underline" title="Settlement history and corrections">#{t.id}</Link>
                     <Link href={`/users/${t.userId}`} className="block text-xs text-brand-600">Player #{t.userId}</Link>
                     <span className="block text-xs text-muted"><LocalTime iso={t.placedAt} /></span>
                   </td>

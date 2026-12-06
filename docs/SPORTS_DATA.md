@@ -146,7 +146,25 @@ Every market API-Football sends is imported, from every bookmaker.
   log. **Nothing is voided because data is missing**: the selection stays pending until verified data or a staff
   result arrives.
 - **When**: tickets are settled `SETTLE_DELAY_MINUTES` (5) after the final whistle; the settle job runs every
-  minute. These markets are pre-match only (they close at kick-off) and tickets with them can't
+  minute.
+- **Results**: Won, Lost, Void (stake returned), **Half won** and **Half lost** (quarter lines such as Asian
+  handicap −0.25 or over 2.75: half the stake on each neighbouring line). In an accumulator a void selection is
+  removed (counts at 1.00), half won counts at (1 + odds) ÷ 2 and half lost at 0.50; any lost selection loses the
+  ticket. Staff can enter all five results on **Settle markets**.
+- **Settlement history**: every decision is stored in `settlement_history` (what decided it: official score,
+  final statistics, staff result, match rule, correction, or an automatic correction from the feed; the data
+  used; who and why). Admin → **Bets** → ticket number shows it.
+- **Corrections**: on the same page staff can correct any selection with a reason. The ticket is recalculated at
+  once: what it paid is taken back (the main balance may go below zero if the winnings were already spent; the
+  player then can't bet or withdraw until a deposit covers it) and it is settled again. Each settlement round has
+  its own ledger references (`payout:ticket:<id>:v<n>`), so nothing is ever paid twice. Cashed-out tickets are
+  final. For a bonus ticket whose earlier result moved bonus money, the result is corrected and recorded, and
+  staff adjust the bonus account by hand (shown on the page).
+- **Official corrections**: finished matches with bets are fetched again about an hour after the end; if the
+  score, half-time score or statistics changed, every selection settled from them is re-checked and corrected
+  automatically (recorded as an automatic correction, and the player is notified).
+- **Other sports**: the sports data feed connected today covers football. Quarter, set and period markets
+  (basketball, tennis, ice hockey…) need a feed for those sports; without one their markets are not offered. These markets are pre-match only (they close at kick-off) and tickets with them can't
   be cashed out.
 
 Players can search markets and switch between sections on the match page.

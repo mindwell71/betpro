@@ -173,12 +173,29 @@ export class AdminTicketsController {
   @Roles('owner', 'admin')
   async staffResult(@Param('marketId', ParseIntPipe) marketId: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     const { results } = parse(
-      z.object({ results: z.array(z.object({ selectionId: z.number().int().positive(), result: z.enum(['won', 'lost', 'void']) })).min(1).max(500) }),
+      z.object({ results: z.array(z.object({ selectionId: z.number().int().positive(), result: z.enum(['won', 'lost', 'void', 'half_won', 'half_lost']) })).min(1).max(500) }),
       body,
     );
     const settled = await this.betting.setStaffResults(marketId, results, admin.id);
     await this.audit.record({ adminId: admin.id, action: 'market.staff_result', entity: 'market', entityId: marketId, details: { results, settled }, ip });
     return settled;
+  }
+
+  /** A ticket's selections with every settlement decision (what decided it, the data, who and why). */
+  @Get(':id/settlement')
+  settlement(@Param('id', ParseIntPipe) id: number) {
+    return this.betting.settlementReview(id);
+  }
+
+  /** Correct the result of one selection (with a reason); the ticket is recalculated straight away. */
+  @Post('selections/:id/correct')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async correct(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ result: z.enum(['won', 'lost', 'void', 'half_won', 'half_lost']), reason: z.string().trim().min(5, 'Say why (at least 5 characters)').max(300) }), body);
+    const r = await this.betting.correctSelection(id, v.result, v.reason, { adminId: admin.id, source: 'correction' });
+    await this.audit.record({ adminId: admin.id, action: 'settlement.correct', entity: 'ticket', entityId: r.ticketId, details: { ticketSelectionId: id, result: v.result, reason: v.reason, changed: r.changed, status: r.status }, ip });
+    return r;
   }
 
   /** Settle every ticket whose matches have results now (the worker also does this on a schedule). */

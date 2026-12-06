@@ -15,9 +15,11 @@ const CHOICES = [
   ['won', 'Won', 'peer-checked:bg-green-600 peer-checked:text-white'],
   ['lost', 'Lost', 'peer-checked:bg-red-600 peer-checked:text-white'],
   ['void', 'Void', 'peer-checked:bg-slate-600 peer-checked:text-white'],
+  ['half_won', 'Half won', 'peer-checked:bg-green-500 peer-checked:text-white'],
+  ['half_lost', 'Half lost', 'peer-checked:bg-orange-600 peer-checked:text-white'],
 ] as const;
 
-/** One market: every option is marked Won, Lost or Void, then saved once. */
+/** One market: every option is marked Won, Lost, Void, Half won or Half lost (quarter lines), then saved once. */
 export function StaffResultForm({ marketId, market, selections, disabled }: { marketId: number; market: string; selections: StaffSelection[]; disabled: boolean }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(saveStaffResultAction, {});
   // Kept here so the choices stay marked if saving shows an error (the form itself is reset after each save).
