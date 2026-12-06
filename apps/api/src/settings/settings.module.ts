@@ -11,6 +11,9 @@ import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
 
 const RULES_KEY = 'bettingRules';
+const WHATSAPP_KEY = 'whatsappGroupUrl';
+/** A WhatsApp group invite link (https://chat.whatsapp.com/…). */
+export const WHATSAPP_GROUP_URL = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/;
 const REFRESH_MS = 15_000;
 
 /**
@@ -104,13 +107,30 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
     const rows = await this.handle.db.select().from(appSettings);
     const next: Partial<BettingSettings> = {};
     let rules: typeof this.rules = { text: DEFAULT_BETTING_RULES, updatedAt: null };
+    let whatsapp: string | null = null;
     for (const r of rows) {
       if (r.key === RULES_KEY && typeof r.value === 'string') rules = { text: r.value, updatedAt: r.updatedAt.toISOString() };
+      else if (r.key === WHATSAPP_KEY && typeof r.value === 'string' && WHATSAPP_GROUP_URL.test(r.value)) whatsapp = r.value;
       else if ((BETTING_SETTING_KEYS as readonly string[]).includes(r.key)) (next as Record<string, unknown>)[r.key] = r.value;
     }
     // Ignore a stored combination that is no longer valid (e.g. env defaults changed since).
     this.overrides = bettingSettingsSchema.safeParse({ ...this.defaults, ...next }).success ? next : {};
     this.rules = rules;
+    this.whatsappGroupUrl = whatsapp;
+  }
+
+  /** The WhatsApp group players can join (null = no button on the site). */
+  whatsappGroupUrl: string | null = null;
+
+  async setWhatsappGroupUrl(url: string | null, adminId: number) {
+    if (url === null) await this.handle.db.delete(appSettings).where(inArray(appSettings.key, [WHATSAPP_KEY]));
+    else
+      await this.handle.db
+        .insert(appSettings)
+        .values({ key: WHATSAPP_KEY, value: url, updatedByAdminId: adminId })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value: url, updatedByAdminId: adminId, updatedAt: new Date() } });
+    await this.refresh();
+    return { whatsappGroupUrl: this.whatsappGroupUrl };
   }
 
   async updateBetting(changes: Partial<BettingSettings>, adminId: number): Promise<BettingSettings> {
@@ -153,6 +173,17 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
         .onConflictDoUpdate({ target: appSettings.key, set: { value: text, updatedByAdminId: adminId, updatedAt: new Date() } });
     await this.refresh();
     return this.rulesSource();
+  }
+}
+
+/** Public site settings shown to everyone (the WhatsApp group button). */
+@Controller({ path: 'site', version: '1' })
+export class PublicSiteController {
+  constructor(@Inject(SettingsService) private readonly settings: SettingsService) {}
+
+  @Get()
+  site() {
+    return { whatsappGroupUrl: this.settings.whatsappGroupUrl };
   }
 }
 
@@ -230,7 +261,20 @@ export class AdminSettingsController {
   @Get()
   async get() {
     await this.settings.refresh();
-    return { betting: this.settings.betting, defaults: this.settings.defaults, rules: this.settings.rulesSource(), defaultRules: DEFAULT_BETTING_RULES };
+    return { betting: this.settings.betting, defaults: this.settings.defaults, rules: this.settings.rulesSource(), defaultRules: DEFAULT_BETTING_RULES, whatsappGroupUrl: this.settings.whatsappGroupUrl };
+  }
+
+  /** The WhatsApp group link behind the "Join our WhatsApp group" button (null removes the button). */
+  @Put('whatsapp')
+  @Roles('owner', 'admin')
+  async whatsapp(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const { url } = parse(
+      z.object({ url: z.string().trim().regex(WHATSAPP_GROUP_URL, 'Paste a WhatsApp group invite link: https://chat.whatsapp.com/…').nullable() }),
+      body,
+    );
+    const r = await this.settings.setWhatsappGroupUrl(url, admin.id);
+    await this.audit.record({ adminId: admin.id, action: url === null ? 'settings.whatsapp_removed' : 'settings.whatsapp', details: { url }, ip });
+    return r;
   }
 
   @Patch('betting')
@@ -297,7 +341,7 @@ export class AdminSettingsController {
 @Global()
 @Module({
   imports: [AdminModule],
-  controllers: [PublicRulesController, AdminSettingsController],
+  controllers: [PublicRulesController, PublicSiteController, AdminSettingsController],
   providers: [SettingsService],
   exports: [SettingsService],
 })

@@ -134,3 +134,22 @@ describe('betting rules', () => {
     expect((await req('PUT', '/api/admin/settings/rules', { token: adminToken, body: { text: 'short' } })).statusCode).toBe(400);
   });
 });
+
+describe('WhatsApp group button', () => {
+  const put = (url: string | null, token = adminToken) => req('PUT', '/api/admin/settings/whatsapp', { token, body: { url } });
+
+  it('staff save a WhatsApp group invite link; the site reads it; removing it hides the button', async () => {
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null });
+    expect((await put('https://example.com/group')).statusCode).toBe(400);
+    expect((await put('https://chat.whatsapp.com/<script>')).statusCode).toBe(400);
+    expect((await put('https://chat.whatsapp.com/AbCdEf123456GhIj', 'not-a-token')).statusCode).toBe(401);
+    const ok = await put('https://chat.whatsapp.com/AbCdEf123456GhIj');
+    expect(ok.statusCode).toBe(200);
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/AbCdEf123456GhIj' });
+    expect((await req('GET', '/api/admin/settings', { token: adminToken })).json().whatsappGroupUrl).toBe('https://chat.whatsapp.com/AbCdEf123456GhIj');
+    await put(null);
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null });
+    const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((a: { action: string }) => a.action);
+    expect(audit).toEqual(expect.arrayContaining(['settings.whatsapp', 'settings.whatsapp_removed']));
+  });
+});

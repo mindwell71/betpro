@@ -167,3 +167,32 @@ test('a click in the admin menu lights up at once, the old page makes way for pl
   await expect(page).toHaveURL(`${ADMIN}/audit`);
   await expect(page.getByRole('status', { name: 'Opening page' })).toBeHidden();
 });
+
+test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" button opens it on every page', async ({ page, browser }) => {
+  await signIn(page, OWNER);
+  await page.goto(`${ADMIN}/settings`);
+  const form = page.getByRole('form', { name: 'WhatsApp group' });
+  await form.getByLabel('WhatsApp group invite link').fill('https://example.com/not-whatsapp');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('chat.whatsapp.com');
+  await form.getByLabel('WhatsApp group invite link').fill('https://chat.whatsapp.com/BetProStarTest123');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toContainText('now shows on the site');
+
+  const site = await browser.newPage();
+  for (const path of ['/', '/live', '/upcoming']) {
+    await site.goto(`http://localhost:3100${path}`);
+    const button = site.getByRole('link', { name: 'Join our WhatsApp group' });
+    await expect(button, path).toBeVisible();
+    await expect(button).toHaveAttribute('href', 'https://chat.whatsapp.com/BetProStarTest123');
+    await expect(button).toHaveAttribute('target', '_blank');
+  }
+
+  // Removing the link removes the button.
+  await form.getByLabel('WhatsApp group invite link').fill('');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toContainText('no longer shows');
+  await site.goto('http://localhost:3100/');
+  await expect(site.getByRole('link', { name: 'Join our WhatsApp group' })).toHaveCount(0);
+  await site.close();
+});

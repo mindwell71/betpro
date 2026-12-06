@@ -149,6 +149,7 @@ export interface SettingsResponse {
   betting: BettingSettings;
   defaults: BettingSettings;
   rules: { text: string; isDefault: boolean; updatedAt: string | null };
+  whatsappGroupUrl?: string | null;
   defaultRules: string;
 }
 

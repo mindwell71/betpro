@@ -171,6 +171,19 @@ export async function deletePlayerAction(playerId: number, _prev: SimpleState, f
   return { ok: 'Player deleted: name and phone removed, records kept.' };
 }
 
+/** The WhatsApp group link for the site's floating button (empty = remove the button). */
+export async function saveWhatsappAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const url = String(form.get('url') ?? '').trim().slice(0, 200);
+  try {
+    await apiRequest('/settings/whatsapp', { method: 'PUT', body: { url: url || null } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the link') };
+  }
+  revalidatePath('/settings');
+  return { ok: url ? 'Saved. The “Join our WhatsApp group” button now shows on the site.' : 'Removed. The WhatsApp button no longer shows.' };
+}
+
 export async function recordMoneyAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
   const type = String(form.get('type'));
   if (!['deposit', 'credit', 'debit'].includes(type)) return { error: 'Choose a type' };

@@ -6,6 +6,7 @@ import { StaffViewBanner } from '@/components/staff-view-banner';
 import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
 import { NavSkeleton } from '@/components/nav-skeleton';
+import { WhatsappButton } from '@/components/whatsapp-button';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { BottomNav } from '@/components/bottom-nav';
@@ -49,11 +50,12 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [sports, player, limits, pushConfig] = await Promise.all([
+  const [sports, player, limits, pushConfig, site] = await Promise.all([
     getSports(),
     getPlayer(),
     apiCall<BetLimits>('/betting/limits'),
     apiCall<{ enabled: boolean; publicKey: string | null }>('/push/config'),
+    apiCall<{ whatsappGroupUrl: string | null }>('/site'),
   ]);
   const token = player ? await getToken() : undefined;
   const wallet = token ? await apiCall<{ balanceCents: number; bonusBalanceCents?: number }>('/wallet', { token }) : null;
@@ -96,6 +98,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <BottomNav />
           <BetSlipSheet />
           {player && <ChatButton />}
+          {site.ok && site.data.whatsappGroupUrl && <WhatsappButton url={site.data.whatsappGroupUrl} />}
         </BetSlipProvider>
         </ChatProvider>
         </PwaProvider>

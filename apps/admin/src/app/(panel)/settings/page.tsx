@@ -5,6 +5,7 @@ import { Card, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { SettingsForm } from './settings-form';
 import { RulesForm } from './rules-form';
+import { WhatsappForm } from './whatsapp-form';
 
 export const metadata = { title: 'Betting settings' };
 
@@ -25,6 +26,10 @@ export default async function SettingsPage() {
           </form>
         </div>
         <SettingsForm s={s.betting} d={s.defaults} disabled={!writable} />
+      </Card>
+      <Card className="mb-4 p-4">
+        <h2 className="mb-3 font-bold">WhatsApp group</h2>
+        <WhatsappForm url={s.whatsappGroupUrl ?? null} disabled={!writable} />
       </Card>
       <Card className="p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
