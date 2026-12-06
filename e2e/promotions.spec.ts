@@ -121,7 +121,7 @@ test('staff create an offer players claim; the player claims it on the Promotion
   await expect(page.getByRole('status')).toContainText('Promotion saved');
   const row = page.getByRole('row', { name: /Claim me now/ });
   await expect(row).toContainText('Offer (players claim)');
-  await expect(row.getByRole('button', { name: 'Give to all players' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Give to all it is for' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Take back unused' })).toBeVisible();
 
   // Anti-fraud page loads with its rules.
@@ -145,4 +145,56 @@ test('staff create an offer players claim; the player claims it on the Promotion
   await player.reload();
   await expect(player.getByRole('region', { name: 'Offers to claim' }).getByRole('status')).toContainText('Claimed — the bonus is in your bonus account');
   await player.close();
+});
+
+test('staff create a promo code for chosen players (who can use it, minimum deposit); the player types it', async ({ page, browser }) => {
+  const local = (ms: number) => {
+    const d = new Date(Date.now() + ms);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  };
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/promotions`);
+  await page.getByLabel('Type').selectOption('promo_code');
+  await page.getByLabel('Name (players see it)').fill('Zimbabwe welcome code');
+  await page.getByLabel('Promo code', { exact: true }).fill('zim5');
+  await page.getByLabel('Reward amount $').fill('5');
+  await page.getByLabel('Minimum deposit $ (0 = none)').fill('0');
+  await page.getByLabel('How many players can use it (0 = no limit)').fill('100');
+  await page.getByLabel('Unused rewards taken back at').fill(local(3 * 86_400_000));
+  await page.getByLabel('Code works from').fill(local(-3_600_000));
+  await page.getByLabel('Code works until').fill(local(86_400_000));
+  // Who can use it: players from Zimbabwe who registered in the last 30 days.
+  const who = page.getByRole('group', { name: 'Who can use it' });
+  await who.getByLabel('New players: registered in the last N days').check();
+  await who.getByLabel('Days', { exact: true }).fill('30');
+  await who.getByLabel('From these countries').check();
+  await who.getByRole('button', { name: 'How many players match now?' }).click();
+  await expect(who.getByRole('status')).toContainText('Players who registered in the last 30 days and are from ZW');
+  await page.getByRole('button', { name: 'Create promotion' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'saved' })).toContainText('Promo code saved');
+  const row = page.getByRole('row', { name: /Zimbabwe welcome code/ });
+  await expect(row).toContainText('ZIM5');
+  await expect(row).toContainText('Who: Players who registered in the last 30 days and are from ZW');
+
+  const player = await browser.newPage();
+  await player.goto('/login');
+  await player.getByLabel('Phone number').fill(LOCAL);
+  await player.getByLabel('Password', { exact: true }).fill('promopass1');
+  await player.getByRole('button', { name: 'Log in' }).click();
+  await expect(player.getByRole('link', { name: /^Balance/ })).toBeVisible();
+  await player.goto('/promotions');
+  // Not listed among the offers: players need the code.
+  await expect(player.getByRole('heading', { name: 'Zimbabwe welcome code' })).toHaveCount(0);
+  const box = player.getByRole('region', { name: 'Have a promo code?' });
+  await box.getByLabel('Promo code').fill('WRONG1');
+  await box.getByRole('button', { name: 'Use code' }).click();
+  await expect(box.getByRole('alert')).toContainText('This promo code is not valid');
+  await box.getByLabel('Promo code').fill('zim5');
+  await box.getByRole('button', { name: 'Use code' }).click();
+  await expect(box.getByRole('status')).toContainText('Code ZIM5 accepted! $5.00 is in your bonus account.');
+  await box.getByLabel('Promo code').fill('ZIM5');
+  await box.getByRole('button', { name: 'Use code' }).click();
+  await expect(box.getByRole('alert')).toContainText('already claimed');
+  await player.close();
+  await withDb((h) => h.sql`update promotions set active = false where name = 'Zimbabwe welcome code'`);
 });

@@ -113,7 +113,7 @@ export interface AdminAgent {
 export type PromotionType = 'deposit' | 'cashback' | 'big_friday' | 'offer';
 export interface AdminPromotion {
   id: number; type: PromotionType; name: string; description: string | null; active: boolean; rules: Record<string, unknown>;
-  startsAt: string | null; endsAt: string | null; createdAt: string; grants: number; grantedCents: number; summary: string;
+  startsAt: string | null; endsAt: string | null; createdAt: string; grants: number; grantedCents: number; summary: string; forWho: string; code: string | null;
 }
 export interface PromotionGrant {
   id: number; promotionId: number | null; promotionName: string | null; userId: number; playerName: string | null; phone: string;

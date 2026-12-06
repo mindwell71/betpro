@@ -91,7 +91,8 @@ async function main() {
     // Head to head for matches in the next 48 h (each refreshed once a day).
     { name: 'h2h', seconds: config.SYNC_H2H_MINUTES * 60, firstAfter: 270, timeoutSec: 1800, run: () => sync.syncHeadToHead() },
     { name: 'teams', seconds: 3_600, firstAfter: 240, timeoutSec: 1800, run: () => sync.syncTeams() },
-    { name: 'settle', seconds: 300, firstAfter: 45, run: () => betting.settlePending() },
+    // Every minute: tickets settle SETTLE_DELAY_MINUTES (5) after the final whistle.
+    { name: 'settle', seconds: 60, firstAfter: 45, run: () => betting.settlePending() },
   ];
 
   let stopping = false;

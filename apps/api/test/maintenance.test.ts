@@ -135,7 +135,7 @@ describe('scheduled clean-up', () => {
     expect((await handle.sql`select count(*)::int as n from sync_runs where job = 'cleanup'`)[0]!.n).toBe(1);
   });
 
-  it('a started match with no official result for 3 days is voided, so tickets never hang', async () => {
+  it('a started match with no official result stays pending (never voided by default); staff settle it from official sources', async () => {
     const p = await player('+263771100001');
     const m = await match();
     await deposit(p.id, 10);
@@ -143,10 +143,17 @@ describe('scheduled clean-up', () => {
     await handle.sql`update events set status = 'live', starts_at = now() - interval '4 days' where id = ${m.eventId}`;
     await handle.sql`update ticket_selections set event_starts_at = now() - interval '4 days'`;
     await betting.settlePending();
-    const done = (await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json();
-    expect(done.status).toBe('void');
-    expect(done.selections[0].voidReason).toBe('No official result received');
-    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    const still = (await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json();
+    expect(still.status).toBe('open');
+    expect(await wallet.balanceCents(p.id)).toBe(500);
+    // The stuck match is on the staff list; staff enter the official result for the market.
+    const list = (await req('GET', '/api/admin/tickets/staff-markets', { token: adminToken })).json();
+    const market = list.data.find((x: { market: string }) => x.market === 'Match result');
+    expect(market).toBeTruthy();
+    const results = market.selections.map((x: { id: number }) => ({ selectionId: x.id, result: x.id === m.home.id ? 'won' : 'lost' }));
+    expect((await req('POST', `/api/admin/tickets/staff-markets/${market.marketId}`, { token: adminToken, body: { results } })).statusCode).toBe(200);
+    expect((await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json().status).toBe('won');
+    expect(await wallet.balanceCents(p.id)).toBe(1500);
   });
 
   it('cancels database queries that take too long instead of hanging', async () => {

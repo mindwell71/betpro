@@ -4,6 +4,8 @@ import {
   and,
   freeBets,
   lt,
+  lte,
+  isNull,
   or,
   competitions,
   count,
@@ -21,7 +23,7 @@ import {
   users,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli, autoSettle, type MatchEventItem, type MatchPlayers, type MatchStat, type Score, type SelectionOutcome } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -56,6 +58,9 @@ class OddsChanged extends HttpException {
 
 /** Marks a selection removed because its match did not start in time (the postponement rule applies). */
 export const POSTPONED_MARK = '(postponed)';
+
+/** A match still "live" this long after kick-off has a stuck feed: staff may enter results from official sources. */
+const STUCK_HOURS = 4;
 
 @Injectable()
 export class BettingService {
@@ -393,13 +398,15 @@ export class BettingService {
   /* ---------------- settling ---------------- */
 
   /**
-   * Settles every pending selection whose match is finished or cancelled, voids selections whose
+   * Settles every pending selection whose match finished at least SETTLE_DELAY_MINUTES (5) ago or
+   * was cancelled, voids selections whose
    * match has not started within POSTPONED_VOID_HOURS (2 h) of the kick-off time at which the bet
    * was placed, then re-evaluates every ticket touched. Safe to run repeatedly.
    */
   async settlePending(): Promise<{ selections: number; tickets: number; postponedVoids: number }> {
     const notStartedCutoff = new Date(Date.now() - this.settings.betting.postponedVoidHours * 3_600_000);
-    const noResultCutoff = new Date(Date.now() - this.config.NO_RESULT_VOID_HOURS * 3_600_000);
+    // Settle a few minutes after the final whistle, once the final score and statistics are in.
+    const settleBefore = new Date(Date.now() - this.config.SETTLE_DELAY_MINUTES * 60_000);
     const pending = await this.db
       .select({
         id: ticketSelections.id,
@@ -411,8 +418,16 @@ export class BettingService {
         htHome: events.halftimeHomeScore,
         htAway: events.halftimeAwayScore,
         marketKey: markets.key,
+        marketName: markets.name,
         label: selections.label,
+        selectionName: selections.name,
         staffResult: selections.staffResult,
+        finishedAt: events.finishedAt,
+        finalDetailsAt: events.finalDetailsAt,
+        providerStatus: events.providerStatus,
+        matchStats: events.matchStats,
+        matchEvents: events.matchEvents,
+        matchPlayers: events.matchPlayers,
       })
       .from(ticketSelections)
       .innerJoin(events, eq(events.id, ticketSelections.eventId))
@@ -422,11 +437,13 @@ export class BettingService {
         and(
           eq(ticketSelections.result, 'pending'),
           or(
-            inArray(events.status, ['finished', 'cancelled']),
+            eq(events.status, 'cancelled'),
+            // (no finish time recorded = finished long ago)
+            and(eq(events.status, 'finished'), or(isNull(events.finishedAt), lte(events.finishedAt, settleBefore))),
+            // The feed stopped during the match: staff entered the result from official sources.
+            and(eq(events.status, 'live'), lt(events.startsAt, new Date(Date.now() - STUCK_HOURS * 3_600_000)), sql`${selections.staffResult} is not null`),
             // Postponed (or simply never kicked off): not started 2 h after the bet's kick-off time.
             and(inArray(events.status, ['scheduled', 'postponed']), lt(ticketSelections.eventStartsAt, notStartedCutoff)),
-            // Started but still no official result days later (frozen feed): void so tickets never hang.
-            and(eq(events.status, 'live'), lt(ticketSelections.eventStartsAt, noResultCutoff)),
           ),
         ),
       );
@@ -444,31 +461,24 @@ export class BettingService {
         result = 'void';
         voidReason = `Match not started within ${this.settings.betting.postponedVoidHours} hours ${POSTPONED_MARK}`;
         postponedVoids++;
-      } else if ((p.home === null || p.away === null) && p.betKickoff < noResultCutoff) {
-        result = 'void';
-        voidReason = 'No official result received';
-      } else if (p.home === null || p.away === null) continue; // finished but no final score yet: wait
+      } else if (p.staffResult === 'won' || p.staffResult === 'lost' || p.staffResult === 'void') {
+        // A result entered by staff (any market) comes first.
+        result = p.staffResult;
+        if (result === 'void') voidReason = 'Voided by our team';
+      } else if (p.home === null || p.away === null) continue; // no verified final score yet: stays pending
       else {
         const ht = p.htHome !== null && p.htAway !== null ? { home: p.htHome, away: p.htAway } : null;
         const r = settleMarket(p.marketKey, p.label, { home: p.home, away: p.away }, ht);
         if (r === 'staff') {
-          // No automatic rule: staff enter the result in the admin panel. If nobody does in time,
-          // the stake is returned (a result is never guessed).
-          const staff = p.staffResult === 'won' || p.staffResult === 'lost' || p.staffResult === 'void' ? p.staffResult : null;
-          if (staff) {
-            result = staff;
-            if (staff === 'void') voidReason = 'Voided by our team';
-          } else if (p.betKickoff >= noResultCutoff) continue;
-          else {
-            result = 'void';
-            voidReason = 'Result not confirmed in time';
-          }
-        } else if (r === 'needs_ht') {
-          // Half-time markets wait for the half-time score; if it never comes, the stake is returned.
-          if (p.betKickoff >= noResultCutoff) continue;
-          result = 'void';
-          voidReason = 'No official half-time result received';
-        } else result = r;
+          // Corners, cards, goal scorers…: read from the final match statistics, events and line-ups.
+          // Without verified data it stays pending for staff (a result is never guessed).
+          const auto = this.autoResult(p, { home: p.home, away: p.away }, ht);
+          if (auto) {
+            result = auto;
+            if (auto === 'void') voidReason = 'Stake returned under the market rules';
+          } else continue; // no verified data and no staff decision yet: stays pending (never guessed)
+        } else if (r === 'needs_ht') continue; // waits for the official half-time score
+        else result = r;
       }
       const updated = await this.db
         .update(ticketSelections)
@@ -488,6 +498,28 @@ export class BettingService {
       await this.applyOneLossRefund(id);
     }
     return { selections: settledSelections, tickets: settledTickets, postponedVoids };
+  }
+
+  /**
+   * Result of a corners / cards / goal-scorer… selection from the final match data, or null when it
+   * cannot be decided automatically. Uses only the final details fetched a few minutes after the end
+   * (never live or partial figures).
+   */
+  private autoResult(
+    p: { finishedAt: Date | null; finalDetailsAt: Date | null; providerStatus: string | null; matchStats: unknown; matchEvents: unknown; matchPlayers: unknown; marketName: string; selectionName: string },
+    ft: Score,
+    ht: Score | null,
+  ): SelectionOutcome | null {
+    // Only the final details fetched after the whistle are trusted; until then the selection waits.
+    if (p.finalDetailsAt === null) return null;
+    return autoSettle(p.marketName, p.selectionName, {
+      ft,
+      ht,
+      stats: Array.isArray(p.matchStats) ? (p.matchStats as MatchStat[]) : null,
+      events: Array.isArray(p.matchEvents) ? (p.matchEvents as MatchEventItem[]) : null,
+      players: p.matchPlayers && typeof p.matchPlayers === 'object' ? (p.matchPlayers as MatchPlayers) : null,
+      extraTime: p.providerStatus === 'AET' || p.providerStatus === 'PEN',
+    });
   }
 
   /** Decides a ticket once its legs allow it, and pays winnings/refunds exactly once. */
@@ -680,8 +712,9 @@ export class BettingService {
 
   /** One losing match refunds paid, for staff: totals (all time, last 7 days) and the latest refunds. */
   /**
-   * Staff markets (no automatic rule) that need a result: finished matches with tickets still
-   * waiting on the market. Oldest first, with the deadline after which the stake is returned.
+   * Markets that need a result from staff: finished matches (past the settle delay) with tickets
+   * still waiting, because no verified data decides them (corners without statistics, a missing
+   * half-time score…). Oldest first. They stay pending until settled: nothing is voided by default.
    */
   async staffMarketsToSettle(limit: number) {
     const home = alias(teams, 'home');
@@ -707,8 +740,11 @@ export class BettingService {
       .innerJoin(away, eq(away.id, events.awayTeamId))
       .where(
         and(
-          sql`"markets"."key" ~ '^af_l?[0-9]{1,6}$'`,
-          eq(events.status, 'finished'),
+          or(
+            and(eq(events.status, 'finished'), or(isNull(events.finishedAt), lte(events.finishedAt, new Date(Date.now() - this.config.SETTLE_DELAY_MINUTES * 60_000 - 60_000)))),
+            // No result from the feed STUCK_HOURS after kick-off (it stopped during the match).
+            and(eq(events.status, 'live'), lt(events.startsAt, new Date(Date.now() - STUCK_HOURS * 3_600_000))),
+          ),
           sql`exists (select 1 from ticket_selections ts join selections s on s.id = ts.selection_id where s.market_id = "markets"."id" and ts.result = 'pending')`,
         ),
       )
@@ -729,9 +765,7 @@ export class BettingService {
           .where(inArray(selections.marketId, ids))
           .orderBy(selections.sortOrder, selections.id)
       : [];
-    const voidHours = this.config.NO_RESULT_VOID_HOURS;
     return {
-      voidAfterHours: voidHours,
       data: rows.map((r) => ({
         marketId: r.marketId,
         market: withTeams(r.marketName, r.homeName, r.awayName),
@@ -741,7 +775,6 @@ export class BettingService {
         startsAt: r.startsAt.toISOString(),
         score: r.homeScore === null || r.awayScore === null ? null : `${r.homeScore}-${r.awayScore}`,
         halfTime: r.htHome === null || r.htAway === null ? null : `${r.htHome}-${r.htAway}`,
-        voidAt: new Date(r.startsAt.getTime() + voidHours * 3_600_000).toISOString(),
         selections: sels
           .filter((x) => x.marketId === r.marketId)
           .map((x) => ({ id: x.id, name: withTeams(x.name, r.homeName, r.awayName), odds: Number(x.odds), staffResult: x.staffResult, pendingBets: Number(x.pending) })),
@@ -755,13 +788,13 @@ export class BettingService {
    */
   async setStaffResults(marketId: number, results: { selectionId: number; result: 'won' | 'lost' | 'void' }[], adminId: number) {
     const [m] = await this.db
-      .select({ key: markets.key, status: events.status })
+      .select({ key: markets.key, status: events.status, startsAt: events.startsAt })
       .from(markets)
       .innerJoin(events, eq(events.id, markets.eventId))
       .where(eq(markets.id, marketId));
     if (!m) throw new NotFoundException('Market not found');
-    if (!isStaffMarket(m.key)) throw new BadRequestException({ message: 'This market is settled automatically from the score', reason: 'not_staff_market' });
-    if (m.status !== 'finished') throw new ConflictException({ message: 'Enter the result once the match has finished', reason: 'not_finished' });
+    const stuck = m.status === 'live' && m.startsAt.getTime() < Date.now() - STUCK_HOURS * 3_600_000;
+    if (m.status !== 'finished' && !stuck) throw new ConflictException({ message: 'Enter the result once the match has finished', reason: 'not_finished' });
     const options = await this.db.select({ id: selections.id, staffResult: selections.staffResult }).from(selections).where(eq(selections.marketId, marketId));
     if (options.some((o) => o.staffResult !== null)) throw new ConflictException({ message: 'The result of this market was already entered', reason: 'already_settled' });
     const given = new Map(results.map((r) => [r.selectionId, r.result]));

@@ -22,7 +22,7 @@ import {
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { BettingService } from '../betting/betting.service';
-import { ApiFootballClient, mapStatus, compactEvents, compactStats, compactStandings, compactHeadToHead, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
+import { ApiFootballClient, mapStatus, compactEvents, compactStats, matchPlayers, compactStandings, compactHeadToHead, parseLiveMarkets, parseMarkets, type AfFixture, type AfLiveOddsItem, type AfOddsItem, type ParsedMarket } from './api-football.client';
 import { BUDGET_JOBS, parseOperatingHours, RequestBudget, withinOperatingHours, type BudgetJob } from './budget';
 
 export const PROVIDER = 'api-football';
@@ -177,6 +177,9 @@ export class SportsSyncService {
       ...(f.events ? { matchEvents: compactEvents(f.events, f.teams.home.id), detailsUpdatedAt: new Date() } : {}),
       ...(f.events ? { redCards: f.events.filter((e) => /red card/i.test(e.detail ?? '') || (e.type === 'Card' && /second yellow/i.test(e.detail ?? ''))).length } : {}),
       ...(f.statistics ? { matchStats: compactStats(f.statistics, f.teams.home.id) } : {}),
+      ...(matchPlayers(f) ? { matchPlayers: matchPlayers(f) } : {}),
+      // When the match was first seen finished: tickets settle a few minutes after it.
+      finishedAt: finished ? new Date() : null,
     };
     const [ev] = await db
       .insert(events)
@@ -185,6 +188,8 @@ export class SportsSyncService {
         target: [events.provider, events.externalId],
         set: {
           ...values,
+          // Keep the first time it was seen finished (re-fetches must not move it).
+          finishedAt: finished ? sql`coalesce(${events.finishedAt}, now())` : null,
           // Remember when the score changes: live prices lock for a short time after a goal.
           scoreChangedAt: sql`case when ${events.homeScore} is distinct from ${f.goals.home}::int or ${events.awayScore} is distinct from ${f.goals.away}::int then now() else ${events.scoreChangedAt} end`,
           // A new red card: live prices lock for a short time, like after a goal.
@@ -737,8 +742,42 @@ export class SportsSyncService {
         if (!list) break;
         results += await this.upsertFixtures(list);
       }
-      return { results, settled: await this.betting.settlePending() };
+      const finals = await this.fetchFinalDetails();
+      return { results, ...finals, settled: await this.betting.settlePending() };
     });
+  }
+
+  /**
+   * Final statistics, events and line-ups of finished matches that still have open bets, fetched
+   * once a few minutes after the end (the feed completes them shortly after the whistle). Markets
+   * like corners, cards and goal scorers are settled from them.
+   */
+  async fetchFinalDetails() {
+    const due = await this.db
+      .select({ id: events.id, externalId: events.externalId })
+      .from(events)
+      .where(
+        and(
+          eq(events.provider, PROVIDER),
+          eq(events.status, 'finished'),
+          sql`${events.finalDetailsAt} is null`,
+          sql`${events.finishedAt} < now() - make_interval(mins => ${Math.max(1, this.config.SETTLE_DELAY_MINUTES - 1)})`,
+          sql`${events.finishedAt} > now() - interval '4 days'`,
+          sql`exists (select 1 from ticket_selections ts where ts.event_id = ${events.id} and ts.result = 'pending')`,
+        ),
+      )
+      .orderBy(events.finishedAt)
+      .limit(100);
+    let finalDetails = 0;
+    for (let i = 0; i < due.length; i += 20) {
+      const part = due.slice(i, i + 20);
+      const list = await this.call('results', (c) => c.fixturesByIds(part.map((d) => Number(d.externalId)).filter(Number.isInteger)));
+      if (!list) break;
+      await this.upsertFixtures(list);
+      await this.db.update(events).set({ finalDetailsAt: new Date() }).where(inArray(events.id, part.map((d) => d.id)));
+      finalDetails += part.length;
+    }
+    return { finalDetails };
   }
 
   /** How often a job runs, in words (admin dashboard). */

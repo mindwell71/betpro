@@ -149,7 +149,6 @@ describe('More markets (corners, cards, scorers…): settled by staff', () => {
     // Players can't see the list; staff can.
     expect((await req('GET', '/api/admin/tickets/staff-markets', { token: p1.token })).statusCode).toBe(401);
     const list = (await req('GET', '/api/admin/tickets/staff-markets', { token: adminToken })).json();
-    expect(list.voidAfterHours).toBe(72);
     expect(list.data).toHaveLength(1);
     expect(list.data[0]).toMatchObject({ marketId: m.cornersId, market: 'Corners Over Under', match: 'A Home vs A Away', score: '1-0' });
     expect(list.data[0].selections.map((s: { name: string; pendingBets: number }) => [s.name, s.pendingBets])).toEqual([['Over 9.5', 1], ['Under 9.5', 1]]);
@@ -177,7 +176,7 @@ describe('More markets (corners, cards, scorers…): settled by staff', () => {
     expect((await enter(oneX2!.market_id, [{ selectionId: m.home.id, result: 'won' }])).statusCode).toBe(400);
   });
 
-  it('"void whole market" returns the stakes, and nothing is left hanging if staff never decide', async () => {
+  it('"void whole market" returns the stakes; with no verified result a selection stays pending (never voided by default)', async () => {
     const a = await match('B');
     const b = await match('C');
     const p = await player('+263771300003');
@@ -192,13 +191,90 @@ describe('More markets (corners, cards, scorers…): settled by staff', () => {
     expect(await ticket(p.token, ta.json().id)).toMatchObject({ status: 'void' });
     expect(await wallet.balanceCents(p.id)).toBe(1400);
 
-    // Kicked off over 72 hours ago and staff never entered the result: the stake is returned.
-    await handle.sql`update events set starts_at = now() - interval '73 hours' where id = ${b.eventId}`;
-    await handle.sql`update ticket_selections set event_starts_at = now() - interval '73 hours' where ticket_id = ${tb.json().id}`;
+    // Days later, still no statistics and no staff result: the ticket stays open, waiting for staff.
+    await handle.sql`update events set starts_at = now() - interval '5 days' where id = ${b.eventId}`;
+    await handle.sql`update ticket_selections set event_starts_at = now() - interval '5 days' where ticket_id = ${tb.json().id}`;
     await finish(b.eventId, 0, 0);
     const t = await ticket(p.token, tb.json().id);
-    expect(t.status).toBe('void');
-    expect(t.selections[0].voidReason).toBe('Result not confirmed in time');
-    expect(await wallet.balanceCents(p.id)).toBe(2000);
+    expect(t.status).toBe('open');
+    expect(t.selections[0].result).toBe('pending');
+    expect(await wallet.balanceCents(p.id)).toBe(1400);
+    const list = (await req('GET', '/api/admin/tickets/staff-markets', { token: adminToken })).json();
+    expect(list.data.map((x: { marketId: number }) => x.marketId)).toContain(b.cornersId);
+  });
+});
+
+describe('automatic settlement from the final match data', () => {
+  const finalDetails = (eventId: number, corners: [string, string], finishedMinutesAgo = 6) =>
+    handle.sql`update events set status = 'finished', provider_status = 'FT', home_score = 2, away_score = 1, regulation_home_score = 2, regulation_away_score = 1,
+      finished_at = now() - make_interval(mins => ${finishedMinutesAgo}), final_details_at = now(),
+      match_stats = ${JSON.stringify([{ type: 'Corner Kicks', home: corners[0], away: corners[1] }])}::jsonb where id = ${eventId}`;
+
+  it('settles 5 minutes after the final whistle, not before', async () => {
+    const m = await match('D');
+    const p = await player('+263771300011');
+    await deposit(p.id, 10);
+    const t = await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5);
+    await handle.sql`update events set status = 'finished', regulation_home_score = 1, regulation_away_score = 0, finished_at = now() - interval '2 minutes' where id = ${m.eventId}`;
+    await betting.settlePending();
+    expect((await ticket(p.token, t.json().id)).status).toBe('open');
+    await handle.sql`update events set finished_at = now() - interval '5 minutes 5 seconds' where id = ${m.eventId}`;
+    await betting.settlePending();
+    expect((await ticket(p.token, t.json().id)).status).toBe('won');
+    expect(await wallet.balanceCents(p.id)).toBe(1500);
+  });
+
+  it('corners are settled from the final statistics; missing figures or no final fetch leave them pending', async () => {
+    const m = await match('E');
+    const p = await player('+263771300012');
+    await deposit(p.id, 20);
+    const over = await place(p.token, [{ selectionId: m.over.id, odds: 1.9 }], 10);
+    const under = await place(p.token, [{ selectionId: m.under.id, odds: 1.85 }], 4);
+
+    // A figure missing for one team ("–"): unknown, not 0. Nothing settles.
+    await finalDetails(m.eventId, ['7', '–']);
+    await betting.settlePending();
+    expect((await ticket(p.token, over.json().id)).status).toBe('open');
+
+    // Live figures only (the final details were not fetched yet): nothing settles either.
+    await finalDetails(m.eventId, ['7', '4']);
+    await handle.sql`update events set final_details_at = null where id = ${m.eventId}`;
+    await betting.settlePending();
+    expect((await ticket(p.token, over.json().id)).status).toBe('open');
+
+    // Final statistics: 7 + 4 = 11 corners → Over 9.5 wins, Under loses.
+    await finalDetails(m.eventId, ['7', '4']);
+    await betting.settlePending();
+    expect((await ticket(p.token, over.json().id)).status).toBe('won');
+    expect((await ticket(p.token, under.json().id)).status).toBe('lost');
+    expect(await wallet.balanceCents(p.id)).toBe(2000 - 1000 - 400 + 1900);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+    // Settled once only.
+    await betting.settlePending();
+    expect(await wallet.balanceCents(p.id)).toBe(2500);
+  });
+
+  it('staff can enter the result of any market that waits (e.g. no half-time score), once', async () => {
+    const m = await match('F');
+    const p = await player('+263771300013');
+    await deposit(p.id, 10);
+    const [ht] = await handle.db.insert(markets).values({ eventId: m.eventId, key: '1h_1x2', name: '1st half result' }).returning();
+    const sels = await handle.db
+      .insert(selections)
+      .values([
+        { marketId: ht!.id, label: '1', name: 'Home', odds: '3.000', sortOrder: 0 },
+        { marketId: ht!.id, label: 'X', name: 'Draw', odds: '2.000', sortOrder: 1 },
+        { marketId: ht!.id, label: '2', name: 'Away', odds: '4.000', sortOrder: 2 },
+      ])
+      .returning();
+    const t = await place(p.token, [{ selectionId: sels[0]!.id, odds: 3 }], 2);
+    await finish(m.eventId, 1, 0); // no half-time score in the feed
+    expect((await ticket(p.token, t.json().id)).status).toBe('open');
+    const list = (await req('GET', '/api/admin/tickets/staff-markets', { token: adminToken })).json();
+    expect(list.data.map((x: { market: string }) => x.market)).toContain('1st half result');
+    const r = await enter(ht!.id, sels.map((x, i) => ({ selectionId: x.id, result: i === 0 ? 'won' : 'lost' })));
+    expect(r.statusCode).toBe(200);
+    expect((await ticket(p.token, t.json().id)).status).toBe('won');
+    expect(await wallet.balanceCents(p.id)).toBe(1400);
   });
 });

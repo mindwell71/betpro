@@ -14,6 +14,8 @@ export interface AfFixture {
   /** Only in /fixtures?ids= responses: match events and statistics. */
   events?: AfMatchEvent[];
   statistics?: { team: { id: number; name?: string }; statistics: { type: string; value: number | string | null }[] }[];
+  /** Only in /fixtures?ids= responses: starting eleven and substitutes of each team. */
+  lineups?: { team: { id: number }; startXI?: { player?: { name?: string | null } }[]; substitutes?: { player?: { name?: string | null } }[] }[];
 }
 
 export interface AfMatchEvent {
@@ -680,6 +682,24 @@ export function compactEvents(list: AfFixture['events'] & object, homeTeamId: nu
   return out.sort((a, b) => a.minute - b.minute || (a.extra ?? 0) - (b.extra ?? 0));
 }
 
+/**
+ * The players who took part, for goal-scorer bets: each team's starting eleven plus the players
+ * named in its substitutions. Null when the feed has no line-ups.
+ */
+export function matchPlayers(f: AfFixture): { home: string[]; away: string[] } | null {
+  if (!Array.isArray(f.lineups) || f.lineups.length < 2) return null;
+  const names = (teamId: number) => {
+    const l = f.lineups!.find((x) => x.team?.id === teamId);
+    const out = new Set<string>();
+    for (const p of l?.startXI ?? []) if (txt(p.player?.name)) out.add(txt(p.player?.name)!);
+    for (const e of f.events ?? []) if (e.team?.id === teamId && norm(e.type ?? '') === 'subst') for (const n of [e.player?.name, e.assist?.name]) if (txt(n)) out.add(txt(n)!);
+    return [...out].slice(0, 40);
+  };
+  const home = names(f.teams.home.id);
+  const away = names(f.teams.away.id);
+  return home.length >= 7 && away.length >= 7 ? { home, away } : null;
+}
+
 /** The main match statistics, home and away side by side. */
 export function compactStats(list: NonNullable<AfFixture['statistics']>, homeTeamId: number): MatchStat[] {
   const home = list.find((t) => t.team?.id === homeTeamId) ?? list[0];
@@ -687,7 +707,8 @@ export function compactStats(list: NonNullable<AfFixture['statistics']>, homeTea
   if (!home || !away) return [];
   const val = (side: typeof home, type: string) => {
     const v = side.statistics?.find((s) => s.type === type)?.value;
-    return v === null || v === undefined ? '0' : clean(v, 10);
+    // A figure the feed did not send is unknown (shown as –), never 0: bets are not settled on it.
+    return v === null || v === undefined ? '–' : clean(v, 10);
   };
   return MATCH_STAT_ORDER.filter((type) => home.statistics?.some((s) => s.type === type) || away.statistics?.some((s) => s.type === type)).map((type) => ({ type, home: val(home, type), away: val(away, type) }));
 }

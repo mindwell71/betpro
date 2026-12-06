@@ -135,6 +135,12 @@ export const events = pgTable(
     /** Red cards shown so far, and when the last one was shown (live prices lock for a short time after it). */
     redCards: smallint('red_cards'),
     redCardAt: timestamp('red_card_at', { withTimezone: true }),
+    /** When the match was first seen finished: tickets settle 5 minutes later. */
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /** When the final statistics, events and line-ups were fetched (a few minutes after the end). */
+    finalDetailsAt: timestamp('final_details_at', { withTimezone: true }),
+    /** Names of the players who played (line-ups + substitutes who came on), for goal-scorer bets. */
+    matchPlayers: jsonb('match_players'),
     /** Half-time score (shown on tickets). */
     halftimeHomeScore: smallint('halftime_home_score'),
     halftimeAwayScore: smallint('halftime_away_score'),

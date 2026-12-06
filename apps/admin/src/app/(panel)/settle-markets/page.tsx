@@ -7,7 +7,6 @@ export const metadata = { title: 'Settle markets' };
 export const dynamic = 'force-dynamic';
 
 interface StaffMarkets {
-  voidAfterHours: number;
   data: {
     marketId: number;
     market: string;
@@ -17,7 +16,6 @@ interface StaffMarkets {
     startsAt: string;
     score: string | null;
     halfTime: string | null;
-    voidAt: string;
     selections: (StaffSelection & { staffResult: string | null })[];
   }[];
 }
@@ -30,7 +28,7 @@ export default async function SettleMarketsPage({ searchParams }: { searchParams
     <>
       <PageHeader
         title="Settle markets"
-        subtitle={`Markets from "More markets" (corners, cards, goal scorers…) can't be settled from the score. Check the official match information, mark each option, and the tickets are paid straight away. Anything not settled within ${list.voidAfterHours} hours of kick-off is voided and the stakes returned.`}
+        subtitle="Most markets settle automatically 5 minutes after the final whistle, from the official score and the final statistics, events and line-ups. These could not be decided from verified data (no statistics, a market the rules don't know, a missing half-time score…). Check the official match information, mark each option, and the tickets are paid straight away. They stay pending until you do: nothing is voided automatically."
       />
       {Number.isInteger(saved) && saved >= 0 && (
         <p role="status" className="mb-4 rounded-lg bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
@@ -53,7 +51,6 @@ export default async function SettleMarketsPage({ searchParams }: { searchParams
                   {m.halfTime && <> · Half time {m.halfTime}</>}
                 </p>
                 <p className="mt-2 text-base font-bold text-brand-700">{m.market}</p>
-                <p className="text-xs text-amber-700">Voided automatically on <LocalTime iso={m.voidAt} /> if not settled.</p>
               </div>
               <StaffResultForm marketId={m.marketId} market={m.market} selections={m.selections} disabled={!writable} />
             </Card>

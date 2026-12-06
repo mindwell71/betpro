@@ -133,15 +133,20 @@ Every market API-Football sends is imported, from every bookmaker.
 - **Settled automatically** from the 90-minute and half-time scores: match result, double chance, draw no bet,
   both teams to score, all total-goals lines, team totals, 1st/2nd half markets, half-time/full-time, correct
   score, Asian handicap (whole and half lines), result combos, odd/even, clean sheet, win to nil, exact goals and
-  highest scoring half. Half-time markets wait for the official half-time score; if it never arrives, the stake
-  is returned.
-- **Settled by staff** ("More markets" on the match page): every other bet, such as corners, cards, goal scorers
-  and first to score. They are stored as `af_<API-Football bet id>` with API-Football's own names. After the
-  match, they appear in the admin panel under **Settle markets** (with a count in the menu) when tickets are
-  waiting on them. Staff check the official match information, mark every option Won, Lost or Void (or "Void
-  whole market"), and the tickets are settled at once. A result can be entered only once, and is recorded in the
-  audit log. If no result is entered within 72 hours of kick-off (`NO_RESULT_VOID_HOURS`), the selection is void
-  and the stake returned. These markets are pre-match only (they close at kick-off) and tickets with them can't
+  highest scoring half. Half-time markets wait for the official half-time score.
+- **Settled from the final match data** ("More markets": corners, cards, shots on target, fouls, offsides,
+  goal scorers, team to score first/last, winning margin, own goal…). They are stored as
+  `af_<API-Football bet id>` with API-Football's own names, and decided by `autoSettle` (packages/shared/src/
+  auto-settle.ts) from the **final** statistics, events and line-ups, fetched once a few minutes after the final
+  whistle. A missing figure is never read as 0; matches that went to extra time are not settled from statistics.
+- **Settled by staff**: anything the data cannot decide with certainty (a market the rules don't know, a quarter
+  line, a match with no statistics…). It appears in the admin panel under **Settle markets** (with a count in the
+  menu). Staff check the official match information, mark every option Won, Lost or Void (or "Void whole
+  market"), and the tickets are settled at once. A result can be entered only once, and is recorded in the audit
+  log. **Nothing is voided because data is missing**: the selection stays pending until verified data or a staff
+  result arrives.
+- **When**: tickets are settled `SETTLE_DELAY_MINUTES` (5) after the final whistle; the settle job runs every
+  minute. These markets are pre-match only (they close at kick-off) and tickets with them can't
   be cashed out.
 
 Players can search markets and switch between sections on the match page.

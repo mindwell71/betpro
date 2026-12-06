@@ -9,12 +9,96 @@ import { formatUsd } from './commission';
 const cents = z.number().int().min(0).max(100_000_000);
 const bp = z.number().int().min(1).max(10_000);
 
+/* ---------------- who can get it (audience) ---------------- */
+
+const days = z.number().int().min(1).max(3650);
+/**
+ * One condition a player must meet. A promotion's audience is a list of them: a player qualifies
+ * only when they meet every one (an empty list = all customers). Periods count back from "now".
+ */
+export const audienceConditionSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('registered_within'), days }),
+  z.object({ kind: z.literal('registered_before'), days }),
+  z.object({ kind: z.literal('deposited'), minCents: cents.min(1), days: days.optional() }),
+  z.object({ kind: z.literal('no_deposit') }),
+  z.object({ kind: z.literal('tickets'), min: z.number().int().min(1).max(1_000_000), days: days.optional() }),
+  z.object({ kind: z.literal('stakes'), minCents: cents.min(1), days: days.optional() }),
+  z.object({ kind: z.literal('net_loss'), minCents: cents.min(1), days }),
+  z.object({ kind: z.literal('inactive'), days }),
+  z.object({ kind: z.literal('agent_customer') }),
+  z.object({ kind: z.literal('no_agent') }),
+  z.object({ kind: z.literal('country'), codes: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1).max(50) }),
+]);
+export type AudienceCondition = z.infer<typeof audienceConditionSchema>;
+export type AudienceKind = AudienceCondition['kind'];
+export const AUDIENCE_KINDS: AudienceKind[] = ['registered_within', 'registered_before', 'deposited', 'no_deposit', 'tickets', 'stakes', 'net_loss', 'inactive', 'agent_customer', 'no_agent', 'country'];
+export const audienceSchema = z
+  .array(audienceConditionSchema)
+  .max(11)
+  .refine((a) => new Set(a.map((c) => c.kind)).size === a.length, 'Each condition can be used once')
+  .refine((a) => !(a.some((c) => c.kind === 'agent_customer') && a.some((c) => c.kind === 'no_agent')), 'Choose either agent customers or players without an agent')
+  .refine((a) => !(a.some((c) => c.kind === 'no_deposit') && a.some((c) => c.kind === 'deposited')), 'Choose either players who deposited or players who never deposited')
+  .default([]);
+export type Audience = AudienceCondition[];
+
+/** Labels for the admin form, in the order shown. */
+export const AUDIENCE_LABELS: Record<AudienceKind, string> = {
+  registered_within: 'New players: registered in the last N days',
+  registered_before: 'Loyal players: registered more than N days ago',
+  deposited: 'Deposited at least $ (in the last N days, or ever)',
+  no_deposit: 'Never deposited',
+  tickets: 'Played at least N tickets (in the last N days, or ever)',
+  stakes: 'Staked at least $ (in the last N days, or ever)',
+  net_loss: 'Lost at least $ (net) in the last N days',
+  inactive: 'Inactive: no ticket in the last N days',
+  agent_customer: 'Customers who joined through an agent',
+  no_agent: 'Customers who did not join through an agent',
+  country: 'From these countries',
+};
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const inDays = (d?: number) => (d ? ` in the last ${plural(d, 'day')}` : '');
+
+/** "Players who … and …" in plain English (empty = all customers). */
+export function describeAudience(a: Audience | undefined): string {
+  if (!a || a.length === 0) return 'All customers';
+  const parts = a.map((c) => {
+    switch (c.kind) {
+      case 'registered_within':
+        return `registered in the last ${plural(c.days, 'day')}`;
+      case 'registered_before':
+        return `registered more than ${plural(c.days, 'day')} ago`;
+      case 'deposited':
+        return `deposited at least ${formatUsd(c.minCents)}${inDays(c.days)}`;
+      case 'no_deposit':
+        return 'have never deposited';
+      case 'tickets':
+        return `played at least ${plural(c.min, 'ticket')}${inDays(c.days)}`;
+      case 'stakes':
+        return `staked at least ${formatUsd(c.minCents)}${inDays(c.days)}`;
+      case 'net_loss':
+        return `lost at least ${formatUsd(c.minCents)}${inDays(c.days)}`;
+      case 'inactive':
+        return `have not played in the last ${plural(c.days, 'day')}`;
+      case 'agent_customer':
+        return 'joined through an agent';
+      case 'no_agent':
+        return 'did not join through an agent';
+      case 'country':
+        return `are from ${c.codes.join(', ')}`;
+    }
+  });
+  return `Players who ${parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}`;
+}
+
 /** How a reward is paid: real balance, or a free bet. */
 const rewardSchema = z.object({
   reward: z.enum(['cash', 'free_bet']),
   /** Free bets only: minimum combined odds (× 1000) and days until it expires. */
   freeBetMinOddsMilli: z.number().int().min(1000).max(100_000).default(1000),
   freeBetExpiryDays: z.number().int().min(1).max(365).default(7),
+  /** Who can get it (empty = all customers). */
+  audience: audienceSchema,
 });
 
 export const depositRulesSchema = rewardSchema.extend({
@@ -60,6 +144,17 @@ export const offerRulesSchema = z
     targetValue: z.number().int().min(0).max(100_000_000).default(0),
     /** Unused rewards are taken back at this time (ISO date-time). */
     useBy: z.string().datetime({ offset: true }),
+    /** Who can claim it (empty = all customers). */
+    audience: audienceSchema,
+    /** Promo code: players type it to claim (the offer is then not listed). Letters and digits. */
+    code: z
+      .string()
+      .trim()
+      .transform((c) => c.toUpperCase())
+      .pipe(z.string().regex(/^[A-Z0-9]{3,20}$/, 'Use 3 to 20 letters or digits'))
+      .optional(),
+    /** Most players who can claim it in total (0 = no limit). */
+    maxClaims: z.number().int().min(0).max(1_000_000).default(0),
   })
   .refine((r) => r.target === 'none' || r.targetValue > 0, { message: 'Set the target amount', path: ['targetValue'] });
 export type OfferRules = z.infer<typeof offerRulesSchema>;
@@ -99,6 +194,8 @@ export function bigFridayReward(r: BigFridayRules, fridayStakeCents: number): nu
   return Math.max(0, Math.min(raw, r.maxRewardCents));
 }
 
+const forWho = (a: Audience | undefined) => (a && a.length ? ` For: ${describeAudience(a).replace(/^Players who /, 'players who ')}.` : '');
+
 const rewardText = (r: z.infer<typeof rewardSchema>) =>
   r.reward === 'cash'
     ? 'paid to your bonus account'
@@ -109,22 +206,26 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
   switch (type) {
     case 'deposit': {
       const r = depositRulesSchema.parse(rules);
-      return `${pct(r.percentBp)} bonus on your ${r.firstDepositOnly ? 'first ' : ''}deposit up to ${formatUsd(r.maxBonusCents)}${r.minDepositCents ? ` (min deposit ${formatUsd(r.minDepositCents)})` : ''}, ${rewardText(r)}.`;
+      return `${pct(r.percentBp)} bonus on your ${r.firstDepositOnly ? 'first ' : ''}deposit up to ${formatUsd(r.maxBonusCents)}${r.minDepositCents ? ` (min deposit ${formatUsd(r.minDepositCents)})` : ''}, ${rewardText(r)}.${forWho(r.audience)}`;
     }
     case 'cashback': {
       const r = cashbackRulesSchema.parse(rules);
-      return `${pct(r.percentBp)} of your ${r.period === 'daily' ? 'daily' : 'weekly'} net losses back, up to ${formatUsd(r.maxCashbackCents)}${r.minLossCents ? ` (min loss ${formatUsd(r.minLossCents)})` : ''}, ${rewardText(r)}.`;
+      return `${pct(r.percentBp)} of your ${r.period === 'daily' ? 'daily' : 'weekly'} net losses back, up to ${formatUsd(r.maxCashbackCents)}${r.minLossCents ? ` (min loss ${formatUsd(r.minLossCents)})` : ''}, ${rewardText(r)}.${forWho(r.audience)}`;
     }
     case 'big_friday': {
       const r = bigFridayRulesSchema.parse(rules);
       const what = r.mode === 'fixed' ? formatUsd(r.amountCents) : `${pct(r.percentBp)} of your Friday stakes (up to ${formatUsd(r.maxRewardCents)})`;
-      return `Stake ${formatUsd(r.minStakeCents)} or more on Friday and get ${what}, ${rewardText(r)}.`;
+      return `Stake ${formatUsd(r.minStakeCents)} or more on Friday and get ${what}, ${rewardText(r)}.${forWho(r.audience)}`;
     }
     case 'offer': {
       const r = offerRulesSchema.parse(rules);
       const what = r.reward === 'cash' ? `${formatUsd(r.amountCents)} in your bonus account` : `a ${formatUsd(r.amountCents)} free bet${r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : ''}`;
-      const target = r.target === 'none' ? 'Claim' : `${offerTargetText(r)}, then claim`;
-      return `${target} ${what}. Use it by ${new Date(r.useBy).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' })} or it is taken back.`;
+      const target = r.code
+        ? `Enter code ${r.code}${r.target === 'none' ? '' : ` (${offerTargetText(r).replace(/^\w/, (x) => x.toLowerCase())} first)`} to get`
+        : r.target === 'none'
+          ? 'Claim'
+          : `${offerTargetText(r)}, then claim`;
+      return `${target} ${what}.${forWho(r.audience)}${r.maxClaims ? ` Limited to the first ${r.maxClaims} players.` : ''} Use it by ${new Date(r.useBy).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' })} or it is taken back.`;
     }
   }
 }

@@ -216,11 +216,42 @@ const isoOrNull = (v: FormDataEntryValue | null) => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
+/** "Who can get it" conditions sent by the form as JSON (checked again by the API). */
+function audienceFrom(form: FormData): unknown[] {
+  try {
+    const v = JSON.parse(String(form.get('audience') ?? '[]'));
+    return Array.isArray(v) ? v.slice(0, 11) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** How many active players match the conditions right now. */
+export async function audienceSizeAction(audienceJson: string): Promise<string> {
+  let audience: unknown = [];
+  try {
+    audience = JSON.parse(String(audienceJson).slice(0, 5000));
+  } catch {
+    return 'Check the conditions';
+  }
+  try {
+    const r = await apiRequest<{ players: number; forWho: string }>('/promotions/audience-size', { method: 'POST', body: { audience } });
+    return `${r.players.toLocaleString('en-US')} player${r.players === 1 ? '' : 's'} match now · ${r.forWho}`;
+  } catch (err) {
+    unstable_rethrow(err);
+    return errorMessage(err, 'Check the conditions');
+  }
+}
+
 export async function createPromotionAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
-  const type = String(form.get('type'));
-  if (!['deposit', 'cashback', 'big_friday', 'offer'].includes(type)) return { error: 'Choose a promotion type' };
+  const formType = String(form.get('type'));
+  if (!['deposit', 'cashback', 'big_friday', 'offer', 'promo_code'].includes(formType)) return { error: 'Choose a promotion type' };
+  // A promo code is an offer players claim by typing its code.
+  const type = formType === 'promo_code' ? 'offer' : formType;
+  const audience = audienceFrom(form);
   const reward = form.get('reward') === 'free_bet' ? 'free_bet' : 'cash';
   const base = {
+    audience,
     reward,
     freeBetMinOddsMilli: Math.max(1000, Math.round(Number(form.get('freeBetMinOdds') || 1) * 1000)),
     freeBetExpiryDays: Math.max(1, Math.round(Number(form.get('freeBetExpiryDays') || 7))),
@@ -228,8 +259,22 @@ export async function createPromotionAction(_prev: SimpleState, form: FormData):
   const target = String(form.get('target') ?? 'none');
   const useBy = isoOrNull(form.get('useBy'));
   if (type === 'offer' && !useBy) return { error: 'Set the "use by" date and time' };
+  const minDeposit = formType === 'promo_code' ? cents(form, 'minDepositUsd') : 0;
   const rules =
-    type === 'offer'
+    formType === 'promo_code'
+      ? {
+          reward,
+          amountCents: cents(form, 'amountUsd'),
+          freeBetMinOddsMilli: base.freeBetMinOddsMilli,
+          code: String(form.get('code') ?? '').trim().toUpperCase().slice(0, 20),
+          // Minimum deposit since the code started; none = no deposit needed.
+          target: minDeposit > 0 ? 'deposits' : 'none',
+          targetValue: minDeposit,
+          maxClaims: Math.max(0, Math.round(Number(form.get('maxClaims') || 0))),
+          useBy,
+          audience,
+        }
+      : type === 'offer'
       ? {
           reward,
           amountCents: cents(form, 'amountUsd'),
@@ -238,6 +283,7 @@ export async function createPromotionAction(_prev: SimpleState, form: FormData):
           // Money targets are entered in dollars, ticket targets as a number of tickets.
           targetValue: target === 'tickets' ? Math.round(Number(form.get('targetValue') || 0)) : target === 'none' ? 0 : cents(form, 'targetValue'),
           useBy,
+          audience,
         }
       : type === 'deposit'
       ? { ...base, firstDepositOnly: form.get('firstDepositOnly') === 'on', percentBp: bp(form, 'percent'), maxBonusCents: cents(form, 'maxUsd'), minDepositCents: cents(form, 'minUsd') }
@@ -269,7 +315,7 @@ export async function createPromotionAction(_prev: SimpleState, form: FormData):
     return { error: errorMessage(err, 'Could not create the promotion') };
   }
   revalidatePath('/promotions');
-  return { ok: 'Promotion saved.' };
+  return { ok: formType === 'promo_code' ? 'Promo code saved.' : 'Promotion saved.' };
 }
 
 export async function setPromotionActive(promotionId: number, active: boolean) {

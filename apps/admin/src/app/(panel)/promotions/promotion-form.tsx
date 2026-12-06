@@ -3,8 +3,9 @@
 import { useActionState, useState } from 'react';
 import { createPromotionAction, type SimpleState } from '../../actions';
 import { DateTimeField, FormMessages, inputCls } from '@/components/form-bits';
+import { AudiencePicker } from './audience-picker';
 
-type Type = 'deposit' | 'cashback' | 'big_friday' | 'offer';
+type Type = 'deposit' | 'cashback' | 'big_friday' | 'offer' | 'promo_code';
 
 export function PromotionForm({ disabled }: { disabled: boolean }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(createPromotionAction, {});
@@ -28,6 +29,7 @@ export function PromotionForm({ disabled }: { disabled: boolean }) {
           <option value="cashback">Cashback</option>
           <option value="big_friday">Big Friday</option>
           <option value="offer">Offer players claim</option>
+          <option value="promo_code">Promo code</option>
         </select>
       </label>
       <label className="text-sm font-semibold lg:col-span-2">Name (players see it)<input name="name" required minLength={2} maxLength={80} className={inputCls} /></label>
@@ -101,14 +103,30 @@ export function PromotionForm({ disabled }: { disabled: boolean }) {
           </p>
         </>
       )}
+      {type === 'promo_code' && (
+        <>
+          <label className="text-sm font-semibold">
+            Promo code
+            <input name="code" required minLength={3} maxLength={20} pattern="[A-Za-z0-9]{3,20}" placeholder="e.g. WELCOME10" className={`${inputCls} uppercase`} />
+          </label>
+          {field('amountUsd', 'Reward amount $', { min: 0.01, defaultValue: 5 })}
+          {field('minDepositUsd', 'Minimum deposit $ (0 = none)', { defaultValue: 5 })}
+          {field('maxClaims', 'How many players can use it (0 = no limit)', { step: 1, defaultValue: 0 })}
+          <DateTimeField name="useBy" label="Unused rewards taken back at" required />
+          <p className="text-xs text-muted sm:col-span-2 lg:col-span-4">
+            Players type the code on the Promotions page. Each player can use it once, after depositing at least the minimum since the code started, and only if they match “Who can use it” below. It is not listed on the site: share it yourself (posters, social media, agents).
+          </p>
+        </>
+      )}
       {reward === 'free_bet' && (
         <>
           {field('freeBetMinOdds', 'Free bet minimum odds', { min: 1, step: 0.01, defaultValue: 1.5 })}
-          {type !== 'offer' && field('freeBetExpiryDays', 'Free bet expires after (days)', { min: 1, max: 365, step: 1, defaultValue: 7 })}
+          {type !== 'offer' && type !== 'promo_code' && field('freeBetExpiryDays', 'Free bet expires after (days)', { min: 1, max: 365, step: 1, defaultValue: 7 })}
         </>
       )}
-      <DateTimeField name="startsAt" label={type === 'offer' ? 'Claiming starts' : 'Starts (optional)'} required={type === 'offer'} />
-      <DateTimeField name="endsAt" label={type === 'offer' ? 'Claiming ends' : 'Ends (optional)'} required={type === 'offer'} />
+      <AudiencePicker key={type} label={type === 'promo_code' ? 'Who can use it' : 'Who can get it'} />
+      <DateTimeField name="startsAt" label={type === 'offer' || type === 'promo_code' ? (type === 'offer' ? 'Claiming starts' : 'Code works from') : 'Starts (optional)'} required={type === 'offer' || type === 'promo_code'} />
+      <DateTimeField name="endsAt" label={type === 'offer' || type === 'promo_code' ? (type === 'offer' ? 'Claiming ends' : 'Code works until') : 'Ends (optional)'} required={type === 'offer' || type === 'promo_code'} />
       <label className="text-sm font-semibold sm:col-span-2">Description (optional)<input name="description" maxLength={300} className={inputCls} /></label>
       <label className="flex items-end gap-2 pb-2 text-sm font-semibold"><input type="checkbox" name="active" defaultChecked /> Active now</label>
       <div className="flex items-end">

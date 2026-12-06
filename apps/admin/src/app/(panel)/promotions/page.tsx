@@ -20,7 +20,7 @@ export default async function PromotionsPage() {
   const totalCents = data.reduce((a, p) => a + p.grantedCents, 0);
   return (
     <>
-      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback, Big Friday and offers players claim. Every reward is paid once and recorded below.">
+      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback, Big Friday, offers players claim and promo codes. Choose who can get each one (who deposited, who registered, who played N tickets…). Every reward is paid once and recorded below.">
         <form action={runPromotionsAction}>
           <ActionButton disabled={!writable} title="Pay due cashback and Big Friday rewards, and expire old free bets, now. This also runs every 10 minutes.">Run now</ActionButton>
         </form>
@@ -45,8 +45,15 @@ export default async function PromotionsPage() {
             <tbody className="divide-y divide-line">
               {data.map((p) => (
                 <tr key={p.id}>
-                  <td className="px-4 py-2.5"><span className="block font-semibold">{p.name}</span><span className="text-xs text-muted">{TYPE[p.type]}</span></td>
-                  <td className="max-w-sm px-4 py-2.5 text-xs">{p.summary}</td>
+                  <td className="px-4 py-2.5">
+                    <span className="block font-semibold">{p.name}</span>
+                    <span className="text-xs text-muted">{p.code ? 'Promo code' : TYPE[p.type]}</span>
+                    {p.code && <span className="mt-1 block w-fit rounded-md bg-navy-900 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-white">{p.code}</span>}
+                  </td>
+                  <td className="max-w-sm px-4 py-2.5 text-xs">
+                    {p.summary}
+                    <span className="mt-1 block font-semibold text-brand-700">Who: {p.forWho}</span>
+                  </td>
                   <td className="px-4 py-2.5 text-xs text-muted">
                     {p.startsAt ? <LocalTime iso={p.startsAt} /> : 'Any time'} – {p.endsAt ? <LocalTime iso={p.endsAt} /> : 'no end'}
                   </td>
@@ -55,7 +62,7 @@ export default async function PromotionsPage() {
                     {p.type === 'offer' && (
                       <span className="mt-1 flex flex-wrap gap-1">
                         <form action={giveOfferToAllAction.bind(null, p.id)}>
-                          <ActionButton variant="primary" disabled={!writable} title="Give this reward to every active player now (no target needed). Players who already have it are skipped.">Give to all players</ActionButton>
+                          <ActionButton variant="primary" disabled={!writable} title="Give this reward now (no target needed) to every active player it is for (see Who). Players who already have it are skipped.">Give to all it is for</ActionButton>
                         </form>
                         <form action={takeBackOfferAction.bind(null, p.id)}>
                           <ActionButton variant="danger" disabled={!writable} title="Remove the unused part of this offer's bonuses and unused free bets from every player now.">Take back unused</ActionButton>

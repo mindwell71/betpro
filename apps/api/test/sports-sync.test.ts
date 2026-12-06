@@ -511,7 +511,7 @@ describe('sync into the database', () => {
     ]);
     expect(info.stats).toEqual([
       { type: 'Ball Possession', home: '58%', away: '42%' },
-      { type: 'Total Shots', home: '7', away: '0' },
+      { type: 'Total Shots', home: '7', away: '–' }, // not sent by the feed: unknown, not 0
     ]);
   });
 

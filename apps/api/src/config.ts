@@ -63,6 +63,8 @@ const envSchema = z
   /** Live match events (goals, cards, substitutions) and statistics. */
   SYNC_LIVE_DETAILS_SECONDS: z.coerce.number().int().min(10).default(60),
   SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(60),
+  /** Tickets are settled this many minutes after the final whistle (final statistics arrive first). */
+  SETTLE_DELAY_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
   SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(1).default(180),
   SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(5).default(180),
   SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(15),
@@ -101,8 +103,6 @@ const envSchema = z
   /* Housekeeping. */
   /** Finished matches older than this (with no tickets) are deleted. */
   OLD_MATCH_DAYS: z.coerce.number().int().min(3).max(3650).default(30),
-  /** A selection with no official result this long after kick-off is voided (tickets never hang). */
-  NO_RESULT_VOID_HOURS: z.coerce.number().int().min(24).max(24 * 30).default(72),
 
   /* Chat. */
   /** Where chat pictures are stored (a Docker volume in production). */

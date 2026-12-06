@@ -32,6 +32,8 @@ import {
   offerTargetText,
   type PromotionType,
   formatUsd,
+  describeAudience,
+  type Audience,
 } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -39,6 +41,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { BonusService } from '../wallet/bonus.service';
 import { SettingsService } from '../settings/settings.module';
 import { WalletService, type Tx } from '../wallet/wallet.service';
+import { audienceSql } from './audience';
 
 interface RewardSpec {
   reward: 'cash' | 'free_bet';
@@ -63,6 +66,13 @@ export interface GrantInput {
   expiresAt?: Date;
   /** Network address of the claim, for the anti-fraud check. */
   ip?: string;
+  /** At most this many players can get this promotion in total (promo codes with a limit). */
+  limit?: number;
+}
+
+export interface FraudChecks {
+  assertNotFrozen(userId: number): Promise<void>;
+  checkPromoClaim(userId: number, promotionId: number, ip: string): Promise<boolean>;
 }
 
 const TYPE_LABEL: Record<PromotionType, string> = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday', offer: 'Offer' };
@@ -91,7 +101,7 @@ export class PromotionsService {
 
   /* ---------------- granting ---------------- */
 
-  async grant(g: GrantInput): Promise<{ granted: boolean; freeBetId?: number }> {
+  async grant(g: GrantInput): Promise<{ granted: boolean; freeBetId?: number; full?: boolean }> {
     if (!Number.isSafeInteger(g.amountCents) || g.amountCents <= 0) return { granted: false };
     const r = await this.grantTx(g);
     if (r.granted) {
@@ -102,8 +112,14 @@ export class PromotionsService {
     return r;
   }
 
-  private grantTx(g: GrantInput): Promise<{ granted: boolean; freeBetId?: number }> {
+  private grantTx(g: GrantInput): Promise<{ granted: boolean; freeBetId?: number; full?: boolean }> {
     return this.db.transaction(async (tx) => {
+      if (g.limit && g.promotionId !== null) {
+        // One claim at a time for a limited promotion, so the limit is never passed.
+        await tx.execute(sql`select id from promotions where id = ${g.promotionId} for update`);
+        const [n] = await tx.select({ n: count() }).from(promotionGrants).where(eq(promotionGrants.promotionId, g.promotionId));
+        if (Number(n!.n) >= g.limit) return { granted: false, full: true };
+      }
       const [row] = await tx
         .insert(promotionGrants)
         .values({
@@ -154,8 +170,20 @@ export class PromotionsService {
     return r.data;
   }
 
+  /** A promo code may belong to one promotion only. */
+  private async assertCodeFree(rules: unknown, exceptId?: number) {
+    const code = (rules as { code?: string }).code;
+    if (!code) return;
+    const [other] = await this.db
+      .select({ id: promotions.id })
+      .from(promotions)
+      .where(and(sql`${promotions.rules}->>'code' = ${code}`, exceptId ? sql`${promotions.id} <> ${exceptId}` : undefined));
+    if (other) throw new ConflictException({ message: `The promo code ${code} is already used by another promotion`, reason: 'code_taken' });
+  }
+
   async create(input: { type: PromotionType; name: string; description?: string; rules: unknown; active: boolean; startsAt?: Date | null; endsAt?: Date | null }, adminId: number) {
     const rules = this.parseRules(input.type, input.rules);
+    await this.assertCodeFree(rules);
     const [row] = await this.db
       .insert(promotions)
       .values({ type: input.type, name: input.name, description: input.description ?? null, rules, active: input.active, startsAt: input.startsAt ?? null, endsAt: input.endsAt ?? null, createdByAdminId: adminId })
@@ -167,6 +195,7 @@ export class PromotionsService {
     const [current] = await this.db.select().from(promotions).where(eq(promotions.id, id));
     if (!current) throw new NotFoundException('Promotion not found');
     const set = { ...patch, ...(patch.rules !== undefined ? { rules: this.parseRules(current.type, patch.rules) } : {}) };
+    if (set.rules) await this.assertCodeFree(set.rules, id);
     const [row] = await this.db.update(promotions).set(set).where(eq(promotions.id, id)).returning();
     return row!;
   }
@@ -192,6 +221,8 @@ export class PromotionsService {
       ...r,
       grantedCents: Number(r.grantedCents),
       summary: describePromotion(r.type, r.rules),
+      forWho: describeAudience((r.rules as { audience?: Audience }).audience),
+      code: (r.rules as { code?: string }).code ?? null,
       startsAt: r.startsAt?.toISOString() ?? null,
       endsAt: r.endsAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
@@ -205,6 +236,8 @@ export class PromotionsService {
     return rows
       .filter((p) => (!p.startsAt || p.startsAt <= now) && (!p.endsAt || p.endsAt > now))
       .filter((p) => p.type !== 'offer' || new Date((p.rules as OfferRules).useBy) > now)
+      // Promo codes are shared by staff (posters, SMS, social media), not listed.
+      .filter((p) => !(p.rules as { code?: string }).code)
       .map((p) => ({ id: p.id, type: p.type, typeLabel: TYPE_LABEL[p.type], name: p.name, description: p.description, summary: describePromotion(p.type, p.rules), endsAt: p.endsAt?.toISOString() ?? null }));
   }
 
@@ -246,6 +279,34 @@ export class PromotionsService {
     return this.db.select().from(promotions).where(and(eq(promotions.active, true), eq(promotions.type, type)));
   }
 
+  /* ---------------- who can get it ---------------- */
+
+  /** Whether the player meets every "who can get it" condition (none = all customers). */
+  async matchesAudience(userId: number, audience: Audience | undefined): Promise<boolean> {
+    if (!audience || audience.length === 0) return true;
+    const [row] = await this.db.execute<{ ok: boolean }>(sql`select exists (select 1 from users where "users"."id" = ${userId} and ${audienceSql(audience)}) as ok`);
+    return Boolean(row?.ok);
+  }
+
+  /** The players among `userIds` who meet the conditions. */
+  private async filterAudience<T extends { userId: number }>(rows: T[], audience: Audience | undefined): Promise<T[]> {
+    if (!audience || audience.length === 0 || rows.length === 0) return rows;
+    const ok = await this.db.execute<{ id: number }>(
+      sql`select "users"."id" as id from users where "users"."id" in (${sql.join(
+        rows.map((x) => sql`${x.userId}`),
+        sql`, `,
+      )}) and ${audienceSql(audience)}`,
+    );
+    const ids = new Set(ok.map((x) => Number(x.id)));
+    return rows.filter((x) => ids.has(x.userId));
+  }
+
+  /** How many players meet the conditions right now (shown to staff before giving a reward). */
+  async audienceSize(audience: Audience | undefined) {
+    const [row] = await this.db.execute<{ n: string }>(sql`select count(*) as n from users where "users"."status" = 'active' and "users"."frozen_at" is null and ${audienceSql(audience)}`);
+    return Number(row?.n ?? 0);
+  }
+
   /* ---------------- deposit bonus ---------------- */
 
   /** Called when a deposit is credited. Each active deposit promotion rewards it at most once. */
@@ -257,6 +318,7 @@ export class PromotionsService {
       const r = p.rules as DepositRules;
       const amount = depositBonus(r, e.amountCents, e.isFirstDeposit);
       if (amount <= 0) continue;
+      if (!(await this.matchesAudience(e.userId, r.audience))) continue;
       const res = await this.grant({
         promotionId: p.id,
         userId: e.userId,
@@ -309,7 +371,7 @@ export class PromotionsService {
       const r = p.rules as CashbackRules;
       const period = r.period === 'daily' ? lastCompletedDay(tz, now) : lastCompletedWeek(tz, now);
       if (!this.inWindow(p, new Date(period.to.getTime() - 1))) continue;
-      for (const { userId, netLossCents } of await this.netLosses(period.from, period.to)) {
+      for (const { userId, netLossCents } of await this.filterAudience(await this.netLosses(period.from, period.to), r.audience)) {
         const amount = cashbackAmount(r, netLossCents);
         if (amount <= 0) continue;
         const res = await this.grant({
@@ -328,7 +390,7 @@ export class PromotionsService {
       const r = p.rules as BigFridayRules;
       const friday = lastCompletedFriday(tz, now);
       if (!this.inWindow(p, new Date(friday.to.getTime() - 1))) continue;
-      for (const { userId, stakeCents } of await this.stakes(friday.from, friday.to)) {
+      for (const { userId, stakeCents } of await this.filterAudience(await this.stakes(friday.from, friday.to), r.audience)) {
         const amount = bigFridayReward(r, stakeCents);
         if (amount <= 0) continue;
         const res = await this.grant({
@@ -452,10 +514,15 @@ export class PromotionsService {
       startsAt: p.startsAt?.toISOString() ?? null,
       endsAt: p.endsAt?.toISOString() ?? null,
       useBy: r.useBy,
+      code: r.code ?? null,
+      forWho: describeAudience(r.audience),
     };
   }
 
-  /** Offers the player can see right now (started, not ended), with their progress. */
+  /**
+   * Offers the player can see right now (started, not ended), with their progress: only those
+   * meant for them, and promo-code offers only once they have used the code.
+   */
   async playerOffers(userId: number) {
     const now = new Date();
     const rows = (await this.activeOf('offer')).filter((p) => this.inWindow(p, now)).sort((a, b) => a.id - b.id);
@@ -466,7 +533,11 @@ export class PromotionsService {
       .where(and(eq(promotionGrants.userId, userId), inArray(promotionGrants.promotionId, rows.map((r) => r.id))));
     const done = new Set(claimed.map((c) => c.promotionId));
     const out = [];
-    for (const p of rows) out.push(this.offerView(p, await this.offerProgress(userId, p), done.has(p.id), now));
+    for (const p of rows) {
+      const r = p.rules as OfferRules;
+      if (!done.has(p.id) && (r.code || !(await this.matchesAudience(userId, r.audience)))) continue;
+      out.push(this.offerView(p, await this.offerProgress(userId, p), done.has(p.id), now));
+    }
     return out;
   }
 
@@ -477,10 +548,12 @@ export class PromotionsService {
   }
 
   /** A player claims an offer once they have reached its target. */
-  async claimOffer(userId: number, id: number, ip: string, fraud: { assertNotFrozen(userId: number): Promise<void>; checkPromoClaim(userId: number, promotionId: number, ip: string): Promise<boolean> }) {
+  async claimOffer(userId: number, id: number, ip: string, fraud: FraudChecks, viaCode = false) {
     const p = await this.offerOrThrow(id);
     const now = new Date();
     const r = p.rules as OfferRules;
+    // A promo-code offer is claimed by typing its code, never by its number.
+    if (r.code && !viaCode) throw new NotFoundException({ message: 'Offer not found', reason: 'not_found' });
     if (!p.active) throw new ConflictException({ message: 'This offer is not available', reason: 'offer_closed' });
     if (p.startsAt && p.startsAt > now) throw new ConflictException({ message: 'This offer has not started yet', reason: 'offer_not_started' });
     if ((p.endsAt && p.endsAt <= now) || new Date(r.useBy) <= now) throw new ConflictException({ message: 'This offer has ended', reason: 'offer_ended' });
@@ -489,16 +562,35 @@ export class PromotionsService {
     await fraud.assertNotFrozen(userId);
     const [already] = await this.db.select({ id: promotionGrants.id }).from(promotionGrants).where(eq(promotionGrants.reference, this.offerRef(id, userId)));
     if (already) throw new ConflictException({ message: 'You have already claimed this offer', reason: 'already_claimed' });
+    if (!(await this.matchesAudience(userId, r.audience))) {
+      throw new ForbiddenException({ message: `This ${r.code ? 'promo code' : 'offer'} is only for: ${describeAudience(r.audience).replace(/^Players who /, 'players who ')}.`, reason: 'not_eligible' });
+    }
     const progress = await this.offerProgress(userId, p);
     if (r.target !== 'none' && progress < r.targetValue) {
-      throw new ConflictException({ message: `Not yet: ${offerTargetText(r)} to claim this offer.`, reason: 'target_not_reached', progress, targetValue: r.targetValue });
+      throw new ConflictException({ message: `Not yet: ${offerTargetText(r)} to ${r.code ? 'use this promo code' : 'claim this offer'}.`, reason: 'target_not_reached', progress, targetValue: r.targetValue });
     }
     if (await fraud.checkPromoClaim(userId, id, ip)) {
       throw new ForbiddenException({ message: 'This offer cannot be claimed from this account. Please contact support.', reason: 'claim_blocked' });
     }
-    const res = await this.grant(this.offerGrant(p, userId, { ip, note: 'Claimed by player' }));
+    const res = await this.grant(this.offerGrant(p, userId, { ip, note: viaCode ? `Promo code ${r.code}` : 'Claimed by player' }));
+    if (res.full) throw new ConflictException({ message: 'This promo code has been used up', reason: 'used_up' });
     if (!res.granted) throw new ConflictException({ message: 'You have already claimed this offer', reason: 'already_claimed' });
     return { claimed: true, reward: r.reward, amountCents: r.amountCents, useBy: r.useBy, freeBetId: res.freeBetId ?? null };
+  }
+
+  /** A player types a promo code: it is checked and claimed like the offer behind it. */
+  async redeemCode(userId: number, input: string, ip: string, fraud: FraudChecks) {
+    const code = input.trim().toUpperCase();
+    if (!/^[A-Z0-9]{3,20}$/.test(code)) throw new NotFoundException({ message: 'This promo code is not valid', reason: 'invalid_code' });
+    const [p] = await this.db
+      .select()
+      .from(promotions)
+      .where(and(eq(promotions.type, 'offer'), eq(promotions.active, true), sql`${promotions.rules}->>'code' = ${code}`))
+      .orderBy(desc(promotions.id))
+      .limit(1);
+    if (!p) throw new NotFoundException({ message: 'This promo code is not valid', reason: 'invalid_code' });
+    const res = await this.claimOffer(userId, p.id, ip, fraud, true);
+    return { ...res, code, name: p.name };
   }
 
   private offerGrant(p: typeof promotions.$inferSelect, userId: number, extra: { ip?: string; note: string; adminId?: number }): GrantInput {
@@ -510,11 +602,12 @@ export class PromotionsService {
       amountCents: r.amountCents,
       baseAmountCents: r.amountCents,
       spec: { reward: r.reward, freeBetMinOddsMilli: r.freeBetMinOddsMilli, freeBetExpiryDays: 1 },
-      source: `${p.name} (offer)`.slice(0, 120),
+      source: `${p.name} (${r.code ? `promo code ${r.code}` : 'offer'})`.slice(0, 120),
       note: extra.note,
       adminId: extra.adminId,
       ip: extra.ip,
       expiresAt: new Date(r.useBy),
+      limit: r.maxClaims || undefined,
     };
   }
 
@@ -528,10 +621,11 @@ export class PromotionsService {
     const p = await this.offerOrThrow(id);
     if (new Date((p.rules as OfferRules).useBy) <= new Date()) throw new ConflictException({ message: 'The "use by" time has passed. Change it first.', reason: 'offer_ended' });
     if (this.givingAll.has(id)) throw new ConflictException({ message: 'This offer is already being given to all players', reason: 'in_progress' });
+    // Everyone the offer is meant for ("who can get it"), who hasn't had it yet.
     const players = await this.db
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.status, 'active'), isNull(users.frozenAt), sql`not exists (select 1 from promotion_grants g where g.promotion_id = ${id} and g.user_id = "users"."id")`))
+      .where(and(eq(users.status, 'active'), isNull(users.frozenAt), audienceSql((p.rules as OfferRules).audience), sql`not exists (select 1 from promotion_grants g where g.promotion_id = ${id} and g.user_id = "users"."id")`))
       .orderBy(users.id);
     this.givingAll.add(id);
     const done = (async () => {

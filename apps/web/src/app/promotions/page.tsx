@@ -4,6 +4,7 @@ import { formatOdds, formatUsd } from '@betpro/shared';
 import { apiCall, getToken } from '@/lib/auth';
 import type { FreeBet } from '@/components/bet-slip/context';
 import { ClaimButton } from './claim-button';
+import { PromoCodeForm } from './promo-code-form';
 
 export const metadata = { title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.', alternates: { canonical: '/promotions' }, openGraph: { url: '/promotions', title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.' } };
 
@@ -31,6 +32,13 @@ export default async function PromotionsPage() {
   return (
     <div className="space-y-3 px-4 pt-4 lg:px-0 lg:pt-0">
       <h1 className="text-xl font-bold">Promotions</h1>
+      {token ? (
+        <PromoCodeForm />
+      ) : (
+        <p className="rounded-2xl bg-white p-4 text-sm ring-1 ring-line">
+          Have a promo code? <Link href="/login?next=/promotions" className="font-semibold text-brand-600 hover:underline">Log in</Link> to use it.
+        </p>
+      )}
       {mine.length > 0 && (
         <section className="rounded-2xl bg-go-600 p-4 text-white" aria-labelledby="fb-title">
           <h2 id="fb-title" className="flex items-center gap-2 font-bold"><Gift className="size-5" aria-hidden /> Your free bets</h2>

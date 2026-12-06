@@ -1,5 +1,6 @@
-import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Module, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
+import { audienceSchema, describeAudience } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
@@ -69,6 +70,24 @@ export class PlayerOffersController {
   claim(@Param('id', ParseIntPipe) id: number, @CurrentPlayer() p: PlayerIdentity, @ClientIp() ip: string) {
     return this.promos.claimOffer(p.id, id, ip, this.fraud);
   }
+
+  /** Wrong promo codes per player in the last hour (stops guessing codes). */
+  private readonly wrongCodes = new Map<number, number[]>();
+
+  @Post('redeem-code')
+  @HttpCode(200)
+  async redeem(@Body() body: unknown, @CurrentPlayer() p: PlayerIdentity, @ClientIp() ip: string) {
+    const { code } = parse(z.object({ code: z.string().trim().min(1).max(40) }), body);
+    const hourAgo = Date.now() - 3_600_000;
+    const recent = (this.wrongCodes.get(p.id) ?? []).filter((t) => t > hourAgo);
+    if (recent.length >= 10) throw new HttpException({ message: 'Too many wrong promo codes. Try again in an hour.', reason: 'rate_limited' }, HttpStatus.TOO_MANY_REQUESTS);
+    try {
+      return await this.promos.redeemCode(p.id, code, ip, this.fraud);
+    } catch (e) {
+      if ((e as { getResponse?: () => { reason?: string } }).getResponse?.()?.reason === 'invalid_code') this.wrongCodes.set(p.id, [...recent, Date.now()]);
+      throw e;
+    }
+  }
 }
 
 @Controller({ path: 'free-bets', version: '1' })
@@ -93,6 +112,14 @@ export class AdminPromotionsController {
   @Get()
   async list() {
     return { data: await this.promos.list() };
+  }
+
+  /** How many active players meet these "who can get it" conditions right now. */
+  @Post('audience-size')
+  @HttpCode(200)
+  async audienceSize(@Body() body: unknown) {
+    const { audience } = parse(z.object({ audience: audienceSchema }), body);
+    return { players: await this.promos.audienceSize(audience), forWho: describeAudience(audience) };
   }
 
   @Get('grants')

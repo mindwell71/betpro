@@ -14,3 +14,4 @@ export * from './payments';
 export * from './markets';
 export * from './fraud';
 export * from './match-info';
+export * from './auto-settle';
