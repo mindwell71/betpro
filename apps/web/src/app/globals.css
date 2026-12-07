@@ -67,7 +67,7 @@
   background: var(--color-card);
   transition: opacity 0.4s ease;
   /* Safety net: never stays up, even if the script doesn't run. */
-  animation: splash-auto-hide 0.4s ease 6s forwards;
+  animation: splash-auto-hide 0.4s ease 7s forwards;
 }
 html.splash-hide .splash {
   opacity: 0;
@@ -85,7 +85,6 @@ html.splash-done .splash {
 }
 /* PROSTAR floats in the air above "Bet". */
 .splash-tag {
-  transform: translateY(-1.1rem);
   animation: splash-float 1.6s ease-in-out infinite;
 }
 @keyframes splash-float {

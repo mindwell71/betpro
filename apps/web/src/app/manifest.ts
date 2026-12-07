@@ -11,8 +11,9 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#ffffff',
-    theme_color: '#ffffff',
+    // Dark like the welcome screen that follows (dark mode is the default), so the start is smooth.
+    background_color: '#0f1729',
+    theme_color: '#0f1729',
     categories: ['sports', 'entertainment'],
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

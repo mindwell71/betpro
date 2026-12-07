@@ -36,8 +36,11 @@ test('COMBINED tables: one tap on "1 + Over" makes ONE selection with one price'
   await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'COMBINED bets on Sample United vs Demo City' }).first().click();
-  const dialog = page.getByRole('dialog', { name: 'COMBINED on Sample United vs Demo City' });
+  // No COMBINED button on the match cards: COMBINED is only inside the match.
+  await expect(page.getByRole('button', { name: /^COMBINED bets on/ })).toHaveCount(0);
+  await page.getByRole('link', { name: '+12 more markets' }).first().click();
+  await page.getByRole('navigation', { name: 'Market sections' }).getByRole('button', { name: 'COMBINED' }).click();
+  const dialog = page.getByRole('main');
   // The groups, like a classic bookmaker: goal lines × Under/Over, then the GG/NG grids.
   for (const title of ['Result + Goals', 'Double chance + Goals', 'Result + Both teams score', 'Double chance + Both teams score', 'Both teams score + Goals 2.5'])
     await expect(dialog.getByRole('region', { name: title })).toBeVisible();

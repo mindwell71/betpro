@@ -7,7 +7,6 @@ import { sportEmoji } from '@/lib/sports';
 import { KickoffTime } from './kickoff-time';
 import { OddsButton } from './odds-button';
 import { TeamBadge } from './team-badge';
-import { CombinedButton } from './combined-builder';
 import { MatchInsights } from './match-insights';
 
 /** Markets whose button label ("1", "Over", "Yes"…) is already clear. */
@@ -97,7 +96,6 @@ export function TopMatchCard({ match }: { match: MatchSummary }) {
           <Link href={`/match/${match.id}`} className="flex items-center gap-0.5 text-xs font-semibold text-navy-800 hover:text-brand-600">
             +{match.extraMarkets} more markets <ChevronRight className="size-3.5" aria-hidden />
           </Link>
-          {match.status === 'scheduled' && <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} startsAt={match.startsAt} />}
         </div>
       )}
     </article>
@@ -138,11 +136,6 @@ export function MatchRow({ match }: { match: MatchSummary }) {
           <p className="shrink-0 text-xs text-muted">{match.status === 'live' ? 'Odds suspended' : 'Odds soon'}</p>
         )}
       </div>
-      {match.status === 'scheduled' && match.extraMarkets > 0 && match.mainMarket && (
-        <div className="mt-1 flex justify-end">
-          <CombinedButton matchId={match.id} home={match.home.name} away={match.away.name} startsAt={match.startsAt} />
-        </div>
-      )}
     </article>
   );
 }

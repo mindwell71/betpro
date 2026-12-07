@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-test('first open shows the Bet PROSTAR loader, which then gets out of the way for the rest of the visit', async ({ page }) => {
+test('first open shows the welcome screen, which then gets out of the way for the rest of the visit', async ({ page }) => {
   await page.goto('/');
   const splash = page.getByRole('status', { name: 'Loading BetProStar' });
   await expect(splash).toBeVisible();
-  await expect(splash).toContainText('Bet');
-  await expect(splash).toContainText('PROSTAR');
-  await expect(splash).toBeHidden({ timeout: 5000 });
+  for (const line of ['Welcome to', 'BetProStar', 'Your African giant', 'See the difference', 'Your world of sports and casino betting']) await expect(splash).toContainText(line);
+  // Shown long enough to read, then out of the way.
+  await page.waitForTimeout(1500);
+  await expect(splash).toBeVisible();
+  await expect(splash).toBeHidden({ timeout: 6000 });
   // The page underneath is usable.
   await expect(page.getByRole('link', { name: 'BetProStar home' })).toBeVisible();
 
