@@ -5,7 +5,6 @@ import { Header } from '@/components/header';
 import { StaffViewBanner } from '@/components/staff-view-banner';
 import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
-import { NavSkeleton } from '@/components/nav-skeleton';
 import { WhatsappButton } from '@/components/whatsapp-button';
 import { Preloader } from '@/components/preloader';
 import { Suspense } from 'react';
@@ -89,7 +88,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {/* With nothing picked the bet slip is hidden and the matches take its space too. */}
           <div className="w-full lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-5 lg:py-5 lg:pl-[284px] lg:pr-5 lg:has-[[data-slip-empty=false]]:grid-cols-[minmax(0,1fr)_330px] xl:has-[[data-slip-empty=false]]:grid-cols-[minmax(0,1fr)_360px] 2xl:gap-6 2xl:pl-[312px] 2xl:pr-8 2xl:has-[[data-slip-empty=false]]:grid-cols-[minmax(0,1fr)_390px]">
             <main className="min-h-[60vh] pb-32 lg:pb-0">
-              <NavSkeleton />
               {player && <AppBanner />}
               {children}
               <Footer />

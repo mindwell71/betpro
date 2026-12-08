@@ -32,6 +32,16 @@ export async function placeBetAction(input: { selections: { selectionId: number;
 
 export type CashoutResult = { ok: true; amountCents: number } | { ok: false; message: string };
 
+export type CashoutOffer = { available: true; amountCents: number } | { available: false; reason: string };
+
+/** The current cash-out offer for one of the player's tickets (shown in the bet slip right after placing). */
+export async function cashoutOfferAction(ticketId: number): Promise<CashoutOffer | null> {
+  const token = await getToken();
+  if (!token) return null;
+  const r = await apiCall<CashoutOffer>(`/tickets/${Math.trunc(ticketId)}/cashout`, { token });
+  return r.ok ? r.data : null;
+}
+
 /** Accept a cash-out offer; the server re-checks it and never pays more than this amount. */
 export async function cashoutAction(ticketId: number, amountCents: number): Promise<CashoutResult> {
   const token = await getToken();

@@ -216,11 +216,6 @@ html.dark {
   :where(.dark) .ring-black\/5 { --tw-ring-color: rgb(255 255 255 / 0.06); }
 }
 
-/* While another page opens, only the placeholders show in the main area. */
-main:has(> [data-nav-skeleton]) > :not([data-nav-skeleton]) {
-  display: none;
-}
-
 /* Loading placeholders: a soft shimmer (still for people who prefer less motion). */
 .skeleton {
   background: linear-gradient(90deg, var(--color-line) 25%, color-mix(in oklab, var(--color-line) 55%, transparent) 50%, var(--color-line) 75%);
@@ -232,4 +227,12 @@ main:has(> [data-nav-skeleton]) > :not([data-nav-skeleton]) {
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
+}
+
+/* Page-change spinner (components/page-loader.tsx): a small incomplete circle. */
+.page-spinner {
+  animation: page-spin 0.7s linear infinite;
+}
+@keyframes page-spin {
+  to { transform: rotate(360deg); }
 }

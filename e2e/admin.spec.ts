@@ -148,8 +148,10 @@ test('sign out ends the session', async ({ page }) => {
   await signIn(page, OWNER);
 });
 
-test('a click in the admin menu lights up at once, the old page makes way for placeholders, then the page opens', async ({ page }) => {
+test('a click in the admin menu lights up at once; a slow page shows a small spinner (no placeholders), then opens', async ({ page }) => {
   await signIn(page, OWNER);
+  // Let the panel finish starting up (before that, a click is a plain link: nothing to light up).
+  await page.waitForLoadState('networkidle');
   // Make the next page slow on purpose (2 s).
   await page.route('**/admin/audit**', async (route) => {
     await new Promise((r) => setTimeout(r, 2000));
@@ -159,13 +161,14 @@ test('a click in the admin menu lights up at once, the old page makes way for pl
   await menu.getByRole('link', { name: 'Audit log' }).click();
   await expect(menu.getByRole('link', { name: 'Audit log' })).toHaveAttribute('aria-current', 'page', { timeout: 300 });
   await expect(menu.getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible({ timeout: 300 });
-  await expect(page.getByRole('status', { name: 'Opening page' })).toBeVisible({ timeout: 300 });
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeHidden();
+  await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible({ timeout: 500 });
+  // The current page stays until the new one is ready.
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(page.locator('[data-nav-skeleton], [aria-label="Opening page"]')).toHaveCount(0);
   // Then the real page.
   await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible({ timeout: 6000 });
   await expect(page).toHaveURL(`${ADMIN}/audit`);
-  await expect(page.getByRole('status', { name: 'Opening page' })).toBeHidden();
+  await expect(page.getByRole('status', { name: 'Loading page' })).toBeHidden();
 });
 
 test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" button opens it on every page', async ({ page, browser }) => {

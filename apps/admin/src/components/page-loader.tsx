@@ -2,20 +2,21 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { setNavTarget, useNavTarget } from '@/lib/nav-target';
+import { setNavTarget } from '@/lib/nav-target';
 
-/** The loading bar never stays longer than this; the placeholders wait for the page (15 s at most). */
+/** The spinner never stays longer than this. */
 const BAR_MS = 3000;
 
 /**
- * Instant feedback for every click on a link in the admin panel: a thin blue bar along the top
- * at once, the clicked menu item highlighted at once (see nav-target), and grey placeholders
- * instead of the old page until the new one has arrived.
+ * Instant feedback for every click on a link in the admin panel: the clicked menu item lights up
+ * at once (see nav-target) and the panel goes straight to the new page; if it needs a moment, a
+ * small spinning incomplete circle shows until it opens (no placeholders).
  */
 export function PageLoader() {
   const pathname = usePathname();
   const search = useSearchParams();
   const [loading, setLoading] = useState(false);
+  const [visible, setVisible] = useState(false);
 
   // New page shown: done.
   useEffect(() => {
@@ -45,40 +46,27 @@ export function PageLoader() {
   }, []);
 
   useEffect(() => {
-    if (!loading) return;
+    if (!loading) {
+      setVisible(false);
+      return;
+    }
+    // Only if the page needs a moment (fast pages show no spinner at all).
+    const show = setTimeout(() => setVisible(true), 150);
     const bar = setTimeout(() => setLoading(false), BAR_MS);
     const giveUp = setTimeout(() => setNavTarget(null), 15_000);
     return () => {
+      clearTimeout(show);
       clearTimeout(bar);
       clearTimeout(giveUp);
     };
   }, [loading]);
 
-  if (!loading) return null;
+  if (!visible) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px] overflow-hidden bg-brand-600/20" role="status" aria-label="Loading page">
-      <span className="page-progress block h-full w-1/3 rounded-full bg-brand-600" aria-hidden />
-    </div>
-  );
-}
-
-/** Grey placeholders in place of the old page while another page opens (filters on the same page keep it). */
-export function PageSkeleton() {
-  const target = useNavTarget();
-  const pathname = usePathname();
-  if (!target || target.pathname === pathname) return null;
-  return (
-    <div data-nav-skeleton className="space-y-3" role="status" aria-label="Opening page" aria-busy="true">
-      <div className="skeleton h-8 w-56 rounded-lg" />
-      <div className="skeleton h-4 w-96 max-w-full rounded" />
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="skeleton h-20 rounded-xl" />
-        ))}
-      </div>
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="skeleton h-11 rounded-lg" />
-      ))}
+    <div className="pointer-events-none fixed inset-0 z-[90] grid place-items-center" role="status" aria-label="Loading page">
+      <span className="grid size-11 place-items-center rounded-full bg-white/90 shadow-lg ring-1 ring-line">
+        <span className="page-spinner block size-6 rounded-full border-[3px] border-brand-100 border-t-brand-600" aria-hidden />
+      </span>
     </div>
   );
 }

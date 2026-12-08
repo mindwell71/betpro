@@ -56,3 +56,22 @@ test('a player cashes out an open ticket from My bets', async ({ page }) => {
   await page.goto('/wallet');
   await expect(page.getByText('Cash out').first()).toBeVisible();
 });
+
+test('cash out is offered right on the "Bet placed!" receipt in the bet slip', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Phone number').fill('0771239950');
+  await page.getByLabel('Password', { exact: true }).fill('cashpass12');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('link', { name: /^Balance/ })).toBeVisible();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByPlaceholder('Stake').fill('5');
+  await slip.getByRole('button', { name: 'Place bet $5.00' }).click();
+  await expect(slip.getByText('Bet placed!')).toBeVisible();
+  // $5 at 2.30 → potential $11.50; offer = 11.50 × (1 / 2.30) × 90% = $4.50
+  const box = slip.getByRole('group', { name: 'Cash out this ticket' });
+  await box.getByRole('button', { name: 'Cash out $4.50' }).click();
+  await box.getByRole('button', { name: 'Confirm' }).click();
+  await expect(box.getByRole('status')).toContainText('Cashed out $4.50');
+});

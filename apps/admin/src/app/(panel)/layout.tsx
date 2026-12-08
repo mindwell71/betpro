@@ -3,7 +3,7 @@ import { apiRequest, type Me } from '@/lib/api';
 import { logoutAction } from '../actions';
 import { MobileNav, Sidebar } from '@/components/nav';
 import { Logo } from '@/components/logo';
-import { PageLoader, PageSkeleton } from '@/components/page-loader';
+import { PageLoader } from '@/components/page-loader';
 import { Suspense } from 'react';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
@@ -37,7 +37,6 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
-          <PageSkeleton />
           {children}
         </main>
       </div>

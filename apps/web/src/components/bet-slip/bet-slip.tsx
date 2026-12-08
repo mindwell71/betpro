@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { PlacedCashout } from './placed-cashout';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { CheckCircle2, Gift, Info, ReceiptText, Trash2, X } from 'lucide-react';
@@ -146,6 +147,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
           <p className="text-sm text-muted">
             Ticket #{placed.ticketId} · stake {formatUsd(placed.stakeCents)} · potential win {formatUsd(placed.potentialPayoutCents)}
           </p>
+          <PlacedCashout key={placed.ticketId} ticketId={placed.ticketId} />
           <Link href="/my-bets" onClick={onClose} className="mt-2 rounded-xl bg-go-600 px-4 py-2 text-sm font-bold text-white">
             View my bets
           </Link>

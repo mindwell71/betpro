@@ -25,17 +25,3 @@ export function useNavTarget(): { pathname: string; search: URLSearchParams } | 
   const t = useSyncExternalStore(subscribe, () => target, () => null);
   return t ? { pathname: t.pathname, search: t.searchParams } : null;
 }
-
-/** How many loading placeholders are on screen (the loading bar stays while there are any). */
-let skeletons = 0;
-export function skeletonShown(on: boolean) {
-  skeletons += on ? 1 : -1;
-  emit();
-  // The real page replaced the placeholders: scroll to a #section the link asked for.
-  if (!on && skeletons === 0 && location.hash.length > 1) {
-    requestAnimationFrame(() => document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView());
-  }
-}
-export function useSkeletonShowing(): boolean {
-  return useSyncExternalStore(subscribe, () => skeletons > 0, () => false);
-}

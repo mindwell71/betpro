@@ -30,7 +30,7 @@ test.describe('page-change loader', () => {
       ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Live' })
       : page.getByRole('navigation', { name: 'Sports' }).getByRole('link', { name: 'Live now' });
 
-  test('a tap opens the page at once: the button lights up, placeholders show, then the page fills in', async ({ page, isMobile }) => {
+  test('a slow page: the button lights up at once and a small spinner shows until the page opens', async ({ page, isMobile }) => {
     await page.goto('/rules');
     await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 5000 });
     // Make the next page's data slow on purpose (2 s).
@@ -40,18 +40,17 @@ test.describe('page-change loader', () => {
     });
     const t0 = Date.now();
     await sportsLink(page, isMobile).click();
-    // Straight away: the loading bar, and on phones the tapped button is already highlighted.
-    await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible({ timeout: 300 });
+    // Straight away the tapped button lights up (phones); the small spinner follows within half a second.
+    await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible({ timeout: 500 });
     if (isMobile) await expect(sportsLink(page, isMobile)).toHaveAttribute('aria-current', 'page', { timeout: 300 });
     expect(Date.now() - t0).toBeLessThan(1500);
     // Then the real page.
     await expect(page.getByRole('heading', { name: 'Live now' })).toBeVisible({ timeout: 6000 });
     await expect(page).toHaveURL(/\/live$/);
-    await expect(page.getByRole('status', { name: 'Opening page' })).toBeHidden();
     await expect(page.getByRole('status', { name: 'Loading page' })).toBeHidden();
   });
 
-  test('tapping a link hides the old page at once and shows placeholders while the new one loads', async ({ page }) => {
+  test('no placeholders: the old page stays until the new one is ready, then it goes straight there', async ({ page }) => {
     await page.goto('/rules');
     await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 5000 });
     await page.route('**/live**', async (route) => {
@@ -59,10 +58,12 @@ test.describe('page-change loader', () => {
       await route.continue().catch(() => undefined);
     });
     await page.locator('a[href="/live"]').filter({ visible: true }).first().click();
-    // The old page goes at once and placeholders show while the new one loads.
-    await expect(page.getByRole('status', { name: 'Opening page' })).toBeVisible({ timeout: 300 });
-    await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeHidden();
+    // No grey placeholders: the current page stays (with the small spinner) until the new one is ready.
+    await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible({ timeout: 500 });
+    await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeVisible();
+    await expect(page.locator('[data-nav-skeleton], [aria-label="Opening page"]')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Live now' })).toBeVisible({ timeout: 6000 });
+    await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeHidden();
   });
 
   test('home tabs: the tapped tab turns blue at once', async ({ page }) => {
@@ -75,12 +76,12 @@ test.describe('page-change loader', () => {
     const tabs = page.getByRole('navigation', { name: 'Match filters' });
     await tabs.getByRole('link', { name: 'Live' }).click();
     await expect(tabs.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page', { timeout: 300 });
-    // Same page, new tab: the page stays (no placeholders), only the tab and the loading bar change.
-    await expect(page.getByRole('status', { name: 'Opening page' })).toHaveCount(0);
+    // Same page, new tab: the page stays, only the tab (and the small spinner) change.
+    await expect(page.locator('[aria-label="Opening page"]')).toHaveCount(0);
     await expect(page).toHaveURL(/tab=live/, { timeout: 6000 });
   });
 
-  test('the loading bar never stays longer than 3 seconds', async ({ page, isMobile }) => {
+  test('the spinner never stays longer than 3 seconds', async ({ page, isMobile }) => {
     await page.goto('/rules');
     await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 5000 });
     await page.route('**/live**', async (route) => {

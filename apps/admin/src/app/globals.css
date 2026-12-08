@@ -34,10 +34,6 @@
   from { transform: translateX(-100%); }
   to { transform: translateX(300%); }
 }
-/* While another page opens, only the placeholders show in the main area. */
-main:has(> [data-nav-skeleton]) > :not([data-nav-skeleton]) {
-  display: none;
-}
 .skeleton {
   background: linear-gradient(90deg, var(--color-line) 25%, color-mix(in oklab, var(--color-line) 55%, transparent) 50%, var(--color-line) 75%);
   background-size: 200% 100%;
@@ -55,4 +51,12 @@ main:has(> [data-nav-skeleton]) > :not([data-nav-skeleton]) {
 :where(a, button):active:not(:disabled) {
   transform: scale(0.98);
   filter: brightness(0.95);
+}
+
+/* Page-change spinner (components/page-loader.tsx): a small incomplete circle. */
+.page-spinner {
+  animation: page-spin 0.7s linear infinite;
+}
+@keyframes page-spin {
+  to { transform: rotate(360deg); }
 }

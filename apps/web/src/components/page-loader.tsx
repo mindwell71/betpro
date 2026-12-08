@@ -2,26 +2,25 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { setNavTarget, useSkeletonShowing } from '@/lib/nav-target';
+import { setNavTarget } from '@/lib/nav-target';
 
-/** Never show the spinner longer than this, even if a page is slow. */
+/** Pages loaded ahead open at once: the spinner only shows if a page takes longer than this. */
+const SHOW_AFTER_MS = 150;
+/** Never shown longer than this, even if a page is slow. */
 const MAX_MS = 3000;
 
 /**
- * Page-change loader: a thin blue bar along the top that appears as soon as an internal link is
- * tapped, while the tapped button lights up at once (see nav-target). It goes when the new page
- * has opened (at most 3 seconds).
+ * Page changes go straight to the new page (no placeholders). The tapped button lights up at once
+ * (see nav-target), and if the page needs a moment, a small spinning incomplete circle shows until
+ * it opens.
  */
 export function PageLoader() {
   const pathname = usePathname();
   const search = useSearchParams();
   const [loading, setLoading] = useState(false);
-  // Also shown while the new page's placeholders are on screen.
-  const skeleton = useSkeletonShowing();
-  const [capped, setCapped] = useState(false);
-  const visible = (loading || skeleton) && !capped;
+  const [visible, setVisible] = useState(false);
 
-  // New page rendered: hide.
+  // New page shown: done.
   useEffect(() => {
     setLoading(false);
     setNavTarget(null);
@@ -52,28 +51,28 @@ export function PageLoader() {
     };
   }, []);
 
-  const busy = loading || skeleton;
   useEffect(() => {
-    if (!busy) {
-      setCapped(false);
+    if (!loading) {
+      setVisible(false);
       return;
     }
-    // The bar goes after 3 s; the placeholders stay until the page arrives (15 s at most).
-    const t = setTimeout(() => {
+    const show = setTimeout(() => setVisible(true), SHOW_AFTER_MS);
+    const hide = setTimeout(() => {
       setLoading(false);
-      setCapped(true);
+      setNavTarget(null);
     }, MAX_MS);
-    const giveUp = setTimeout(() => setNavTarget(null), 15_000);
     return () => {
-      clearTimeout(t);
-      clearTimeout(giveUp);
+      clearTimeout(show);
+      clearTimeout(hide);
     };
-  }, [busy]);
+  }, [loading]);
 
   if (!visible) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px] overflow-hidden bg-brand-600/20" role="status" aria-label="Loading page">
-      <span className="page-progress block h-full w-1/3 rounded-full bg-brand-600" aria-hidden />
+    <div className="pointer-events-none fixed inset-0 z-[90] grid place-items-center" role="status" aria-label="Loading page">
+      <span className="grid size-11 place-items-center rounded-full bg-card/90 shadow-lg ring-1 ring-line">
+        <span className="page-spinner block size-6 rounded-full border-[3px] border-brand-100 border-t-brand-600" aria-hidden />
+      </span>
     </div>
   );
 }
