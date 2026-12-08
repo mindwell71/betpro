@@ -5,6 +5,7 @@ test('first open shows the welcome screen, which then gets out of the way for th
   const splash = page.getByRole('status', { name: 'Loading BetProStar' });
   await expect(splash).toBeVisible();
   for (const line of ['Welcome to', 'BetProStar', 'Your African giant', 'See the difference', 'Your world of sports and casino betting']) await expect(splash).toContainText(line);
+
   // Shown long enough to read, then out of the way.
   await page.waitForTimeout(1500);
   await expect(splash).toBeVisible();
@@ -124,4 +125,24 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
     await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible({ timeout: 2000 });
     expect(Date.now() - t0).toBeLessThan(1500);
   }
+});
+
+test('for visitors the welcome screen stays 10 seconds, the lines appearing one after another', async ({ page }) => {
+  test.setTimeout(40_000);
+  // A normal visitor's browser (test browsers get a short welcome screen).
+  await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
+  const t0 = Date.now();
+  await page.goto('/');
+  const splash = page.getByRole('status', { name: 'Loading BetProStar' });
+  const opacity = (text: string) => splash.getByText(text).evaluate((el) => Number(getComputedStyle(el).opacity));
+  // The last line is not there yet at first, then fades in (after about 5 s).
+  expect(await opacity('Your world of sports and casino betting')).toBeLessThan(0.5);
+  await expect.poll(() => opacity('Your world of sports and casino betting'), { timeout: 8000 }).toBeGreaterThan(0.95);
+  await page.waitForTimeout(Math.max(0, 8000 - (Date.now() - t0)));
+  await expect(splash).toBeVisible(); // still there after 8 s
+  await expect(splash).toBeHidden({ timeout: 5000 }); // gone soon after 10 s
+  expect(Date.now() - t0).toBeGreaterThan(9500);
+  // Once per visit: the next pages open straight away.
+  await page.goto('/live');
+  await expect(splash).toBeHidden();
 });
