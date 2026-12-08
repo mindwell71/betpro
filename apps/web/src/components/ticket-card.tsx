@@ -197,6 +197,11 @@ export function TicketCard({ t, canDelete = false }: { t: TicketView; canDelete?
           </p>
         ) : null}
         {t.voidReason && <p className="mt-2 px-1 text-xs text-muted">Voided: {t.voidReason}</p>}
+        {t.status === 'cashed_out' && t.payoutCents ? (
+          <p role="status" className="mt-2 rounded-lg bg-green-50 px-2 py-1.5 text-sm font-semibold text-green-800">
+            Cashed out {formatUsd(t.payoutCents)}. It&apos;s in your balance.
+          </p>
+        ) : null}
       </footer>
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-line px-4 py-3">
         <span className="text-sm text-muted">{settled && t.settledAt ? `Settled ${shortWhen(t.settledAt)}` : `Placed ${shortWhen(t.placedAt)}`}</span>

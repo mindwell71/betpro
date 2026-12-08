@@ -7,6 +7,7 @@ import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
 import { NavSkeleton } from '@/components/nav-skeleton';
 import { WhatsappButton } from '@/components/whatsapp-button';
+import { Preloader } from '@/components/preloader';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { BottomNav } from '@/components/bottom-nav';
@@ -97,6 +98,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
           <BottomNav />
           <BetSlipSheet />
+          <Preloader signedIn={Boolean(player)} />
           {player && <ChatButton />}
           {site.ok && site.data.whatsappGroupUrl && <WhatsappButton url={site.data.whatsappGroupUrl} />}
         </BetSlipProvider>

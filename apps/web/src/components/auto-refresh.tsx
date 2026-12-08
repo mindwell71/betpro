@@ -21,6 +21,8 @@ export function AutoRefresh({ seconds }: { seconds: number }) {
     const refresh = () => {
       last = Date.now();
       router.refresh();
+      // A refresh empties the pages loaded ahead: the preloader loads them again.
+      window.dispatchEvent(new Event('bps:refreshed'));
     };
     const tick = () => {
       if (document.visibilityState !== 'visible') return;

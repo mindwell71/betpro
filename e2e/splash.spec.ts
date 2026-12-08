@@ -20,6 +20,11 @@ test('first open shows the welcome screen, which then gets out of the way for th
 });
 
 test.describe('page-change loader', () => {
+  // These check what a player sees while a page is still loading: pages loaded ahead would open at once.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('bps-preload', 'off'));
+  });
+
   const sportsLink = (page: import('@playwright/test').Page, isMobile: boolean) =>
     isMobile
       ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Live' })
@@ -89,4 +94,33 @@ test.describe('page-change loader', () => {
     await expect(bar).toBeHidden({ timeout: 4000 });
     expect(Date.now() - t0).toBeLessThan(3600);
   });
+});
+
+test('the main pages are loaded ahead after opening: a tap opens them at once, even when the server is slow', async ({ page, isMobile }) => {
+  const loaded = new Set<string>();
+  page.on('requestfinished', (r) => {
+    const u = new URL(r.url());
+    if (r.headers()['rsc'] === '1' && !r.headers()['next-router-prefetch']) loaded.add(u.pathname + (u.searchParams.get('tab') ? `?tab=${u.searchParams.get('tab')}` : ''));
+  });
+  await page.goto('/');
+  await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 8000 });
+  // Wait until Live, Upcoming and Leagues have been loaded in full in the background.
+  await expect.poll(() => ['/live', '/upcoming', '/?tab=leagues'].every((p) => loaded.has(p)), { timeout: 15_000 }).toBe(true);
+  // From now on the server answers slowly (5 s)…
+  await page.route(/\/(live|upcoming)(\?|$)|tab=leagues/, async (route) => {
+    await new Promise((r) => setTimeout(r, 5000));
+    await route.continue().catch(() => undefined);
+  });
+  // …yet the pages open at once, from what was loaded ahead.
+  const live = isMobile ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Live' }) : page.getByRole('navigation', { name: 'Sports' }).getByRole('link', { name: 'Live now' });
+  let t0 = Date.now();
+  await live.click();
+  await expect(page.getByRole('heading', { name: 'Live now' })).toBeVisible({ timeout: 2000 });
+  expect(Date.now() - t0).toBeLessThan(1500);
+  if (isMobile) {
+    t0 = Date.now();
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Upcoming' }).click();
+    await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible({ timeout: 2000 });
+    expect(Date.now() - t0).toBeLessThan(1500);
+  }
 });

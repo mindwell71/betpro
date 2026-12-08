@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ['@betpro/annotate'],
   reactStrictMode: true,
+  experimental: {
+    // Pages loaded ahead (components/preloader.tsx) are used for up to 60 s, so a tap opens them at once.
+    staleTimes: { dynamic: 60, static: 180 },
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

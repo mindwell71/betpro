@@ -26,6 +26,8 @@ test.beforeAll(async () => {
 
 async function login(browser: Browser, p: typeof A): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
+  // Several players at once on one test machine: no loading pages ahead (this tests chat, not speed).
+  await page.addInitScript(() => localStorage.setItem('bps-preload', 'off'));
   await page.goto('/login');
   await page.getByLabel('Phone number').fill(p.local);
   await page.getByLabel('Password', { exact: true }).fill('chatpass12');
