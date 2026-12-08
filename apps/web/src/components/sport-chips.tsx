@@ -2,16 +2,30 @@
 
 import Link from 'next/link';
 import { useNavTarget } from '@/lib/nav-target';
-import { Plane } from 'lucide-react';
+import { Compass, Dices, MonitorPlay, Plane, Zap } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 
-/** Sports to swipe through (Aviator first, as a small red tile): an icon tile with the name under it; the open sport is green. */
+/** Game tiles shown right after Football. */
+const GAMES = [
+  { href: '/casino', label: 'Casino', Icon: Dices, bg: 'bg-emerald-600', text: 'text-emerald-700' },
+  { href: '/virtual', label: 'Virtual', Icon: MonitorPlay, bg: 'bg-violet-600', text: 'text-violet-700' },
+  { href: '/zoom-football', label: 'Zoom Football', Icon: Zap, bg: 'bg-amber-500', text: 'text-amber-700' },
+  { href: '/navigator', label: 'Navigator', Icon: Compass, bg: 'bg-cyan-600', text: 'text-cyan-700' },
+] as const;
+
+const PAGES = ['/aviator', '/live', ...GAMES.map((g) => g.href)];
+
+/**
+ * Sports to swipe through: Aviator first (a small red tile), then the sports, with Casino, Virtual,
+ * Zoom Football and Navigator right after Football. The open one is highlighted.
+ */
 export function SportChips({ sports, active: current }: { sports: Sport[]; active?: string }) {
-  // A tapped sport turns green at once, while its matches load.
+  // A tapped tile is highlighted at once, while its page loads.
   const target = useNavTarget();
-  const active = target ? (/^\/sports\/([^/]+)/.exec(target.pathname)?.[1] ?? (target.pathname === '/aviator' ? 'aviator' : target.pathname === '/live' ? 'live' : undefined)) : current;
+  const active = target ? (/^\/sports\/([^/]+)/.exec(target.pathname)?.[1] ?? (PAGES.includes(target.pathname) ? target.pathname.slice(1) : undefined)) : current;
   if (sports.length === 0) return null;
+  const hasFootball = sports.some((s) => s.slug === 'football');
   return (
     <nav aria-label="Choose a sport" className="border-b border-line bg-white lg:hidden">
       <ul className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
@@ -23,9 +37,9 @@ export function SportChips({ sports, active: current }: { sports: Sport[]; activ
             <span className="w-full truncate text-[11px] font-bold leading-tight text-red-600">Aviator</span>
           </Link>
         </li>
-        {sports.map((s) => {
+        {sports.flatMap((s, i) => {
           const on = active === s.slug;
-          return (
+          const tile = (
             <li key={s.slug} className="shrink-0">
               <Link
                 href={`/sports/${s.slug}`}
@@ -44,8 +58,24 @@ export function SportChips({ sports, active: current }: { sports: Sport[]; activ
               </Link>
             </li>
           );
+          // The games go right after Football (after the first sport if there is no football).
+          const gamesHere = hasFootball ? s.slug === 'football' : i === 0;
+          return gamesHere ? [tile, ...GAMES.map((g) => <GameTile key={g.href} game={g} on={active === g.href.slice(1)} />)] : [tile];
         })}
       </ul>
     </nav>
+  );
+}
+
+function GameTile({ game: g, on }: { game: (typeof GAMES)[number]; on: boolean }) {
+  return (
+    <li className="shrink-0">
+      <Link href={g.href} aria-current={on ? 'page' : undefined} className="group flex min-w-[4.5rem] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center">
+        <span className={`grid size-11 place-items-center rounded-2xl text-white shadow-sm transition group-hover:brightness-110 ${g.bg} ${on ? 'ring-2 ring-go-600 ring-offset-2' : ''}`} aria-hidden>
+          <g.Icon className="size-5" />
+        </span>
+        <span className={`whitespace-nowrap text-[11px] font-bold leading-tight ${g.text}`}>{g.label}</span>
+      </Link>
+    </li>
   );
 }

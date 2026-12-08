@@ -228,11 +228,28 @@ test.describe('with fixtures', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
+  test('sports row: Casino, Virtual, Zoom Football and Navigator come right after Football', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'The sports row is on phones; the desktop menu lists the games.');
+    await page.goto('/');
+    const chips = page.getByRole('navigation', { name: 'Choose a sport' });
+    const names = await chips.getByRole('link').evaluateAll((els) => els.map((e) => e.lastElementChild?.textContent?.trim()));
+    const i = names.indexOf('Football');
+    expect(names.slice(i, i + 5)).toEqual(['Football', 'Casino', 'Virtual', 'Zoom Football', 'Navigator']);
+    for (const [name, heading] of [['Virtual', 'VIRTUAL'], ['Zoom Football', 'ZOOM FOOTBALL'], ['Navigator', 'NAVIGATOR']]) {
+      await chips.getByRole('link', { name, exact: true }).click();
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(page.getByText('Launching soon on BetProStar')).toBeVisible();
+      await page.goBack();
+    }
+    await chips.getByRole('link', { name: 'Casino', exact: true }).click();
+    await expect(page).toHaveURL(/\/casino$/);
+  });
+
   test('sports row has a small Aviator icon then sports; Live and Upcoming are in the bottom bar', async ({ page, isMobile }) => {
     await page.goto('/');
     // Phones: the swipe row of sports. Desktop: the sports list in the left menu.
     const chips = page.getByRole('navigation', { name: isMobile ? 'Choose a sport' : 'Sports' });
-    await expect(chips.getByRole('link', { name: /Football/ })).toBeVisible();
+    await expect(chips.getByRole('link', { name: 'Football', exact: true })).toBeVisible();
     if (isMobile) {
       await expect(chips.getByRole('link', { name: /Live/ })).toHaveCount(0);
       await expect(chips.getByText('Crash games')).toHaveCount(0);
