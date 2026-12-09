@@ -3,6 +3,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  date,
   check,
   index,
   integer,
@@ -1107,4 +1108,31 @@ export const fraudAlerts = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('fraud_alerts_reference_uq').on(t.reference), index('fraud_alerts_status_idx').on(t.status, t.createdAt), index('fraud_alerts_user_idx').on(t.userId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Business finance (owner's own books, apart from player wallets)     */
+/* ------------------------------------------------------------------ */
+
+export const businessEntryKind = pgEnum('business_entry_kind', ['investment', 'expense']);
+
+/**
+ * Money the owner puts into the business (investment) and what the business spends (expenses:
+ * rent, salaries, data feed, hosting, marketing…). Expenses are taken off the betting profit to
+ * give the net profit. Kept apart from the player ledger: no player balance ever changes.
+ */
+export const businessEntries = pgTable(
+  'business_entries',
+  {
+    id: serial('id').primaryKey(),
+    kind: businessEntryKind('kind').notNull(),
+    category: varchar('category', { length: 40 }).notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    note: varchar('note', { length: 300 }),
+    /** The day the money went in or out (the owner's own date, in the reports time zone). */
+    occurredOn: date('occurred_on', { mode: 'string' }).notNull(),
+    createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('business_entries_day_idx').on(t.kind, t.occurredOn), check('business_entries_amount', sql`${t.amountCents} > 0`)],
 );

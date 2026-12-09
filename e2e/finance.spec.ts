@@ -1,0 +1,72 @@
+import { expect, test, type Page } from '@playwright/test';
+import { adminUsers } from '@betpro/db';
+import { hashPassword } from '../apps/api/src/common/password';
+import { withDb } from './db';
+
+const ADMIN = 'http://localhost:3101/admin';
+
+test.describe.configure({ mode: 'serial' });
+test.skip(({ isMobile }) => isMobile, 'Admin finance covered on desktop');
+
+test.beforeAll(async () => {
+  await withDb(async (h) => {
+    await h.sql`truncate business_entries restart identity`;
+    await h.sql`delete from admin_users where email in ('boss@betpro.test', 'staff@betpro.test')`;
+    const pw = await hashPassword('boss-pass-12345');
+    await h.db.insert(adminUsers).values([{ email: 'boss@betpro.test', passwordHash: pw, role: 'owner' }, { email: 'staff@betpro.test', passwordHash: pw, role: 'admin' }]);
+  });
+});
+test.afterAll(() => withDb((h) => h.sql`truncate business_entries restart identity`));
+
+async function login(page: Page, email: string) {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill('boss-pass-12345');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+}
+
+const tile = (page: Page, label: string) => page.getByTestId(`tile-${label}`);
+
+test('the owner records money invested and expenses; net profit is betting profit minus expenses', async ({ page }) => {
+  await login(page, 'boss@betpro.test');
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Business finance' }).click();
+  await expect(page.getByRole('heading', { name: 'Business finance' })).toBeVisible();
+  const betting = Number((await tile(page, 'Betting profit').innerText()).replace(/[^0-9.-]/g, ''));
+
+  await page.getByLabel('Type').selectOption('investment');
+  await page.getByLabel('Category').fill('Owner capital');
+  await page.getByLabel('Amount ($)').fill('5000');
+  await page.getByLabel('Note (optional)').fill('Start-up capital');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('status')).toContainText('$5,000.00 invested');
+
+  await page.getByLabel('Type').selectOption('expense');
+  await page.getByLabel('Category').fill('Rent');
+  await page.getByLabel('Amount ($)').fill('300');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('status')).toContainText('Expense of $300.00 saved');
+  await page.getByLabel('Category').fill('Sports data feed');
+  await page.getByLabel('Amount ($)').fill('150');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('status')).toContainText('Expense of $150.00 saved');
+
+  await expect(tile(page, 'Money invested')).toHaveText('$5,000.00');
+  await expect(tile(page, 'Expenses')).toContainText('450.00');
+  const net = Number((await tile(page, 'Net profit').innerText()).replace(/[^0-9.-]/g, ''));
+  expect(Math.round((betting - 450) * 100)).toBe(Math.round(net * 100));
+  await expect(page.getByText('Expenses by category')).toBeVisible();
+  const rows = page.getByRole('row');
+  await expect(rows.filter({ hasText: 'Start-up capital' })).toContainText('+$5,000.00');
+
+  // Deleting an expense puts it back.
+  await rows.filter({ hasText: 'Sports data feed' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(tile(page, 'Expenses')).toContainText('300.00');
+});
+
+test('other staff do not see the business books', async ({ page }) => {
+  await login(page, 'staff@betpro.test');
+  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Business finance' })).toHaveCount(0);
+  await page.goto(`${ADMIN}/finance`);
+  await expect(page.getByText('Only the owner can see the business books.')).toBeVisible();
+});

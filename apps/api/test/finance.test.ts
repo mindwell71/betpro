@@ -1,0 +1,80 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { createApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { hashPassword } from '../src/common/password';
+import { BettingService } from '../src/betting/betting.service';
+
+const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
+let app: NestFastifyApplication;
+let handle: DbHandle;
+let owner: string;
+let admin: string;
+let seq = 0;
+
+const req = (method: 'GET' | 'POST' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
+  app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Harare' });
+
+beforeAll(async () => {
+  handle = createDb(TEST_DB, { max: 3 });
+  await runMigrations(handle.db);
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', REPORTS_TIMEZONE: 'Africa/Harare' }));
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+});
+afterAll(async () => {
+  await app?.close();
+  await handle?.close();
+});
+beforeEach(async () => {
+  await handle.sql`truncate business_entries, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
+    selections, markets, events, teams, competitions, sports restart identity cascade`;
+  const pw = await hashPassword('owner-pass-123456');
+  await handle.db.insert(adminUsers).values([{ email: 'owner@example.com', passwordHash: pw, role: 'owner' }, { email: 'ops@example.com', passwordHash: pw, role: 'admin' }]);
+  owner = (await req('POST', '/api/admin/auth/login', { body: { email: 'owner@example.com', password: 'owner-pass-123456' } })).json().token;
+  admin = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'owner-pass-123456' } })).json().token;
+});
+
+describe('business finance', () => {
+  it('records investment and expenses; net profit = betting profit − expenses; owner only', async () => {
+    // Betting profit: a player deposits $50, stakes $20 and loses → +$20 for the business.
+    const token = (await req('POST', '/api/v1/auth/register', { body: { phone: '+263771900001', password: 'goodpass123', acceptTerms: true, fullName: 'Test Player' } })).json().token as string;
+    const pid = (await req('GET', '/api/v1/me', { token })).json().id as number;
+    await req('POST', `/api/admin/players/${pid}/wallet`, { token: owner, body: { type: 'deposit', amountUsd: 50, note: 'cash', requestId: `req-${Date.now()}-${++seq}` } });
+    const db = handle.db;
+    const [sport] = await db.insert(sports).values({ slug: 'football', name: 'Football', icon: 'football' }).returning();
+    const [c] = await db.insert(competitions).values({ sportId: sport!.id, name: 'L' }).returning();
+    const [h, a] = await db.insert(teams).values([{ sportId: sport!.id, name: 'H' }, { sportId: sport!.id, name: 'A' }]).returning();
+    const [e] = await db.insert(events).values({ sportId: sport!.id, competitionId: c!.id, homeTeamId: h!.id, awayTeamId: a!.id, startsAt: new Date(Date.now() + 86_400_000) }).returning();
+    const [m] = await db.insert(markets).values({ eventId: e!.id, key: '1x2', name: 'Match result', isMain: true }).returning();
+    const [s] = await db.insert(selections).values({ marketId: m!.id, label: '1', name: 'Home', odds: '2.000' }).returning();
+    const placed = await req('POST', '/api/v1/tickets', { token, body: { selections: [{ selectionId: s!.id, odds: 2 }], stake: 20, clientRequestId: `ticket-${Date.now()}-${++seq}` } });
+    expect(placed.statusCode, placed.body).toBe(201);
+    await handle.sql`update events set status = 'finished', home_score = 0, away_score = 1, regulation_home_score = 0, regulation_away_score = 1 where id = ${e!.id}`;
+    await app.get(BettingService).settlePending();
+
+    const add = (body: object, t = owner) => req('POST', '/api/admin/finance/entries', { token: t, body: { occurredOn: today(), ...body } });
+    expect((await add({ kind: 'investment', category: 'Owner capital', amountCents: 100_000 })).statusCode).toBe(201);
+    expect((await add({ kind: 'expense', category: 'Rent', amountCents: 500, note: 'Office' })).statusCode).toBe(201);
+    const fee = (await add({ kind: 'expense', category: 'Hosting & servers', amountCents: 300 })).json();
+    // Other staff can neither add nor see the books.
+    expect((await add({ kind: 'expense', category: 'Rent', amountCents: 1 }, admin)).statusCode).toBe(403);
+    expect((await req('GET', '/api/admin/finance', { token: admin })).statusCode).toBe(403);
+    expect((await add({ kind: 'expense', category: 'Rent', amountCents: 0 })).statusCode).toBe(400);
+
+    let r = (await req('GET', '/api/admin/finance?period=today', { token: owner })).json();
+    expect(r.period).toMatchObject({ bettingProfitCents: 2000, expensesCents: 800, netProfitCents: 1200, investedCents: 100_000 });
+    expect(r.period.expensesByCategory).toEqual([{ category: 'Rent', totalCents: 500, entries: 1 }, { category: 'Hosting & servers', totalCents: 300, entries: 1 }]);
+    expect(r.allTime).toMatchObject({ netProfitCents: 1200, investedCents: 100_000, paidBackBp: 120, positionCents: 101_200 });
+    expect(r.entries).toHaveLength(3);
+
+    // Deleting an expense puts the profit back.
+    expect((await req('DELETE', `/api/admin/finance/entries/${fee.id}`, { token: owner })).statusCode).toBe(200);
+    r = (await req('GET', '/api/admin/finance?period=all_time', { token: owner })).json();
+    expect(r.period).toMatchObject({ expensesCents: 500, netProfitCents: 1500 });
+    // Player money is never touched by the books.
+    expect(Number((await handle.sql`select balance_cents from wallet_accounts where kind = 'player'`)[0]!.balance_cents)).toBe(3000);
+  });
+});

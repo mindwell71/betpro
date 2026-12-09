@@ -281,6 +281,13 @@
       "when": 1796543101950,
       "tag": "0039_player_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796822440916,
+      "tag": "0040_business_finance",
+      "breakpoints": true
     }
   ]
 }

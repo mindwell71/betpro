@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useNavTarget } from '@/lib/nav-target';
 import { useEffect, useState } from 'react';
-import { ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Gift, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
@@ -37,7 +37,7 @@ const MAIN = [
 
 export type NavBadges = Partial<Record<string, number>>;
 
-function Links({ pathname, badges = {} }: { pathname: string; badges?: NavBadges }) {
+function Links({ pathname, badges = {}, owner = false }: { pathname: string; badges?: NavBadges; owner?: boolean }) {
   const item = (l: (typeof MAIN)[number], soon = false) => {
     const active = l.href === '/' ? pathname === '/' : pathname.startsWith(l.href);
     const Icon = l.icon;
@@ -57,7 +57,9 @@ function Links({ pathname, badges = {} }: { pathname: string; badges?: NavBadges
   };
   return (
     <>
-      <div className="space-y-0.5">{MAIN.map((l) => item(l))}</div>
+      <div className="space-y-0.5">
+        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark })] : [item(l)]))}
+      </div>
       <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">You</p>
       {item({ href: '/account', label: 'My account', icon: UserCog })}
     </>
@@ -71,17 +73,17 @@ function useActivePath() {
   return target?.pathname ?? current;
 }
 
-export function Sidebar({ badges }: { badges?: NavBadges }) {
+export function Sidebar({ badges, owner }: { badges?: NavBadges; owner?: boolean }) {
   const pathname = useActivePath();
   return (
     <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 p-4 lg:flex">
       <div className="px-3 py-2"><Logo light /></div>
-      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} /></nav>
+      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} owner={owner} /></nav>
     </aside>
   );
 }
 
-export function MobileNav({ badges }: { badges?: NavBadges }) {
+export function MobileNav({ badges, owner }: { badges?: NavBadges; owner?: boolean }) {
   const pathname = useActivePath();
   const [open, setOpen] = useState(false);
   // Close as soon as an item is clicked (the item lights up, the page follows).
@@ -99,7 +101,7 @@ export function MobileNav({ badges }: { badges?: NavBadges }) {
               <Logo light />
               <button onClick={() => setOpen(false)} className="text-white/70" aria-label="Close menu"><X className="size-5" /></button>
             </div>
-            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} /></nav>
+            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} owner={owner} /></nav>
           </aside>
         </div>
       )}

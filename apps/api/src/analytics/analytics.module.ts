@@ -226,5 +226,6 @@ export class AdminAnalyticsController {
   imports: [AdminModule],
   controllers: [AdminAnalyticsController],
   providers: [AnalyticsService],
+  exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

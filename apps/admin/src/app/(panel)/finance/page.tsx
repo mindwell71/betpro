@@ -1,0 +1,135 @@
+import { apiRequest, type Me } from '@/lib/api';
+import { formatUsd } from '@/lib/money';
+import { Card, Empty, PageHeader } from '@/components/ui';
+import { PeriodNav, readPeriod } from '@/components/period-nav';
+import { deleteBusinessEntryAction } from '../../actions';
+import { ActionButton } from '@/components/action-button';
+import { EntryForm } from './entry-form';
+
+export const metadata = { title: 'Business finance' };
+
+interface Finance {
+  range: { preset: string; fromDate: string | null; toDate: string | null; timeZone: string };
+  period: { bettingProfitCents: number; expensesCents: number; netProfitCents: number; investedCents: number; expensesByCategory: Cat[]; investmentByCategory: Cat[] };
+  allTime: { bettingProfitCents: number; expensesCents: number; netProfitCents: number; investedCents: number; paidBackBp: number | null; positionCents: number };
+  entries: { id: number; kind: 'investment' | 'expense'; category: string; amountCents: number; note: string | null; occurredOn: string }[];
+}
+type Cat = { category: string; totalCents: number; entries: number };
+
+const money = (c: number) => <span className={c < 0 ? 'text-red-600' : ''}>{formatUsd(c)}</span>;
+
+function Tile({ label, value, note, strong }: { label: string; value: React.ReactNode; note?: string; strong?: boolean }) {
+  return (
+    <Card className={`p-4 ${strong ? 'border-brand-600 ring-1 ring-brand-600' : ''}`}>
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <p className="mt-1 text-xl font-bold tabular-nums sm:text-2xl" data-testid={`tile-${label}`}>{value}</p>
+      {note && <p className="mt-0.5 text-xs text-muted">{note}</p>}
+    </Card>
+  );
+}
+
+function Breakdown({ title, rows, total }: { title: string; rows: Cat[]; total: number }) {
+  return (
+    <Card className="p-4">
+      <h2 className="mb-2 font-bold">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted">Nothing in this period.</p>
+      ) : (
+        <dl className="divide-y divide-line text-sm">
+          {rows.map((r) => (
+            <div key={r.category} className="flex items-baseline justify-between gap-3 py-1.5">
+              <dt>{r.category} <span className="text-xs text-muted">({r.entries})</span></dt>
+              <dd className="font-semibold tabular-nums">{formatUsd(r.totalCents)} <span className="text-xs font-normal text-muted">{total ? `${Math.round((r.totalCents / total) * 100)}%` : ''}</span></dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Card>
+  );
+}
+
+export default async function FinancePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const me = await apiRequest<Me>('/me');
+  if (me.role !== 'owner') {
+    return (
+      <>
+        <PageHeader title="Business finance" />
+        <Card className="p-6 text-sm">Only the owner can see the business books.</Card>
+      </>
+    );
+  }
+  const sp = await searchParams;
+  const p = readPeriod({ ...sp, period: sp.period ?? 'this_month' });
+  const qs = new URLSearchParams({ period: p.period, ...(p.from && { from: p.from }), ...(p.to && { to: p.to }) });
+  const f = p.needsDates ? null : await apiRequest<Finance>(`/finance?${qs}`);
+  const range = f?.range.fromDate ? (f.range.fromDate === f.range.toDate ? f.range.fromDate : `${f.range.fromDate} → ${f.range.toDate}`) : 'All time';
+  return (
+    <>
+      <PageHeader
+        title="Business finance"
+        subtitle="Your own books: money you invest into the business, and business expenses. Expenses are taken off the betting profit to give your real (net) profit. Player wallets are never touched. Only you (the owner) can see this page."
+      />
+      <Card className="mb-4 p-4">
+        <h2 className="mb-3 font-bold">Add money in or an expense</h2>
+        <EntryForm />
+      </Card>
+      <PeriodNav basePath="/finance" period={p.period} from={p.from} to={p.to} />
+      {!f ? (
+        <Card className="p-6 text-sm text-muted">Pick the dates.</Card>
+      ) : (
+        <>
+          <p className="mb-2 text-sm text-muted">{range} · {f.range.timeZone}</p>
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Tile label="Betting profit" value={money(f.period.bettingProfitCents)} note="Site profit (see Analytics)" />
+            <Tile label="Expenses" value={money(-f.period.expensesCents)} />
+            <Tile label="Net profit" value={money(f.period.netProfitCents)} note="Betting profit − expenses" strong />
+            <Tile label="Money invested" value={formatUsd(f.period.investedCents)} note="In this period (not counted as profit)" />
+          </div>
+          <div className="mb-4 grid gap-3 lg:grid-cols-2">
+            <Breakdown title="Expenses by category" rows={f.period.expensesByCategory} total={f.period.expensesCents} />
+            <Breakdown title="Money invested by source" rows={f.period.investmentByCategory} total={f.period.investedCents} />
+          </div>
+          <Card className="mb-4 p-4">
+            <h2 className="mb-2 font-bold">Since the start</h2>
+            <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+              <div className="flex justify-between gap-3"><dt>Total invested</dt><dd className="font-semibold tabular-nums">{formatUsd(f.allTime.investedCents)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Betting profit</dt><dd className="font-semibold tabular-nums">{money(f.allTime.bettingProfitCents)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Total expenses</dt><dd className="font-semibold tabular-nums">{money(-f.allTime.expensesCents)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Net profit</dt><dd className="font-semibold tabular-nums">{money(f.allTime.netProfitCents)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Investment earned back</dt><dd className="font-semibold tabular-nums" data-testid="paid-back">{f.allTime.paidBackBp === null ? '—' : `${(f.allTime.paidBackBp / 100).toFixed(1)}%`}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Invested + net profit</dt><dd className="font-semibold tabular-nums">{money(f.allTime.positionCents)}</dd></div>
+            </dl>
+          </Card>
+          <h2 className="mb-2 font-bold">Entries</h2>
+          <Card className="overflow-x-auto">
+            {f.entries.length === 0 ? (
+              <Empty>No entries in this period.</Empty>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
+                  <tr><th className="px-4 py-2.5">Date</th><th className="px-4 py-2.5">Type</th><th className="px-4 py-2.5">Category</th><th className="px-4 py-2.5">Note</th><th className="px-4 py-2.5 text-right">Amount</th><th className="px-4 py-2.5" /></tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {f.entries.map((e) => (
+                    <tr key={e.id}>
+                      <td className="px-4 py-2.5 tabular-nums">{e.occurredOn}</td>
+                      <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${e.kind === 'investment' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}`}>{e.kind === 'investment' ? 'Money in' : 'Expense'}</span></td>
+                      <td className="px-4 py-2.5">{e.category}</td>
+                      <td className="max-w-xs px-4 py-2.5 text-xs text-muted">{e.note}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{e.kind === 'expense' ? '−' : '+'}{formatUsd(e.amountCents)}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <form action={deleteBusinessEntryAction.bind(null, e.id)}>
+                          <ActionButton variant="danger" title="Remove this entry (kept in the Audit log)">Delete</ActionButton>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+        </>
+      )}
+    </>
+  );
+}

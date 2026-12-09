@@ -19,10 +19,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       <Suspense fallback={null}>
         <PageLoader />
       </Suspense>
-      <Sidebar badges={badges} />
+      <Sidebar badges={badges} owner={me.role === 'owner'} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-white px-4 lg:px-6">
-          <MobileNav badges={badges} />
+          <MobileNav badges={badges} owner={me.role === 'owner'} />
           <span className="lg:hidden"><Logo /></span>
           <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-right sm:block">

@@ -918,3 +918,29 @@ export async function bulkBonusAction(_prev: SimpleState, form: FormData): Promi
     return { error: errorMessage(err, 'Could not do the bulk bonus') };
   }
 }
+
+/* ---------------- business finance (owner only) ---------------- */
+
+export async function addBusinessEntryAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const kind = form.get('kind') === 'investment' ? 'investment' : 'expense';
+  const body = {
+    kind,
+    category: String(form.get('category') ?? '').trim().slice(0, 40),
+    amountCents: cents(form, 'amountUsd'),
+    note: String(form.get('note') ?? '').trim().slice(0, 300) || undefined,
+    occurredOn: String(form.get('occurredOn') ?? ''),
+  };
+  try {
+    await apiRequest('/finance/entries', { method: 'POST', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save it') };
+  }
+  revalidatePath('/finance');
+  return { ok: kind === 'expense' ? `Expense of ${formatUsd(body.amountCents)} saved.` : `${formatUsd(body.amountCents)} invested, saved.` };
+}
+
+export async function deleteBusinessEntryAction(entryId: number) {
+  await apiRequest(`/finance/entries/${id(entryId)}`, { method: 'DELETE' });
+  revalidatePath('/finance');
+}
