@@ -139,21 +139,21 @@ describe('WhatsApp group button', () => {
   const put = (url: string | null, token = adminToken) => req('PUT', '/api/admin/settings/whatsapp', { token, body: { url } });
 
   it('staff save a WhatsApp group invite link; the site reads it; removing it hides the button', async () => {
-    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null });
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null, supportAssistant: false });
     expect((await put('https://example.com/group')).statusCode).toBe(400);
     expect((await put('https://chat.whatsapp.com/<script>')).statusCode).toBe(400);
     expect((await put('https://chat.whatsapp.com/AbCdEf123456GhIj', 'not-a-token')).statusCode).toBe(401);
     const ok = await put('https://chat.whatsapp.com/AbCdEf123456GhIj');
     expect(ok.statusCode).toBe(200);
-    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/AbCdEf123456GhIj' });
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/AbCdEf123456GhIj', supportAssistant: false });
     expect((await req('GET', '/api/admin/settings', { token: adminToken })).json().whatsappGroupUrl).toBe('https://chat.whatsapp.com/AbCdEf123456GhIj');
     // Links copied from WhatsApp carry extra text after the code: it is accepted and cleaned.
     expect((await put('https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb?s=cl&p=a&iam=2')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb' });
     expect((await put('chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb' });
     expect((await put('https://chat.whatsapp.com.evil.example/E2ALTxsU8ZqCikg2TrKVUb')).statusCode).toBe(400);
-    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb' });
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: 'https://chat.whatsapp.com/E2ALTxsU8ZqCikg2TrKVUb', supportAssistant: false });
     await put(null);
-    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null });
+    expect((await req('GET', '/api/v1/site')).json()).toEqual({ whatsappGroupUrl: null, supportAssistant: false });
     const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((a: { action: string }) => a.action);
     expect(audit).toEqual(expect.arrayContaining(['settings.whatsapp', 'settings.whatsapp_removed']));
   });

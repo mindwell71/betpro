@@ -825,6 +825,8 @@ export const chatConversations = pgTable(
     /** Last message staff have read in a support chat. */
     staffReadMessageId: bigint('staff_read_message_id', { mode: 'number' }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }),
+    /** Support: the AI assistant stopped answering here (handed to a person). Cleared when the chat is closed. */
+    assistantPausedAt: timestamp('assistant_paused_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -863,6 +865,8 @@ export const chatMessages = pgTable(
     imageId: varchar('image_id', { length: 32 }).references(() => chatImages.id, { onDelete: 'set null' }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     deletedByAdminId: integer('deleted_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    /** Written by the AI support assistant (Google Gemini), not by a person. */
+    fromAssistant: boolean('from_assistant').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('chat_messages_conv_idx').on(t.conversationId, t.id), index('chat_messages_sender_idx').on(t.senderUserId, t.createdAt)],

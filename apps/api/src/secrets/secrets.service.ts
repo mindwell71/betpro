@@ -4,7 +4,7 @@ import { appSecrets, inArray, sql, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 
-export type SecretGroup = 'sports' | 'push' | 'payments';
+export type SecretGroup = 'sports' | 'push' | 'payments' | 'ai';
 
 export interface SecretDef {
   name: string;
@@ -37,6 +37,38 @@ export const SECRETS: SecretDef[] = [
   { name: 'PAYNOW_INTEGRATION_ID', group: 'payments', label: 'Paynow Integration ID', secret: false, help: 'Paynow → Settings → 3rd Party Integrations (use your USD integration)', pattern: /^\d{3,10}$/, patternMessage: 'The Integration ID is a number, e.g. 12345' },
   { name: 'PAYNOW_INTEGRATION_KEY', group: 'payments', label: 'Paynow Integration Key', secret: true, help: 'Shown once when you create the integration (sent to your email)', pattern: /^[A-Za-z0-9-]{16,64}$/, patternMessage: 'This does not look like a Paynow integration key' },
   { name: 'PAYNOW_AUTH_EMAIL', group: 'payments', label: 'Paynow merchant email', secret: false, help: 'The email of your Paynow account (needed for mobile money payments)', pattern: /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/, patternMessage: 'Enter an email address' },
+  {
+    name: 'GEMINI_SUPPORT',
+    group: 'ai',
+    label: 'AI support assistant',
+    secret: false,
+    help: 'When on, Google Gemini answers players in the support chat and hands them to your team when it cannot help.',
+    options: [
+      { value: 'on', label: 'On' },
+      { value: 'off', label: 'Off' },
+    ],
+  },
+  {
+    name: 'GEMINI_API_KEY',
+    group: 'ai',
+    label: 'Google Gemini API key',
+    secret: true,
+    help: 'aistudio.google.com → Get API key',
+    pattern: /^[A-Za-z0-9_-]{30,60}$/,
+    patternMessage: 'A Gemini API key is 30 to 60 letters, numbers, - or _ (it usually starts with AIza)',
+  },
+  {
+    name: 'GEMINI_MODEL',
+    group: 'ai',
+    label: 'Gemini model',
+    secret: false,
+    help: 'Flash is fast and cheap; Pro is smarter but slower.',
+    options: [
+      { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (recommended)' },
+      { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (cheapest)' },
+      { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+    ],
+  },
 ];
 const BY_NAME = new Map(SECRETS.map((s) => [s.name, s]));
 const REFRESH_MS = 15_000;

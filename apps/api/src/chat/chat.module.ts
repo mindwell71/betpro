@@ -13,6 +13,7 @@ import type { PlayerIdentity } from '../auth/players.service';
 import { ChatBus } from './chat-bus';
 import { ChatImages } from './chat-images';
 import { ChatService } from './chat.service';
+import { SupportAssistant } from './support-assistant';
 
 const before = z.coerce.number().int().positive().optional();
 const sendSchema = z.object({
@@ -191,7 +192,7 @@ export class AdminChatController {
     const c = await this.supportConv(id);
     const r = await this.chat.staffMessages(c, parse(z.object({ before }), q).before ?? null);
     await this.chat.markStaffRead(c);
-    return { conversation: { id: c.id, status: c.supportStatus, supportUserId: c.supportUserId }, ...r };
+    return { conversation: { id: c.id, status: c.supportStatus, supportUserId: c.supportUserId, assistantPaused: c.assistantPausedAt !== null }, ...r };
   }
 
   @Post('support/:id/messages')
@@ -214,6 +215,16 @@ export class AdminChatController {
     const { status } = parse(z.object({ status: z.enum(['open', 'closed']) }), body);
     await this.chat.setSupportStatus(await this.supportConv(id), status);
     return { status };
+  }
+
+  /** Take over from the AI assistant in this chat (paused: true), or let it answer again. */
+  @Post('support/:id/assistant')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async assistant(@Param('id', ParseIntPipe) id: number, @Body() body: unknown) {
+    const { paused } = parse(z.object({ paused: z.boolean() }), body);
+    await this.chat.setAssistantPaused(await this.supportConv(id), paused);
+    return { paused };
   }
 
   @Get('group')
@@ -268,7 +279,7 @@ export class AdminChatController {
 @Module({
   imports: [AdminModule, AuthModule],
   controllers: [ChatController, AdminChatController],
-  providers: [ChatBus, ChatImages, ChatService],
-  exports: [ChatService],
+  providers: [ChatBus, ChatImages, ChatService, SupportAssistant],
+  exports: [ChatService, SupportAssistant],
 })
 export class ChatModule {}

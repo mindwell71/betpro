@@ -1,0 +1,2 @@
+ALTER TABLE "chat_conversations" ADD COLUMN "assistant_paused_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "chat_messages" ADD COLUMN "from_assistant" boolean DEFAULT false NOT NULL;

@@ -162,6 +162,8 @@ export interface BroadcastsPage extends Paged<{ id: number; title: string; body:
 export interface StaffChatMessage {
   id: number;
   fromStaff: boolean;
+  /** Written by the AI support assistant (Gemini). */
+  fromAssistant?: boolean;
   player: { userId: number; fullName: string | null; phone: string | null; displayName: string; mutedUntil: string | null; banned: boolean } | null;
   body: string | null;
   image: { id: string; width: number; height: number } | null;
@@ -177,11 +179,11 @@ export interface ChatReport {
 }
 
 export interface IntegrationKey {
-  name: string; group: 'sports' | 'push' | 'payments'; label: string; secret: boolean; help: string | null;
+  name: string; group: 'sports' | 'push' | 'payments' | 'ai'; label: string; secret: boolean; help: string | null;
   options: { value: string; label: string }[] | null; showWhen: { name: string; values: string[] } | null;
   source: 'panel' | 'env' | 'none'; set: boolean; unreadable: boolean; value: string | null; hint: string | null; updatedAt: string | null;
 }
 export interface IntegrationsResponse {
   keys: IntegrationKey[];
-  status: { sports: { ready: boolean }; push: { ready: boolean }; payments?: { ready: boolean; resultUrl?: string | null; returnUrl?: string | null } };
+  status: { sports: { ready: boolean }; push: { ready: boolean }; payments?: { ready: boolean; resultUrl?: string | null; returnUrl?: string | null }; ai?: { ready: boolean } };
 }

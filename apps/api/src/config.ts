@@ -37,6 +37,8 @@ const envSchema = z
   /* API-Football (sports data). Without a key the sync worker stays idle. */
   API_FOOTBALL_KEY: z.string().optional(),
   API_FOOTBALL_BASE_URL: z.string().url().default('https://v3.football.api-sports.io'),
+  /** Google Gemini API (the AI support assistant). Changed only in tests. */
+  GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com'),
   /** Bookmaker whose prices we take (8 = Bet365 in API-Football). */
   API_FOOTBALL_BOOKMAKER: z.coerce.number().int().positive().default(8),
   /** Optional comma-separated league ids to import (empty = all leagues that have odds). */

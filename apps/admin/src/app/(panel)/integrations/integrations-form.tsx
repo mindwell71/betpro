@@ -15,6 +15,11 @@ const GROUPS: { id: IntegrationKey['group']; title: string; intro: string }[] = 
     title: 'Payments: Paynow',
     intro: 'Deposits with EcoCash, OneMoney, InnBucks and Visa/Mastercard. In Paynow: Settings → 3rd Party Integrations → create a USD integration, then paste its ID and key here. Deposits are added to the balance only after Paynow confirms them as paid.',
   },
+  {
+    id: 'ai',
+    title: 'AI support assistant: Google Gemini',
+    intro: 'Gemini answers players in the support chat as “BetProStar Assistant (AI)”, using your site’s rules and a short summary of the player’s account (balances, latest tickets, waiting withdrawals; never their name or phone). It hands the chat to your team when it cannot help or the player asks for a person, and stays quiet in a chat once someone from the team replies. Get a key at aistudio.google.com.',
+  },
 ];
 
 function Status({ ok, label }: { ok: boolean; label: string }) {
@@ -96,7 +101,7 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
   };
 
   const statusFor = (g: IntegrationKey['group']) =>
-    g === 'sports' ? data.status.sports.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : data.status.push.ready;
+    g === 'sports' ? data.status.sports.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : g === 'ai' ? Boolean(data.status.ai?.ready) : data.status.push.ready;
 
   return (
     <div className="space-y-4">
@@ -178,14 +183,14 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
                   Save
                 </button>
               )}
-              {g.id !== 'sports' && g.id !== 'payments' && (
+              {g.id === 'push' && (
                 <label className="text-xs font-semibold text-muted">
                   Send a test notification to player
                   <input value={phone[g.id] ?? ''} onChange={(e) => setPhone((p) => ({ ...p, [g.id]: e.target.value }))} placeholder="+263 77 123 4567" className="mt-1 block w-48 rounded-lg border border-line px-2 py-1.5 text-sm" />
                 </label>
               )}
-              <button type="button" disabled={pending || (g.id !== 'sports' && g.id !== 'payments' && !phone[g.id])} onClick={() => test(g.id)} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-surface disabled:opacity-50">
-                {g.id === 'sports' || g.id === 'payments' ? 'Test connection' : 'Send test'}
+              <button type="button" disabled={pending || (g.id === 'push' && !phone[g.id])} onClick={() => test(g.id)} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-surface disabled:opacity-50">
+                {g.id === 'push' ? 'Send test' : 'Test connection'}
               </button>
             </div>
             <div className="mt-2"><Message r={results[g.id] ?? null} /></div>

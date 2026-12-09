@@ -43,6 +43,7 @@ export class AdminIntegrationsController {
         resultUrl: site ? `${site}/api/v1/payments/paynow/result` : null,
         returnUrl: site ? `${site}/deposit` : null,
       },
+      ai: { ready: Boolean(this.secrets.get('GEMINI_API_KEY')) && this.secrets.get('GEMINI_SUPPORT') === 'on' },
     };
   }
 
@@ -113,6 +114,14 @@ export class AdminIntegrationsController {
     if (!n.pushEnabled) return { ok: false, message: 'Generate the push keys first.' };
     const r = await n.pushToUsers([u.id], { title: 'BetProStar test', body: 'Notifications are working on this device.', url: '/notifications', tag: 'test' });
     return r.sent > 0 ? { ok: true, devices: r.sent } : { ok: false, message: r.failed ? 'The device did not accept the notification.' : 'This player has not turned on notifications on any device yet.' };
+  }
+
+  @Post('test/ai')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async testAi() {
+    const { SupportAssistant } = await import('../chat/support-assistant');
+    return this.moduleRef.get(SupportAssistant, { strict: false }).test();
   }
 
   @Post('test/payments')

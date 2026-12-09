@@ -23,6 +23,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { ChatBus } from './chat-bus';
 import { ChatImages } from './chat-images';
 
+/** How the AI assistant's messages are signed, so players know they are talking to an AI. */
+export const ASSISTANT_DISPLAY_NAME = 'BetProStar Assistant (AI)';
+
 export type ChatKind = 'group' | 'direct' | 'support';
 type Conversation = typeof chatConversations.$inferSelect;
 type MessageRow = typeof chatMessages.$inferSelect & { senderName: string | null; imageWidth: number | null; imageHeight: number | null };
@@ -50,6 +53,12 @@ export class ChatService {
 
   private get db() {
     return this.handle.db;
+  }
+
+  /** The AI support assistant, told when a player writes in their support chat. */
+  private assistant: ((conversationId: number) => void) | null = null;
+  setAssistant(fn: (conversationId: number) => void) {
+    this.assistant = fn;
   }
 
   /* ---------------- conversations ---------------- */
@@ -149,6 +158,7 @@ export class ChatService {
         imageId: chatMessages.imageId,
         deletedAt: chatMessages.deletedAt,
         deletedByAdminId: chatMessages.deletedByAdminId,
+        fromAssistant: chatMessages.fromAssistant,
         createdAt: chatMessages.createdAt,
         senderName: users.fullName,
         imageWidth: chatImages.width,
@@ -165,7 +175,7 @@ export class ChatService {
     return {
       id: m.id,
       conversationId: m.conversationId,
-      sender: m.senderAdminId !== null || m.senderUserId === null ? { kind: 'staff' as const, userId: null, displayName: STAFF_DISPLAY_NAME } : { kind: 'player' as const, userId: m.senderUserId, displayName: chatDisplayName(m.senderName, m.senderUserId) },
+      sender: m.senderAdminId !== null || m.senderUserId === null ? { kind: 'staff' as const, userId: null, displayName: m.fromAssistant ? ASSISTANT_DISPLAY_NAME : STAFF_DISPLAY_NAME, assistant: m.fromAssistant } : { kind: 'player' as const, userId: m.senderUserId, displayName: chatDisplayName(m.senderName, m.senderUserId) },
       body: removed ? null : m.body,
       image: removed || !m.imageId ? null : { id: m.imageId, width: m.imageWidth ?? 0, height: m.imageHeight ?? 0 },
       removed,
@@ -260,11 +270,24 @@ export class ChatService {
       .set({ lastMessageAt: new Date(), ...(c.kind === 'support' ? { supportStatus: 'open' } : {}) })
       .where(eq(chatConversations.id, c.id));
     if (sender.userId) await this.markRead(c.id, sender.userId, row!.id);
-    if (sender.adminId && c.kind === 'support') await this.db.update(chatConversations).set({ staffReadMessageId: row!.id }).where(eq(chatConversations.id, c.id));
+    // A person from the team answered: the AI assistant stays quiet in this chat until it is closed.
+    if (sender.adminId && c.kind === 'support') await this.db.update(chatConversations).set({ staffReadMessageId: row!.id, assistantPausedAt: new Date() }).where(eq(chatConversations.id, c.id));
 
     const [full] = await this.messageQuery().where(eq(chatMessages.id, row!.id));
     await this.fanOut(c, full!, sender);
+    if (c.kind === 'support' && sender.userId && this.assistant) this.assistant(c.id);
     return this.serialize(full!, sender.userId ?? null);
+  }
+
+  /** A message from the AI support assistant in a player's support chat. */
+  async sendAssistant(c: Conversation, text: string) {
+    const body = cleanChatText(text).slice(0, CHAT_MAX_LENGTH);
+    if (!body) return null;
+    const [row] = await this.db.insert(chatMessages).values({ conversationId: c.id, body, fromAssistant: true }).returning({ id: chatMessages.id });
+    await this.db.update(chatConversations).set({ lastMessageAt: new Date() }).where(eq(chatConversations.id, c.id));
+    const [full] = await this.messageQuery().where(eq(chatMessages.id, row!.id));
+    await this.fanOut(c, full!, {});
+    return this.serialize(full!, null);
   }
 
   /** Live delivery to open tabs, then push notifications to people who aren't online. */
@@ -276,15 +299,15 @@ export class ChatService {
     }
     this.bus.emit(this.participants(c), (uid) => (blockers.has(uid) ? null : { type: 'message', conversationId: c.id, kind: c.kind, message: this.serialize(m, uid) }));
 
-    const name = m.senderAdminId ? STAFF_DISPLAY_NAME : chatDisplayName(m.senderName, m.senderUserId ?? 0);
+    const name = m.fromAssistant ? ASSISTANT_DISPLAY_NAME : m.senderAdminId ? STAFF_DISPLAY_NAME : chatDisplayName(m.senderName, m.senderUserId ?? 0);
     const preview = m.body ? (m.body.length > 120 ? `${m.body.slice(0, 117)}…` : m.body) : '📷 Picture';
     try {
       if (c.kind === 'direct') {
         const to = c.userAId === sender.userId ? c.userBId! : c.userAId!;
         if (!this.bus.isOnline(to)) await this.notifications.pushToUsers([to], { title: name, body: preview, url: `/chat/messages/${c.id}`, tag: `chat-${c.id}` });
-      } else if (c.kind === 'support' && sender.adminId) {
+      } else if (c.kind === 'support' && !sender.userId) {
         const to = c.supportUserId!;
-        if (!this.bus.isOnline(to)) await this.notifications.pushToUsers([to], { title: STAFF_DISPLAY_NAME, body: preview, url: '/chat/support', tag: 'chat-support' });
+        if (!this.bus.isOnline(to)) await this.notifications.pushToUsers([to], { title: name, body: preview, url: '/chat/support', tag: 'chat-support' });
       } else if (c.kind === 'group' && sender.userId) {
         await this.groupPush(sender.userId, `${name}: ${preview}`, [...blockers]);
       }
@@ -443,6 +466,7 @@ export class ChatService {
         imageWidth: chatImages.width,
         imageHeight: chatImages.height,
         deletedAt: chatMessages.deletedAt,
+        fromAssistant: chatMessages.fromAssistant,
         createdAt: chatMessages.createdAt,
         fullName: users.fullName,
         phone: users.phone,
@@ -462,6 +486,7 @@ export class ChatService {
         .map((r) => ({
           id: r.id,
           fromStaff: r.senderAdminId !== null || r.senderUserId === null,
+          fromAssistant: r.fromAssistant,
           player: r.senderUserId ? { userId: r.senderUserId, fullName: r.fullName, phone: r.phone, displayName: chatDisplayName(r.fullName, r.senderUserId), mutedUntil: r.mutedUntil?.toISOString() ?? null, banned: r.banned ?? false } : null,
           body: r.body,
           image: r.imageId ? { id: r.imageId, width: r.imageWidth ?? 0, height: r.imageHeight ?? 0 } : null,
@@ -477,7 +502,13 @@ export class ChatService {
   }
 
   async setSupportStatus(c: Conversation, status: 'open' | 'closed') {
-    await this.db.update(chatConversations).set({ supportStatus: status }).where(eq(chatConversations.id, c.id));
+    // Closing a chat lets the AI assistant answer again the next time the player writes.
+    await this.db.update(chatConversations).set({ supportStatus: status, ...(status === 'closed' ? { assistantPausedAt: null } : {}) }).where(eq(chatConversations.id, c.id));
+  }
+
+  /** Staff take over from (or give back to) the AI assistant in one support chat. */
+  async setAssistantPaused(c: Conversation, paused: boolean) {
+    await this.db.update(chatConversations).set({ assistantPausedAt: paused ? new Date() : null }).where(eq(chatConversations.id, c.id));
   }
 
   async reports(open: boolean, page: number, pageSize: number) {

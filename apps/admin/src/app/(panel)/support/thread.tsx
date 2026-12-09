@@ -63,8 +63,8 @@ export function SupportThread({ conversationId, messages, writable }: { conversa
         {messages.length === 0 && <p className="py-10 text-center text-sm text-muted">No messages yet.</p>}
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.fromStaff ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[75%] rounded-2xl px-3 py-2 ${m.fromStaff ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md bg-surface'}`}>
-              <p className={`mb-0.5 text-xs font-bold ${m.fromStaff ? 'text-white/80' : 'text-brand-700'}`}>{m.fromStaff ? 'BetProStar Support' : (m.player?.fullName ?? m.player?.displayName)}</p>
+            <div className={`max-w-[75%] rounded-2xl px-3 py-2 ${m.fromAssistant ? 'rounded-br-md bg-violet-600 text-white' : m.fromStaff ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md bg-surface'}`}>
+              <p className={`mb-0.5 text-xs font-bold ${m.fromStaff ? 'text-white/80' : 'text-brand-700'}`}>{m.fromAssistant ? '🤖 BetProStar Assistant (AI)' : m.fromStaff ? 'BetProStar Support' : (m.player?.fullName ?? m.player?.displayName)}</p>
               {m.removed ? (
                 <p className="text-sm italic opacity-70">Removed</p>
               ) : (

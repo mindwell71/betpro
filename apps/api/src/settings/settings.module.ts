@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { appSettings, inArray, sql, type DbHandle } from '@betpro/db';
 import { BETTING_SETTING_KEYS, bettingSettingsSchema, DEFAULT_BETTING_RULES, renderRules, RULES_MAX_LENGTH, type BettingSettings } from '@betpro/shared';
 import { DB } from '../db/db.module';
+import { SecretsService } from '../secrets/secrets.service';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { parse } from '../common/validation';
 import { AdminModule } from '../admin/admin.module';
@@ -189,11 +190,18 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
 /** Public site settings shown to everyone (the WhatsApp group button). */
 @Controller({ path: 'site', version: '1' })
 export class PublicSiteController {
-  constructor(@Inject(SettingsService) private readonly settings: SettingsService) {}
+  constructor(
+    @Inject(SettingsService) private readonly settings: SettingsService,
+    @Inject(SecretsService) private readonly secrets: SecretsService,
+  ) {}
 
   @Get()
   site() {
-    return { whatsappGroupUrl: this.settings.whatsappGroupUrl };
+    return {
+      whatsappGroupUrl: this.settings.whatsappGroupUrl,
+      // The AI assistant answers in the support chat (players are told so).
+      supportAssistant: this.secrets.get('GEMINI_SUPPORT') === 'on' && Boolean(this.secrets.get('GEMINI_API_KEY')),
+    };
   }
 }
 

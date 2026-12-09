@@ -612,6 +612,12 @@ export async function setSupportStatusAction(conversationId: number, status: 'op
   revalidatePath('/support', 'layout');
 }
 
+/** Take over a support chat from the AI assistant, or let it answer again. */
+export async function setAssistantPausedAction(conversationId: number, paused: boolean) {
+  await apiRequest(`/chat/support/${id(conversationId)}/assistant`, { method: 'POST', body: { paused: Boolean(paused) } });
+  revalidatePath('/support', 'layout');
+}
+
 export async function deleteChatMessageAction(messageId: number) {
   await apiRequest(`/chat/messages/${id(messageId)}/delete`, { method: 'POST' });
   revalidatePath('/chat-moderation');
@@ -665,12 +671,13 @@ export async function generatePushKeysAction(subject: string, replace: boolean):
 
 export type TestResult = { ok: boolean; message: string };
 
-export async function testIntegrationAction(kind: 'sports' | 'push' | 'payments', phone?: string): Promise<TestResult> {
-  if (!['sports', 'push', 'payments'].includes(kind)) return { ok: false, message: 'Unknown test' };
+export async function testIntegrationAction(kind: 'sports' | 'push' | 'payments' | 'ai', phone?: string): Promise<TestResult> {
+  if (!['sports', 'push', 'payments', 'ai'].includes(kind)) return { ok: false, message: 'Unknown test' };
   try {
-    const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind === 'sports' || kind === 'payments' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
+    const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind !== 'push' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
     if (kind === 'payments') return { ok: Boolean(r.ok), message: String(r.message ?? (r.ok ? 'Paynow accepted your keys.' : 'The test failed')) };
     if (!r.ok) return { ok: false, message: String(r.message ?? 'The test failed') };
+    if (kind === 'ai') return { ok: true, message: `Connected to ${String(r.model)}. Gemini said: “${String(r.reply).slice(0, 120)}”` };
     if (kind === 'sports') {
       const used = typeof r.requestsToday === 'number' ? `${Number(r.requestsToday).toLocaleString('en-US')} of ${Number(r.dailyLimit ?? 0).toLocaleString('en-US')} requests used today` : '';
       return { ok: true, message: `Connected. Plan: ${r.plan ?? 'unknown'}${r.active ? '' : ' (not active)'}. ${used}`.trim() };

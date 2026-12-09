@@ -61,6 +61,38 @@ test('the owner enters keys in the admin panel; saved keys are never shown again
   await expect(page.getByText(/SMS/)).toHaveCount(0);
 });
 
+test('the owner turns on the Gemini AI support assistant; players are told an AI answers first', async ({ page, browser }) => {
+  await adminLogin(page, 'owner@betpro.test', 'owner-pass-1234');
+  await page.getByRole('link', { name: 'Keys & integrations' }).click();
+  const ai = page.getByRole('region', { name: 'AI support assistant: Google Gemini' });
+  await expect(ai).toContainText('Not set up');
+  await expect(ai).toContainText('never their name or phone');
+  await ai.getByLabel('Google Gemini API key').fill('AIzaSyE2eTestKey_abcdefghijklmnopqrstu');
+  await ai.getByLabel('AI support assistant').selectOption('on');
+  await ai.getByLabel('Gemini model').selectOption('gemini-2.5-flash');
+  await ai.getByRole('button', { name: 'Save' }).click();
+  await expect(ai.getByRole('status')).toContainText('Saved');
+  await expect(ai).toContainText('Working');
+  expect(await page.content()).not.toContain('AIzaSyE2eTestKey_abcdefghijklmnopqrstu');
+
+  // Players see that the AI assistant answers first and that they can ask for a person.
+  const ctx = await browser.newContext();
+  const player = await ctx.newPage();
+  await player.goto('/login');
+  await player.getByLabel('Phone number').fill('0771239901');
+  await player.getByLabel('Password', { exact: true }).fill('keypass123');
+  await player.getByRole('button', { name: 'Log in' }).click();
+  await expect(player.getByRole('link', { name: 'My account' }).first()).toBeVisible();
+  await player.goto('/chat/support');
+  await expect(player.getByText('Our AI assistant answers straight away')).toBeVisible();
+  await ctx.close();
+
+  // Off again for the other tests.
+  await ai.getByLabel('AI support assistant').selectOption('off');
+  await ai.getByRole('button', { name: 'Save' }).click();
+  await expect(ai).toContainText('Not set up');
+});
+
 test('generating push keys turns on notifications for players straight away', async ({ page, browser }) => {
   await adminLogin(page, 'owner@betpro.test', 'owner-pass-1234');
   await page.goto(`${ADMIN}/integrations`);
