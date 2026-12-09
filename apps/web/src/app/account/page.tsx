@@ -38,7 +38,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <BarChart3 className="size-6 text-go-600" aria-hidden />
           <span className="flex-1">
             <span className="block font-bold">Become an agent</span>
-            <span className="block text-sm text-muted">Invite players and earn commission. Send a request.</span>
+            <span className="block text-sm text-muted">Invite players and earn commission. Approved at once.</span>
           </span>
           <ChevronRight className="size-5" aria-hidden />
         </Link>

@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { adminUsers, agentCommissions, createDb, runMigrations, type DbHandle } from '@betpro/db';
+import { adminUsers, createDb, runMigrations, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { WalletService } from '../src/wallet/wallet.service';
+import { AgentAccountService } from '../src/agent-account/agent-account.module';
+import { CommissionService } from '../src/agents/commission.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
@@ -36,64 +38,63 @@ beforeEach(async () => {
 });
 
 describe('becoming an agent', () => {
-  it('players request; staff approve or reject (with a reason)', async () => {
+  it('a request is approved automatically, at once', async () => {
     const a = await player('+263771800001');
-    const b = await player('+263771800002');
     expect((await req('GET', '/api/v1/agent', { token: a.token })).statusCode).toBe(403); // not an agent yet
-    expect((await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Tino Sales', message: 'I run a shop in Harare' } })).statusCode).toBe(201);
-    expect((await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Again' } })).json().reason).toBe('already_pending');
-    await req('POST', '/api/v1/agent/apply', { token: b.token, body: { displayName: 'Bee' } });
-    const list = (await req('GET', '/api/admin/agent-applications', { token: adminToken })).json().data;
-    expect(list.map((x: { displayName: string }) => x.displayName)).toEqual(['Bee', 'Tino Sales']);
-
-    const ida = list[1].id;
-    const r = await req('POST', `/api/admin/agent-applications/${ida}/approve`, { token: adminToken });
-    expect(r.statusCode).toBe(200);
+    const t0 = Date.now();
+    const r = await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Tino Sales', message: 'I run a shop in Harare' } });
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(r.statusCode).toBe(201);
+    expect(r.json()).toMatchObject({ status: 'approved' });
     expect((await req('GET', '/api/v1/agent', { token: a.token })).json()).toMatchObject({ displayName: 'Tino Sales', status: 'active' });
-    expect((await req('POST', `/api/admin/agent-applications/${ida}/approve`, { token: adminToken })).json().reason).toBe('already_decided');
     expect((await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Tino' } })).json().reason).toBe('already_agent');
-
-    await req('POST', `/api/admin/agent-applications/${list[0].id}/reject`, { token: adminToken, body: { reason: 'Please verify your ID first' } });
-    const mine = (await req('GET', '/api/v1/agent/application', { token: b.token })).json();
-    expect(mine).toMatchObject({ isAgent: false, application: { status: 'rejected', rejectReason: 'Please verify your ID first' } });
-    // After a rejection they can ask again.
-    expect((await req('POST', '/api/v1/agent/apply', { token: b.token, body: { displayName: 'Bee' } })).statusCode).toBe(201);
+    const list = (await req('GET', '/api/admin/agent-applications?status=all', { token: adminToken })).json().data;
+    expect(list).toEqual([expect.objectContaining({ displayName: 'Tino Sales', status: 'approved' })]);
+    expect((await req('GET', '/api/admin/agent-applications', { token: adminToken })).json().data).toEqual([]); // nothing waiting
   });
 });
 
-describe('agent account: locked until Wednesday 12:00', () => {
-  it('only commission from before the last release can be moved to the wallet, once', async () => {
+describe('locked agent account, released automatically on Wednesday 12:00', () => {
+  it('commission goes into the locked account at once; the release pays it into the wallet, once', async () => {
     const a = await player('+263771800011');
     await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Agent A' } });
-    const [app1] = (await req('GET', '/api/admin/agent-applications', { token: adminToken })).json().data;
-    const { agentId } = (await req('POST', `/api/admin/agent-applications/${app1.id}/approve`, { token: adminToken })).json();
-    const old = new Date(Date.now() - 10 * 86_400_000); // always before the last Wednesday 12:00
-    await handle.db.insert(agentCommissions).values([
-      { agentId, kind: 'ticket_stake', sourceRef: 'ticket:old-1', baseAmountCents: 1000, rateBp: 3000, capCents: 300, amountCents: 300, createdAt: old },
-      { agentId, kind: 'first_deposit', sourceRef: 'deposit:old-2', baseAmountCents: 400, rateBp: 2500, capCents: 300, amountCents: 100, createdAt: old },
-      { agentId, kind: 'ticket_stake', sourceRef: 'ticket:new-1', baseAmountCents: 500, rateBp: 3000, capCents: 300, amountCents: 150 },
-      { agentId, kind: 'ticket_stake', sourceRef: 'ticket:old-rev', baseAmountCents: 500, rateBp: 3000, capCents: 300, amountCents: 150, createdAt: old, status: 'reversed' },
-    ]);
+    const agentId = (await req('GET', '/api/v1/agent', { token: a.token })).json().id as number;
+    const c = await player('+263771800012');
+    await handle.sql`update users set referred_by_agent_id = ${agentId} where id = ${c.id}`;
+    const commission = app.get(CommissionService);
+    const wallet = app.get(WalletService);
+    const svc = app.get(AgentAccountService);
+
+    // First deposit $10 → $2.50; a $5 ticket → $1.50. Both go straight into the locked account.
+    await commission.onDeposit({ customerId: c.id, depositId: 'dep-1', amountCents: 1000, isFirstDeposit: true });
+    await commission.onTicketPlaced({ customerId: c.id, ticketId: '101', stakeCents: 500 });
     let acc = (await req('GET', '/api/v1/agent/account', { token: a.token })).json();
-    expect(acc).toMatchObject({ availableCents: 400, lockedCents: 150, withdrawnCents: 0 });
+    expect(acc).toMatchObject({ lockedCents: 400, releasedCents: 0 });
     expect(new Date(acc.nextReleaseAt).getTime()).toBeGreaterThan(Date.now());
+    expect(await wallet.balanceCents(a.id)).toBe(0); // locked: not in the wallet
+    expect(await svc.releaseDue()).toEqual({ agents: 0, cents: 0 }); // not Wednesday 12:00 yet
 
-    const w = await req('POST', '/api/v1/agent/account/withdraw', { token: a.token });
-    expect(w.json()).toMatchObject({ amountCents: 400, balanceCents: 400 });
-    expect(await app.get(WalletService).balanceCents(a.id)).toBe(400);
-    const again = await req('POST', '/api/v1/agent/account/withdraw', { token: a.token });
-    expect(again.statusCode).toBe(409);
-    expect(again.json().message).toMatch(/locked until Wednesday/);
+    // At the next Wednesday 12:00 it is released into the wallet automatically, once.
+    const afterRelease = new Date(acc.nextReleaseAt);
+    afterRelease.setMinutes(afterRelease.getMinutes() + 1);
+    expect(await svc.releaseDue(afterRelease)).toEqual({ agents: 1, cents: 400 });
+    expect(await svc.releaseDue(afterRelease)).toEqual({ agents: 0, cents: 0 });
+    expect(await wallet.balanceCents(a.id)).toBe(400);
     acc = (await req('GET', '/api/v1/agent/account', { token: a.token })).json();
-    expect(acc).toMatchObject({ availableCents: 0, lockedCents: 150, withdrawnCents: 400 });
-    expect(await app.get(WalletService).ledgerIsBalanced()).toBe(true);
+    expect(acc).toMatchObject({ releasedCents: 400 });
 
-    // A suspended agent cannot move money.
-    await handle.db.insert(agentCommissions).values({ agentId, kind: 'ticket_stake', sourceRef: 'ticket:old-3', baseAmountCents: 100, rateBp: 3000, capCents: 300, amountCents: 30, createdAt: old });
+    // A ticket voided after release is taken off the next release.
+    await commission.onTicketVoided('101');
+    await commission.onTicketPlaced({ customerId: c.id, ticketId: '102', stakeCents: 1000 }); // $3.00
+    const weekLater = new Date(afterRelease.getTime() + 7 * 86_400_000);
+    expect(await svc.releaseDue(weekLater)).toEqual({ agents: 1, cents: 300 - 150 });
+    expect(await wallet.balanceCents(a.id)).toBe(550);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+
+    // Suspended agents get nothing released; non-agents have no agent account.
+    await commission.onTicketPlaced({ customerId: c.id, ticketId: '103', stakeCents: 1000 });
     await req('PATCH', `/api/admin/agents/${agentId}`, { token: adminToken, body: { status: 'suspended' } });
-    expect((await req('POST', '/api/v1/agent/account/withdraw', { token: a.token })).json().reason).toBe('agent_suspended');
-    // Non-agents have no agent account.
-    const b = await player('+263771800012');
-    expect((await req('GET', '/api/v1/agent/account', { token: b.token })).statusCode).toBe(403);
+    expect(await svc.releaseDue(new Date(weekLater.getTime() + 7 * 86_400_000))).toEqual({ agents: 0, cents: 0 });
+    expect((await req('GET', '/api/v1/agent/account', { token: c.token })).statusCode).toBe(403);
   });
 });

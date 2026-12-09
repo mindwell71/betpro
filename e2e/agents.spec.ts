@@ -35,8 +35,7 @@ async function loginPlayer(page: Page, local: string, password: string) {
   await expect(page.getByRole('link', { name: 'My account' }).first()).toBeVisible();
 }
 
-test('a player asks to become an agent; staff approve it', async ({ page, browser }) => {
-  // The player sends a request from their account.
+test('a player asks to become an agent and is approved automatically at once', async ({ page, browser }) => {
   const ctx = await browser.newContext();
   const player = await ctx.newPage();
   await loginPlayer(player, AGENT_LOCAL, 'agentpass1');
@@ -45,62 +44,27 @@ test('a player asks to become an agent; staff approve it', async ({ page, browse
   await expect(player.getByRole('heading', { name: 'Become a BetProStar agent' })).toBeVisible();
   await player.getByLabel('Agent name (customers see it)').fill('Tendai Agent');
   await player.getByLabel('Where will you find customers? (optional)').fill('My shop in Mbare');
-  await player.getByRole('button', { name: 'Send request' }).click();
-  await expect(player.getByRole('status')).toContainText('waiting for an answer');
-  await player.reload();
-  await expect(player.getByRole('status')).toContainText('waiting for an answer');
-
-  // Staff see it on the Agents page (with a count in the menu) and approve.
-  await page.goto(`${ADMIN}/login`);
-  await page.getByLabel('Email').fill('agents@betpro.test');
-  await page.getByLabel('Password').fill('agents-pass-123');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /Agents/ })).toContainText('1');
-  await page.goto(`${ADMIN}/agents`);
-  const req = page.getByRole('listitem', { name: 'Request from Tendai Agent' });
-  await expect(req).toContainText('My shop in Mbare');
-  await req.getByRole('button', { name: 'Approve' }).click();
-  await expect(page.getByText('No requests waiting.')).toBeVisible();
+  const t0 = Date.now();
+  await player.getByRole('button', { name: 'Become an agent now' }).click();
+  await expect(player.getByRole('heading', { name: 'Agent dashboard' })).toBeVisible();
+  expect(Date.now() - t0).toBeLessThan(5000);
+  await expect(player.getByRole('status').filter({ hasText: 'You are now a BetProStar agent' })).toBeVisible();
   const [row] = await withDb((h) => h.sql`select code from agents`);
   code = row!.code as string;
   // Random code: nothing about the agent's name or betting.
   expect(code).toMatch(/^[A-Z2-9]{8}$/);
   expect(code).not.toMatch(/TENDAI|BET/);
-  await expect(page.getByRole('row', { name: /Tendai Agent/ })).toContainText(`/r/${code}`);
   await ctx.close();
-});
 
-test('a rejected request shows the reason, and the player can ask again', async ({ page, browser }) => {
-  const phone = '+263771234509';
-  await withDb(async (h) => {
-    await h.sql`delete from users where phone = ${phone}`;
-    await h.db.insert(users).values({ phone, countryCode: 'ZW', fullName: 'Farai Ask', passwordHash: await hashPassword('askpass12', PLAYER_SCRYPT_N), status: 'active', phoneVerifiedAt: new Date() });
-  });
-  const ctx = await browser.newContext();
-  const player = await ctx.newPage();
-  await loginPlayer(player, '0771234509', 'askpass12');
-  await player.goto('/agent/apply');
-  await player.getByRole('button', { name: 'Send request' }).click();
-  await expect(player.getByRole('status')).toContainText('waiting for an answer');
-
+  // Staff see the new agent; nothing is left waiting.
   await page.goto(`${ADMIN}/login`);
   await page.getByLabel('Email').fill('agents@betpro.test');
   await page.getByLabel('Password').fill('agents-pass-123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await page.goto(`${ADMIN}/agents`);
-  const req = page.getByRole('listitem', { name: 'Request from Farai Ask' });
-  await req.getByRole('button', { name: 'Reject' }).click();
-  await req.getByLabel('Reason').fill('Please visit our office first');
-  await req.getByRole('button', { name: 'Confirm reject' }).click();
   await expect(page.getByText('No requests waiting.')).toBeVisible();
-
-  await player.reload();
-  await expect(player.locator('main')).toContainText('not approved: Please visit our office first');
-  await expect(player.getByRole('button', { name: 'Send request' })).toBeVisible();
-  await ctx.close();
-  await withDb((h) => h.sql`delete from agent_applications where user_id in (select id from users where phone = ${phone})`);
+  await expect(page.getByRole('row', { name: /Tendai Agent/ })).toContainText(`/r/${code}`);
 });
 
 test('the agent sees an empty dashboard with their link', async ({ page }) => {
@@ -118,36 +82,12 @@ test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await expect(page.locator('main')).not.toContainText('$3');
   await expect(page.getByTestId('stat-Tickets played')).toHaveText('0');
   await expect(page.getByTestId('stat-Deposited')).toHaveText('$0.00');
-  // The agent account: nothing yet, and commission is locked until Wednesday 12:00.
+  // The locked agent account: nothing yet, released automatically on Wednesday at 12:00.
   await expect(page.getByRole('heading', { name: 'Agent account' })).toBeVisible();
   await expect(page.getByTestId('agent-locked')).toHaveText('$0.00');
-  await expect(page.getByTestId('agent-available')).toHaveText('$0.00');
-  await expect(page.getByRole('button', { name: /Locked 🔒 until Wednesday/ })).toBeDisabled();
-});
-
-test('released commission (from before Wednesday 12:00) moves to the wallet; newer commission stays locked', async ({ page }) => {
-  await withDb(async (h) => {
-    const [a] = await h.sql`select id from agents`;
-    const old = new Date(Date.now() - 10 * 86_400_000).toISOString();
-    await h.sql`insert into agent_commissions (agent_id, kind, source_ref, base_amount_cents, rate_bp, cap_cents, amount_cents, created_at) values
-      (${a!.id}, 'ticket_stake', 'ticket:e2e-old', 1000, 3000, 300, 250, ${old}),
-      (${a!.id}, 'ticket_stake', 'ticket:e2e-new', 1000, 3000, 300, 120, now())`;
-  });
-  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
-  await page.goto('/agent');
-  await expect(page.getByTestId('agent-available')).toHaveText('$2.50');
-  await expect(page.getByTestId('agent-locked')).toHaveText('$1.20');
-  await page.getByRole('button', { name: 'Withdraw $2.50 to my wallet' }).click();
-  await expect(page.getByRole('status').filter({ hasText: '$2.50 moved to your wallet' })).toBeVisible();
-  await expect(page.getByTestId('agent-available')).toHaveText('$0.00');
-  await expect(page.getByRole('button', { name: /Locked 🔒 until/ })).toBeDisabled();
-  await page.goto('/wallet');
-  await expect(page.locator('main')).toContainText('Agent commission');
-  // Leave the numbers as the later tests expect them.
-  await withDb(async (h) => {
-    await h.sql`delete from agent_payouts`;
-    await h.sql`delete from agent_commissions where source_ref like 'ticket:e2e-%'`;
-  });
+  await expect(page.getByTestId('agent-released')).toHaveText('$0.00');
+  await expect(page.locator('main')).toContainText('Released Wednesday');
+  await expect(page.getByRole('button', { name: /withdraw/i })).toHaveCount(0);
 });
 
 test('agent links use the neutral link domain, which forwards to the site', async ({ page, request }) => {
@@ -220,4 +160,21 @@ test('agents cannot open other players, and non-agents cannot open the dashboard
   await loginPlayer(page, CUSTOMER_LOCAL, 'custpass1');
   await page.goto('/agent');
   await expect(page).toHaveURL(/\/account$/);
+});
+
+test('commission goes into the locked account (not the wallet) until Wednesday 12:00', async ({ page }) => {
+  const agentWallet = () => withDb(async (h) => Number((await h.sql`select coalesce(sum(w.balance_cents), 0) as b from wallet_accounts w join users u on u.id = w.user_id where u.phone = ${AGENT_PHONE} and w.kind = 'player'`)[0]!.b));
+  const before = await agentWallet();
+  // Commission from the customer's first deposit (25% of $10), as the deposit records it.
+  await withDb(async (h) => {
+    const [a] = await h.sql`select id from agents`;
+    const [c] = await h.sql`select id from users where phone = ${CUSTOMER_E164}`;
+    await h.sql`insert into agent_commissions (agent_id, customer_id, kind, source_ref, base_amount_cents, rate_bp, cap_cents, amount_cents) values (${a!.id}, ${c!.id}, 'first_deposit', 'deposit:e2e-agent', 1000, 2500, 300, 250)`;
+  });
+  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
+  await page.goto('/agent');
+  await expect(page.getByTestId('agent-locked')).toHaveText('$2.50');
+  await expect(page.getByTestId('agent-released')).toHaveText('$0.00');
+  expect(await agentWallet()).toBe(before);
+  await withDb((h) => h.sql`delete from agent_commissions where source_ref = 'deposit:e2e-agent'`);
 });

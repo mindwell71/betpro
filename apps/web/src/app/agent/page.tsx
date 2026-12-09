@@ -80,6 +80,9 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
         <CopyLink url={link} />
       </section>
 
+      {sp.welcome === '1' && (
+        <p role="status" className="rounded-2xl bg-green-50 p-4 text-sm text-green-800 ring-1 ring-green-200">You are now a BetProStar agent. Share your link below: your commission goes into your locked agent account and is released to your wallet every Wednesday at 12:00.</p>
+      )}
       {account.ok && <AgentAccountCard account={account.data} timeZone={s?.period.timeZone ?? 'Africa/Harare'} />}
 
       <PeriodPicker active={period.period} from={period.from} to={period.to} basePath="/agent" />

@@ -23,10 +23,10 @@ export default async function ApplyPage() {
         <h1 className="mt-2 text-xl font-bold">Become a BetProStar agent</h1>
         <p className="mt-1 text-sm text-white/80">Invite players with your own link and earn commission on their first deposit and on every ticket they play.</p>
         <ul className="mt-3 space-y-1 text-sm text-white/80">
-          <li>1. Send your request below.</li>
-          <li>2. Our team checks it and approves or rejects it.</li>
-          <li>3. Once approved you get your agent dashboard and referral link.</li>
-          <li>4. Your commission is kept locked 🔒 in your agent account and released every Wednesday at 12:00.</li>
+          <li>1. Send your request below: it is approved at once.</li>
+          <li>2. You get your agent dashboard and your own referral link.</li>
+          <li>3. Your commission goes into your locked 🔒 agent account straight after each customer&apos;s first deposit and every ticket they place.</li>
+          <li>4. Every Wednesday at 12:00 it is released into your wallet automatically.</li>
         </ul>
       </section>
       {app?.status === 'pending' ? (

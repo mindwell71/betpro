@@ -1,6 +1,6 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { agentApplications, agentCommissions, agentPayouts, agents, and, desc, eq, sql, users, type DbHandle } from '@betpro/db';
+import { agentApplications, agentPayouts, agents, desc, eq, sql, users, type DbHandle } from '@betpro/db';
 import { agentReleaseTimes, formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -19,17 +19,18 @@ import { WalletService } from '../wallet/wallet.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 /**
- * Becoming an agent (players ask, staff approve or reject) and the agent account: commission is
- * locked in the agent account and released every Wednesday at 12:00 (reports time zone). Released
- * commission can be moved to the agent's main wallet, from where it is withdrawn like any money.
+ * Becoming an agent (approved automatically the moment a player asks) and the locked agent account:
+ * commission goes into it automatically after each first deposit and ticket, stays locked, and is
+ * released into the agent's main wallet automatically every Wednesday at 12:00 (reports time zone).
+ * Commission of a ticket voided later is taken off the next release.
  */
 @Injectable()
 export class AgentAccountService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(AgentsService) private readonly agents: AgentsService,
     @Inject(WalletService) private readonly wallet: WalletService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
@@ -59,7 +60,10 @@ export class AgentAccountService {
       .onConflictDoNothing()
       .returning();
     if (!row) throw new ConflictException({ message: 'Your request is already waiting for an answer', reason: 'already_pending' });
-    return this.view(row);
+    // Approved straight away: the player is an agent as soon as the request is saved.
+    await this.approve(row.id, null);
+    const [done] = await this.db.select().from(agentApplications).where(eq(agentApplications.id, row.id));
+    return this.view(done!);
   }
 
   async listApplications(status: 'pending' | 'approved' | 'rejected' | 'all') {
@@ -81,11 +85,11 @@ export class AgentAccountService {
   }
 
   /** Approve: the player becomes an agent with the standard commission plan. */
-  async approve(id: number, adminId: number) {
+  async approve(id: number, adminId: number | null) {
     const a = await this.pendingOrThrow(id);
     const agent = await this.agents.create({ userId: a.userId, displayName: a.displayName });
     await this.db.update(agentApplications).set({ status: 'approved', decidedByAdminId: adminId, decidedAt: new Date() }).where(eq(agentApplications.id, id));
-    await this.notifications.notifyUser(a.userId, 'agent', 'You are now a BetProStar agent', 'Your request was approved. Open your Agent dashboard to get your referral link.', '/agent');
+    await this.notifications.notifyUser(a.userId, 'agent', 'You are now a BetProStar agent', 'Your request was approved. Open your Agent dashboard to get your referral link. Your commission goes into your locked agent account and is released to your wallet every Wednesday at 12:00.', '/agent');
     return { agentId: agent.id, code: agent.code };
   }
 
@@ -96,62 +100,84 @@ export class AgentAccountService {
     return { ok: true };
   }
 
-  /* ---------------- agent account (locked until Wednesday 12:00) ---------------- */
+  /* ---------------- locked agent account, released Wednesday 12:00 ---------------- */
+
+  /** Commission earned before `before` (null = all) and what was released so far. */
+  private async sums(tx: { execute: DbHandle['db']['execute'] }, agentId: number, before: Date) {
+    const [row] = await tx.execute<{ released: string; locked: string; paid: string; n: string }>(sql`
+      select
+        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at < ${before.toISOString()}), 0) as released,
+        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at >= ${before.toISOString()}), 0) as locked,
+        coalesce((select sum(amount_cents) from agent_payouts where agent_id = ${agentId}), 0) as paid,
+        (select count(*) from agent_payouts where agent_id = ${agentId}) as n`);
+    return { released: Number(row!.released), locked: Number(row!.locked), paid: Number(row!.paid), n: Number(row!.n) };
+  }
 
   async account(agentId: number, now = new Date()) {
     const { last, next } = agentReleaseTimes(this.config.REPORTS_TIMEZONE, now);
-    const [row] = await this.db.execute<{ released: string; locked: string; paid: string }>(sql`
-      select
-        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at < ${last.toISOString()}), 0) as released,
-        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at >= ${last.toISOString()}), 0) as locked,
-        coalesce((select sum(amount_cents) from agent_payouts where agent_id = ${agentId}), 0) as paid`);
-    const released = Number(row?.released ?? 0);
-    const paid = Number(row?.paid ?? 0);
+    const o = await this.sums(this.db, agentId, last);
     const payouts = await this.db.select().from(agentPayouts).where(eq(agentPayouts.agentId, agentId)).orderBy(desc(agentPayouts.id)).limit(10);
+    // Released but not yet paid (e.g. the agent was suspended at release time) stays locked too.
+    const unpaid = Math.max(0, o.released - o.paid);
     return {
-      // Commission reversed after it was withdrawn can make this dip below zero: it is never shown as negative.
-      availableCents: Math.max(0, released - paid),
-      lockedCents: Number(row?.locked ?? 0),
-      withdrawnCents: paid,
-      lastReleaseAt: last.toISOString(),
+      lockedCents: o.locked + unpaid,
+      releasedCents: o.paid,
+      // Commission of voided tickets that will be taken off the next release.
+      toDeductCents: Math.max(0, o.paid - o.released),
       nextReleaseAt: next.toISOString(),
       payouts: payouts.map((p) => ({ id: p.id, amountCents: p.amountCents, createdAt: p.createdAt.toISOString() })),
     };
   }
 
-  /** Moves all released commission to the agent's main wallet. */
-  async withdraw(userId: number) {
-    const agent = await this.agents.requireAgent(userId);
-    if (agent.status !== 'active') throw new ForbiddenException({ message: 'Your agent account is suspended. Please contact support.', reason: 'agent_suspended' });
-    const result = await this.db.transaction(async (tx) => {
-      // One withdrawal at a time per agent, so the same money is never moved twice.
+  /** Releases the agent's commission from before the last Wednesday 12:00 into their wallet. */
+  async release(agentId: number, now = new Date()): Promise<number> {
+    const [agent] = await this.db.select({ id: agents.id, userId: agents.userId, status: agents.status }).from(agents).where(eq(agents.id, agentId));
+    if (!agent || agent.status !== 'active') return 0;
+    const { last } = agentReleaseTimes(this.config.REPORTS_TIMEZONE, now);
+    const amount = await this.db.transaction(async (tx) => {
+      // One release at a time per agent, so the same commission is never paid twice.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-payout:${agent.id}`}))`);
-      const { last, next } = agentReleaseTimes(this.config.REPORTS_TIMEZONE);
-      const [row] = await tx.execute<{ released: string; paid: string; n: string }>(sql`
-        select
-          coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agent.id} and status = 'earned' and created_at < ${last.toISOString()}), 0) as released,
-          coalesce((select sum(amount_cents) from agent_payouts where agent_id = ${agent.id}), 0) as paid,
-          (select count(*) from agent_payouts where agent_id = ${agent.id}) as n`);
-      const amount = Number(row!.released) - Number(row!.paid);
-      if (amount <= 0) {
-        const when = next.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: this.config.REPORTS_TIMEZONE });
-        throw new ConflictException({ message: `Nothing to withdraw yet. Your commission is locked until ${when}.`, reason: 'locked', nextReleaseAt: next.toISOString() });
-      }
-      const reference = `agent-payout:${agent.id}:${Number(row!.n) + 1}`;
+      const o = await this.sums(tx, agent.id, last);
+      const due = o.released - o.paid;
+      if (due <= 0) return 0;
+      const reference = `agent-payout:${agent.id}:${o.n + 1}`;
       await this.wallet.post(tx, {
         kind: 'agent_payout',
         reference,
-        description: 'Agent commission moved to your wallet',
+        description: 'Agent commission released (Wednesday 12:00)',
         legs: [
-          { accountId: await this.wallet.systemAccountId('house', tx), amountCents: -amount },
-          { accountId: await this.wallet.playerAccountId(userId, tx), amountCents: amount },
+          { accountId: await this.wallet.systemAccountId('house', tx), amountCents: -due },
+          { accountId: await this.wallet.playerAccountId(agent.userId, tx), amountCents: due },
         ],
       });
-      await tx.insert(agentPayouts).values({ agentId: agent.id, amountCents: amount, reference });
-      return amount;
+      await tx.insert(agentPayouts).values({ agentId: agent.id, amountCents: due, reference });
+      return due;
     });
-    await this.notifications.notifyUser(userId, 'agent', 'Commission moved to your wallet', `${formatUsd(result)} is now in your main balance. You can bet with it or withdraw it.`, '/wallet');
-    return { amountCents: result, balanceCents: await this.wallet.balanceCents(userId) };
+    if (amount > 0) await this.notifications.notifyUser(agent.userId, 'agent', 'Your agent commission was released', `${formatUsd(amount)} is now in your main balance. You can bet with it or withdraw it.`, '/wallet');
+    return amount;
+  }
+
+  /**
+   * Worker job (every minute): after each Wednesday 12:00, releases every active agent's locked
+   * commission into their wallet. Safe to run again: nothing is paid twice.
+   */
+  async releaseDue(now = new Date()) {
+    const { last } = agentReleaseTimes(this.config.REPORTS_TIMEZONE, now);
+    const due = await this.db.execute<{ id: number }>(sql`
+      select a.id from agents a
+      where a.status = 'active'
+        and coalesce((select sum(amount_cents) from agent_commissions c where c.agent_id = a.id and c.status = 'earned' and c.created_at < ${last.toISOString()}), 0)
+          > coalesce((select sum(amount_cents) from agent_payouts p where p.agent_id = a.id), 0)`);
+    let agentsPaid = 0;
+    let cents = 0;
+    for (const d of due) {
+      const paid = await this.release(Number(d.id), now).catch(() => 0);
+      if (paid > 0) {
+        agentsPaid++;
+        cents += paid;
+      }
+    }
+    return { agents: agentsPaid, cents };
   }
 }
 
@@ -179,12 +205,6 @@ export class PlayerAgentAccountController {
   async account(@CurrentPlayer() p: PlayerIdentity) {
     const a = await this.agents.requireAgent(p.id);
     return this.svc.account(a.id);
-  }
-
-  @Post('account/withdraw')
-  @HttpCode(200)
-  withdraw(@CurrentPlayer() p: PlayerIdentity) {
-    return this.svc.withdraw(p.id);
   }
 }
 

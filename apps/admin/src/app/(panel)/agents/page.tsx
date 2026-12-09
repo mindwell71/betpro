@@ -19,11 +19,11 @@ export default async function AgentsPage() {
   const writable = canWrite(me.role);
   return (
     <>
-      <PageHeader title="Agents" subtitle="Players ask to become agents and you approve or reject them. Agents share a personal link with a random code (no names, nothing about betting). Players who sign up through it become their customers." />
+      <PageHeader title="Agents" subtitle="Players become agents automatically when they ask. Agents share a personal link with a random code (no names, nothing about betting). Players who sign up through it become their customers." />
       <Card className="mb-4">
         <div className="border-b border-line px-4 py-3">
           <h2 className="font-bold">Requests to become an agent {requests.data.length > 0 && <span className="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{requests.data.length}</span>}</h2>
-          <p className="text-sm text-muted">Players ask from “Become an agent” in their account. Approve to make them an agent (standard plan), or reject with a reason they see. Agent commission stays locked in their agent account and is released every Wednesday at 12:00.</p>
+          <p className="text-sm text-muted">Players ask from “Become an agent” in their account and are approved automatically at once (standard plan). Only a request that could not be approved automatically waits here. Agent commission goes into each agent’s locked account automatically and is released into their wallet automatically every Wednesday at 12:00.</p>
         </div>
         {requests.data.length === 0 ? (
           <Empty>No requests waiting.</Empty>
