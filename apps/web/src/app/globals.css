@@ -2,7 +2,7 @@
 /* The shared picture editor lives in another package: let Tailwind see its classes. */
 @source "../../../../packages/annotate/src";
 
-/* Dark mode is the default: <html class="dark">. Players can switch to light (saved in a cookie). */
+/* Light mode is the default. Players can switch to dark (<html class="dark">, saved in a cookie). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {

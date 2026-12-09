@@ -30,10 +30,10 @@ function ChipIcon() {
 function LiveIcon({ active }: { active: boolean }) {
   return (
     <span className="relative grid size-6 place-items-center">
-      <Tv className={`size-[22px] ${active ? 'text-green-400' : 'text-white/80'}`} strokeWidth={2} />
+      <Tv className={`size-[22px] ${active ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-white/80'}`} strokeWidth={2} />
       <span className="absolute -right-0.5 -top-0.5 flex size-2" aria-hidden>
         <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-75" />
-        <span className="relative inline-flex size-2 rounded-full bg-red-500 ring-2 ring-[#0f1729]" />
+        <span className="relative inline-flex size-2 rounded-full bg-red-500 ring-2 ring-[#fff] dark:ring-[#0f1729]" />
       </span>
     </span>
   );
@@ -49,7 +49,7 @@ const ITEMS = [
 
 /**
  * Mobile footer: a blue strip that flows down into a bell-shaped curve around the chip button, over
- * the dark navy navigation bar.
+ * the navigation bar (white in light mode, dark navy in dark mode).
  */
 export function BottomNav() {
   // The tapped button lights up at once, before its page has loaded.
@@ -87,7 +87,7 @@ export function BottomNav() {
                     className="relative flex flex-col items-center gap-0 pb-1"
                     aria-label={`Open bet slip, ${n} selections`}
                   >
-                    <span className="block size-10 rounded-full shadow-md shadow-black/30">
+                    <span className="block size-10 rounded-full shadow-md shadow-black/20 dark:shadow-black/30">
                       <ChipIcon />
                     </span>
                     {n > 0 && (
@@ -95,7 +95,7 @@ export function BottomNav() {
                         {n}
                       </span>
                     )}
-                    <span className="whitespace-nowrap text-[10px] font-medium text-white/70">Bet Slip</span>
+                    <span className="whitespace-nowrap text-[10px] font-medium text-gray-600 dark:text-white/70">Bet Slip</span>
                   </button>
                 </li>
               );
@@ -106,7 +106,7 @@ export function BottomNav() {
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className={`flex flex-col items-center gap-0.5 whitespace-nowrap pb-1 text-[11px] ${active ? 'font-semibold text-green-400' : 'font-medium text-white/70'}`}
+                  className={`flex flex-col items-center gap-0.5 whitespace-nowrap pb-1 text-[11px] ${active ? 'font-semibold text-green-600 dark:text-green-400' : 'font-medium text-gray-600 dark:text-white/70'}`}
                   aria-current={active ? 'page' : undefined}
                 >
                   <span className="grid h-6 place-items-center">
@@ -124,21 +124,21 @@ export function BottomNav() {
 }
 
 /**
- * Dark navy bar (the site’s own dark colour, in both themes) whose top edge dips in a smooth bell around the chip button, letting the green
+ * Navigation bar (white in light mode, dark navy in dark mode) whose top edge dips in a smooth bell around the chip button, letting the green
  * strip above flow down around it. The middle is a fixed-width SVG so the curve never stretches.
  */
 function NavBackground() {
   return (
     <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
-      <div className="flex-1 bg-[#0f1729]" />
+      <div className="flex-1 bg-[#fff] dark:bg-[#0f1729]" />
       <div className="-mx-px flex w-[96px] shrink-0 flex-col">
-        <svg width="96" height="56" viewBox="0 0 160 76" className="block shrink-0 fill-[#0f1729]">
+        <svg width="96" height="56" viewBox="0 0 160 76" className="block shrink-0 fill-[#fff] dark:fill-[#0f1729]">
           {/* Notch: circle centred at (80, 28), r = 33, joined to the edges by S-curves. */}
           <path d="M0 0 C25 0 39.4 19.7 51.4 40.5 A33 33 0 0 0 108.6 40.5 C120.6 19.7 135 0 160 0 V88 H0 Z" />
         </svg>
-        <div className="-mt-px flex-1 bg-[#0f1729]" />
+        <div className="-mt-px flex-1 bg-[#fff] dark:bg-[#0f1729]" />
       </div>
-      <div className="flex-1 bg-[#0f1729]" />
+      <div className="flex-1 bg-[#fff] dark:bg-[#0f1729]" />
     </div>
   );
 }

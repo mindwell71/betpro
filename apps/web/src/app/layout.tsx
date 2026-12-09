@@ -45,8 +45,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  // Dark is the default theme; the switch updates this for light mode.
-  themeColor: '#0f1729',
+  // Light is the default theme; the switch updates this for dark mode.
+  themeColor: '#ffffff',
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -66,8 +66,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     ? await Promise.all([apiCall<{ unread: number }>('/notifications/unread', { token }), apiCall<ChatSummary>('/chat/summary', { token })])
     : [null, null];
   const sportList = sports.ok ? sports.data : [];
-  // Dark mode unless the player chose light.
-  const dark = (await cookies()).get('theme')?.value !== 'light';
+  // Light mode unless the player chose dark.
+  const dark = (await cookies()).get('theme')?.value === 'dark';
 
   return (
     // The splash script adds classes to <html> before React loads.

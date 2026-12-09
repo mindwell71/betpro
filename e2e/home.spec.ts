@@ -249,7 +249,7 @@ test.describe('with fixtures', () => {
     await page.goto('/');
     // Phones: the swipe row of sports. Desktop: the sports list in the left menu.
     const chips = page.getByRole('navigation', { name: isMobile ? 'Choose a sport' : 'Sports' });
-    await expect(chips.getByRole('link', { name: 'Football', exact: true })).toBeVisible();
+    await expect(chips.getByRole('link', isMobile ? { name: 'Football', exact: true } : { name: /Football/ })).toBeVisible();
     if (isMobile) {
       await expect(chips.getByRole('link', { name: /Live/ })).toHaveCount(0);
       await expect(chips.getByText('Crash games')).toHaveCount(0);

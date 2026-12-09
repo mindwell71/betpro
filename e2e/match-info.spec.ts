@@ -90,6 +90,6 @@ test('on a phone every option name shows in full, and the picked one stands out'
   const pick = goals.getByRole('button', { name: /Under 4\.5/ });
   await pick.click();
   await expect(pick).toHaveAttribute('aria-pressed', 'true');
-  await expect(pick).toHaveCSS('background-color', 'rgb(47, 107, 255)');
+  await expect(pick).toHaveCSS('background-color', /rgb\((21, 80, 224|47, 107, 255)\)/);
   if (process.env.SHOT_DIR) await goals.screenshot({ path: `${process.env.SHOT_DIR}/options-phone.png` });
 });

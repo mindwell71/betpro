@@ -69,7 +69,20 @@ async function noSplash(page: Page) {
   await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 6000 });
 }
 
-test('dark mode is the default and every text on the main pages can be read', async ({ page, isMobile }) => {
+test('light mode is the default, with a white bottom bar', async ({ page, isMobile }) => {
+  await page.goto('/');
+  await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
+  await noSplash(page);
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(243, 245, 251)');
+  if (isMobile) {
+    const bar = page.getByRole('navigation', { name: 'Primary' });
+    expect(await bar.evaluate((n) => getComputedStyle(n.firstElementChild!.firstElementChild!).backgroundColor)).toBe('rgb(255, 255, 255)');
+  }
+  expect(await faintText(page)).toEqual([]);
+});
+
+test('every text on the main pages can be read in dark mode', async ({ page, isMobile }) => {
+  await page.context().addCookies([{ name: 'theme', value: 'dark', url: 'http://localhost:3100' }]);
   await page.goto('/');
   await expect(page.locator('html')).toHaveClass(/\bdark\b/);
   await noSplash(page);
@@ -105,6 +118,7 @@ test('dark mode is the default and every text on the main pages can be read', as
 
 test('signed-in pages are readable in dark mode too', async ({ page, isMobile }) => {
   test.skip(isMobile, 'covered on desktop');
+  await page.context().addCookies([{ name: 'theme', value: 'dark', url: 'http://localhost:3100' }]);
   await page.goto('/login');
   await page.getByLabel('Phone number').fill(LOCAL);
   await page.getByLabel('Password', { exact: true }).fill('nightpass1');
@@ -122,6 +136,7 @@ test('signed-in pages are readable in dark mode too', async ({ page, isMobile })
 });
 
 test('players can switch to light mode; the choice is remembered', async ({ page, isMobile }) => {
+  await page.context().addCookies([{ name: 'theme', value: 'dark', url: 'http://localhost:3100' }]);
   await page.goto('/');
   await noSplash(page);
   if (isMobile) {

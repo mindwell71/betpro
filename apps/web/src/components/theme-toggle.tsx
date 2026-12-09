@@ -6,7 +6,7 @@ import { Moon, Sun } from 'lucide-react';
 export type Theme = 'dark' | 'light';
 const BAR: Record<Theme, string> = { dark: '#0f1729', light: '#ffffff' };
 
-/** Dark is the default; the choice is kept for a year in a cookie, so the page is drawn right from the first byte. */
+/** Light is the default; the choice is kept for a year in a cookie, so the page is drawn right from the first byte. */
 export function setTheme(t: Theme) {
   document.documentElement.classList.toggle('dark', t === 'dark');
   document.cookie = `theme=${t}; path=/; max-age=31536000; samesite=lax`;
@@ -14,7 +14,7 @@ export function setTheme(t: Theme) {
 }
 
 function useTheme(): [Theme, () => void] {
-  const [theme, set] = useState<Theme>('dark');
+  const [theme, set] = useState<Theme>('light');
   useEffect(() => set(document.documentElement.classList.contains('dark') ? 'dark' : 'light'), []);
   return [
     theme,

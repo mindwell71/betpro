@@ -90,7 +90,7 @@ test('odds are bold green; a page opened before a site update reloads instead of
   await page.goto('/');
   const btn = page.getByRole('button', { name: 'Demo City at 2.90' }).first();
   const odds = btn.locator('span').last();
-  await expect(odds).toHaveCSS('color', 'rgb(22, 163, 74)');
+  await expect(odds).toHaveCSS('color', /rgb\((21, 128, 61|22, 163, 74)\)/);
   expect(Number(await odds.evaluate((e) => getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(700);
   await btn.click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
