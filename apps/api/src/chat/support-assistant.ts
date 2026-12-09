@@ -110,7 +110,12 @@ export class SupportAssistant {
     const key = this.secrets.get('GEMINI_API_KEY');
     if (!key) return null;
     const model = this.secrets.get('GEMINI_MODEL') || DEFAULT_MODEL;
-    const res = await fetch(`${this.config.GEMINI_BASE_URL.replace(/\/$/, '')}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    // Two kinds of Google keys: Gemini API keys from AI Studio ("AIza…") and Vertex AI express-mode
+    // keys ("AQ.…"). They use different addresses but the same request and answer format.
+    const url = key.startsWith('AQ.')
+      ? `${this.config.GEMINI_VERTEX_BASE_URL.replace(/\/$/, '')}/v1/publishers/google/models/${encodeURIComponent(model)}:generateContent`
+      : `${this.config.GEMINI_BASE_URL.replace(/\/$/, '')}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
@@ -121,7 +126,7 @@ export class SupportAssistant {
       signal: AbortSignal.timeout(25_000),
     });
     const data = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; error?: { message?: string } } | null;
-    if (!res.ok) throw new Error(`Gemini ${res.status}: ${data?.error?.message ?? 'request failed'}`);
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${data?.error?.message ?? 'request failed'}`.slice(0, 300));
     const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim();
     return text ? text.slice(0, 1900) : null;
   }

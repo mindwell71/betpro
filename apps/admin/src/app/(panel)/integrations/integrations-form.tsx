@@ -18,7 +18,7 @@ const GROUPS: { id: IntegrationKey['group']; title: string; intro: string }[] = 
   {
     id: 'ai',
     title: 'AI support assistant: Google Gemini',
-    intro: 'Gemini answers players in the support chat as “BetProStar Assistant (AI)”, using your site’s rules and a short summary of the player’s account (balances, latest tickets, waiting withdrawals; never their name or phone). It hands the chat to your team when it cannot help or the player asks for a person, and stays quiet in a chat once someone from the team replies. Get a key at aistudio.google.com.',
+    intro: 'Gemini answers players in the support chat as “BetProStar Assistant (AI)”, using your site’s rules and a short summary of the player’s account (balances, latest tickets, waiting withdrawals; never their name or phone). It hands the chat to your team when it cannot help or the player asks for a person, and stays quiet in a chat once someone from the team replies. Use a Gemini API key from aistudio.google.com (starts with AIza) or a Vertex AI express key from Google Cloud (starts with AQ.).',
   },
 ];
 

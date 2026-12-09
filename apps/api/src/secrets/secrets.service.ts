@@ -53,9 +53,9 @@ export const SECRETS: SecretDef[] = [
     group: 'ai',
     label: 'Google Gemini API key',
     secret: true,
-    help: 'aistudio.google.com → Get API key',
-    pattern: /^[A-Za-z0-9_-]{30,60}$/,
-    patternMessage: 'A Gemini API key is 30 to 60 letters, numbers, - or _ (it usually starts with AIza)',
+    help: 'aistudio.google.com → Get API key (starts with AIza), or a Vertex AI express key from Google Cloud (starts with AQ.)',
+    pattern: /^[A-Za-z0-9._-]{30,200}$/,
+    patternMessage: 'A Gemini key is 30 to 200 letters, numbers, dots, - or _ (it usually starts with AIza or AQ.)',
   },
   {
     name: 'GEMINI_MODEL',

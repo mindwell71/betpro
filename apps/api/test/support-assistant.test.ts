@@ -55,7 +55,7 @@ beforeAll(async () => {
   handle = createDb(TEST_DB, { max: 3 });
   await runMigrations(handle.db);
   const port = (gemini.address() as AddressInfo).port;
-  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', PUSH_PROVIDER: 'memory', CHAT_UPLOAD_DIR: mkdtempSync(join(tmpdir(), 'chat-')), GEMINI_BASE_URL: `http://127.0.0.1:${port}` }));
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', PUSH_PROVIDER: 'memory', CHAT_UPLOAD_DIR: mkdtempSync(join(tmpdir(), 'chat-')), GEMINI_BASE_URL: `http://127.0.0.1:${port}`, GEMINI_VERTEX_BASE_URL: `http://127.0.0.1:${port}` }));
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
 });
@@ -130,6 +130,20 @@ describe('AI support assistant (Google Gemini)', () => {
     await req('POST', `/api/admin/chat/support/${cid}/assistant`, { token: owner, body: { paused: false } });
     await say(p.token, 'One more thing');
     expect(calls).toHaveLength(3);
+  });
+
+  it('also works with a Vertex AI express key (starts with "AQ."), sent to the Vertex AI address', async () => {
+    const key = 'AQ.TestVertexKey-abcdefghijklmnopqrstuvwxyz_0123456789';
+    const save = await req('PUT', '/api/admin/integrations', { token: owner, body: { values: { GEMINI_API_KEY: key, GEMINI_SUPPORT: 'on', GEMINI_MODEL: 'gemini-2.5-flash' } } });
+    expect(save.statusCode).toBe(200);
+    expect(JSON.stringify(save.json())).not.toContain(key);
+    const p = await player('+263771700005');
+    nextReply = 'Hi from Vertex';
+    await say(p.token, 'Hello');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/v1/publishers/google/models/gemini-2.5-flash:generateContent');
+    expect(calls[0]!.key).toBe(key);
+    expect((await history(p.token)).at(-1)!.body).toBe('Hi from Vertex');
   });
 
   it('a Gemini error never breaks the chat; the Test button reports it', async () => {
