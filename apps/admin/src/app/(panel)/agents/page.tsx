@@ -5,20 +5,51 @@ import { newAgentLink, setAgentPlan, setAgentStatus } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { CreateAgentForm } from './create-agent-form';
+import { RequestRow, type AgentRequest } from './requests';
 
 export const metadata = { title: 'Agents' };
 
 export default async function AgentsPage() {
-  const [me, { data }] = await Promise.all([apiRequest<Me>('/me'), apiRequest<{ data: AdminAgent[] }>('/agents')]);
+  const [me, { data }, requests, decided] = await Promise.all([
+    apiRequest<Me>('/me'),
+    apiRequest<{ data: AdminAgent[] }>('/agents'),
+    apiRequest<{ data: AgentRequest[] }>('/agent-applications?status=pending'),
+    apiRequest<{ data: AgentRequest[] }>('/agent-applications?status=all'),
+  ]);
   const writable = canWrite(me.role);
   return (
     <>
-      <PageHeader title="Agents" subtitle="Agents share a personal link with a random code (no names, nothing about betting). Players who sign up through it become their customers." />
-      <Card className="mb-4 p-4">
-        <h2 className="mb-1 font-bold">Add an agent</h2>
-        <p className="mb-3 text-sm text-muted">The person must first register and verify a normal player account. They then see “Agent dashboard” in their account.</p>
-        <CreateAgentForm disabled={!writable} />
+      <PageHeader title="Agents" subtitle="Players ask to become agents and you approve or reject them. Agents share a personal link with a random code (no names, nothing about betting). Players who sign up through it become their customers." />
+      <Card className="mb-4">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="font-bold">Requests to become an agent {requests.data.length > 0 && <span className="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{requests.data.length}</span>}</h2>
+          <p className="text-sm text-muted">Players ask from “Become an agent” in their account. Approve to make them an agent (standard plan), or reject with a reason they see. Agent commission stays locked in their agent account and is released every Wednesday at 12:00.</p>
+        </div>
+        {requests.data.length === 0 ? (
+          <Empty>No requests waiting.</Empty>
+        ) : (
+          <ul className="divide-y divide-line">
+            {requests.data.map((r) => (
+              <RequestRow key={r.id} r={r} disabled={!writable} />
+            ))}
+          </ul>
+        )}
+        {decided.data.some((r) => r.status !== 'pending') && (
+          <details className="border-t border-line px-4 py-2 text-sm">
+            <summary className="cursor-pointer font-semibold">Answered requests</summary>
+            <ul className="mt-2 space-y-1">
+              {decided.data
+                .filter((r) => r.status !== 'pending')
+                .slice(0, 50)
+                .map((r) => (
+                  <li key={r.id}>
+                    <span className={r.status === 'approved' ? 'font-semibold text-green-700' : 'font-semibold text-red-600'}>{r.status === 'approved' ? 'Approved' : 'Rejected'}</span> · {r.displayName} · {r.phone}
+                    {r.rejectReason && <span className="text-muted"> · {r.rejectReason}</span>}
+                  </li>
+                ))}
+            </ul>
+          </details>
+        )}
       </Card>
       <Card className="overflow-x-auto">
         {data.length === 0 ? (

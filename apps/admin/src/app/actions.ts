@@ -944,3 +944,29 @@ export async function deleteBusinessEntryAction(entryId: number) {
   await apiRequest(`/finance/entries/${id(entryId)}`, { method: 'DELETE' });
   revalidatePath('/finance');
 }
+
+/* ---------------- requests to become an agent ---------------- */
+
+export async function approveAgentRequestAction(requestId: number, _prev: SimpleState): Promise<SimpleState> {
+  try {
+    await apiRequest(`/agent-applications/${id(requestId)}/approve`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not approve') };
+  }
+  revalidatePath('/agents');
+  return { ok: 'Approved.' };
+}
+
+export async function rejectAgentRequestAction(requestId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const reason = String(form.get('reason') ?? '').trim().slice(0, 300);
+  if (reason.length < 2) return { error: 'Give a reason' };
+  try {
+    await apiRequest(`/agent-applications/${id(requestId)}/reject`, { method: 'POST', body: { reason } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not reject') };
+  }
+  revalidatePath('/agents');
+  return { ok: 'Rejected.' };
+}

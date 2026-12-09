@@ -177,3 +177,29 @@ export function currentPeriodKey(timeZone: string, period: 'day' | 'week', now: 
   const monday = addDays(t.y, t.m, t.d, -((t.weekday + 6) % 7));
   return ymd(monday.y, monday.m, monday.d);
 }
+
+/** Agent commission is released weekly on this local day and hour (Wednesday 12:00). */
+export const AGENT_RELEASE = { weekday: 3, hour: 12 } as const;
+
+/**
+ * The most recent weekly release at or before `now`, and the next one after it (local time).
+ * Commission earned before `last` can be withdrawn; anything newer stays locked until `next`.
+ */
+export function agentReleaseTimes(timeZone: string, now: Date = new Date()): { last: Date; next: Date } {
+  const t = localToday(now, timeZone);
+  const back = (t.weekday - AGENT_RELEASE.weekday + 7) % 7;
+  const at = (daysBack: number) => {
+    const d = addDays(t.y, t.m, t.d, -daysBack);
+    return new Date(zonedMidnight(d.y, d.m, d.d, timeZone).getTime() + AGENT_RELEASE.hour * 3_600_000);
+  };
+  let last = at(back);
+  if (last > now) last = at(back + 7);
+  const n = addDays(...(ymdParts(last, timeZone)), 7);
+  const next = new Date(zonedMidnight(n.y, n.m, n.d, timeZone).getTime() + AGENT_RELEASE.hour * 3_600_000);
+  return { last, next };
+}
+
+function ymdParts(d: Date, timeZone: string): [number, number, number] {
+  const p = zonedParts(d, timeZone);
+  return [p.y, p.m, p.d];
+}

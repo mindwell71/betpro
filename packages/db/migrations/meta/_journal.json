@@ -288,6 +288,13 @@
       "when": 1796822440916,
       "tag": "0040_business_finance",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796825248516,
+      "tag": "0041_agent_requests_payouts",
+      "breakpoints": true
     }
   ]
 }

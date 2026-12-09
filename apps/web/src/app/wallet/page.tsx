@@ -17,6 +17,8 @@ const KIND: Record<string, string> = {
   refund: 'Refund',
   adjustment: 'Adjustment',
   commission: 'Winnings deduction (old tickets)',
+  correction: 'Result correction',
+  agent_payout: 'Agent commission',
 };
 
 export default async function WalletPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

@@ -472,7 +472,7 @@ export const walletAccounts = pgTable(
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction', 'agent_payout']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -1135,4 +1135,49 @@ export const businessEntries = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('business_entries_day_idx').on(t.kind, t.occurredOn), check('business_entries_amount', sql`${t.amountCents} > 0`)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Becoming an agent, and the agent account                            */
+/* ------------------------------------------------------------------ */
+
+export const agentApplicationStatus = pgEnum('agent_application_status', ['pending', 'approved', 'rejected']);
+
+/** A player asks to become an agent; staff approve (an agent profile is created) or reject it. */
+export const agentApplications = pgTable(
+  'agent_applications',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    displayName: varchar('display_name', { length: 80 }).notNull(),
+    /** Why they want to be an agent / where they will find customers. */
+    message: varchar('message', { length: 500 }),
+    status: agentApplicationStatus('status').notNull().default('pending'),
+    rejectReason: varchar('reject_reason', { length: 300 }),
+    decidedByAdminId: integer('decided_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('agent_applications_one_pending_uq').on(t.userId).where(sql`${t.status} = 'pending'`), index('agent_applications_status_idx').on(t.status, t.id)],
+);
+
+/**
+ * Commission an agent moved from their agent account to their main wallet. Commission stays locked
+ * in the agent account until the weekly release (Wednesday 12:00); only released money can be moved.
+ */
+export const agentPayouts = pgTable(
+  'agent_payouts',
+  {
+    id: serial('id').primaryKey(),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** The ledger transaction's reference (unique). */
+    reference: varchar('reference', { length: 100 }).notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agent_payouts_agent_idx').on(t.agentId), check('agent_payouts_amount', sql`${t.amountCents} > 0`)],
 );

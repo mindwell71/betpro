@@ -9,6 +9,7 @@ import { periodQuery, readPeriod, type AgentProfile, type AgentStats, type Custo
 import { PeriodPicker } from '@/components/agent/period-picker';
 import { CopyLink } from '@/components/agent/copy-link';
 import { PRIVATE_PAGE } from '@/lib/site';
+import { AgentAccountCard, type AgentAccount } from './agent-account';
 
 export const metadata = { title: 'Agent dashboard', robots: PRIVATE_PAGE };
 
@@ -39,11 +40,12 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
   const page = Math.max(1, Number(sp.page) || 1);
 
   const needsDates = period.period === 'custom' && (!period.from || !period.to);
-  const [profile, stats, customers, comps] = await Promise.all([
+  const [profile, stats, customers, comps, account] = await Promise.all([
     apiCall<AgentProfile>('/agent', { token }),
     needsDates ? null : apiCall<AgentStats>(`/agent/stats?${periodQuery(period)}`, { token }),
     needsDates ? null : apiCall<CustomersPage>(`/agent/customers?${periodQuery(period, { page: String(page), pageSize: '20' })}`, { token }),
     apiCall<{ data: AgentCompetitionView[] }>('/agent/competitions', { token }),
+    apiCall<AgentAccount>('/agent/account', { token }),
   ]);
   if (!profile.ok) redirect('/account');
 
@@ -77,6 +79,8 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
         <p className="mb-1.5 mt-3 text-xs font-semibold uppercase tracking-wide text-white/60">Your referral link</p>
         <CopyLink url={link} />
       </section>
+
+      {account.ok && <AgentAccountCard account={account.data} timeZone={s?.period.timeZone ?? 'Africa/Harare'} />}
 
       <PeriodPicker active={period.period} from={period.from} to={period.to} basePath="/agent" />
 

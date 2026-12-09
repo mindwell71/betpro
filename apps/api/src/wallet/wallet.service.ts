@@ -16,7 +16,7 @@ import {
 import { DB } from '../db/db.module';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
-export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired' | 'correction';
+export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired' | 'correction' | 'agent_payout';
 export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions' | 'paynow' | 'withdrawals_pending' | 'cash_out';
 
 export class InsufficientFunds extends BadRequestException {

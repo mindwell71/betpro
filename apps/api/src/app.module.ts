@@ -6,6 +6,7 @@ import { SportsModule } from './sports/sports.module';
 import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { AgentsModule } from './agents/agents.module';
+import { AgentAccountModule } from './agent-account/agent-account.module';
 import { WalletModule } from './wallet/wallet.module';
 import { BettingModule } from './betting/betting.module';
 import { SportsDataModule } from './sports-data/sports-data.module';
@@ -36,6 +37,7 @@ export class AppModule {
         AdminModule,
         AuthModule,
         AgentsModule,
+        AgentAccountModule,
         WalletModule,
         BettingModule,
         SportsDataModule,

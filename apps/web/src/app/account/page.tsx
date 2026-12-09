@@ -33,6 +33,16 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <li className="flex items-center gap-3"><span className="w-5 text-center" aria-hidden>📅</span><span className="flex-1">Member since</span><span className="font-semibold">{since}</span></li>
         </ul>
       </div>
+      {!player.isAgent && (
+        <Link href="/agent/apply" className="flex items-center gap-3 rounded-3xl border border-line bg-white p-5 hover:bg-surface">
+          <BarChart3 className="size-6 text-go-600" aria-hidden />
+          <span className="flex-1">
+            <span className="block font-bold">Become an agent</span>
+            <span className="block text-sm text-muted">Invite players and earn commission. Send a request.</span>
+          </span>
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
+      )}
       {player.isAgent && (
         <Link href="/agent" className="flex items-center gap-3 rounded-3xl bg-navy-900 p-5 text-white hover:bg-navy-800">
           <BarChart3 className="size-6 text-green-400" aria-hidden />

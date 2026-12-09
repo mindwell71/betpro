@@ -249,8 +249,12 @@ export class AgentsService {
   }
 
   /** New agents get the standard commission plan (database defaults). */
-  async create(input: { phone: string; displayName: string }) {
-    const [user] = await this.db.select({ id: users.id, status: users.status }).from(users).where(eq(users.phone, input.phone)).limit(1);
+  async create(input: { phone: string; displayName: string } | { userId: number; displayName: string }) {
+    const [user] = await this.db
+      .select({ id: users.id, status: users.status })
+      .from(users)
+      .where('userId' in input ? eq(users.id, input.userId) : eq(users.phone, input.phone))
+      .limit(1);
     if (!user) throw new NotFoundException({ message: 'No player has registered with this phone number yet', reason: 'no_player' });
     if (user.status !== 'active') throw new BadRequestException({ message: 'The player must have a verified, active account', reason: 'player_not_active' });
     if (await this.forUser(user.id)) throw new ConflictException({ message: 'This player is already an agent', reason: 'already_agent' });

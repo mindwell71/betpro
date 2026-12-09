@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPeriodKey, PeriodError, resolvePeriod, zonedMidnight } from './periods';
+import { agentReleaseTimes, currentPeriodKey, PeriodError, resolvePeriod, zonedMidnight } from './periods';
 
 const TZ = 'Africa/Harare'; // UTC+2, no DST
 // 30 Nov 2026, 23:30 in Harare = 21:30 UTC
@@ -75,5 +75,21 @@ describe('currentPeriodKey', () => {
     expect(currentPeriodKey('Africa/Harare', 'day', at)).toBe('2026-12-10');
     expect(currentPeriodKey('Africa/Harare', 'week', at)).toBe('2026-12-07');
     expect(currentPeriodKey('UTC', 'day', at)).toBe('2026-12-09');
+  });
+});
+
+describe('agentReleaseTimes (Wednesday 12:00)', () => {
+  const H = 'Africa/Harare'; // UTC+2
+  it('before Wednesday noon: last release was the previous Wednesday', () => {
+    // Wed 9 Dec 2026, 11:59 Harare = 09:59 UTC
+    const r = agentReleaseTimes(H, new Date('2026-12-09T09:59:00Z'));
+    expect(r.last.toISOString()).toBe('2026-12-02T10:00:00.000Z');
+    expect(r.next.toISOString()).toBe('2026-12-09T10:00:00.000Z');
+  });
+  it('at and after Wednesday noon: released now, next one in a week', () => {
+    expect(agentReleaseTimes(H, new Date('2026-12-09T10:00:00Z')).last.toISOString()).toBe('2026-12-09T10:00:00.000Z');
+    const r = agentReleaseTimes(H, new Date('2026-12-12T18:00:00Z')); // Saturday
+    expect(r.last.toISOString()).toBe('2026-12-09T10:00:00.000Z');
+    expect(r.next.toISOString()).toBe('2026-12-16T10:00:00.000Z');
   });
 });
