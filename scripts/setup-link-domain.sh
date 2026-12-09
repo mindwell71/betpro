@@ -4,8 +4,9 @@
 #   sudo bash scripts/setup-link-domain.sh yourlinkdomain.com     (turn on / change)
 #   sudo bash scripts/setup-link-domain.sh off                    (back to the main domain)
 #
-# Before running: buy the domain and, at its domain company, add A records for
-# yourlinkdomain.com and www.yourlinkdomain.com pointing to this server's IP address.
+# Before running: buy the domain and, at its domain company, add an A record for
+# yourlinkdomain.com pointing to this server's IP address. www.yourlinkdomain.com is optional
+# (an A record to the same IP, or a CNAME to yourlinkdomain.com); agent links never use www.
 # Agent links only switch once the new domain works over HTTPS, so links never break.
 
 set -euo pipefail
@@ -67,21 +68,23 @@ systemctl reload nginx
 # HTTPS for the link domain.
 if [[ ! -d "/etc/letsencrypt/live/$LINK" ]]; then
   SERVER_IP="$(curl -4 -fsS --max-time 10 https://api.ipify.org || hostname -I 2>/dev/null | awk '{print $1}' || true)"
-  ok=yes
-  for host in "$LINK" "www.$LINK"; do
-    ip="$(dig +short A "$host" | tail -n1)"
-    if [[ -z "$ip" || "$ip" != "$SERVER_IP" ]]; then
-      yellow "  $host does not point to this server yet (it points to: ${ip:-nothing}, this server is $SERVER_IP)."
-      ok=no
-    fi
-  done
-  if [[ "$ok" != yes ]]; then
-    yellow "Agent links were NOT changed. At the company where you bought $LINK, add two A records:"
-    yellow "  $LINK -> $SERVER_IP     and     www.$LINK -> $SERVER_IP"
+  ip="$(dig +short A "$LINK" | tail -n1)"
+  if [[ -z "$ip" || "$ip" != "$SERVER_IP" ]]; then
+    yellow "  $LINK does not point to this server yet (it points to: ${ip:-nothing}, this server is $SERVER_IP)."
+    yellow "Agent links were NOT changed. At the company where you bought $LINK, add an A record:"
+    yellow "  Host: @     Value: $SERVER_IP"
     yellow "Wait 10-60 minutes, then run this again:   sudo bash $APP_DIR/scripts/setup-link-domain.sh $LINK"
     exit 2
   fi
-  certbot --nginx --non-interactive --agree-tos --redirect -m "$EMAIL" --cert-name "$LINK" -d "$LINK" -d "www.$LINK" || {
+  # www is optional: included only when it already points here (A record or CNAME).
+  DOMAINS=(-d "$LINK")
+  wip="$(dig +short A "www.$LINK" | tail -n1)"
+  if [[ -n "$wip" && "$wip" == "$SERVER_IP" ]]; then
+    DOMAINS+=(-d "www.$LINK")
+  else
+    yellow "  (www.$LINK does not point here, so it is left out. Agent links do not use www.)"
+  fi
+  certbot --nginx --non-interactive --agree-tos --redirect -m "$EMAIL" --cert-name "$LINK" "${DOMAINS[@]}" || {
     yellow "Could not turn on HTTPS for $LINK, so agent links were NOT changed. Try again in a few minutes."
     exit 2
   }
