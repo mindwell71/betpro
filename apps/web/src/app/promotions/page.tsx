@@ -9,11 +9,11 @@ import { PromoCodeForm } from './promo-code-form';
 export const metadata = { title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.', alternates: { canonical: '/promotions' }, openGraph: { url: '/promotions', title: 'Bonuses & Promotions – Deposit Bonus, Free Bets', description: 'BetProStar promotions: 100% deposit bonus, free bets, weekly cashback and more. See the terms and claim yours.' } };
 
 interface Offer {
-  id: number; name: string; description: string | null; summary: string; reward: 'cash' | 'free_bet'; amountCents: number;
+  id: number; name: string; description: string | null; summary: string; terms?: string | null; reward: 'cash' | 'free_bet'; amountCents: number;
   target: 'none' | 'stakes' | 'deposits' | 'tickets'; targetValue: number; targetText: string; progress: number;
   reached: boolean; claimed: boolean; canClaim: boolean; endsAt: string | null; useBy: string;
 }
-interface PublicPromotion { id: number; type: string; typeLabel: string; name: string; description: string | null; summary: string; endsAt: string | null }
+interface PublicPromotion { id: number; type: string; typeLabel: string; name: string; description: string | null; summary: string; terms?: string | null; endsAt: string | null }
 
 export default async function PromotionsPage() {
   const token = await getToken();
@@ -63,6 +63,7 @@ export default async function PromotionsPage() {
                 <h3 className="mt-1.5 text-lg font-bold">{o.name}</h3>
                 {o.description && <p className="text-sm">{o.description}</p>}
                 <p className="mt-1 text-sm text-muted">{o.summary}</p>
+                <Terms text={o.terms} />
                 {o.target !== 'none' && !o.claimed && (
                   <div className="mt-2">
                     <div className="flex justify-between text-xs font-semibold"><span>Your progress</span><span className="tabular-nums">{progressText(o)}</span></div>
@@ -98,6 +99,7 @@ export default async function PromotionsPage() {
               <h2 className="mt-1.5 text-lg font-bold">{p.name}</h2>
               {p.description && <p className="text-sm">{p.description}</p>}
               <p className="mt-1 text-sm text-muted">{p.summary}</p>
+              <Terms text={p.terms} />
               {p.endsAt && <p className="mt-1 text-xs text-muted">Ends {date(p.endsAt)}</p>}
             </li>
           ))}
@@ -107,5 +109,16 @@ export default async function PromotionsPage() {
         <Link href="/register" className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white">Join BetProStar</Link>
       )}
     </div>
+  );
+}
+
+/** The promotion's terms, as plain text (folded away until opened). */
+function Terms({ text }: { text?: string | null }) {
+  if (!text) return null;
+  return (
+    <details className="mt-2 text-xs text-muted">
+      <summary className="cursor-pointer font-semibold text-ink">Terms</summary>
+      <p className="mt-1 whitespace-pre-line">{text}</p>
+    </details>
   );
 }

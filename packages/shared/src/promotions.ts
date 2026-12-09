@@ -8,6 +8,12 @@ import { formatUsd } from './commission';
 
 const cents = z.number().int().min(0).max(100_000_000);
 const bp = z.number().int().min(1).max(10_000);
+/** Deposit bonuses can be big (e.g. 500%). */
+const bigBp = z.number().int().min(1).max(100_000);
+/** How many times the bonus must be bet before it is released (decimals allowed, e.g. 2.5). */
+const wagering = z.number().min(0).max(50).optional();
+/** Plain-text terms players read on the Promotions page. */
+const terms = z.string().trim().max(2000).optional();
 
 /* ---------------- who can get it (audience) ---------------- */
 
@@ -99,14 +105,36 @@ const rewardSchema = z.object({
   freeBetExpiryDays: z.number().int().min(1).max(365).default(7),
   /** Who can get it (empty = all customers). */
   audience: audienceSchema,
+  /** Cash rewards: bet this many times the bonus before it is released (0 = released at once). */
+  wagering,
+  terms,
 });
 
+/** How often one player can get a deposit bonus. */
+export const DEPOSIT_FREQUENCIES = ['every', 'first', 'once', 'daily', 'weekly'] as const;
+export type DepositFrequency = (typeof DEPOSIT_FREQUENCIES)[number];
+export const DEPOSIT_FREQUENCY_LABELS: Record<DepositFrequency, string> = {
+  every: 'Every deposit',
+  first: 'First deposit only',
+  once: 'Once per player',
+  daily: 'Once a day per player',
+  weekly: 'Once a week per player',
+};
+
 export const depositRulesSchema = rewardSchema.extend({
-  firstDepositOnly: z.boolean(),
-  percentBp: bp,
-  maxBonusCents: cents.min(1),
+  /** Older promotions; `frequency` replaces it. */
+  firstDepositOnly: z.boolean().default(false),
+  frequency: z.enum(DEPOSIT_FREQUENCIES).optional(),
+  percentBp: bigBp,
+  /** Biggest bonus (0 = no cap). */
+  maxBonusCents: cents,
   minDepositCents: cents.default(0),
+  /** Deposits above this get no bonus (0 = no upper limit). */
+  maxDepositCents: cents.default(0),
 });
+
+/** The deposit bonus's "how often" (older promotions used firstDepositOnly). */
+export const depositFrequency = (r: Pick<DepositRules, 'frequency' | 'firstDepositOnly'>): DepositFrequency => r.frequency ?? (r.firstDepositOnly ? 'first' : 'every');
 
 export const cashbackRulesSchema = rewardSchema.extend({
   period: z.enum(['daily', 'weekly']),
@@ -155,6 +183,8 @@ export const offerRulesSchema = z
       .optional(),
     /** Most players who can claim it in total (0 = no limit). */
     maxClaims: z.number().int().min(0).max(1_000_000).default(0),
+    wagering,
+    terms,
   })
   .refine((r) => r.target === 'none' || r.targetValue > 0, { message: 'Set the target amount', path: ['targetValue'] });
 export type OfferRules = z.infer<typeof offerRulesSchema>;
@@ -177,10 +207,15 @@ export const percentCapped = (baseCents: number, percentBp: number, capCents: nu
   Math.max(0, Math.min(Math.floor((Math.max(0, baseCents) * percentBp) / 10_000), capCents));
 
 export function depositBonus(r: DepositRules, depositCents: number, isFirstDeposit: boolean): number {
-  if (r.firstDepositOnly && !isFirstDeposit) return 0;
+  if (depositFrequency(r) === 'first' && !isFirstDeposit) return 0;
   if (depositCents < r.minDepositCents) return 0;
-  return percentCapped(depositCents, r.percentBp, r.maxBonusCents);
+  if (r.maxDepositCents > 0 && depositCents > r.maxDepositCents) return 0;
+  return percentCapped(depositCents, r.percentBp, r.maxBonusCents > 0 ? r.maxBonusCents : Number.MAX_SAFE_INTEGER);
 }
+
+/** "Bet 2× the bonus before it is released", or nothing for free bets / no wagering. */
+const wageringText = (r: { reward: 'cash' | 'free_bet'; wagering?: number }) =>
+  r.reward === 'cash' && r.wagering ? ` Bet ${r.wagering.toLocaleString('en-US', { maximumFractionDigits: 2 })}× the bonus before it is released.` : '';
 
 /** Net loss = stakes − what was paid back, on settled cash tickets. Nothing if the player won overall. */
 export function cashbackAmount(r: CashbackRules, netLossCents: number): number {
@@ -206,16 +241,19 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
   switch (type) {
     case 'deposit': {
       const r = depositRulesSchema.parse(rules);
-      return `${pct(r.percentBp)} bonus on your ${r.firstDepositOnly ? 'first ' : ''}deposit up to ${formatUsd(r.maxBonusCents)}${r.minDepositCents ? ` (min deposit ${formatUsd(r.minDepositCents)})` : ''}, ${rewardText(r)}.${forWho(r.audience)}`;
+      const f = depositFrequency(r);
+      const range = r.minDepositCents && r.maxDepositCents ? ` (deposits ${formatUsd(r.minDepositCents)}–${formatUsd(r.maxDepositCents)})` : r.minDepositCents ? ` (min deposit ${formatUsd(r.minDepositCents)})` : r.maxDepositCents ? ` (deposits up to ${formatUsd(r.maxDepositCents)})` : '';
+      const often = f === 'once' ? ', once per player' : f === 'daily' ? ', once a day' : f === 'weekly' ? ', once a week' : '';
+      return `${pct(r.percentBp)} bonus on your ${f === 'first' ? 'first ' : ''}deposit${r.maxBonusCents ? ` up to ${formatUsd(r.maxBonusCents)}` : ''}${range}${often}, ${rewardText(r)}.${wageringText(r)}${forWho(r.audience)}`;
     }
     case 'cashback': {
       const r = cashbackRulesSchema.parse(rules);
-      return `${pct(r.percentBp)} of your ${r.period === 'daily' ? 'daily' : 'weekly'} net losses back, up to ${formatUsd(r.maxCashbackCents)}${r.minLossCents ? ` (min loss ${formatUsd(r.minLossCents)})` : ''}, ${rewardText(r)}.${forWho(r.audience)}`;
+      return `${pct(r.percentBp)} of your ${r.period === 'daily' ? 'daily' : 'weekly'} net losses back, up to ${formatUsd(r.maxCashbackCents)}${r.minLossCents ? ` (min loss ${formatUsd(r.minLossCents)})` : ''}, ${rewardText(r)}.${wageringText(r)}${forWho(r.audience)}`;
     }
     case 'big_friday': {
       const r = bigFridayRulesSchema.parse(rules);
       const what = r.mode === 'fixed' ? formatUsd(r.amountCents) : `${pct(r.percentBp)} of your Friday stakes (up to ${formatUsd(r.maxRewardCents)})`;
-      return `Stake ${formatUsd(r.minStakeCents)} or more on Friday and get ${what}, ${rewardText(r)}.${forWho(r.audience)}`;
+      return `Stake ${formatUsd(r.minStakeCents)} or more on Friday and get ${what}, ${rewardText(r)}.${wageringText(r)}${forWho(r.audience)}`;
     }
     case 'offer': {
       const r = offerRulesSchema.parse(rules);
@@ -225,7 +263,7 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
         : r.target === 'none'
           ? 'Claim'
           : `${offerTargetText(r)}, then claim`;
-      return `${target} ${what}.${forWho(r.audience)}${r.maxClaims ? ` Limited to the first ${r.maxClaims} players.` : ''} Use it by ${new Date(r.useBy).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' })} or it is taken back.`;
+      return `${target} ${what}.${wageringText(r)}${forWho(r.audience)}${r.maxClaims ? ` Limited to the first ${r.maxClaims} players.` : ''} Use it by ${new Date(r.useBy).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' })} or it is taken back.`;
     }
   }
 }

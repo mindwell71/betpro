@@ -169,3 +169,11 @@ export function lastCompletedFriday(timeZone: string, now: Date = new Date()): C
   const back = (t.weekday - 5 + 7) % 7 || 7;
   return dayRange(addDays(t.y, t.m, t.d, -back), 1, timeZone);
 }
+
+/** Key of the day or Monday–Sunday week "now" falls in (local time), e.g. "2026-12-09". */
+export function currentPeriodKey(timeZone: string, period: 'day' | 'week', now: Date = new Date()): string {
+  const t = localToday(now, timeZone);
+  if (period === 'day') return ymd(t.y, t.m, t.d);
+  const monday = addDays(t.y, t.m, t.d, -((t.weekday + 6) % 7));
+  return ymd(monday.y, monday.m, monday.d);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PeriodError, resolvePeriod, zonedMidnight } from './periods';
+import { currentPeriodKey, PeriodError, resolvePeriod, zonedMidnight } from './periods';
 
 const TZ = 'Africa/Harare'; // UTC+2, no DST
 // 30 Nov 2026, 23:30 in Harare = 21:30 UTC
@@ -65,5 +65,15 @@ describe('completed periods (Africa/Harare)', () => {
     expect(lastCompletedFriday('Africa/Harare', new Date('2026-12-04T12:00:00Z')).key).toBe('2026-11-27');
     // Just after midnight Saturday CAT, Friday is complete
     expect(lastCompletedFriday('Africa/Harare', new Date('2026-12-04T22:30:00Z')).key).toBe('2026-12-04');
+  });
+});
+
+describe('currentPeriodKey', () => {
+  it('gives the local day and the Monday of the local week', () => {
+    // Wednesday 9 Dec 2026, 23:30 UTC = Thursday 01:30 in Harare.
+    const at = new Date('2026-12-09T23:30:00Z');
+    expect(currentPeriodKey('Africa/Harare', 'day', at)).toBe('2026-12-10');
+    expect(currentPeriodKey('Africa/Harare', 'week', at)).toBe('2026-12-07');
+    expect(currentPeriodKey('UTC', 'day', at)).toBe('2026-12-09');
   });
 });

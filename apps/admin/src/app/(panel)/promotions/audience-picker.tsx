@@ -69,12 +69,26 @@ export function buildAudience(picked: Partial<Record<AudienceKind, Values>>): Au
   return out;
 }
 
+/** The other way round: saved conditions → ticked boxes (for editing). */
+function fromAudience(a: AudienceCondition[] | undefined): Partial<Record<AudienceKind, Values>> {
+  const out: Partial<Record<AudienceKind, Values>> = {};
+  for (const c of a ?? []) {
+    const v: Values = { ...EMPTY };
+    if ('days' in c && c.days) v.days = String(c.days);
+    if ('minCents' in c) v.amount = String(c.minCents / 100);
+    if ('min' in c) v.count = String(c.min);
+    if ('codes' in c) v.codes = c.codes.join(', ');
+    out[c.kind] = v;
+  }
+  return out;
+}
+
 /**
  * "Who can get it": tick any conditions (players must meet all of them). Nothing ticked = all
  * customers. The choice is sent with the form as JSON in the hidden `audience` field.
  */
-export function AudiencePicker({ label = 'Who can get it' }: { label?: string }) {
-  const [picked, setPicked] = useState<Partial<Record<AudienceKind, Values>>>({});
+export function AudiencePicker({ label = 'Who can get it', initial }: { label?: string; initial?: AudienceCondition[] }) {
+  const [picked, setPicked] = useState<Partial<Record<AudienceKind, Values>>>(() => fromAudience(initial));
   const [count, setCount] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const audience = buildAudience(picked);

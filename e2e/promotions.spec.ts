@@ -198,3 +198,68 @@ test('staff create a promo code for chosen players (who can use it, minimum depo
   await player.close();
   await withDb((h) => h.sql`update promotions set active = false where name = 'Zimbabwe welcome code'`);
 });
+
+test('staff edit a deposit bonus: range, biggest bonus, how often, bet through and terms', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Promotions' }).first().click();
+  const row = page.getByRole('row', { name: /Welcome bonus/ });
+  await row.getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit deposit bonus' });
+  await expect(dialog.getByLabel('Name (players see it)')).toHaveValue('Welcome bonus');
+  await expect(dialog.getByLabel('Bonus (%)')).toHaveValue('100');
+  await dialog.getByLabel('Name (players see it)').fill('Deposit bonus');
+  await dialog.getByLabel('Deposit from ($)').fill('3');
+  await dialog.getByLabel('Up to ($)').fill('100000');
+  await dialog.getByLabel('Bonus (%)').fill('500');
+  await dialog.getByLabel('Biggest bonus ($)').fill('6');
+  await dialog.getByLabel('How often').selectOption({ label: 'Once a day per player' });
+  await dialog.getByLabel('Bet through (× bonus)').fill('2');
+  await dialog.getByLabel('Terms (optional)').fill('One bonus a day per player.');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).toBeHidden();
+  const edited = page.getByRole('row', { name: /Deposit bonus/ });
+  await expect(edited).toContainText('500% bonus on your deposit up to $6.00 (deposits $3.00–$100,000.00), once a day');
+  await expect(edited).toContainText('Bet 2× the bonus before it is released.');
+  // Players see the terms on the Promotions page.
+  await page.goto('http://localhost:3100/promotions');
+  const card = page.getByRole('listitem').filter({ hasText: '500% bonus' });
+  await card.getByText('Terms', { exact: true }).click();
+  await expect(card).toContainText('One bonus a day per player.');
+});
+
+test('staff give Aviator free spins and a bulk bonus to everyone, then take bonus back', async ({ page }) => {
+  await withDb(async (h) => {
+    await h.sql`delete from free_spins`;
+  });
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Free spins' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Aviator free spins' })).toBeVisible();
+  await page.getByLabel('Value of each spin ($)').fill('1');
+  await page.getByLabel('Spins per player').fill('5');
+  await page.getByLabel('Days to claim and use').fill('7');
+  await page.getByRole('button', { name: 'Give free spins' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Giving 5 free spins' })).toBeVisible();
+  await expect.poll(() => withDb(async (h) => Number((await h.sql`select count(*) as n from free_spins f join users u on u.id = f.user_id where u.phone = ${PHONE} and f.spins = 5`)[0]!.n))).toBe(1);
+
+  const bonusOf = () => withDb(async (h) => Number((await h.sql`select coalesce(sum(remaining_cents), 0) as c from bonus_grants g join users u on u.id = g.user_id where u.phone = ${PHONE} and g.status = 'active'`)[0]!.c));
+  const before = await bonusOf();
+  await page.getByRole('link', { name: 'Bulk bonus' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Bulk bonus' })).toBeVisible();
+  await page.getByLabel('Amount per player ($)').fill('5');
+  await page.getByLabel('Name players see').fill('Weekend boost');
+  await expect(page.getByRole('button', { name: 'Give bonus' })).toBeDisabled(); // preview first
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'will get $5.00 each' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give bonus' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Giving $5.00 bonus to' })).toBeVisible();
+  await expect.poll(bonusOf).toBe(before + 500);
+
+  await page.getByLabel('What').selectOption('take');
+  await page.getByLabel('Amount per player ($)').fill('3');
+  await page.getByLabel('Reason players see').fill('Correction');
+  await page.getByRole('button', { name: 'Preview' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'will be taken back' })).toBeVisible();
+  await page.getByRole('button', { name: 'Take bonus back' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Taking back up to $3.00' })).toBeVisible();
+  await expect.poll(bonusOf).toBe(Math.max(0, before + 500 - 300));
+});

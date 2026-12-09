@@ -177,6 +177,64 @@ export class AdminPromotionsController {
   }
 }
 
+const requestId = z.string().regex(/^[A-Za-z0-9-]{8,40}$/);
+const freeSpinsSchema = z.object({
+  audience: audienceSchema,
+  spins: z.number().int().min(1).max(1000),
+  spinValueCents: z.number().int().min(1).max(100_000),
+  days: z.number().int().min(1).max(365),
+  requestId,
+});
+/** Most bonus one bulk grant can give (or take back) per player. */
+export const BULK_MAX_CENTS = 50_000;
+const bulkBase = z.object({ what: z.enum(['give', 'take']), audience: audienceSchema, amountCents: z.number().int().min(1).max(BULK_MAX_CENTS) });
+const bulkSchema = bulkBase.extend({
+  name: z.string().trim().min(2).max(80),
+  wagering: z.number().min(0).max(50).default(0),
+  message: z.string().trim().max(300).optional(),
+  requestId,
+});
+
+/**
+ * Rewards for everyone (or a group chosen by conditions, never a hand-picked player): Aviator
+ * free spins and bulk bonus. Suspended and frozen players are always left out.
+ */
+@Controller('admin')
+@UseGuards(AdminGuard)
+export class AdminBulkRewardsController {
+  constructor(
+    @Inject(PromotionsService) private readonly promos: PromotionsService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  @Post('free-spins/give')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async giveSpins(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(freeSpinsSchema, body);
+    const r = await this.promos.giveFreeSpins(v, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'free_spins.give', details: { ...v, forWho: describeAudience(v.audience), ...r }, ip });
+    return r;
+  }
+
+  @Post('bulk-bonus/preview')
+  @HttpCode(200)
+  async preview(@Body() body: unknown) {
+    const v = parse(bulkBase, body);
+    return { ...(await this.promos.bulkPreview(v)), forWho: describeAudience(v.audience) };
+  }
+
+  @Post('bulk-bonus')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async bulk(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(bulkSchema, body);
+    const r = await this.promos.bulkBonus(v, admin.id);
+    await this.audit.record({ adminId: admin.id, action: v.what === 'give' ? 'bonus.bulk_give' : 'bonus.bulk_take', details: { ...v, forWho: describeAudience(v.audience), ...r }, ip });
+    return r;
+  }
+}
+
 /** Free bets come only from promotions (same rules for all customers); staff can list and cancel them. */
 @Controller('admin/free-bets')
 @UseGuards(AdminGuard)
@@ -205,7 +263,7 @@ export class AdminFreeBetsController {
 
 @Module({
   imports: [AdminModule, AuthModule, WalletModule],
-  controllers: [PublicPromotionsController, PlayerFreeBetsController, PlayerOffersController, AdminPromotionsController, AdminFreeBetsController],
+  controllers: [PublicPromotionsController, PlayerFreeBetsController, PlayerOffersController, AdminPromotionsController, AdminFreeBetsController, AdminBulkRewardsController],
   providers: [PromotionsService],
   exports: [PromotionsService],
 })

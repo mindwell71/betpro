@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   freeBets,
+  freeSpins,
   inArray,
   isNull,
   like,
@@ -20,6 +21,8 @@ import {
   bigFridayReward,
   cashbackAmount,
   depositBonus,
+  depositFrequency,
+  currentPeriodKey,
   describePromotion,
   lastCompletedDay,
   lastCompletedFriday,
@@ -155,6 +158,12 @@ export class PromotionsService {
     return fb!.id;
   }
 
+  /** Bet-through for a cash reward: the promotion's own setting, else `fallback` (× the bonus). */
+  private wageringFor(r: { reward: 'cash' | 'free_bet'; wagering?: number }, amountCents: number, fallback = 0) {
+    if (r.reward !== 'cash') return 0;
+    return Math.round(amountCents * (r.wagering ?? fallback));
+  }
+
   /* ---------------- promotions CRUD ---------------- */
 
   parseRules(type: PromotionType, rules: unknown) {
@@ -238,7 +247,7 @@ export class PromotionsService {
       .filter((p) => p.type !== 'offer' || new Date((p.rules as OfferRules).useBy) > now)
       // Promo codes are shared by staff (posters, SMS, social media), not listed.
       .filter((p) => !(p.rules as { code?: string }).code)
-      .map((p) => ({ id: p.id, type: p.type, typeLabel: TYPE_LABEL[p.type], name: p.name, description: p.description, summary: describePromotion(p.type, p.rules), endsAt: p.endsAt?.toISOString() ?? null }));
+      .map((p) => ({ id: p.id, type: p.type, typeLabel: TYPE_LABEL[p.type], name: p.name, description: p.description, summary: describePromotion(p.type, p.rules), terms: (p.rules as { terms?: string }).terms ?? null, endsAt: p.endsAt?.toISOString() ?? null }));
   }
 
   async grants(promotionId: number | null, page: number, pageSize: number) {
@@ -319,16 +328,27 @@ export class PromotionsService {
       const amount = depositBonus(r, e.amountCents, e.isFirstDeposit);
       if (amount <= 0) continue;
       if (!(await this.matchesAudience(e.userId, r.audience))) continue;
+      // "How often": the reference is per deposit, per player, or per player and day/week, so a second bonus in the same period is never given.
+      const f = depositFrequency(r);
+      const tz = this.config.REPORTS_TIMEZONE;
+      const reference =
+        f === 'once' || f === 'first'
+          ? `deposit:${p.id}:once:${e.userId}`
+          : f === 'daily'
+            ? `deposit:${p.id}:day:${currentPeriodKey(tz, 'day', now)}:${e.userId}`
+            : f === 'weekly'
+              ? `deposit:${p.id}:week:${currentPeriodKey(tz, 'week', now)}:${e.userId}`
+              : `deposit:${p.id}:${e.depositRef}`;
       const res = await this.grant({
         promotionId: p.id,
         userId: e.userId,
-        reference: `deposit:${p.id}:${e.depositRef}`,
+        reference,
         amountCents: amount,
         baseAmountCents: e.amountCents,
         spec: r,
         source: `${p.name} (deposit bonus)`,
-        // 100% deposit bonus rules: wager N times the bonus before it (and its winnings) can be withdrawn.
-        wageringRequiredCents: r.reward === 'cash' ? amount * this.settings.betting.depositBonusWagering : 0,
+        // Bet N times the bonus before it (and its winnings) can be withdrawn: the promotion's own "bet through", else the default in settings.
+        wageringRequiredCents: this.wageringFor(r, amount, this.settings.betting.depositBonusWagering),
       });
       if (res.granted) granted++;
     }
@@ -382,6 +402,7 @@ export class PromotionsService {
           baseAmountCents: netLossCents,
           spec: r,
           source: `${p.name} (cashback ${period.key})`,
+          wageringRequiredCents: this.wageringFor(r, amount),
         });
         if (res.granted) cashback++;
       }
@@ -401,6 +422,7 @@ export class PromotionsService {
           baseAmountCents: stakeCents,
           spec: r,
           source: `${p.name} (Friday ${friday.key})`,
+          wageringRequiredCents: this.wageringFor(r, amount),
         });
         if (res.granted) bigFriday++;
       }
@@ -502,6 +524,7 @@ export class PromotionsService {
       name: p.name,
       description: p.description,
       summary: describePromotion('offer', r),
+      terms: r.terms ?? null,
       reward: r.reward,
       amountCents: r.amountCents,
       target: r.target,
@@ -608,6 +631,7 @@ export class PromotionsService {
       ip: extra.ip,
       expiresAt: new Date(r.useBy),
       limit: r.maxClaims || undefined,
+      wageringRequiredCents: this.wageringFor(r, r.amountCents),
     };
   }
 
@@ -675,6 +699,113 @@ export class PromotionsService {
       freeBets: fbs.length,
       freeBetCents: fbs.reduce((a, b) => a + b.amountCents, 0),
     };
+  }
+
+  /* ---------------- free spins and bulk bonus for everyone (or a group) ---------------- */
+
+  /** Active players who aren't frozen and meet the conditions (none = everyone). */
+  private async audiencePlayers(audience: Audience | undefined) {
+    const rows = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.status, 'active'), isNull(users.frozenAt), audienceSql(audience)))
+      .orderBy(users.id);
+    return rows.map((r) => r.id);
+  }
+
+  /** Runs `each` for every player in the background; one failure never stops the rest. */
+  private runForAll(label: string, ids: number[], each: (userId: number) => Promise<boolean>) {
+    const done = (async () => {
+      let n = 0;
+      for (const id of ids) {
+        try {
+          if (await each(id)) n++;
+        } catch (e) {
+          this.logger.error(`${label} for player ${id}: ${(e as Error).message}`);
+        }
+      }
+      this.logger.log(`${label}: ${n} of ${ids.length} players`);
+      return n;
+    })();
+    this.lastBulk = done;
+    return done;
+  }
+
+  /** For tests: resolves when the last free-spins or bulk-bonus run has finished. */
+  lastBulk: Promise<number> = Promise.resolve(0);
+
+  /**
+   * Gives Aviator free spins to every player it is for. `requestId` comes from the admin form, so a
+   * double click (or running it again) never gives a player the same batch twice.
+   */
+  async giveFreeSpins(input: { audience: Audience; spins: number; spinValueCents: number; days: number; requestId: string }, adminId: number) {
+    const s = this.settings.betting;
+    if (!s.freeSpinsEnabled) throw new ConflictException({ message: 'Free spins are switched off in Settings', reason: 'free_spins_off' });
+    if (input.spins > s.freeSpinMaxSpins) throw new BadRequestException({ message: `At most ${s.freeSpinMaxSpins} spins per player (see Settings)`, reason: 'too_many_spins' });
+    const ids = await this.audiencePlayers(input.audience);
+    const expiresAt = new Date(Date.now() + input.days * 86_400_000);
+    const source = `Aviator free spins (${input.audience.length ? 'for a group' : 'for all players'})`;
+    void this.runForAll('free spins', ids, async (userId) => {
+      const [row] = await this.db
+        .insert(freeSpins)
+        .values({ userId, game: 'aviator', spins: input.spins, spinValueCents: input.spinValueCents, maxWinCents: s.freeSpinMaxWinCents, expiresAt, source, requestId: `${input.requestId}:${userId}`.slice(0, 64), createdByAdminId: adminId })
+        .onConflictDoNothing()
+        .returning({ id: freeSpins.id });
+      if (!row) return false;
+      await this.notifications.notifyUser(userId, 'bonus', `You received ${input.spins} Aviator free spins`, `${input.spins} free spins of ${formatUsd(input.spinValueCents)} each. Use them within ${input.days} day${input.days === 1 ? '' : 's'} on the Aviator page.`, '/bonuses');
+      return true;
+    });
+    return { players: ids.length, totalCents: ids.length * input.spins * input.spinValueCents };
+  }
+
+  /** How many players a bulk grant would reach, and its most total value. */
+  async bulkPreview(input: { what: 'give' | 'take'; audience: Audience; amountCents: number }) {
+    const ids = await this.audiencePlayers(input.audience);
+    if (input.what === 'give') return { players: ids.length, totalCents: ids.length * input.amountCents };
+    // Take back: only players with bonus money, and never more than they hold.
+    if (ids.length === 0) return { players: 0, totalCents: 0 };
+    const rows = await this.db.execute<{ n: string; total: string }>(sql`
+      select count(*) as n, coalesce(sum(least(b.held, ${input.amountCents})), 0) as total from (
+        select user_id, sum(remaining_cents) as held from bonus_grants
+        where status = 'active' and parent_grant_id is null and remaining_cents > 0 and expires_at > now()
+          and user_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        group by user_id) b`);
+    return { players: Number(rows[0]?.n ?? 0), totalCents: Number(rows[0]?.total ?? 0) };
+  }
+
+  /**
+   * Gives every player it is for the same bonus (to the Bonus wallet), or takes up to that much
+   * bonus back from each. Deposits and winnings are never touched. `requestId` makes it safe to repeat.
+   */
+  async bulkBonus(input: { what: 'give' | 'take'; audience: Audience; amountCents: number; name: string; wagering: number; message?: string; requestId: string }, adminId: number) {
+    const ids = await this.audiencePlayers(input.audience);
+    if (input.what === 'take') {
+      void this.runForAll('bulk bonus take-back', ids, async (userId) => {
+        const taken = await this.db.transaction((tx) => this.bonus.takeBack(tx, { userId, amountCents: input.amountCents, reference: `bulk-take:${input.requestId}:${userId}`, reason: input.name, adminId }));
+        if (taken <= 0) return false;
+        await this.notifications.notifyUser(userId, 'bonus', 'Bonus removed', (input.message || `${formatUsd(taken)} was removed from your bonus account. ${input.name}`).slice(0, 500), '/bonuses');
+        return true;
+      });
+      return { players: ids.length };
+    }
+    void this.runForAll('bulk bonus', ids, async (userId) => {
+      const r = await this.grantTx({
+        promotionId: null,
+        userId,
+        reference: `bulk:${input.requestId}:${userId}`,
+        amountCents: input.amountCents,
+        baseAmountCents: input.amountCents,
+        spec: { reward: 'cash', freeBetMinOddsMilli: 1000, freeBetExpiryDays: 7 },
+        source: `${input.name} (bonus)`.slice(0, 120),
+        note: input.name.slice(0, 200),
+        adminId,
+        wageringRequiredCents: Math.round(input.amountCents * input.wagering),
+      });
+      if (!r.granted) return false;
+      await this.notifications.notifyUser(userId, 'bonus', 'You received a bonus', (input.message || `${formatUsd(input.amountCents)} has been added to your bonus account. ${input.name}`).slice(0, 500), '/bonuses');
+      return true;
+    });
+    return { players: ids.length };
   }
 
   /** Promotion stats for the admin dashboard. */

@@ -100,6 +100,82 @@ describe('deposit bonus', () => {
   });
 });
 
+describe('deposit bonus: range, biggest bonus, how often and bet-through', () => {
+  it('500% on deposits $3–$100,000, biggest bonus $6, once a day, bet 2× through', async () => {
+    const res = await promo({ type: 'deposit', name: 'Daily boost', active: true, rules: { reward: 'cash', frequency: 'daily', percentBp: 50_000, maxBonusCents: 600, minDepositCents: 300, maxDepositCents: 10_000_000, wagering: 2 } });
+    expect(res.statusCode).toBe(201);
+    const p = await player('+263771200011');
+    await deposit(p.id, 2); // below $3: nothing
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    await deposit(p.id, 3); // 500% of $3 = $15, capped at $6
+    await deposit(p.id, 5); // second today: nothing
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(600);
+    const [g] = await handle.sql<{ wagering_required_cents: number }[]>`select wagering_required_cents from bonus_grants where user_id = ${p.id}`;
+    expect(Number(g!.wagering_required_cents)).toBe(1200); // 2 × $6
+    const list = (await req('GET', '/api/admin/promotions', { token: adminToken })).json().data[0];
+    expect(list.summary).toContain('once a day');
+  });
+
+  it('"once per player" pays one bonus ever; "every deposit" pays each; 0 = no cap', async () => {
+    await promo({ type: 'deposit', name: 'Once', active: true, rules: { reward: 'cash', frequency: 'once', percentBp: 1000, maxBonusCents: 0 } });
+    await promo({ type: 'deposit', name: 'Every', active: true, rules: { reward: 'cash', frequency: 'every', percentBp: 500, maxBonusCents: 0, wagering: 0 } });
+    const p = await player('+263771200012');
+    await deposit(p.id, 1000); // once: $100 (no cap), every: $50
+    await deposit(p.id, 100); // every: $5
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(10_000 + 5_000 + 500);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+});
+
+describe('free spins and bulk bonus for everyone or a group', () => {
+  it('gives Aviator free spins to every player it is for, once per request', async () => {
+    const a = await player('+263771200021');
+    const b = await player('+263771200022');
+    await deposit(a.id, 5);
+    const body = { audience: [{ kind: 'deposited', minCents: 100 }], spins: 5, spinValueCents: 100, days: 7, requestId: 'spins-req-0001' };
+    const r = await req('POST', '/api/admin/free-spins/give', { token: adminToken, body });
+    expect(r.json()).toMatchObject({ players: 1, totalCents: 500 });
+    await promos.lastBulk;
+    await req('POST', '/api/admin/free-spins/give', { token: adminToken, body }); // double click
+    await promos.lastBulk;
+    const spins = await handle.sql<{ user_id: number; spins: number }[]>`select user_id, spins from free_spins`;
+    expect(spins).toEqual([{ user_id: a.id, spins: 5 }]);
+    expect(b.id).not.toBe(a.id);
+  });
+
+  it('bulk bonus: preview, give to all with bet-through, then take back only bonus money', async () => {
+    const a = await player('+263771200031');
+    const b = await player('+263771200032');
+    await deposit(a.id, 20);
+    const pre = await req('POST', '/api/admin/bulk-bonus/preview', { token: adminToken, body: { what: 'give', audience: [], amountCents: 500 } });
+    expect(pre.json()).toMatchObject({ players: 2, totalCents: 1000 });
+    expect((await req('POST', '/api/admin/bulk-bonus', { token: adminToken, body: { what: 'give', audience: [], amountCents: 500_01, name: 'Too much', requestId: 'bulk-req-0000' } })).statusCode).toBe(400);
+    await req('POST', '/api/admin/bulk-bonus', { token: adminToken, body: { what: 'give', audience: [], amountCents: 500, name: 'Weekend boost', wagering: 1, requestId: 'bulk-req-0001' } });
+    await promos.lastBulk;
+    await req('POST', '/api/admin/bulk-bonus', { token: adminToken, body: { what: 'give', audience: [], amountCents: 500, name: 'Weekend boost', wagering: 1, requestId: 'bulk-req-0001' } });
+    await promos.lastBulk;
+    expect(await wallet.bonusBalanceCents(a.id)).toBe(500);
+    expect(await wallet.bonusBalanceCents(b.id)).toBe(500);
+    // Take back up to $3 from players who deposited: only a, only bonus money.
+    const take = { what: 'take', audience: [{ kind: 'deposited', minCents: 100 }], amountCents: 300 };
+    expect((await req('POST', '/api/admin/bulk-bonus/preview', { token: adminToken, body: take })).json()).toMatchObject({ players: 1, totalCents: 300 });
+    await req('POST', '/api/admin/bulk-bonus', { token: adminToken, body: { ...take, name: 'Correction', requestId: 'bulk-req-0002' } });
+    await promos.lastBulk;
+    expect(await wallet.bonusBalanceCents(a.id)).toBe(200);
+    expect(await wallet.balanceCents(a.id)).toBe(2000); // the deposit is never touched
+    expect(await wallet.bonusBalanceCents(b.id)).toBe(500);
+    // Taking more than they hold takes what is there; repeating the request takes nothing more.
+    await req('POST', '/api/admin/bulk-bonus', { token: adminToken, body: { what: 'take', audience: [], amountCents: 50_000, name: 'End', requestId: 'bulk-req-0003' } });
+    await promos.lastBulk;
+    await req('POST', '/api/admin/bulk-bonus', { token: adminToken, body: { what: 'take', audience: [], amountCents: 50_000, name: 'End', requestId: 'bulk-req-0003' } });
+    await promos.lastBulk;
+    expect(await wallet.bonusBalanceCents(a.id)).toBe(0);
+    expect(await wallet.bonusBalanceCents(b.id)).toBe(0);
+    expect(await wallet.balanceCents(a.id)).toBe(2000);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+});
+
 describe('free bets', () => {
   /** A free bet as a promotion creates it (staff can no longer give one to a chosen player). */
   const addFreeBet = async (userId: number, amountUsd: number, minOdds = 1) =>

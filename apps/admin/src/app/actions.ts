@@ -292,18 +292,25 @@ export async function audienceSizeAction(audienceJson: string): Promise<string> 
   }
 }
 
-export async function createPromotionAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+/** The promotion the form describes (shared by create and edit). */
+function promotionFromForm(form: FormData): { formType: string; body: { type: string; name: string; description: string | null; rules: unknown; active: boolean; startsAt: string | null; endsAt: string | null } } | { error: string } {
   const formType = String(form.get('type'));
   if (!['deposit', 'cashback', 'big_friday', 'offer', 'promo_code'].includes(formType)) return { error: 'Choose a promotion type' };
   // A promo code is an offer players claim by typing its code.
   const type = formType === 'promo_code' ? 'offer' : formType;
   const audience = audienceFrom(form);
   const reward = form.get('reward') === 'free_bet' ? 'free_bet' : 'cash';
+  // Bet through (× the bonus): empty = not set (deposit bonuses then use the default in Settings).
+  const w = String(form.get('wagering') ?? '').trim();
+  const wagering = reward === 'cash' && w !== '' && Number.isFinite(Number(w)) ? Math.round(Number(w) * 100) / 100 : undefined;
+  const terms = String(form.get('terms') ?? '').trim().slice(0, 2000) || undefined;
+  const extra = { ...(wagering !== undefined ? { wagering } : {}), ...(terms ? { terms } : {}) };
   const base = {
     audience,
     reward,
     freeBetMinOddsMilli: Math.max(1000, Math.round(Number(form.get('freeBetMinOdds') || 1) * 1000)),
     freeBetExpiryDays: Math.max(1, Math.round(Number(form.get('freeBetExpiryDays') || 7))),
+    ...extra,
   };
   const target = String(form.get('target') ?? 'none');
   const useBy = isoOrNull(form.get('useBy'));
@@ -322,6 +329,7 @@ export async function createPromotionAction(_prev: SimpleState, form: FormData):
           maxClaims: Math.max(0, Math.round(Number(form.get('maxClaims') || 0))),
           useBy,
           audience,
+          ...extra,
         }
       : type === 'offer'
       ? {
@@ -333,9 +341,18 @@ export async function createPromotionAction(_prev: SimpleState, form: FormData):
           targetValue: target === 'tickets' ? Math.round(Number(form.get('targetValue') || 0)) : target === 'none' ? 0 : cents(form, 'targetValue'),
           useBy,
           audience,
+          ...extra,
         }
       : type === 'deposit'
-      ? { ...base, firstDepositOnly: form.get('firstDepositOnly') === 'on', percentBp: bp(form, 'percent'), maxBonusCents: cents(form, 'maxUsd'), minDepositCents: cents(form, 'minUsd') }
+      ? {
+          ...base,
+          frequency: String(form.get('frequency') || 'first'),
+          firstDepositOnly: form.get('frequency') === 'first',
+          percentBp: bp(form, 'percent'),
+          maxBonusCents: cents(form, 'maxUsd'),
+          minDepositCents: cents(form, 'minUsd'),
+          maxDepositCents: cents(form, 'maxDepositUsd'),
+        }
       : type === 'cashback'
         ? { ...base, period: form.get('period') === 'daily' ? 'daily' : 'weekly', percentBp: bp(form, 'percent'), minLossCents: cents(form, 'minUsd'), maxCashbackCents: cents(form, 'maxUsd') }
         : {
@@ -346,25 +363,46 @@ export async function createPromotionAction(_prev: SimpleState, form: FormData):
             percentBp: bp(form, 'percent'),
             maxRewardCents: form.get('mode') === 'percent' ? cents(form, 'maxUsd') : cents(form, 'amountUsd'),
           };
+  return {
+    formType,
+    body: {
+      type,
+      name: String(form.get('name') ?? '').slice(0, 80),
+      description: String(form.get('description') ?? '').trim().slice(0, 300) || null,
+      rules,
+      active: form.get('active') === 'on',
+      startsAt: isoOrNull(form.get('startsAt')),
+      endsAt: isoOrNull(form.get('endsAt')),
+    },
+  };
+}
+
+export async function createPromotionAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const p = promotionFromForm(form);
+  if ('error' in p) return { error: p.error };
   try {
-    await apiRequest('/promotions', {
-      method: 'POST',
-      body: {
-        type,
-        name: String(form.get('name') ?? '').slice(0, 80),
-        description: String(form.get('description') ?? '').slice(0, 300) || undefined,
-        rules,
-        active: form.get('active') === 'on',
-        startsAt: isoOrNull(form.get('startsAt')),
-        endsAt: isoOrNull(form.get('endsAt')),
-      },
-    });
+    await apiRequest('/promotions', { method: 'POST', body: { ...p.body, description: p.body.description ?? undefined } });
   } catch (err) {
     unstable_rethrow(err);
     return { error: errorMessage(err, 'Could not create the promotion') };
   }
   revalidatePath('/promotions');
-  return { ok: formType === 'promo_code' ? 'Promo code saved.' : 'Promotion saved.' };
+  return { ok: p.formType === 'promo_code' ? 'Promo code saved.' : 'Promotion saved.' };
+}
+
+/** Saves changes to an existing promotion (its type stays the same). */
+export async function updatePromotionAction(promotionId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const p = promotionFromForm(form);
+  if ('error' in p) return { error: p.error };
+  const { type: _type, ...patch } = p.body;
+  try {
+    await apiRequest(`/promotions/${id(promotionId)}`, { method: 'PATCH', body: patch });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the changes') };
+  }
+  revalidatePath('/promotions');
+  return { ok: 'Changes saved.' };
 }
 
 export async function setPromotionActive(promotionId: number, active: boolean) {
@@ -816,4 +854,67 @@ export async function saveStaffResultAction(_prev: SimpleState, form: FormData):
   revalidatePath('/settle-markets');
   // The market leaves the list once settled, so the message is shown at the top of the page.
   redirect(`/settle-markets?saved=${settled.tickets}`);
+}
+
+/* ---------------- free spins and bulk bonus for everyone (or a group) ---------------- */
+
+export async function giveFreeSpinsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const body = {
+    audience: audienceFrom(form),
+    spinValueCents: cents(form, 'valueUsd'),
+    spins: Math.round(Number(form.get('spins') || 0)),
+    days: Math.round(Number(form.get('days') || 0)),
+    requestId: String(form.get('requestId') ?? '').slice(0, 40),
+  };
+  try {
+    const r = await apiRequest<{ players: number; totalCents: number }>('/free-spins/give', { method: 'POST', body });
+    revalidatePath('/free-spins');
+    return { ok: `Giving ${body.spins} free spins to ${r.players.toLocaleString('en-US')} player${r.players === 1 ? '' : 's'} (total value ${formatUsd(r.totalCents)}). They are notified; refresh in a moment to see them below.` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not give the free spins') };
+  }
+}
+
+function bulkFromForm(form: FormData) {
+  return {
+    what: form.get('what') === 'take' ? ('take' as const) : ('give' as const),
+    audience: audienceFrom(form),
+    amountCents: cents(form, 'amountUsd'),
+  };
+}
+
+/** How many players a bulk grant would reach, and its total. */
+export async function bulkPreviewAction(form: FormData): Promise<string> {
+  const v = bulkFromForm(form);
+  try {
+    const r = await apiRequest<{ players: number; totalCents: number; forWho: string }>('/bulk-bonus/preview', { method: 'POST', body: v });
+    const n = `${r.players.toLocaleString('en-US')} player${r.players === 1 ? '' : 's'}`;
+    return v.what === 'give' ? `${n} will get ${formatUsd(v.amountCents)} each: ${formatUsd(r.totalCents)} in total. ${r.forWho}.` : `${n} have bonus money: up to ${formatUsd(r.totalCents)} will be taken back in total. ${r.forWho}.`;
+  } catch (err) {
+    unstable_rethrow(err);
+    return errorMessage(err, 'Check the form');
+  }
+}
+
+export async function bulkBonusAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const v = bulkFromForm(form);
+  const w = String(form.get('wagering') ?? '').trim();
+  const body = {
+    ...v,
+    name: String(form.get('name') ?? '').trim().slice(0, 80),
+    wagering: w && Number.isFinite(Number(w)) ? Math.round(Number(w) * 100) / 100 : 0,
+    message: String(form.get('message') ?? '').trim().slice(0, 300) || undefined,
+    requestId: String(form.get('requestId') ?? '').slice(0, 40),
+  };
+  try {
+    const r = await apiRequest<{ players: number }>('/bulk-bonus', { method: 'POST', body });
+    revalidatePath('/bulk-bonus');
+    revalidatePath('/bonuses');
+    const n = `${r.players.toLocaleString('en-US')} player${r.players === 1 ? '' : 's'}`;
+    return { ok: v.what === 'give' ? `Giving ${formatUsd(v.amountCents)} bonus to ${n}. They are notified.` : `Taking back up to ${formatUsd(v.amountCents)} bonus from ${n}.` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not do the bulk bonus') };
+  }
 }

@@ -4,6 +4,7 @@ import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { cancelFreeSpinsAction } from '../../actions';
+import { GiveFreeSpinsForm } from './give-form';
 
 export const metadata = { title: 'Free spins' };
 
@@ -22,14 +23,19 @@ export default async function FreeSpinsPage({ searchParams }: { searchParams: Pr
   const writable = canWrite(me.role);
   return (
     <>
-      <PageHeader title="Free spins" subtitle="Aviator free spins for players. They are played once Aviator is connected through your game provider (Spribe or an aggregator); until then players see them waiting in My bonuses." />
+      <PageHeader title="Aviator free spins" subtitle="Give players free Aviator bets. They're notified, claim them on the Aviator page and play them like any bet: the stake costs nothing, a win pays the winnings as bonus." />
       <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
         Aviator is not connected yet. Free spins players already have are saved and can be played when it launches (before they expire). Winnings will go to the player&apos;s bonus account.
       </p>
       <p className="mb-4 rounded-lg bg-brand-50 px-3 py-2 text-sm">
-        Staff cannot give free spins to a chosen player: rewards come only from promotions, with the same rules for every customer.
+        Free spins go to every player, or to a group chosen by conditions (who deposited, who registered…), never to one chosen player.
         Free-spin rules: up to {s.freeSpinMaxSpins} spins at a time, max win {s.freeSpinMaxWinCents > 0 ? formatUsd(s.freeSpinMaxWinCents) : 'no limit'} per batch. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Change rules</Link>
       </p>
+      <Card className="mb-4 p-4">
+        <h2 className="mb-3 font-bold">Give free spins</h2>
+        <GiveFreeSpinsForm disabled={!writable || !s.freeSpinsEnabled} valueUsd={s.freeSpinValueCents / 100} maxSpins={s.freeSpinMaxSpins} days={s.freeSpinExpiryDays} />
+        {!s.freeSpinsEnabled && <p className="mt-2 text-sm text-amber-800">Free spins are switched off in Settings.</p>}
+      </Card>
       <Card className="overflow-x-auto">
         {list.data.length === 0 ? (
           <Empty>No free spins given yet.</Empty>

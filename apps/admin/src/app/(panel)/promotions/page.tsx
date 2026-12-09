@@ -5,6 +5,7 @@ import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { PromotionForm } from './promotion-form';
+import { EditPromotion } from './edit-promotion';
 
 export const metadata = { title: 'Promotions' };
 
@@ -20,7 +21,7 @@ export default async function PromotionsPage() {
   const totalCents = data.reduce((a, p) => a + p.grantedCents, 0);
   return (
     <>
-      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback, Big Friday, offers players claim and promo codes. Choose who can get each one (who deposited, who registered, who played N tickets…). Every reward is paid once and recorded below.">
+      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback, Big Friday, offers players claim and promo codes (for free spins and bulk bonus see their own pages). Choose who can get each one (who deposited, who registered, who played N tickets…). Every reward is paid once and recorded below.">
         <form action={runPromotionsAction}>
           <ActionButton disabled={!writable} title="Pay due cashback and Big Friday rewards, and expire old free bets, now. This also runs every 10 minutes.">Run now</ActionButton>
         </form>
@@ -71,6 +72,7 @@ export default async function PromotionsPage() {
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-right">
+                    <span className="mb-1 block"><EditPromotion promotion={p} disabled={!writable} /></span>
                     <form action={setPromotionActive.bind(null, p.id, !p.active)} className="inline-flex items-center gap-2">
                       <span className={`text-xs font-semibold ${p.active ? 'text-green-700' : 'text-muted'}`}>{p.active ? 'Active' : 'Off'}</span>
                       <ActionButton variant={p.active ? 'danger' : 'default'} disabled={!writable}>{p.active ? 'Turn off' : 'Turn on'}</ActionButton>

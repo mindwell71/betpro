@@ -48,7 +48,7 @@ test('staff cannot give a bonus, free bet or free spins to a chosen player: rewa
   await expect(page.getByLabel('Player phone')).toHaveCount(0);
   await page.getByRole('link', { name: 'Free spins' }).first().click();
   await expect(page.getByText('Aviator is not connected yet')).toBeVisible();
-  await expect(page.getByText('Staff cannot give free spins to a chosen player')).toBeVisible();
+  await expect(page.getByText('never to one chosen player')).toBeVisible();
   await expect(page.getByLabel('Player phone')).toHaveCount(0);
 
   // A promotion for everyone: an offer any player can claim, $6 to the bonus account.

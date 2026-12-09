@@ -23,6 +23,7 @@ const MAIN = [
   { href: '/promotions', label: 'Promotions', icon: Gift },
   { href: '/payments', label: 'Payments', icon: CreditCard },
   { href: '/bonuses', label: 'Bonuses', icon: Coins },
+  { href: '/bulk-bonus', label: 'Bulk bonus', icon: Gift },
   { href: '/free-bets', label: 'Free bets', icon: Ticket },
   { href: '/free-spins', label: 'Free spins', icon: Plane },
   { href: '/refunds', label: 'Loss refunds', icon: Undo2 },

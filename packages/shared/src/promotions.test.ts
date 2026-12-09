@@ -6,6 +6,7 @@ import {
   cashbackRulesSchema,
   competitionTiersSchema,
   depositBonus,
+  depositFrequency,
   depositRulesSchema,
   describePromotion,
   reachedTiers,
@@ -22,6 +23,14 @@ describe('deposit bonus', () => {
     expect(depositBonus(deposit, 5000, true)).toBe(2000); // capped
     expect(depositBonus(deposit, 400, true)).toBe(0); // below minimum
     expect(depositBonus(deposit, 1000, false)).toBe(0); // not the first deposit
+    // A deposit range, no cap, and "how often".
+    const ranged = depositRulesSchema.parse({ reward: 'cash', frequency: 'daily', percentBp: 50_000, maxBonusCents: 0, minDepositCents: 300, maxDepositCents: 10_000_000, wagering: 2 });
+    expect(depositBonus(ranged, 300, false)).toBe(1500); // 500% of $3, any deposit (not only the first)
+    expect(depositBonus(ranged, 10_000_001, false)).toBe(0); // above "up to"
+    expect(depositBonus({ ...ranged, maxBonusCents: 600 }, 300, false)).toBe(600); // biggest bonus $6
+    expect(describePromotion('deposit', ranged)).toContain('once a day');
+    expect(describePromotion('deposit', ranged)).toContain('Bet 2× the bonus');
+    expect(depositFrequency(deposit)).toBe('first');
   });
 });
 

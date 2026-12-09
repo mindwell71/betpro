@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, bonusGrants, count, desc, eq, freeSpins, gt, lte, sql, tickets, users, type Database, type DbHandle } from '@betpro/db';
+import { and, asc, bonusGrants, count, desc, eq, freeSpins, gt, isNull, lte, sql, tickets, users, type Database, type DbHandle } from '@betpro/db';
 import { formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { SettingsService } from '../settings/settings.module';
@@ -267,6 +267,50 @@ export class BonusService {
       winningsCents += m.winningsCents;
     }
     return { bonusCents, winningsCents };
+  }
+
+  /**
+   * Staff take bonus back: up to `amountCents` of the player's own bonus money (soonest-expiring
+   * first), never locked winnings, deposits or winnings in the main balance. Returns what was taken.
+   * The same reference never takes twice.
+   */
+  async takeBack(tx: Tx, g: { userId: number; amountCents: number; reference: string; reason: string; adminId?: number }): Promise<number> {
+    if (!Number.isSafeInteger(g.amountCents) || g.amountCents <= 0) throw new BadRequestException('Amount must be positive');
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bonus-take:${g.userId}`}))`);
+    const grants = await tx
+      .select()
+      .from(bonusGrants)
+      .where(and(eq(bonusGrants.userId, g.userId), eq(bonusGrants.status, 'active'), isNull(bonusGrants.parentGrantId), gt(bonusGrants.remainingCents, 0), gt(bonusGrants.expiresAt, new Date())))
+      .orderBy(asc(bonusGrants.expiresAt), asc(bonusGrants.id))
+      .for('update');
+    let left = g.amountCents;
+    const cuts: { id: number; take: number; remaining: number }[] = [];
+    for (const x of grants) {
+      if (left <= 0) break;
+      const take = Math.min(left, x.remainingCents);
+      cuts.push({ id: x.id, take, remaining: x.remainingCents - take });
+      left -= take;
+    }
+    const total = g.amountCents - left;
+    if (total <= 0) return 0;
+    const posted = await this.wallet.post(tx, {
+      kind: 'bonus_expired',
+      reference: g.reference.slice(0, 100),
+      description: `Bonus taken back: ${g.reason}`.slice(0, 200),
+      adminId: g.adminId,
+      legs: [
+        { accountId: await this.wallet.bonusAccountId(g.userId, tx), amountCents: -total },
+        { accountId: await this.wallet.systemAccountId('promotions', tx), amountCents: total },
+      ],
+    });
+    if (posted.duplicate) return 0; // already taken back
+    for (const c of cuts) {
+      await tx
+        .update(bonusGrants)
+        .set({ remainingCents: c.remaining, ...(c.remaining === 0 ? { status: 'cancelled' as const } : {}), updatedAt: new Date() })
+        .where(eq(bonusGrants.id, c.id));
+    }
+    return total;
   }
 
   /** Worker job: removes what is left of expired bonuses, and closes expired free spins. */
