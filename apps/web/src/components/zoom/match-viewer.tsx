@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { PITCH, PitchSim } from './pitch-sim';
+import { TvCamera, type TvKits } from './tv-render';
 import { atHalfTime, clockMinute, countdown } from './parts';
 import type { ZoomEventView, ZoomMatchView, ZoomRoundView } from './types';
 
@@ -40,6 +41,13 @@ export function MatchViewer({ matchId, product, onClose }: { matchId: number; pr
   const [banner, setBanner] = useState<{ text: string; tone: 'goal' | 'yellow' | 'red' } | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const mRef = useRef<Detail | null>(null);
+  const scoreRef = useRef({ home: 0, away: 0 });
+  scoreRef.current = score;
+  // TV camera (default) or the tactical view from above.
+  const [view, setView] = useState<'tv' | 'pitch'>('tv');
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const tv = useRef(new TvCamera());
 
   // Poll the match (events up to the current minute) every 2 seconds.
   useEffect(() => {
@@ -143,7 +151,14 @@ export function MatchViewer({ matchId, product, onClose }: { matchId: number; pr
           setLines((l) => [{ key: `n${nowMs}${n.kind}`, minute, icon: n.kind === 'save' ? '🧤' : '↗️', text: n.kind === 'save' ? `Shot by ${team}, saved by the keeper` : `${team} shoot just wide` }, ...l].slice(0, 30));
         }
       }
-      draw(c, s, hueOf(d.home.name), hueOf(d.away.name));
+      if (viewRef.current === 'tv') {
+        const sc = scoreRef.current;
+        const clock = nowMs < k ? '0:00' : nowMs >= e ? 'FT' : atHalfTime(d.round, nowMs) ? 'HT' : `${clockMinute(d.round, nowMs)}'`;
+        tv.current.draw(c, s, kitsFor(d.home.name, d.away.name), { homeShort: d.home.short, awayShort: d.away.short, score: `${sc.home}-${sc.away}`, clock }, dt);
+      } else {
+        c.style.height = '';
+        draw(c, s, hueOf(d.home.name), hueOf(d.away.name));
+      }
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
@@ -194,7 +209,16 @@ export function MatchViewer({ matchId, product, onClose }: { matchId: number; pr
               </span>
               <span className="flex-1 truncate text-sm font-bold sm:text-base">{m.away.name}</span>
             </div>
-            <p className="text-center text-xs font-bold tabular-nums text-amber-300" data-testid="watch-clock">{status}</p>
+            <div className="flex items-center justify-center gap-3">
+              <p className="text-center text-xs font-bold tabular-nums text-amber-300" data-testid="watch-clock">{status}</p>
+              <div role="group" aria-label="Camera" className="flex rounded-full bg-white/10 p-0.5 text-[11px] font-bold">
+                {(['tv', 'pitch'] as const).map((v) => (
+                  <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`rounded-full px-2.5 py-0.5 ${view === v ? 'bg-white text-navy-900' : 'text-white/80'}`}>
+                    {v === 'tv' ? 'TV view' : 'Pitch view'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="relative px-2 py-2">
               <canvas ref={canvas} className="block h-auto w-full rounded-xl" aria-label="The match on the pitch" role="img" />
               {banner && (
@@ -316,4 +340,19 @@ function draw(c: HTMLCanvasElement, s: PitchSim, homeHue: number, awayHue: numbe
   g.strokeStyle = '#111';
   g.lineWidth = 0.12;
   g.stroke();
+}
+
+/** Kits for the TV view: the badge colours; the away side in white if the two are too alike. */
+function kitsFor(home: string, away: string): TvKits {
+  const h = hueOf(home);
+  const a = hueOf(away);
+  const close = Math.min(Math.abs(h - a), 360 - Math.abs(h - a)) < 50;
+  return {
+    home: `hsl(${h} 75% 45%)`,
+    away: close ? '#f8fafc' : `hsl(${a} 75% 45%)`,
+    homeKeeper: '#facc15',
+    awayKeeper: '#22d3ee',
+    homeText: '#fff',
+    awayText: close ? '#0f172a' : '#fff',
+  };
 }

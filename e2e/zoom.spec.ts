@@ -112,6 +112,12 @@ test('"Watch live" shows the match on an animated pitch with the official score 
   const viewer = page.getByRole('dialog', { name: `Watch ${name}` });
   await expect(viewer.getByRole('img', { name: 'The match on the pitch' })).toBeVisible();
   await expect(viewer.getByTestId('watch-clock')).toHaveText(/^\d+'$/);
+  // TV camera by default; the tactical view from above on request.
+  await expect(viewer.getByRole('button', { name: 'TV view' })).toHaveAttribute('aria-pressed', 'true');
+  await viewer.getByRole('button', { name: 'Pitch view' }).click();
+  await expect(viewer.getByRole('button', { name: 'Pitch view' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewer.getByRole('img', { name: 'The match on the pitch' })).toBeVisible();
+  await viewer.getByRole('button', { name: 'TV view' }).click();
   // The scoreboard always ends up equal to the official score (goals are played out within seconds).
   const [m] = await withDb((h) => h.sql`select m.id from zoom_matches m join zoom_rounds r on r.id = m.round_id where r.id = (select min(id) + 2 from zoom_rounds where product = 'zoom') order by m.id limit 1`);
   await expect
