@@ -50,8 +50,8 @@ export const ZOOM_PRODUCTS = ['zoom', 'virtual'] as const;
 export type ZoomProduct = (typeof ZOOM_PRODUCTS)[number];
 export const PRODUCT_NAMES: Record<ZoomProduct, string> = { zoom: 'Zoom Football', virtual: 'Virtual Soccer' };
 
-export const ZOOM_DEFAULTS: ZoomSettings = { enabled: true, matchSeconds: 180, halftimeSeconds: 0, breakSeconds: 60, marginBp: 800, closeSeconds: 5, roundsAhead: 6, maxLegs: 10, pausedLeagueIds: [] };
-/** Virtual Soccer: 1.5 minutes per half. */
+export const ZOOM_DEFAULTS: ZoomSettings = { enabled: true, matchSeconds: 1800, halftimeSeconds: 0, breakSeconds: 60, marginBp: 800, closeSeconds: 5, roundsAhead: 6, maxLegs: 10, pausedLeagueIds: [] };
+/** Zoom Football: 30 minutes (two 15-minute halves). Virtual Soccer: 1.5 minutes per half. */
 export const VIRTUAL_DEFAULTS: ZoomSettings = { ...ZOOM_DEFAULTS, matchSeconds: 180, halftimeSeconds: 0 };
 const DEFAULTS: Record<ZoomProduct, ZoomSettings> = { zoom: ZOOM_DEFAULTS, virtual: VIRTUAL_DEFAULTS };
 const SETTINGS_KEY: Record<ZoomProduct, string> = { zoom: 'zoomFootball', virtual: 'virtualSoccer' };

@@ -11,7 +11,7 @@ import type { SlipLeg, ZoomBetView, ZoomLeagueView, ZoomOverview, ZoomProduct, Z
 
 /** How each product looks: Zoom Football (green, lightning) and Virtual Soccer (violet, screen). */
 const LOOK: Record<ZoomProduct, { title: string; tagline: string; hero: string; badge: string; slip: string; path: string }> = {
-  zoom: { title: 'ZOOM FOOTBALL', tagline: 'Five virtual leagues, full 90-minute matches every few minutes, 24/7.', hero: 'from-emerald-700 via-green-800 to-navy-900', badge: 'bg-amber-400 text-navy-900', slip: 'Zoom slip', path: '/zoom-football' },
+  zoom: { title: 'ZOOM FOOTBALL', tagline: 'Five virtual leagues, 30-minute matches (two 15-minute halves), one after another 24/7.', hero: 'from-emerald-700 via-green-800 to-navy-900', badge: 'bg-amber-400 text-navy-900', slip: 'Zoom slip', path: '/zoom-football' },
   virtual: { title: 'VIRTUAL SOCCER', tagline: 'The same teams in their own leagues: 1.5-minute halves, a new round every few minutes, 24/7.', hero: 'from-violet-700 via-indigo-800 to-navy-900', badge: 'bg-cyan-300 text-navy-900', slip: 'Virtual slip', path: '/virtual' },
 };
 

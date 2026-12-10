@@ -26,7 +26,7 @@ async function player(phone: string) {
 }
 const deposit = (userId: number, usd: number) => req('POST', `/api/admin/players/${userId}/wallet`, { token: adminToken, body: { type: 'deposit', amountUsd: usd, note: 'cash', requestId: rid() } });
 /** Moves a round in time: `startedSecondsAgo` > its duration = finished. */
-const shiftRound = (roundId: number, startedSecondsAgo: number, durationSeconds = 180) =>
+const shiftRound = (roundId: number, startedSecondsAgo: number, durationSeconds = 1800) =>
   handle.sql`update zoom_rounds set kickoff_at = now() - make_interval(secs => ${startedSecondsAgo}), ends_at = now() - make_interval(secs => ${startedSecondsAgo - durationSeconds}) where id = ${roundId}`;
 
 /** The seed → random numbers recipe players can use to check a result. */
@@ -77,9 +77,9 @@ describe('Zoom Football scheduling', () => {
     expect(rounds.map((x) => x.league_id)).toEqual([1, 2, 3, 4, 5, 1]);
     expect(rounds.map((x) => x.round)).toEqual([1, 1, 1, 1, 1, 2]);
     expect(rounds.every((x) => x.matches === 10)).toBe(true);
-    // Back to back: 3 minutes of play, then a 1 minute break.
+    // Back to back: 30 minutes of play, then a 1 minute break.
     for (let i = 1; i < rounds.length; i++) expect(new Date(rounds[i]!.kickoff_at).getTime() - new Date(rounds[i - 1]!.ends_at).getTime()).toBe(60_000);
-    expect(new Date(rounds[0]!.ends_at).getTime() - new Date(rounds[0]!.kickoff_at).getTime()).toBe(180_000);
+    expect(new Date(rounds[0]!.ends_at).getTime() - new Date(rounds[0]!.kickoff_at).getTime()).toBe(1_800_000); // 30 minutes: two 15-minute halves
     expect((await zoom.tick()).scheduled).toBe(0); // already enough ahead
   });
 
@@ -127,8 +127,8 @@ describe('results are fixed and hidden', () => {
     expect(Object.keys(full.odds).length).toBeGreaterThan(15);
     expect(JSON.stringify(full)).not.toMatch(/homeGoals|"seed":"[0-9a-f]/);
 
-    // Halfway through (90 of 180 s): only events up to minute 45.
-    await shiftRound(o.upcoming[0].id, 90);
+    // Halfway through (15 of 30 minutes): only events up to minute 45.
+    await shiftRound(o.upcoming[0].id, 900);
     zoom.resetCaches();
     const live = (await req('GET', `/api/v1/zoom/matches/${m.id}`)).json();
     expect(live.status).toBe('live');
@@ -137,7 +137,7 @@ describe('results are fixed and hidden', () => {
     expect(live.seed).toBeNull();
 
     // After full time: the seed is revealed, it matches the hash shown before, and replaying it gives the same match.
-    await shiftRound(o.upcoming[0].id, 200);
+    await shiftRound(o.upcoming[0].id, 2000);
     const done = (await req('GET', `/api/v1/zoom/matches/${m.id}`)).json();
     expect(done.status).toBe('finished');
     expect(createHash('sha256').update(done.seed).digest('hex')).toBe(m.seedHash);
@@ -191,7 +191,7 @@ describe('betting', () => {
     expect((await req('POST', '/api/v1/zoom/bets', { token: p.token, body: { ...body, clientRequestId: rid() } })).json().reason).toBe('betting_closed');
 
     // Full time: settled from the locked result.
-    await shiftRound(o.upcoming[0].id, 300);
+    await shiftRound(o.upcoming[0].id, 3000);
     const s = await zoom.tick();
     expect(s.bets).toBe(1);
     const [r1] = await handle.sql`select home_goals, away_goals, ht_home, ht_away, first_goal from zoom_matches where id = ${m1.id}`;
@@ -217,7 +217,7 @@ describe('betting', () => {
       const r = await req('POST', '/api/v1/zoom/bets', { token: p.token, body: { legs: [{ matchId: m.id, market: '1x2', pick }], stakeCents: 100, clientRequestId: rid() } });
       expect(r.statusCode).toBe(201);
     }
-    await shiftRound(o.upcoming[0].id, 300);
+    await shiftRound(o.upcoming[0].id, 3000);
     await zoom.tick();
     const bets = (await req('GET', '/api/v1/zoom/bets', { token: p.token })).json().data;
     const won = bets.filter((b: { status: string }) => b.status === 'won');
@@ -234,7 +234,7 @@ describe('admin', () => {
   it('settings and team ratings apply to rounds scheduled from then on; scheduled matches keep theirs', async () => {
     await zoom.tick();
     const ov = (await req('GET', '/api/admin/zoom', { token: adminToken })).json();
-    expect(ov.settings).toMatchObject({ enabled: true, matchSeconds: 180, breakSeconds: 60, marginBp: 800 });
+    expect(ov.settings).toMatchObject({ enabled: true, matchSeconds: 1800, breakSeconds: 60, marginBp: 800 });
     expect(ov.leagues).toHaveLength(5);
     const team = ov.leagues[0].teams[0];
     const [before] = await handle.sql`select home_rating, away_rating from zoom_matches where home_team_id = ${team.id} or away_team_id = ${team.id} limit 1`;
@@ -264,11 +264,11 @@ describe('Virtual Soccer (same teams, its own competitions)', () => {
     const r0 = v.upcoming[0];
     expect(new Date(r0.endsAt).getTime() - new Date(r0.kickoffAt).getTime()).toBe(180_000);
     // 60 s in: first half, minute 30. 120 s in: second half, minute 60.
-    await shiftRound(r0.id, 60);
+    await shiftRound(r0.id, 60, 180);
     zoom.resetCaches();
     let m = (await req('GET', `/api/v1/virtual/matches/${r0.matches[0].id}`)).json();
     expect(m.round).toMatchObject({ status: 'live', minute: 30, phase: 'first' });
-    await shiftRound(r0.id, 120);
+    await shiftRound(r0.id, 120, 180);
     m = (await req('GET', `/api/v1/virtual/matches/${r0.matches[0].id}`)).json();
     expect(m.round).toMatchObject({ minute: 60, phase: 'second' });
     // A Virtual match is not found under Zoom Football, and the other way round.

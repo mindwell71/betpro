@@ -93,8 +93,8 @@ test('a player bets on the next round; at full time the bet is settled automatic
 });
 
 test('a live round shows a running clock and the score', async ({ page }) => {
-  // The second round kicked off 90 s ago (of 180 s): around minute 45.
-  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = now() - interval '90 seconds', ends_at = now() + interval '90 seconds' where id = (select min(id) + 1 from zoom_rounds)`);
+  // The second round kicked off 15 minutes ago (of 30): around minute 45.
+  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = now() - interval '15 minutes', ends_at = now() + interval '15 minutes' where id = (select min(id) + 1 from zoom_rounds)`);
   await page.goto('/zoom-football');
   const live = page.getByRole('region', { name: 'Spanish La Liga round 1' });
   await expect(live.getByText(/LIVE \d+'/)).toBeVisible();
@@ -102,8 +102,8 @@ test('a live round shows a running clock and the score', async ({ page }) => {
 });
 
 test('"Watch live" shows the match on an animated pitch with the official score and clock', async ({ page, request }) => {
-  // A Zoom round 40 s into its 180 s: about minute 20.
-  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = now() - interval '40 seconds', ends_at = now() + interval '140 seconds' where id = (select min(id) + 2 from zoom_rounds where product = 'zoom')`);
+  // A Zoom round 400 s into its 30 minutes: about minute 20.
+  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = now() - interval '400 seconds', ends_at = now() + interval '1400 seconds' where id = (select min(id) + 2 from zoom_rounds where product = 'zoom')`);
   await page.goto('/zoom-football');
   const round = page.getByRole('region', { name: 'Italian Serie A round 1' });
   const first = round.getByRole('listitem').first();
@@ -144,7 +144,7 @@ test('staff see the report, the schedule (no results before full time), and edit
   await page.getByRole('link', { name: 'Zoom Football' }).first().click();
   await expect(page.getByRole('heading', { name: 'Zoom Football' })).toBeVisible();
   await expect(page.getByTestId('zoom-Bets')).not.toHaveText('0');
-  await expect(page.getByLabel('Match length (seconds)')).toHaveValue('180');
+  await expect(page.getByLabel('Match length (seconds)')).toHaveValue('1800');
   await page.getByRole('link', { name: 'Schedule' }).click();
   await expect(page.getByText(/hash [0-9a-f]{16}/).first()).toBeVisible();
   await page.getByRole('link', { name: 'Leagues & teams' }).click();
