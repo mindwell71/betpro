@@ -24,7 +24,12 @@ test.beforeAll(async ({ request }) => {
   // The worker isn't running in tests: schedule the next rounds now.
   await request.post(`${API}/admin/zoom/tick`, { headers: { authorization: `Bearer ${token}` } });
 });
-test.afterAll(() => withDb((h) => h.sql`truncate zoom_bet_legs, zoom_bets, zoom_matches, zoom_rounds restart identity cascade`));
+test.afterAll(() =>
+  withDb(async (h) => {
+    await h.sql`truncate zoom_bet_legs, zoom_bets, zoom_matches, zoom_rounds restart identity cascade`;
+    await h.sql`delete from app_settings where key in ('zoomFootball', 'virtualSoccer')`;
+  }),
+);
 
 async function adminToken(request: import('@playwright/test').APIRequestContext) {
   return (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'zoom@betpro.test', password: 'zoom-pass-1234' } })).json()).token as string;
@@ -114,4 +119,46 @@ test('staff see the report, the schedule (no results before full time), and edit
   await arsenal.getByLabel('Rating').fill('91');
   await arsenal.getByRole('button', { name: 'Save' }).click();
   await expect(arsenal.getByRole('status')).toBeVisible();
+});
+
+test('Virtual Soccer: the same teams in their own leagues, 1.5-minute halves; bets go on its own slip', async ({ page, request }) => {
+  await login(page);
+  await page.goto('/virtual');
+  await expect(page.getByRole('heading', { name: 'VIRTUAL SOCCER' })).toBeVisible();
+  await expect(page.getByText('1.5-minute halves')).toBeVisible();
+  const next = page.getByRole('region', { name: 'English Premier League round 1' });
+  await expect(next.getByRole('listitem')).toHaveCount(10);
+  await next.getByRole('listitem').first().getByRole('button', { name: /to win at/ }).first().click();
+  const slip = page.getByRole('region', { name: 'Virtual bet slip' });
+  await slip.getByRole('button', { name: /Virtual slip/ }).click();
+  await slip.getByLabel('Stake ($)').fill('1');
+  await slip.getByRole('button', { name: /Place bet/ }).click();
+  await expect(slip.getByRole('status')).toContainText(/Bet #\d+ placed/);
+  await page.getByRole('tab', { name: 'My bets' }).click();
+  await expect(page.getByRole('list', { name: 'My Virtual bets' }).getByText(/^Bet #\d+$/)).toHaveCount(1);
+  // Halfway through the second half of a live round: around minute 67.
+  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = now() - interval '135 seconds', ends_at = now() + interval '45 seconds' where id = (select min(id) from zoom_rounds where product = 'virtual')`);
+  await page.getByRole('tab', { name: 'Matches' }).click();
+  await expect(page.getByRole('region', { name: 'English Premier League round 1' }).getByText(/LIVE (6\d|7\d)'/)).toBeVisible({ timeout: 8000 });
+  // Staff have a Virtual Soccer section with its own settings, including a half-time pause.
+  void request;
+});
+
+test('staff manage Virtual Soccer separately', async ({ page }) => {
+  test.skip(test.info().project.name === 'mobile', 'Admin covered on desktop');
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('zoom@betpro.test');
+  await page.getByLabel('Password').fill('zoom-pass-1234');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.getByRole('link', { name: 'Virtual Soccer' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Virtual Soccer' })).toBeVisible();
+  await expect(page.getByTestId('zoom-Bets')).not.toHaveText('0');
+  await page.getByLabel('Half-time pause (seconds)').fill('10');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Saved');
+  await expect(page.getByLabel('Half-time pause (seconds)')).toHaveValue('10');
+  // Zoom Football keeps its own settings.
+  await page.getByRole('link', { name: 'Zoom Football' }).first().click();
+  await expect(page.getByLabel('Half-time pause (seconds)')).toHaveValue('0');
 });

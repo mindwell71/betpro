@@ -9,12 +9,12 @@ import type { SlipLeg, ZoomMatchView, ZoomRoundView } from './types';
 type MatchDetail = ZoomMatchView & { round: Omit<ZoomRoundView, 'matches'> };
 
 /** Every market of one match, in a panel over the page. */
-export function MarketsSheet({ matchId, onClose, slip, toggle, now }: { matchId: number; onClose: () => void; slip: SlipLeg[]; toggle: (l: SlipLeg) => void; now: number }) {
+export function MarketsSheet({ matchId, onClose, slip, toggle, now, product = 'zoom' }: { matchId: number; onClose: () => void; slip: SlipLeg[]; toggle: (l: SlipLeg) => void; now: number; product?: 'zoom' | 'virtual' }) {
   const [m, setM] = useState<MatchDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    fetch(`/zoom-football/feed?view=match&id=${matchId}`, { cache: 'no-store' })
+    fetch(`/zoom-football/feed?view=match&id=${matchId}&product=${product}`, { cache: 'no-store' })
       .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => ({}))).message ?? 'Could not load the match'))))
       .then((d) => live && setM(d))
       .catch((e: Error) => live && setError(e.message));
@@ -24,7 +24,7 @@ export function MarketsSheet({ matchId, onClose, slip, toggle, now }: { matchId:
       live = false;
       window.removeEventListener('keydown', esc);
     };
-  }, [matchId, onClose]);
+  }, [matchId, onClose, product]);
   const open = m ? m.round.bettingOpen && Date.parse(m.round.kickoffAt) - now > 5000 : false;
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-6" onClick={onClose}>

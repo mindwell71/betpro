@@ -2,11 +2,17 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Radio, Trophy, Zap } from 'lucide-react';
+import { MonitorPlay, Radio, Trophy, Zap } from 'lucide-react';
 import { ZoomSlip } from './bet-slip';
 import { MarketsSheet } from './markets-sheet';
-import { clockMinute, countdown, MatchRow, TeamBadge, usd, useNow } from './parts';
-import type { SlipLeg, ZoomBetView, ZoomLeagueView, ZoomOverview, ZoomRoundView } from './types';
+import { atHalfTime, clockMinute, countdown, MatchRow, TeamBadge, usd, useNow } from './parts';
+import type { SlipLeg, ZoomBetView, ZoomLeagueView, ZoomOverview, ZoomProduct, ZoomRoundView } from './types';
+
+/** How each product looks: Zoom Football (green, lightning) and Virtual Soccer (violet, screen). */
+const LOOK: Record<ZoomProduct, { title: string; tagline: string; hero: string; badge: string; slip: string; path: string }> = {
+  zoom: { title: 'ZOOM FOOTBALL', tagline: 'Five virtual leagues, full 90-minute matches every few minutes, 24/7.', hero: 'from-emerald-700 via-green-800 to-navy-900', badge: 'bg-amber-400 text-navy-900', slip: 'Zoom slip', path: '/zoom-football' },
+  virtual: { title: 'VIRTUAL SOCCER', tagline: 'The same teams in their own leagues: 1.5-minute halves, a new round every few minutes, 24/7.', hero: 'from-violet-700 via-indigo-800 to-navy-900', badge: 'bg-cyan-300 text-navy-900', slip: 'Virtual slip', path: '/virtual' },
+};
 
 type Tab = 'matches' | 'table' | 'results' | 'bets';
 const TABS: { id: Tab; label: string }[] = [
@@ -27,7 +33,7 @@ function RoundCard({ r, now, slip, toggle, onMore }: { r: ZoomRoundView; now: nu
         </span>
         {live ? (
           <span className="flex items-center gap-1.5 text-xs font-black tabular-nums" data-testid={`clock-${r.id}`}>
-            <span className="size-2 animate-pulse rounded-full bg-white" aria-hidden /> LIVE {minute}&apos;
+            <span className="size-2 animate-pulse rounded-full bg-white" aria-hidden /> {atHalfTime(r, now) ? 'HALF TIME' : <>LIVE {minute}&apos;</>}
           </span>
         ) : r.status === 'upcoming' ? (
           <span className="text-xs font-semibold tabular-nums text-muted">{r.bettingOpen ? `Kick-off in ${countdown(r.kickoffAt, now)}` : 'Betting closed'}</span>
@@ -108,17 +114,17 @@ function Standings({ data }: { data: ZoomLeagueView | null }) {
   );
 }
 
-function MyBets({ bets, signedIn }: { bets: ZoomBetView[] | null; signedIn: boolean }) {
+function MyBets({ bets, signedIn, loginPath = '/zoom-football', name = 'Zoom Football' }: { bets: ZoomBetView[] | null; signedIn: boolean; loginPath?: string; name?: string }) {
   if (!signedIn)
     return (
       <p className="rounded-2xl bg-white p-6 text-center text-sm ring-1 ring-line">
-        <Link href="/login?next=/zoom-football" className="font-bold text-brand-600 underline">Log in</Link> to see your Zoom Football bets.
+        <Link href={`/login?next=${loginPath}`} className="font-bold text-brand-600 underline">Log in</Link> to see your {name} bets.
       </p>
     );
   if (!bets) return <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">Loading your bets…</p>;
-  if (bets.length === 0) return <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No Zoom Football bets yet. Pick odds on the next round to start.</p>;
+  if (bets.length === 0) return <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">No {name} bets yet. Pick odds on the next round to start.</p>;
   return (
-    <ul className="space-y-2" aria-label="My Zoom bets">
+    <ul className="space-y-2" aria-label={`My ${name.split(' ')[0]} bets`}>
       {bets.map((b) => (
         <li key={b.id} className="rounded-2xl bg-white p-3 ring-1 ring-line">
           <div className="flex items-center justify-between gap-2">
@@ -149,7 +155,9 @@ function MyBets({ bets, signedIn }: { bets: ZoomBetView[] | null; signedIn: bool
 }
 
 /** The Zoom Football app: polls the server every few seconds; clocks tick every second. */
-export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; signedIn: boolean }) {
+export function ZoomApp({ initial, signedIn, product = 'zoom' }: { initial: ZoomOverview | null; signedIn: boolean; product?: ZoomProduct }) {
+  const look = LOOK[product];
+  const name = product === 'virtual' ? 'Virtual Soccer' : 'Zoom Football';
   const [data, setData] = useState<ZoomOverview | null>(initial);
   const [offset, setOffset] = useState(() => (initial ? Date.parse(initial.serverTime) - Date.now() : 0));
   const [tab, setTab] = useState<Tab>('matches');
@@ -161,12 +169,12 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
   const now = useNow(offset);
 
   const load = useCallback(async () => {
-    const r = await fetch('/zoom-football/feed?view=overview', { cache: 'no-store' }).catch(() => null);
+    const r = await fetch(`/zoom-football/feed?view=overview&product=${product}`, { cache: 'no-store' }).catch(() => null);
     if (!r?.ok) return;
     const d = (await r.json()) as ZoomOverview;
     setData(d);
     setOffset(Date.parse(d.serverTime) - Date.now());
-  }, []);
+  }, [product]);
   useEffect(() => {
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
@@ -177,7 +185,7 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
     if (tab !== 'table' || !tableSlug) return;
     let live = true;
     const get = () =>
-      fetch(`/zoom-football/feed?view=league&slug=${tableSlug}`, { cache: 'no-store' })
+      fetch(`/zoom-football/feed?view=league&slug=${tableSlug}&product=${product}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => live && d && setTable(d));
     void get();
@@ -186,14 +194,14 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
       live = false;
       clearInterval(t);
     };
-  }, [tab, tableSlug]);
+  }, [tab, tableSlug, product]);
 
   const loadBets = useCallback(() => {
     if (!signedIn) return;
-    void fetch('/zoom-football/feed?view=bets', { cache: 'no-store' })
+    void fetch(`/zoom-football/feed?view=bets&product=${product}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setBets(d.data));
-  }, [signedIn]);
+  }, [signedIn, product]);
   useEffect(() => {
     if (tab !== 'bets') return;
     loadBets();
@@ -217,15 +225,15 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
 
   return (
     <div className="space-y-3 px-3 pb-36 pt-3 lg:px-0 lg:pb-8 lg:pt-0">
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-green-800 to-navy-900 p-4 text-white sm:p-6">
+      <section className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${look.hero} p-4 text-white sm:p-6`}>
         <div className="pointer-events-none absolute inset-0 opacity-15" aria-hidden style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent 0 38px, rgba(255,255,255,.5) 38px 40px)' }} />
         <div className="relative flex items-center gap-3">
-          <span className="grid size-12 place-items-center rounded-2xl bg-amber-400 text-navy-900 shadow-lg shadow-black/30">
-            <Zap className="size-7" aria-hidden />
+          <span className={`grid size-12 place-items-center rounded-2xl ${look.badge} shadow-lg shadow-black/30`}>
+            {product === 'virtual' ? <MonitorPlay className="size-7" aria-hidden /> : <Zap className="size-7" aria-hidden />}
           </span>
           <div className="min-w-0">
-            <h1 className="text-2xl font-black italic tracking-wide sm:text-3xl">ZOOM FOOTBALL</h1>
-            <p className="text-sm text-white/80">Five virtual leagues, full 90-minute matches every few minutes, 24/7.</p>
+            <h1 className="text-2xl font-black italic tracking-wide sm:text-3xl">{look.title}</h1>
+            <p className="text-sm text-white/80">{look.tagline}</p>
           </div>
         </div>
         <p className="relative mt-3 flex flex-wrap items-center gap-2 text-xs">
@@ -250,7 +258,7 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
         ))}
       </nav>
 
-      <div role="tablist" aria-label="Zoom Football" className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
+      <div role="tablist" aria-label={name} className="grid grid-cols-4 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
         {TABS.map((t) => (
           <button key={t.id} role="tab" type="button" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`rounded-xl py-2 text-sm font-bold transition ${tab === t.id ? 'bg-go-600 text-white' : 'text-muted hover:bg-surface'}`}>
             {t.label}
@@ -259,7 +267,7 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
       </div>
 
       {!data ? (
-        <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">Zoom Football is starting. The first round appears in a moment.</p>
+        <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">{name} is starting. The first round appears in a moment.</p>
       ) : tab === 'matches' ? (
         <>
           {live.length > 0 && (
@@ -297,11 +305,11 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
           </div>
         )
       ) : (
-        <MyBets bets={bets} signedIn={signedIn} />
+        <MyBets bets={bets} signedIn={signedIn} loginPath={look.path} name={name} />
       )}
 
-      {markets !== null && <MarketsSheet matchId={markets} onClose={() => setMarkets(null)} slip={slip} toggle={toggle} now={now} />}
-      <ZoomSlip legs={slip} remove={(id) => setSlip((s) => s.filter((l) => l.matchId !== id))} clear={() => setSlip([])} now={now} signedIn={signedIn} onPlaced={() => { setBets(null); loadBets(); }} />
+      {markets !== null && <MarketsSheet matchId={markets} onClose={() => setMarkets(null)} slip={slip} toggle={toggle} now={now} product={product} />}
+      <ZoomSlip product={product} title={look.slip} loginPath={look.path} legs={slip} remove={(id) => setSlip((s) => s.filter((l) => l.matchId !== id))} clear={() => setSlip([])} now={now} signedIn={signedIn} onPlaced={() => { setBets(null); loadBets(); }} />
     </div>
   );
 }

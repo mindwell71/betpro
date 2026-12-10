@@ -17,13 +17,27 @@ export function useNow(offsetMs: number) {
 export const fmtOdds = (milli: number) => (milli / 1000).toFixed(2);
 export const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** The match minute shown on the clock, from the round's times (ticks every second). */
-export function clockMinute(r: Pick<ZoomRoundView, 'kickoffAt' | 'endsAt'>, now: number) {
+/** The match minute shown on the clock, from the round's times (ticks every second): first half 1–45, then 45–90. */
+export function clockMinute(r: Pick<ZoomRoundView, 'kickoffAt' | 'endsAt' | 'halftimeSeconds'>, now: number) {
   const k = Date.parse(r.kickoffAt);
   const e = Date.parse(r.endsAt);
-  if (now <= k) return 0;
+  const ht = (r.halftimeSeconds ?? 0) * 1000;
+  const half = (e - k - ht) / 2;
+  const t = now - k;
+  if (t <= 0) return 0;
   if (now >= e) return 90;
-  return Math.max(1, Math.min(90, Math.floor(((now - k) / (e - k)) * 90)));
+  if (t < half) return Math.max(1, Math.floor((t / half) * 45));
+  if (t < half + ht) return 45;
+  return Math.min(90, 45 + Math.floor(((t - half - ht) / half) * 45));
+}
+
+/** True during the half-time pause (if the round has one). */
+export function atHalfTime(r: Pick<ZoomRoundView, 'kickoffAt' | 'endsAt' | 'halftimeSeconds'>, now: number) {
+  const ht = (r.halftimeSeconds ?? 0) * 1000;
+  if (!ht) return false;
+  const k = Date.parse(r.kickoffAt);
+  const half = (Date.parse(r.endsAt) - k - ht) / 2;
+  return now - k >= half && now - k < half + ht;
 }
 
 export function countdown(toIso: string, now: number) {
@@ -124,7 +138,7 @@ export function MatchRow({
         </div>
         {m.score ? (
           <div className="flex flex-col items-center">
-            <span className={`text-[11px] font-bold tabular-nums ${round.status === 'live' ? 'text-red-600' : 'text-muted'}`}>{round.status === 'live' ? `${minute}'` : 'FT'}</span>
+            <span className={`text-[11px] font-bold tabular-nums ${round.status === 'live' ? 'text-red-600' : 'text-muted'}`}>{round.status === 'live' ? (atHalfTime(round, now) ? 'HT' : `${minute}'`) : 'FT'}</span>
             <span className="flex flex-col text-lg font-black tabular-nums leading-tight" data-testid={`score-${m.id}`}>
               <span>{m.score.home}</span>
               <span>{m.score.away}</span>

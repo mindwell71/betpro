@@ -235,7 +235,7 @@ test.describe('with fixtures', () => {
     const names = await chips.getByRole('link').evaluateAll((els) => els.map((e) => e.lastElementChild?.textContent?.trim()));
     const i = names.indexOf('Football');
     expect(names.slice(i, i + 5)).toEqual(['Football', 'Casino', 'Virtual', 'Zoom Football', 'Navigator']);
-    for (const [name, heading] of [['Virtual', 'VIRTUAL'], ['Navigator', 'NAVIGATOR']]) {
+    for (const [name, heading] of [['Navigator', 'NAVIGATOR']]) {
       await chips.getByRole('link', { name, exact: true }).click();
       await expect(page.getByRole('heading', { name: heading })).toBeVisible();
       await expect(page.getByText('Launching soon on BetProStar')).toBeVisible();
@@ -244,6 +244,10 @@ test.describe('with fixtures', () => {
     // Zoom Football is live: its own page with the leagues.
     await chips.getByRole('link', { name: 'Zoom Football', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'ZOOM FOOTBALL' })).toBeVisible();
+    await page.goBack();
+    // So is Virtual Soccer.
+    await chips.getByRole('link', { name: 'Virtual', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'VIRTUAL SOCCER' })).toBeVisible();
     await page.goBack();
     await chips.getByRole('link', { name: 'Casino', exact: true }).click();
     await expect(page).toHaveURL(/\/casino$/);

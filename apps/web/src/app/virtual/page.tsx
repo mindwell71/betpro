@@ -1,21 +1,12 @@
-import { MonitorPlay } from 'lucide-react';
-import { ComingSoonGame } from '@/components/coming-soon-game';
+import { apiCall, getPlayer } from '@/lib/auth';
+import { ZoomApp } from '@/components/zoom/zoom-app';
+import type { ZoomOverview } from '@/components/zoom/types';
 
-const DESCRIPTION = 'Virtual sports at BetProStar: computer-simulated football and more, a new match every few minutes, day and night.';
-export const metadata = { title: 'Virtual Sports', description: DESCRIPTION, alternates: { canonical: '/virtual' }, openGraph: { url: '/virtual', title: 'Virtual Sports', description: DESCRIPTION } };
+const DESCRIPTION = 'Virtual Soccer at BetProStar: Premier League, La Liga, Serie A, Bundesliga and Ligue 1 teams in their own virtual leagues, 1.5-minute halves, a new round every few minutes, 24/7.';
+export const metadata = { title: 'Virtual Soccer', description: DESCRIPTION, alternates: { canonical: '/virtual' }, openGraph: { url: '/virtual', title: 'Virtual Soccer', description: DESCRIPTION } };
+export const dynamic = 'force-dynamic';
 
-export default function VirtualPage() {
-  return (
-    <ComingSoonGame
-      title="Virtual"
-      intro="Computer-simulated football and other sports, with a new match every few minutes, day and night."
-      icon={<MonitorPlay className="size-8" aria-hidden />}
-      colour={{ gradient: 'to-violet-900', badge: 'bg-violet-600' }}
-      steps={[
-        { title: 'Pick a match', text: 'Virtual matches start every few minutes, with odds like real matches.' },
-        { title: 'Place your bet', text: 'Choose the result, goals or another market and your stake.' },
-        { title: 'Watch it play', text: 'The match is shown in a few minutes and your ticket is settled at the end.' },
-      ]}
-    />
-  );
+export default async function VirtualSoccerPage() {
+  const [overview, player] = await Promise.all([apiCall<ZoomOverview>('/virtual'), getPlayer()]);
+  return <ZoomApp product="virtual" initial={overview.ok ? overview.data : null} signedIn={Boolean(player)} />;
 }

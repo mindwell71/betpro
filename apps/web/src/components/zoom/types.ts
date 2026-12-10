@@ -36,12 +36,17 @@ export interface ZoomRoundView {
   endsAt: string;
   status: 'upcoming' | 'live' | 'finished';
   minute: number;
+  phase?: 'first' | 'halftime' | 'second' | null;
+  halftimeSeconds?: number;
   bettingOpen: boolean;
   matches: ZoomMatchView[];
 }
 
+export type ZoomProduct = 'zoom' | 'virtual';
+
 export interface ZoomOverview {
   serverTime: string;
+  product?: ZoomProduct;
   enabled: boolean;
   leagues: { id: number; slug: string; name: string; country: string; active: boolean }[];
   live: ZoomRoundView[];

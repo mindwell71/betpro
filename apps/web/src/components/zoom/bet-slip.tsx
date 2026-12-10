@@ -11,7 +11,7 @@ import type { SlipLeg } from './types';
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 /** The Zoom Football bet slip: one pick per match, combined into one bet. */
-export function ZoomSlip({ legs, remove, clear, now, signedIn, onPlaced }: { legs: SlipLeg[]; remove: (matchId: number) => void; clear: () => void; now: number; signedIn: boolean; onPlaced: () => void }) {
+export function ZoomSlip({ legs, remove, clear, now, signedIn, onPlaced, product = 'zoom', title = 'Zoom slip', loginPath = '/zoom-football' }: { legs: SlipLeg[]; remove: (matchId: number) => void; clear: () => void; now: number; signedIn: boolean; onPlaced: () => void; product?: 'zoom' | 'virtual'; title?: string; loginPath?: string }) {
   const [open, setOpen] = useState(false);
   const [stake, setStake] = useState('1');
   const [msg, setMsg] = useState<{ ok?: string; error?: string; needsLogin?: boolean } | null>(null);
@@ -26,7 +26,7 @@ export function ZoomSlip({ legs, remove, clear, now, signedIn, onPlaced }: { leg
   const place = () =>
     start(async () => {
       setMsg(null);
-      const r = await placeZoomBetAction({ legs: legs.map((l) => ({ matchId: l.matchId, market: l.market, pick: l.pick })), stakeCents, requestId });
+      const r = await placeZoomBetAction({ legs: legs.map((l) => ({ matchId: l.matchId, market: l.market, pick: l.pick })), stakeCents, requestId, product });
       setMsg(r);
       if (r.ok) {
         setRequestId(newId());
@@ -37,10 +37,10 @@ export function ZoomSlip({ legs, remove, clear, now, signedIn, onPlaced }: { leg
     });
   return (
     <div className="fixed inset-x-0 bottom-[78px] z-40 px-3 lg:bottom-4 lg:left-auto lg:right-4 lg:w-96 lg:px-0">
-      <section aria-label="Zoom bet slip" className="overflow-hidden rounded-2xl bg-navy-900 text-white shadow-2xl shadow-black/40 ring-1 ring-white/10">
+      <section aria-label={`${title.replace(/ slip$/, '')} bet slip`} className="overflow-hidden rounded-2xl bg-navy-900 text-white shadow-2xl shadow-black/40 ring-1 ring-white/10">
         <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left">
           <span className="grid size-6 place-items-center rounded-full bg-go-600 text-xs font-black">{legs.length}</span>
-          <span className="flex-1 text-sm font-bold">Zoom slip{legs.length > 0 && <> · odds {total.toFixed(2)}</>}</span>
+          <span className="flex-1 text-sm font-bold">{title}{legs.length > 0 && <> · odds {total.toFixed(2)}</>}</span>
           {open ? <ChevronDown className="size-5" aria-hidden /> : <ChevronUp className="size-5" aria-hidden />}
         </button>
         {(open || msg) && (
@@ -48,7 +48,7 @@ export function ZoomSlip({ legs, remove, clear, now, signedIn, onPlaced }: { leg
             {msg?.ok && <p role="status" className="mb-2 rounded-xl bg-green-50 p-3 text-sm text-green-800">{msg.ok}</p>}
             {msg?.error && (
               <p role="alert" className="mb-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
-                {msg.error} {msg.needsLogin && <Link href="/login?next=/zoom-football" className="font-bold underline">Log in</Link>}
+                {msg.error} {msg.needsLogin && <Link href={`/login?next=${loginPath}`} className="font-bold underline">Log in</Link>}
               </p>
             )}
             {legs.length > 0 && (
@@ -87,7 +87,7 @@ export function ZoomSlip({ legs, remove, clear, now, signedIn, onPlaced }: { leg
                       {pending ? 'Placing…' : `Place bet ${stakeCents > 0 ? usd(stakeCents) : ''}`}
                     </button>
                   ) : (
-                    <Link href="/login?next=/zoom-football" className="flex-1 rounded-xl bg-go-600 py-2.5 text-center font-bold text-white">
+                    <Link href={`/login?next=${loginPath}`} className="flex-1 rounded-xl bg-go-600 py-2.5 text-center font-bold text-white">
                       Log in to bet
                     </Link>
                   )}

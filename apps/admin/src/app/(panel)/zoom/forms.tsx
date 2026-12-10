@@ -4,14 +4,14 @@ import { useActionState } from 'react';
 import { saveZoomSettingsAction, updateZoomTeamAction, type SimpleState } from '../../actions';
 import { FormMessages, inputCls } from '@/components/form-bits';
 
-export interface ZoomSettings { enabled: boolean; matchSeconds: number; breakSeconds: number; marginBp: number; closeSeconds: number; roundsAhead: number; maxLegs: number }
+export interface ZoomSettings { enabled: boolean; matchSeconds: number; halftimeSeconds?: number; breakSeconds: number; marginBp: number; closeSeconds: number; roundsAhead: number; maxLegs: number }
 
-export function SettingsForm({ s, disabled }: { s: ZoomSettings; disabled: boolean }) {
-  const [state, action, pending] = useActionState<SimpleState, FormData>(saveZoomSettingsAction, {});
+export function SettingsForm({ s, disabled, product = 'zoom' }: { s: ZoomSettings; disabled: boolean; product?: 'zoom' | 'virtual' }) {
+  const [state, action, pending] = useActionState<SimpleState, FormData>(saveZoomSettingsAction.bind(null, product), {});
   const num = (name: keyof ZoomSettings, label: string, hint: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
     <label className="text-sm font-semibold">
       {label}
-      <input name={name} type="number" required defaultValue={s[name] as number} className={inputCls} {...props} />
+      <input name={name} type="number" required defaultValue={(s[name] as number | undefined) ?? 0} className={inputCls} {...props} />
       <span className="mt-0.5 block text-xs font-normal text-muted">{hint}</span>
     </label>
   );
@@ -19,9 +19,10 @@ export function SettingsForm({ s, disabled }: { s: ZoomSettings; disabled: boole
     <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <FormMessages state={state} />
       <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2 lg:col-span-4">
-        <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> Zoom Football running (new rounds are scheduled automatically, 24/7)
+        <input type="checkbox" name="enabled" defaultChecked={s.enabled} /> {product === 'virtual' ? 'Virtual Soccer' : 'Zoom Football'} running (new rounds are scheduled automatically, 24/7)
       </label>
-      {num('matchSeconds', 'Match length (seconds)', '90 minutes of play take this long in real time (30–1800).', { min: 30, max: 1800, step: 1 })}
+      {num('matchSeconds', 'Match length (seconds)', `Both halves together; each half is half of it (${Math.round(s.matchSeconds / 2)} s now).`, { min: 30, max: 1800, step: 1 })}
+      {num('halftimeSeconds', 'Half-time pause (seconds)', '0 = the second half starts straight away.', { min: 0, max: 600, step: 1 })}
       {num('breakSeconds', 'Break between rounds (seconds)', 'Pause after full time before the next league kicks off.', { min: 10, max: 1800, step: 1 })}
       <label className="text-sm font-semibold">
         House margin (%)

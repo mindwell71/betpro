@@ -1227,6 +1227,8 @@ export const zoomRounds = pgTable(
   'zoom_rounds',
   {
     id: serial('id').primaryKey(),
+    /** 'zoom' (Zoom Football) or 'virtual' (Virtual Soccer): same teams, separate competitions. */
+    product: varchar('product', { length: 10 }).notNull().default('zoom'),
     leagueId: integer('league_id')
       .notNull()
       .references(() => zoomLeagues.id, { onDelete: 'restrict' }),
@@ -1234,12 +1236,14 @@ export const zoomRounds = pgTable(
     /** 1..38 */
     round: smallint('round').notNull(),
     kickoffAt: timestamp('kickoff_at', { withTimezone: true }).notNull(),
-    /** Full time (kickoff + the match duration in real time). */
+    /** Full time (kickoff + both halves + the half-time pause, in real time). */
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    /** Real-time pause between the halves (0 = none). */
+    halftimeSeconds: smallint('halftime_seconds').notNull().default(0),
     settledAt: timestamp('settled_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('zoom_rounds_uq').on(t.leagueId, t.season, t.round), index('zoom_rounds_kickoff_idx').on(t.kickoffAt), index('zoom_rounds_unsettled_idx').on(t.endsAt).where(sql`${t.settledAt} is null`)],
+  (t) => [uniqueIndex('zoom_rounds_uq').on(t.product, t.leagueId, t.season, t.round), index('zoom_rounds_kickoff_idx').on(t.kickoffAt), index('zoom_rounds_unsettled_idx').on(t.endsAt).where(sql`${t.settledAt} is null`)],
 );
 
 /**
@@ -1288,6 +1292,7 @@ export const zoomBets = pgTable(
     userId: integer('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    product: varchar('product', { length: 10 }).notNull().default('zoom'),
     stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
     totalOddsMilli: bigint('total_odds_milli', { mode: 'number' }).notNull(),
     potentialPayoutCents: bigint('potential_payout_cents', { mode: 'number' }).notNull(),

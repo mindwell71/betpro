@@ -988,11 +988,15 @@ export async function rejectAgentRequestAction(requestId: number, _prev: SimpleS
 
 /* ---------------- Zoom Football ---------------- */
 
-export async function saveZoomSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+const zoomBase = (product: string) => (product === 'virtual' ? 'virtual' : 'zoom');
+const zoomPage = (product: string) => (product === 'virtual' ? '/virtual-soccer' : '/zoom');
+
+export async function saveZoomSettingsAction(product: 'zoom' | 'virtual', _prev: SimpleState, form: FormData): Promise<SimpleState> {
   const n = (k: string) => Math.round(Number(form.get(k) ?? 0));
   const body = {
     enabled: form.get('enabled') === 'on',
     matchSeconds: n('matchSeconds'),
+    halftimeSeconds: n('halftimeSeconds'),
     breakSeconds: n('breakSeconds'),
     marginBp: Math.round(Number(form.get('marginPercent') ?? 0) * 100),
     closeSeconds: n('closeSeconds'),
@@ -1000,12 +1004,12 @@ export async function saveZoomSettingsAction(_prev: SimpleState, form: FormData)
     maxLegs: n('maxLegs'),
   };
   try {
-    await apiRequest('/zoom/settings', { method: 'PUT', body });
+    await apiRequest(`/${zoomBase(product)}/settings`, { method: 'PUT', body });
   } catch (err) {
     unstable_rethrow(err);
     return { error: errorMessage(err, 'Could not save the settings') };
   }
-  revalidatePath('/zoom');
+  revalidatePath(zoomPage(product));
   return { ok: 'Saved. The new settings apply to rounds scheduled from now on.' };
 }
 
@@ -1018,15 +1022,17 @@ export async function updateZoomTeamAction(teamId: number, _prev: SimpleState, f
     return { error: errorMessage(err, 'Could not save the team') };
   }
   revalidatePath('/zoom');
+  revalidatePath('/virtual-soccer');
   return { ok: 'Saved' };
 }
 
-export async function setZoomLeagueActiveAction(leagueId: number, active: boolean) {
-  await apiRequest(`/zoom/leagues/${id(leagueId)}`, { method: 'PATCH', body: { active: Boolean(active) } });
-  revalidatePath('/zoom');
+export async function setZoomLeagueActiveAction(product: 'zoom' | 'virtual', leagueId: number, active: boolean) {
+  await apiRequest(`/${zoomBase(product)}/leagues/${id(leagueId)}`, { method: 'PATCH', body: { active: Boolean(active) } });
+  revalidatePath(zoomPage(product));
 }
 
 export async function zoomTickAction() {
   await apiRequest('/zoom/tick', { method: 'POST' });
   revalidatePath('/zoom');
+  revalidatePath('/virtual-soccer');
 }

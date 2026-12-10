@@ -63,18 +63,17 @@ beforeEach(async () => {
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
   // Settings are cached in memory: start every test from the defaults.
-  (zoom as unknown as { settingsCache: unknown }).settingsCache = null;
-  (zoom as unknown as { overviewCache: unknown }).overviewCache = null;
+  zoom.resetCaches();
 });
 
 describe('Zoom Football scheduling', () => {
   it('creates the five leagues of 20 teams and keeps the next rounds scheduled, leagues taking turns', async () => {
     const r = await zoom.tick();
-    expect(r.scheduled).toBe(6);
+    expect(r.scheduled).toBe(12); // 6 for Zoom Football + 6 for Virtual Soccer
     const leagues = await handle.sql`select l.name, count(t.id)::int as teams from zoom_leagues l join zoom_teams t on t.league_id = l.id group by l.id order by l.sort`;
     expect(leagues.map((l) => l.name)).toEqual(['English Premier League', 'Spanish La Liga', 'Italian Serie A', 'German Bundesliga', 'French Ligue 1']);
     expect(leagues.every((l) => l.teams === 20)).toBe(true);
-    const rounds = await handle.sql`select r.id, r.league_id, r.round, r.kickoff_at, r.ends_at, (select count(*)::int from zoom_matches m where m.round_id = r.id) as matches from zoom_rounds r order by kickoff_at`;
+    const rounds = await handle.sql`select r.id, r.league_id, r.round, r.kickoff_at, r.ends_at, (select count(*)::int from zoom_matches m where m.round_id = r.id) as matches from zoom_rounds r where product = 'zoom' order by kickoff_at`;
     expect(rounds.map((x) => x.league_id)).toEqual([1, 2, 3, 4, 5, 1]);
     expect(rounds.map((x) => x.round)).toEqual([1, 1, 1, 1, 1, 2]);
     expect(rounds.every((x) => x.matches === 10)).toBe(true);
@@ -89,8 +88,9 @@ describe('Zoom Football scheduling', () => {
     await zoom.ensureLeagues();
     await handle.sql`update zoom_leagues set active = false where slug <> 'premier-league'`;
     await zoom.saveConfig({ roundsAhead: 40 }, 1);
+    await zoom.saveConfig({ enabled: false }, 1, 'virtual');
     await zoom.tick();
-    const rows = await handle.sql`select season, round from zoom_rounds order by kickoff_at`;
+    const rows = await handle.sql`select season, round from zoom_rounds where product = 'zoom' order by kickoff_at`;
     expect(rows).toHaveLength(40);
     expect(rows[37]).toMatchObject({ season: 1, round: 38 });
     expect(rows[38]).toMatchObject({ season: 2, round: 1 });
@@ -129,7 +129,7 @@ describe('results are fixed and hidden', () => {
 
     // Halfway through (90 of 180 s): only events up to minute 45.
     await shiftRound(o.upcoming[0].id, 90);
-    (zoom as unknown as { overviewCache: unknown }).overviewCache = null;
+    zoom.resetCaches();
     const live = (await req('GET', `/api/v1/zoom/matches/${m.id}`)).json();
     expect(live.status).toBe('live');
     expect(live.minute).toBe(45);
@@ -158,6 +158,7 @@ describe('results are fixed and hidden', () => {
   it('staff do not see results before full time either', async () => {
     await zoom.tick();
     const up = (await req('GET', '/api/admin/zoom/rounds?status=upcoming', { token: adminToken })).json();
+    expect(up.data.every((r: { league: { name: string } }) => r.league.name)).toBe(true);
     expect(up.data).toHaveLength(6);
     expect(up.data[0].matches[0]).toMatchObject({ score: null, events: [], seed: null });
   });
@@ -243,7 +244,74 @@ describe('admin', () => {
     expect((await req('PUT', '/api/admin/zoom/settings', { token: adminToken, body: { matchSeconds: 120, breakSeconds: 30, enabled: false } })).json()).toMatchObject({ matchSeconds: 120, enabled: false });
     // Switched off: nothing new is scheduled.
     await handle.sql`update zoom_rounds set kickoff_at = now() - interval '1 hour', ends_at = now() - interval '57 minutes'`;
-    expect((await zoom.tick()).scheduled).toBe(0);
+    await zoom.tick();
+    expect((await handle.sql`select count(*)::int as n from zoom_rounds where product = 'zoom' and kickoff_at > now()`)[0]!.n).toBe(0);
     expect((await req('PUT', '/api/admin/zoom/settings', { token: adminToken, body: { matchSeconds: 5 } })).statusCode).toBe(400);
+  });
+});
+
+describe('Virtual Soccer (same teams, its own competitions)', () => {
+  it('has its own schedule, seasons and table; 1.5 minutes per half with the clock in halves', async () => {
+    await zoom.tick();
+    const v = (await req('GET', '/api/v1/virtual')).json();
+    const z = (await req('GET', '/api/v1/zoom')).json();
+    expect(v).toMatchObject({ product: 'virtual', name: 'Virtual Soccer' });
+    expect(v.upcoming).toHaveLength(6);
+    // Different rounds and matches from Zoom Football, on the same teams.
+    const vIds = v.upcoming.flatMap((r: { matches: { id: number }[] }) => r.matches.map((m) => m.id));
+    const zIds = z.upcoming.flatMap((r: { matches: { id: number }[] }) => r.matches.map((m) => m.id));
+    expect(vIds.some((id: number) => zIds.includes(id))).toBe(false);
+    const r0 = v.upcoming[0];
+    expect(new Date(r0.endsAt).getTime() - new Date(r0.kickoffAt).getTime()).toBe(180_000);
+    // 60 s in: first half, minute 30. 120 s in: second half, minute 60.
+    await shiftRound(r0.id, 60);
+    zoom.resetCaches();
+    let m = (await req('GET', `/api/v1/virtual/matches/${r0.matches[0].id}`)).json();
+    expect(m.round).toMatchObject({ status: 'live', minute: 30, phase: 'first' });
+    await shiftRound(r0.id, 120);
+    m = (await req('GET', `/api/v1/virtual/matches/${r0.matches[0].id}`)).json();
+    expect(m.round).toMatchObject({ minute: 60, phase: 'second' });
+    // A Virtual match is not found under Zoom Football, and the other way round.
+    expect((await req('GET', `/api/v1/zoom/matches/${r0.matches[0].id}`)).statusCode).toBe(404);
+    expect((await req('GET', `/api/v1/virtual/matches/${zIds[0]}`)).statusCode).toBe(404);
+    // Its own table.
+    const lg = (await req('GET', '/api/v1/virtual/leagues/premier-league')).json();
+    expect(lg.table).toHaveLength(20);
+  });
+
+  it('a half-time pause shows "half time" between the halves', async () => {
+    await zoom.saveConfig({ halftimeSeconds: 30 }, 1, 'virtual');
+    await zoom.tick();
+    const [r] = await handle.sql`select id, kickoff_at, ends_at, halftime_seconds from zoom_rounds where product = 'virtual' order by kickoff_at limit 1`;
+    expect(r!.halftime_seconds).toBe(30);
+    expect(new Date(r!.ends_at).getTime() - new Date(r!.kickoff_at).getTime()).toBe(210_000);
+    await handle.sql`update zoom_rounds set kickoff_at = now() - interval '100 seconds', ends_at = now() + interval '110 seconds' where id = ${r!.id}`;
+    zoom.resetCaches();
+    const [mid] = await handle.sql`select id from zoom_matches where round_id = ${r!.id} limit 1`;
+    const m = (await req('GET', `/api/v1/virtual/matches/${mid!.id}`)).json();
+    expect(m.round).toMatchObject({ minute: 45, phase: 'halftime' });
+  });
+
+  it('bets are placed and listed per product; reports are separate', async () => {
+    await zoom.tick();
+    const p = await player('+263771300009');
+    await deposit(p.id, 20);
+    const v = (await req('GET', '/api/v1/virtual')).json();
+    const z = (await req('GET', '/api/v1/zoom')).json();
+    const vm = v.upcoming[0].matches[0];
+    // A Virtual match can't go on a Zoom Football bet.
+    expect((await req('POST', '/api/v1/zoom/bets', { token: p.token, body: { legs: [{ matchId: vm.id, market: '1x2', pick: '1' }], stakeCents: 100, clientRequestId: rid() } })).statusCode).toBe(404);
+    expect((await req('POST', '/api/v1/virtual/bets', { token: p.token, body: { legs: [{ matchId: vm.id, market: 'btts', pick: 'yes' }], stakeCents: 100, clientRequestId: rid() } })).statusCode).toBe(201);
+    expect((await req('POST', '/api/v1/zoom/bets', { token: p.token, body: { legs: [{ matchId: z.upcoming[0].matches[0].id, market: '1x2', pick: 'X' }], stakeCents: 150, clientRequestId: rid() } })).statusCode).toBe(201);
+    expect((await req('GET', '/api/v1/virtual/bets', { token: p.token })).json().data.map((b: { stakeCents: number }) => b.stakeCents)).toEqual([100]);
+    expect((await req('GET', '/api/v1/zoom/bets', { token: p.token })).json().data.map((b: { stakeCents: number }) => b.stakeCents)).toEqual([150]);
+    expect((await req('GET', '/api/admin/virtual/report?period=today', { token: adminToken })).json()).toMatchObject({ bets: 1, stakeCents: 100 });
+    expect((await req('GET', '/api/admin/zoom/report?period=today', { token: adminToken })).json()).toMatchObject({ bets: 1, stakeCents: 150 });
+    // Pausing a league for Virtual Soccer leaves Zoom Football alone.
+    const lid = v.upcoming[0].league.id;
+    await req('PATCH', `/api/admin/virtual/leagues/${lid}`, { token: adminToken, body: { active: false } });
+    expect((await req('GET', '/api/admin/virtual', { token: adminToken })).json().leagues.find((l: { id: number }) => l.id === lid).active).toBe(false);
+    expect((await req('GET', '/api/admin/zoom', { token: adminToken })).json().leagues.find((l: { id: number }) => l.id === lid).active).toBe(true);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 });

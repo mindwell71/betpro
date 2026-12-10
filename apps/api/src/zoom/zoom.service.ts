@@ -27,8 +27,10 @@ import { FraudService } from '../fraud/fraud.service';
 export interface ZoomSettings {
   /** Off: no new rounds are scheduled (rounds already scheduled still play and are settled). */
   enabled: boolean;
-  /** How long a 90-minute match lasts in real time. */
+  /** How long the 90 minutes of play last in real time (each half is half of it). */
   matchSeconds: number;
+  /** Real-time pause between the halves (0 = none). */
+  halftimeSeconds: number;
   /** Pause between one round's full time and the next round's kick-off. */
   breakSeconds: number;
   /** House margin on the odds, in basis points (800 = 8%). */
@@ -39,10 +41,20 @@ export interface ZoomSettings {
   roundsAhead: number;
   /** Most matches on one bet slip. */
   maxLegs: number;
+  /** Leagues paused for this product (no new rounds). */
+  pausedLeagueIds: number[];
 }
 
-export const ZOOM_DEFAULTS: ZoomSettings = { enabled: true, matchSeconds: 180, breakSeconds: 60, marginBp: 800, closeSeconds: 5, roundsAhead: 6, maxLegs: 10 };
-const SETTINGS_KEY = 'zoomFootball';
+/** Two products on the same teams: Zoom Football and Virtual Soccer, each with its own competitions. */
+export const ZOOM_PRODUCTS = ['zoom', 'virtual'] as const;
+export type ZoomProduct = (typeof ZOOM_PRODUCTS)[number];
+export const PRODUCT_NAMES: Record<ZoomProduct, string> = { zoom: 'Zoom Football', virtual: 'Virtual Soccer' };
+
+export const ZOOM_DEFAULTS: ZoomSettings = { enabled: true, matchSeconds: 180, halftimeSeconds: 0, breakSeconds: 60, marginBp: 800, closeSeconds: 5, roundsAhead: 6, maxLegs: 10, pausedLeagueIds: [] };
+/** Virtual Soccer: 1.5 minutes per half. */
+export const VIRTUAL_DEFAULTS: ZoomSettings = { ...ZOOM_DEFAULTS, matchSeconds: 180, halftimeSeconds: 0 };
+const DEFAULTS: Record<ZoomProduct, ZoomSettings> = { zoom: ZOOM_DEFAULTS, virtual: VIRTUAL_DEFAULTS };
+const SETTINGS_KEY: Record<ZoomProduct, string> = { zoom: 'zoomFootball', virtual: 'virtualSoccer' };
 
 type MatchRow = typeof zoomMatches.$inferSelect;
 type RoundRow = typeof zoomRounds.$inferSelect;
@@ -99,8 +111,8 @@ function payoutOf(stakeCents: number, oddsMilli: number[]) {
 @Injectable()
 export class ZoomService {
   private readonly logger = new Logger('ZoomFootball');
-  private settingsCache: ZoomSettings | null = null;
-  private overviewCache: { at: number; data: unknown } | null = null;
+  private settingsCache = new Map<ZoomProduct, ZoomSettings>();
+  private overviewCache = new Map<ZoomProduct, { at: number; data: unknown }>();
 
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
@@ -117,21 +129,29 @@ export class ZoomService {
 
   /* ---------------- settings ---------------- */
 
-  async config(): Promise<ZoomSettings> {
-    if (this.settingsCache) return this.settingsCache;
-    const [row] = await this.db.select().from(appSettings).where(eq(appSettings.key, SETTINGS_KEY));
-    this.settingsCache = { ...ZOOM_DEFAULTS, ...((row?.value as Partial<ZoomSettings>) ?? {}) };
-    return this.settingsCache;
+  async config(product: ZoomProduct = 'zoom'): Promise<ZoomSettings> {
+    const cached = this.settingsCache.get(product);
+    if (cached) return cached;
+    const [row] = await this.db.select().from(appSettings).where(eq(appSettings.key, SETTINGS_KEY[product]));
+    const cfg = { ...DEFAULTS[product], ...((row?.value as Partial<ZoomSettings>) ?? {}) };
+    this.settingsCache.set(product, cfg);
+    return cfg;
   }
 
-  async saveConfig(patch: Partial<ZoomSettings>, adminId: number) {
-    const next = { ...(await this.config()), ...patch };
+  async saveConfig(patch: Partial<ZoomSettings>, adminId: number, product: ZoomProduct = 'zoom') {
+    const next = { ...(await this.config(product)), ...patch };
     await this.db
       .insert(appSettings)
-      .values({ key: SETTINGS_KEY, value: next, updatedByAdminId: adminId })
+      .values({ key: SETTINGS_KEY[product], value: next, updatedByAdminId: adminId })
       .onConflictDoUpdate({ target: appSettings.key, set: { value: next, updatedByAdminId: adminId, updatedAt: new Date() } });
-    this.settingsCache = next;
+    this.settingsCache.set(product, next);
     return next;
+  }
+
+  /** Forget cached settings and pages (tests). */
+  resetCaches() {
+    this.settingsCache.clear();
+    this.overviewCache.clear();
   }
 
   /* ---------------- leagues and teams ---------------- */
@@ -154,25 +174,26 @@ export class ZoomService {
   /* ---------------- scheduling ---------------- */
 
   /** Keeps `roundsAhead` rounds scheduled after now, taking the leagues in turn. Safe to run often and from several processes. */
-  async schedule(now = new Date()) {
-    const cfg = await this.config();
+  async schedule(now = new Date(), product: ZoomProduct = 'zoom') {
+    const cfg = await this.config(product);
     if (!cfg.enabled) return 0;
     await this.ensureLeagues();
     return this.db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('zoom_schedule'))`);
-      const leagues = await tx.select().from(zoomLeagues).where(eq(zoomLeagues.active, true)).orderBy(asc(zoomLeagues.sort), asc(zoomLeagues.id));
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`zoom_schedule:${product}`}))`);
+      const paused = new Set(cfg.pausedLeagueIds ?? []);
+      const leagues = (await tx.select().from(zoomLeagues).where(eq(zoomLeagues.active, true)).orderBy(asc(zoomLeagues.sort), asc(zoomLeagues.id))).filter((l) => !paused.has(l.id));
       if (leagues.length === 0) return 0;
-      const [{ ahead }] = (await tx.execute<{ ahead: string }>(sql`select count(*) as ahead from zoom_rounds where kickoff_at > ${now.toISOString()}`)) as unknown as [{ ahead: string }];
+      const [{ ahead }] = (await tx.execute<{ ahead: string }>(sql`select count(*) as ahead from zoom_rounds where product = ${product} and kickoff_at > ${now.toISOString()}`)) as unknown as [{ ahead: string }];
       let need = cfg.roundsAhead - Number(ahead);
       let made = 0;
       while (need-- > 0) {
-        const [last] = await tx.select().from(zoomRounds).orderBy(desc(zoomRounds.kickoffAt), desc(zoomRounds.id)).limit(1);
+        const [last] = await tx.select().from(zoomRounds).where(eq(zoomRounds.product, product)).orderBy(desc(zoomRounds.kickoffAt), desc(zoomRounds.id)).limit(1);
         // The next league after the last one scheduled.
         const idx = last ? leagues.findIndex((l) => l.id === last.leagueId) : -1;
         const league = leagues[(idx + 1) % leagues.length]!;
         const earliest = now.getTime() + Math.max(30, cfg.closeSeconds + 20) * 1000;
         const kickoff = new Date(Math.max(earliest, last ? last.endsAt.getTime() + cfg.breakSeconds * 1000 : 0));
-        await this.scheduleRound(tx as unknown as DbHandle['db'], league.id, kickoff, cfg);
+        await this.scheduleRound(tx as unknown as DbHandle['db'], league.id, kickoff, cfg, product);
         made++;
       }
       return made;
@@ -180,17 +201,17 @@ export class ZoomService {
   }
 
   /** The league's next round (a new season after round 38), with its 10 matches fixed for good. */
-  private async scheduleRound(tx: DbHandle['db'], leagueId: number, kickoff: Date, cfg: ZoomSettings) {
-    const [last] = await tx.select().from(zoomRounds).where(eq(zoomRounds.leagueId, leagueId)).orderBy(desc(zoomRounds.season), desc(zoomRounds.round)).limit(1);
+  private async scheduleRound(tx: DbHandle['db'], leagueId: number, kickoff: Date, cfg: ZoomSettings, product: ZoomProduct) {
+    const [last] = await tx.select().from(zoomRounds).where(and(eq(zoomRounds.product, product), eq(zoomRounds.leagueId, leagueId))).orderBy(desc(zoomRounds.season), desc(zoomRounds.round)).limit(1);
     const season = !last ? 1 : last.round >= ZOOM_ROUNDS ? last.season + 1 : last.season;
     const round = !last || last.round >= ZOOM_ROUNDS ? 1 : last.round + 1;
     const teams = await tx.select().from(zoomTeams).where(eq(zoomTeams.leagueId, leagueId)).orderBy(asc(zoomTeams.position));
     if (teams.length !== 20) throw new Error(`League ${leagueId} must have 20 teams`);
-    const order = seasonOrder(leagueId, season, teams.length);
+    const order = seasonOrder(product === 'zoom' ? leagueId : leagueId + 1000, season, teams.length);
     const fixtures = seasonFixtures(teams.length)[round - 1]!;
     const [r] = await tx
       .insert(zoomRounds)
-      .values({ leagueId, season, round, kickoffAt: kickoff, endsAt: new Date(kickoff.getTime() + cfg.matchSeconds * 1000) })
+      .values({ product, leagueId, season, round, kickoffAt: kickoff, halftimeSeconds: cfg.halftimeSeconds ?? 0, endsAt: new Date(kickoff.getTime() + (cfg.matchSeconds + (cfg.halftimeSeconds ?? 0)) * 1000) })
       .returning();
     const rows = fixtures.map(([h, a]) => {
       const home = teams[order[h]!]!;
@@ -221,24 +242,38 @@ export class ZoomService {
 
   /** Worker job: schedule ahead, then settle finished rounds. */
   async tick(now = new Date()) {
-    const scheduled = await this.schedule(now).catch((e) => {
-      this.logger.error(`Scheduling failed: ${(e as Error).message}`);
-      return 0;
-    });
+    let scheduled = 0;
+    for (const product of ZOOM_PRODUCTS) {
+      scheduled += await this.schedule(now, product).catch((e) => {
+        this.logger.error(`${PRODUCT_NAMES[product]} scheduling failed: ${(e as Error).message}`);
+        return 0;
+      });
+    }
     const settled = await this.settleDue(now);
-    if (scheduled || settled.bets) this.overviewCache = null;
+    if (scheduled || settled.bets) this.overviewCache.clear();
     return { scheduled, ...settled };
   }
 
   /* ---------------- what players may see ---------------- */
 
   /** The minute shown for a round at `now`: 0 before kick-off, 90 at full time. */
-  private minute(r: Pick<RoundRow, 'kickoffAt' | 'endsAt'>, now: Date) {
-    const span = r.endsAt.getTime() - r.kickoffAt.getTime();
+  /** Real time → match minute: first half 1–45, then (after any half-time pause) 46–90. */
+  private minute(r: Pick<RoundRow, 'kickoffAt' | 'endsAt' | 'halftimeSeconds'>, now: Date) {
+    const ht = (r.halftimeSeconds ?? 0) * 1000;
+    const half = (r.endsAt.getTime() - r.kickoffAt.getTime() - ht) / 2;
     const t = now.getTime() - r.kickoffAt.getTime();
     if (t <= 0) return 0;
-    if (t >= span) return 90;
-    return Math.max(1, Math.min(90, Math.floor((t / span) * 90)));
+    if (t < half) return Math.max(1, Math.floor((t / half) * 45));
+    if (t < half + ht) return 45;
+    return Math.min(90, 45 + Math.floor(((t - half - ht) / half) * 45));
+  }
+
+  private phase(r: Pick<RoundRow, 'kickoffAt' | 'endsAt' | 'halftimeSeconds'>, now: Date): 'first' | 'halftime' | 'second' | null {
+    const ht = (r.halftimeSeconds ?? 0) * 1000;
+    const half = (r.endsAt.getTime() - r.kickoffAt.getTime() - ht) / 2;
+    const t = now.getTime() - r.kickoffAt.getTime();
+    if (t <= 0 || now >= r.endsAt) return null;
+    return t < half ? 'first' : t < half + ht ? 'halftime' : 'second';
   }
 
   private status(r: Pick<RoundRow, 'kickoffAt' | 'endsAt'>, now: Date): 'upcoming' | 'live' | 'finished' {
@@ -287,46 +322,52 @@ export class ZoomService {
       endsAt: r.endsAt.toISOString(),
       status,
       minute: this.minute(r, now),
+      phase: this.phase(r, now),
+      halftimeSeconds: r.halftimeSeconds,
       bettingOpen: status === 'upcoming' && r.kickoffAt.getTime() - now.getTime() > closeSeconds * 1000,
       matches: matches.map((m) => this.matchView(m, r, teams, now)),
     };
   }
 
   /** The Zoom Football home: what is live now, the next rounds (with odds) and the latest results. */
-  async overview(now = new Date()) {
-    if (this.overviewCache && Date.now() - this.overviewCache.at < 1500) return this.overviewCache.data;
-    const cfg = await this.config();
+  async overview(now = new Date(), product: ZoomProduct = 'zoom') {
+    const cached = this.overviewCache.get(product);
+    if (cached && Date.now() - cached.at < 1500) return cached.data;
+    const cfg = await this.config(product);
     const leagues = await this.db.select().from(zoomLeagues).orderBy(asc(zoomLeagues.sort), asc(zoomLeagues.id));
     const byId = new Map(leagues.map((l) => [l.id, { id: l.id, slug: l.slug, name: l.name }]));
     const iso = now.toISOString();
     const rounds = [
-      ...(await this.db.select().from(zoomRounds).where(sql`${zoomRounds.endsAt} > ${iso}`).orderBy(asc(zoomRounds.kickoffAt)).limit(12)),
-      ...(await this.db.select().from(zoomRounds).where(sql`${zoomRounds.endsAt} <= ${iso}`).orderBy(desc(zoomRounds.endsAt)).limit(5)),
+      ...(await this.db.select().from(zoomRounds).where(and(eq(zoomRounds.product, product), sql`${zoomRounds.endsAt} > ${iso}`)).orderBy(asc(zoomRounds.kickoffAt)).limit(12)),
+      ...(await this.db.select().from(zoomRounds).where(and(eq(zoomRounds.product, product), sql`${zoomRounds.endsAt} <= ${iso}`)).orderBy(desc(zoomRounds.endsAt)).limit(5)),
     ];
     const matches = rounds.length ? await this.db.select().from(zoomMatches).where(inArray(zoomMatches.roundId, rounds.map((r) => r.id))).orderBy(asc(zoomMatches.id)) : [];
     const teams = await this.teamMap([...new Set(matches.flatMap((m) => [m.homeTeamId, m.awayTeamId]))]);
     const views = rounds.map((r) => this.roundView(r, matches.filter((m) => m.roundId === r.id), teams, byId.get(r.leagueId)!, now, cfg.closeSeconds));
+    const paused = new Set(cfg.pausedLeagueIds ?? []);
     const data = {
       serverTime: iso,
+      product,
+      name: PRODUCT_NAMES[product],
       enabled: cfg.enabled,
-      leagues: leagues.map((l) => ({ id: l.id, slug: l.slug, name: l.name, country: l.country, active: l.active })),
+      leagues: leagues.map((l) => ({ id: l.id, slug: l.slug, name: l.name, country: l.country, active: l.active && !paused.has(l.id) })),
       live: views.filter((v) => v.status === 'live'),
       upcoming: views.filter((v) => v.status === 'upcoming'),
       results: views.filter((v) => v.status === 'finished'),
     };
-    this.overviewCache = { at: Date.now(), data };
+    this.overviewCache.set(product, { at: Date.now(), data });
     return data;
   }
 
   /** One league: its table for the season being played, recent results and next round. */
-  async league(slug: string, now = new Date()) {
+  async league(slug: string, now = new Date(), product: ZoomProduct = 'zoom') {
     const [league] = await this.db.select().from(zoomLeagues).where(eq(zoomLeagues.slug, slug));
     if (!league) throw new NotFoundException({ message: 'League not found', reason: 'not_found' });
     const iso = now.toISOString();
     const [latest] = await this.db
       .select()
       .from(zoomRounds)
-      .where(and(eq(zoomRounds.leagueId, league.id), sql`${zoomRounds.kickoffAt} <= ${iso}`))
+      .where(and(eq(zoomRounds.product, product), eq(zoomRounds.leagueId, league.id), sql`${zoomRounds.kickoffAt} <= ${iso}`))
       .orderBy(desc(zoomRounds.kickoffAt))
       .limit(1);
     const season = latest?.season ?? 1;
@@ -335,13 +376,13 @@ export class ZoomService {
       .select({ homeTeamId: zoomMatches.homeTeamId, awayTeamId: zoomMatches.awayTeamId, homeGoals: zoomMatches.homeGoals, awayGoals: zoomMatches.awayGoals })
       .from(zoomMatches)
       .innerJoin(zoomRounds, eq(zoomRounds.id, zoomMatches.roundId))
-      .where(and(eq(zoomRounds.leagueId, league.id), eq(zoomRounds.season, season), sql`${zoomRounds.endsAt} <= ${iso}`));
+      .where(and(eq(zoomRounds.product, product), eq(zoomRounds.leagueId, league.id), eq(zoomRounds.season, season), sql`${zoomRounds.endsAt} <= ${iso}`));
     const names = new Map(teams.map((t) => [t.id, { name: t.name, short: t.short }]));
     const table = zoomTable(teams.map((t) => t.id), finished).map((row, i) => ({ position: i + 1, team: { id: row.teamId, ...names.get(row.teamId)! }, ...row }));
-    const cfg = await this.config();
+    const cfg = await this.config(product);
     const roundsHere = [
-      ...(await this.db.select().from(zoomRounds).where(and(eq(zoomRounds.leagueId, league.id), sql`${zoomRounds.endsAt} > ${iso}`)).orderBy(asc(zoomRounds.kickoffAt)).limit(2)),
-      ...(await this.db.select().from(zoomRounds).where(and(eq(zoomRounds.leagueId, league.id), sql`${zoomRounds.endsAt} <= ${iso}`)).orderBy(desc(zoomRounds.endsAt)).limit(3)),
+      ...(await this.db.select().from(zoomRounds).where(and(eq(zoomRounds.product, product), eq(zoomRounds.leagueId, league.id), sql`${zoomRounds.endsAt} > ${iso}`)).orderBy(asc(zoomRounds.kickoffAt)).limit(2)),
+      ...(await this.db.select().from(zoomRounds).where(and(eq(zoomRounds.product, product), eq(zoomRounds.leagueId, league.id), sql`${zoomRounds.endsAt} <= ${iso}`)).orderBy(desc(zoomRounds.endsAt)).limit(3)),
     ];
     const matches = roundsHere.length ? await this.db.select().from(zoomMatches).where(inArray(zoomMatches.roundId, roundsHere.map((r) => r.id))).orderBy(asc(zoomMatches.id)) : [];
     const lg = { id: league.id, slug: league.slug, name: league.name };
@@ -357,21 +398,22 @@ export class ZoomService {
   }
 
   /** One match with every market (and, after full time, the seed to check the result). */
-  async match(id: number, now = new Date()) {
+  async match(id: number, now = new Date(), product: ZoomProduct = 'zoom') {
     const [m] = await this.db.select().from(zoomMatches).where(eq(zoomMatches.id, id));
     if (!m) throw new NotFoundException({ message: 'Match not found', reason: 'not_found' });
     const [r] = await this.db.select().from(zoomRounds).where(eq(zoomRounds.id, m.roundId));
+    if (r!.product !== product) throw new NotFoundException({ message: 'Match not found', reason: 'not_found' });
     const [league] = await this.db.select().from(zoomLeagues).where(eq(zoomLeagues.id, r!.leagueId));
     const teams = await this.teamMap([m.homeTeamId, m.awayTeamId]);
-    const cfg = await this.config();
+    const cfg = await this.config(product);
     const round = this.roundView(r!, [], teams, { id: league!.id, slug: league!.slug, name: league!.name }, now, cfg.closeSeconds);
     return { ...this.matchView(m, r!, teams, now, true), round: { ...round, matches: undefined } };
   }
 
   /* ---------------- betting ---------------- */
 
-  async placeBet(userId: number, input: { legs: { matchId: number; market: string; pick: string }[]; stakeCents: number; clientRequestId: string }, now = new Date()) {
-    const cfg = await this.config();
+  async placeBet(userId: number, input: { legs: { matchId: number; market: string; pick: string }[]; stakeCents: number; clientRequestId: string }, now = new Date(), product: ZoomProduct = 'zoom') {
+    const cfg = await this.config(product);
     const L = this.settings.betting;
     if (!L.bettingEnabled) throw new BadRequestException({ message: 'Betting is paused for a short while. Please try again later.', reason: 'betting_paused' });
     if (input.legs.length === 0) throw new BadRequestException({ message: 'Add at least one selection', reason: 'empty_slip' });
@@ -389,14 +431,14 @@ export class ZoomService {
 
     const ids = input.legs.map((l) => l.matchId);
     const rows = await this.db
-      .select({ m: zoomMatches, kickoffAt: zoomRounds.kickoffAt })
+      .select({ m: zoomMatches, kickoffAt: zoomRounds.kickoffAt, product: zoomRounds.product })
       .from(zoomMatches)
       .innerJoin(zoomRounds, eq(zoomRounds.id, zoomMatches.roundId))
       .where(inArray(zoomMatches.id, ids));
     const byId = new Map(rows.map((r) => [r.m.id, r]));
     const legs = input.legs.map((l) => {
       const row = byId.get(l.matchId);
-      if (!row) throw new NotFoundException({ message: 'Match not found', reason: 'not_found' });
+      if (!row || row.product !== product) throw new NotFoundException({ message: 'Match not found', reason: 'not_found' });
       if (row.kickoffAt.getTime() - now.getTime() <= cfg.closeSeconds * 1000) throw new ConflictException({ message: 'Betting on this match has closed', reason: 'betting_closed' });
       const odds = (row.m.odds as Record<string, Record<string, number>>)[l.market]?.[l.pick];
       if (!odds) throw new BadRequestException({ message: 'Unknown market or pick', reason: 'bad_pick' });
@@ -411,7 +453,7 @@ export class ZoomService {
     const betId = await this.db.transaction(async (tx) => {
       const [bet] = await tx
         .insert(zoomBets)
-        .values({ userId, stakeCents: input.stakeCents, totalOddsMilli: Number(total), potentialPayoutCents: potential, clientRequestId: input.clientRequestId })
+        .values({ userId, product, stakeCents: input.stakeCents, totalOddsMilli: Number(total), potentialPayoutCents: potential, clientRequestId: input.clientRequestId })
         .onConflictDoNothing()
         .returning({ id: zoomBets.id });
       if (!bet) return null; // the same request a moment ago
@@ -419,7 +461,7 @@ export class ZoomService {
       await this.wallet.post(tx, {
         kind: 'stake',
         reference: `zoom-stake:${bet.id}`,
-        description: `Zoom Football bet #${bet.id}`,
+        description: `${PRODUCT_NAMES[product]} bet #${bet.id}`,
         legs: [
           { accountId: await this.wallet.playerAccountId(userId, tx), amountCents: -input.stakeCents },
           { accountId: await this.wallet.systemAccountId('house', tx), amountCents: input.stakeCents },
@@ -484,9 +526,9 @@ export class ZoomService {
     return (await this.betViews([b]))[0]!;
   }
 
-  async myBets(userId: number, page: number, pageSize: number) {
-    const rows = await this.db.select().from(zoomBets).where(eq(zoomBets.userId, userId)).orderBy(desc(zoomBets.id)).limit(pageSize).offset((page - 1) * pageSize);
-    const [{ n }] = (await this.db.execute<{ n: string }>(sql`select count(*) as n from zoom_bets where user_id = ${userId}`)) as unknown as [{ n: string }];
+  async myBets(userId: number, page: number, pageSize: number, product: ZoomProduct = 'zoom') {
+    const rows = await this.db.select().from(zoomBets).where(and(eq(zoomBets.userId, userId), eq(zoomBets.product, product))).orderBy(desc(zoomBets.id)).limit(pageSize).offset((page - 1) * pageSize);
+    const [{ n }] = (await this.db.execute<{ n: string }>(sql`select count(*) as n from zoom_bets where user_id = ${userId} and product = ${product}`)) as unknown as [{ n: string }];
     return { data: await this.betViews(rows), total: Number(n), page, pageSize };
   }
 
@@ -529,14 +571,15 @@ export class ZoomService {
         await this.wallet.post(tx, {
           kind: 'payout',
           reference: `zoom-payout:${id}`,
-          description: `Zoom Football bet #${id} won`,
+          description: `${PRODUCT_NAMES[b.product as ZoomProduct] ?? 'Zoom Football'} bet #${id} won`,
           legs: [
             { accountId: await this.wallet.systemAccountId('house', tx), amountCents: -b.potentialPayoutCents },
             { accountId: await this.wallet.playerAccountId(b.userId, tx), amountCents: b.potentialPayoutCents },
           ],
         });
         await tx.update(zoomBets).set({ status: 'won', payoutCents: b.potentialPayoutCents, settledAt: new Date(iso) }).where(eq(zoomBets.id, id));
-        await this.notifications.notifyUser(b.userId, 'bet_won', 'Zoom Football bet won!', `Your bet #${id} won ${formatUsd(b.potentialPayoutCents)}. It is in your balance.`, '/zoom-football?tab=bets').catch(() => undefined);
+        const name = PRODUCT_NAMES[b.product as ZoomProduct] ?? 'Zoom Football';
+        await this.notifications.notifyUser(b.userId, 'bet_won', `${name} bet won!`, `Your bet #${id} won ${formatUsd(b.potentialPayoutCents)}. It is in your balance.`, b.product === 'virtual' ? '/virtual' : '/zoom-football').catch(() => undefined);
         return b.potentialPayoutCents;
       });
       if (done !== 0) bets++;
@@ -547,24 +590,34 @@ export class ZoomService {
 
   /* ---------------- staff ---------------- */
 
-  async adminOverview() {
-    const cfg = await this.config();
+  async adminOverview(product: ZoomProduct = 'zoom') {
+    const cfg = await this.config(product);
     await this.ensureLeagues();
     const leagues = await this.db.select().from(zoomLeagues).orderBy(asc(zoomLeagues.sort), asc(zoomLeagues.id));
     const teams = await this.db.select().from(zoomTeams).orderBy(asc(zoomTeams.leagueId), asc(zoomTeams.position));
     const seasons = await this.db.execute<{ league_id: number; season: number; round: number }>(sql`
-      select distinct on (league_id) league_id, season, round from zoom_rounds order by league_id, kickoff_at desc`);
+      select distinct on (league_id) league_id, season, round from zoom_rounds where product = ${product} order by league_id, kickoff_at desc`);
     const at = new Map(seasons.map((s) => [Number(s.league_id), { season: Number(s.season), round: Number(s.round) }]));
+    const paused = new Set(cfg.pausedLeagueIds ?? []);
     return {
+      product,
       settings: cfg,
-      leagues: leagues.map((l) => ({ id: l.id, slug: l.slug, name: l.name, country: l.country, sort: l.sort, active: l.active, latest: at.get(l.id) ?? null, teams: teams.filter((t) => t.leagueId === l.id).map((t) => ({ id: t.id, name: t.name, short: t.short, rating: t.rating, position: t.position })) })),
+      leagues: leagues.map((l) => ({ id: l.id, slug: l.slug, name: l.name, country: l.country, sort: l.sort, active: l.active && !paused.has(l.id), latest: at.get(l.id) ?? null, teams: teams.filter((t) => t.leagueId === l.id).map((t) => ({ id: t.id, name: t.name, short: t.short, rating: t.rating, position: t.position })) })),
     };
   }
 
-  async updateLeague(id: number, patch: { name?: string; active?: boolean }) {
-    const [row] = await this.db.update(zoomLeagues).set(patch).where(eq(zoomLeagues.id, id)).returning();
+  /** Rename a league (both products), or pause/resume it for one product. */
+  async updateLeague(id: number, patch: { name?: string; active?: boolean }, adminId = 0, product: ZoomProduct = 'zoom') {
+    const [row] = patch.name ? await this.db.update(zoomLeagues).set({ name: patch.name }).where(eq(zoomLeagues.id, id)).returning() : await this.db.select().from(zoomLeagues).where(eq(zoomLeagues.id, id));
     if (!row) throw new NotFoundException('League not found');
-    this.overviewCache = null;
+    if (patch.active !== undefined) {
+      const cfg = await this.config(product);
+      const paused = new Set(cfg.pausedLeagueIds ?? []);
+      if (patch.active) paused.delete(id);
+      else paused.add(id);
+      await this.saveConfig({ pausedLeagueIds: [...paused] }, adminId, product);
+    }
+    this.overviewCache.clear();
     return row;
   }
 
@@ -572,18 +625,18 @@ export class ZoomService {
   async updateTeam(id: number, patch: { name?: string; short?: string; rating?: number }) {
     const [row] = await this.db.update(zoomTeams).set(patch).where(eq(zoomTeams.id, id)).returning();
     if (!row) throw new NotFoundException('Team not found');
-    this.overviewCache = null;
+    this.overviewCache.clear();
     return row;
   }
 
   /** Schedule for staff: no result is shown before full time, to staff either. */
-  async adminRounds(filter: 'upcoming' | 'live' | 'finished', page: number, pageSize: number, now = new Date()) {
+  async adminRounds(filter: 'upcoming' | 'live' | 'finished', page: number, pageSize: number, now = new Date(), product: ZoomProduct = 'zoom') {
     const iso = now.toISOString();
-    const where = filter === 'upcoming' ? sql`${zoomRounds.kickoffAt} > ${iso}` : filter === 'live' ? sql`${zoomRounds.kickoffAt} <= ${iso} and ${zoomRounds.endsAt} > ${iso}` : sql`${zoomRounds.endsAt} <= ${iso}`;
+    const timeWhere = filter === 'upcoming' ? sql`${zoomRounds.kickoffAt} > ${iso}` : filter === 'live' ? sql`${zoomRounds.kickoffAt} <= ${iso} and ${zoomRounds.endsAt} > ${iso}` : sql`${zoomRounds.endsAt} <= ${iso}`;
     const rounds = await this.db
       .select()
       .from(zoomRounds)
-      .where(where)
+      .where(and(eq(zoomRounds.product, product), timeWhere))
       .orderBy(filter === 'finished' ? desc(zoomRounds.endsAt) : asc(zoomRounds.kickoffAt))
       .limit(pageSize)
       .offset((page - 1) * pageSize);
@@ -596,7 +649,7 @@ export class ZoomService {
           where l.match_id in (${sql.join(matches.map((m) => sql`${m.id}`), sql`, `)}) group by l.match_id`)
       : [];
     const money = new Map(stakes.map((s) => [Number(s.match_id), { bets: Number(s.bets), stakeCents: Number(s.stake) }]));
-    const cfg = await this.config();
+    const cfg = await this.config(product);
     return {
       data: rounds.map((r) => ({
         ...this.roundView(r, matches.filter((m) => m.roundId === r.id), teams, leagues.get(r.leagueId)!, now, cfg.closeSeconds),
@@ -608,8 +661,8 @@ export class ZoomService {
     };
   }
 
-  async adminBets(filter: { status?: 'open' | 'won' | 'lost'; userId?: number }, page: number, pageSize: number) {
-    const where = and(filter.status ? eq(zoomBets.status, filter.status) : undefined, filter.userId ? eq(zoomBets.userId, filter.userId) : undefined);
+  async adminBets(filter: { status?: 'open' | 'won' | 'lost'; userId?: number }, page: number, pageSize: number, product: ZoomProduct = 'zoom') {
+    const where = and(eq(zoomBets.product, product), filter.status ? eq(zoomBets.status, filter.status) : undefined, filter.userId ? eq(zoomBets.userId, filter.userId) : undefined);
     const rows = await this.db.select().from(zoomBets).where(where).orderBy(desc(zoomBets.id)).limit(pageSize).offset((page - 1) * pageSize);
     const people = rows.length ? await this.db.select({ id: users.id, fullName: users.fullName, phone: users.phone }).from(users).where(inArray(users.id, [...new Set(rows.map((r) => r.userId))])) : [];
     const who = new Map(people.map((p) => [p.id, p]));
@@ -618,10 +671,10 @@ export class ZoomService {
   }
 
   /** Money report for a period: stakes, winnings paid, profit, by league. */
-  async report(from: Date | null, to: Date | null) {
+  async report(from: Date | null, to: Date | null, product: ZoomProduct = 'zoom') {
     const f = from?.toISOString() ?? null;
     const t = to?.toISOString() ?? null;
-    const between = sql`b.placed_at >= coalesce(${f}::timestamptz, '-infinity') and b.placed_at < coalesce(${t}::timestamptz, 'infinity')`;
+    const between = sql`b.product = ${product} and b.placed_at >= coalesce(${f}::timestamptz, '-infinity') and b.placed_at < coalesce(${t}::timestamptz, 'infinity')`;
     const [tot] = await this.db.execute<{ bets: string; stake: string; paid: string; open_stake: string; players: string; won: string; lost: string }>(sql`
       select count(*) as bets, coalesce(sum(stake_cents), 0) as stake, coalesce(sum(payout_cents), 0) as paid,
         coalesce(sum(stake_cents) filter (where status = 'open'), 0) as open_stake, count(distinct user_id) as players,
