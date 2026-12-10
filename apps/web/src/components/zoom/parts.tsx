@@ -102,6 +102,7 @@ export function MatchRow({
   slip,
   toggle,
   onMore,
+  onWatch,
 }: {
   m: ZoomMatchView;
   round: ZoomRoundView;
@@ -109,6 +110,7 @@ export function MatchRow({
   slip: SlipLeg[];
   toggle: (leg: SlipLeg) => void;
   onMore?: () => void;
+  onWatch?: () => void;
 }) {
   const minute = round.status === 'upcoming' ? 0 : clockMinute(round, now);
   const open = round.bettingOpen && Date.parse(round.kickoffAt) - now > 5000;
@@ -152,6 +154,16 @@ export function MatchRow({
           </div>
         )}
       </div>
+      {onWatch && round.status !== 'finished' && (
+        <button
+          type="button"
+          onClick={onWatch}
+          aria-label={`Watch ${m.home.name} v ${m.away.name}`}
+          className={`ml-9 mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black ${round.status === 'live' ? 'bg-red-600 text-white' : 'bg-navy-900 text-white'}`}
+        >
+          <span aria-hidden>▶</span> {round.status === 'live' ? 'Watch live' : 'Watch'}
+        </button>
+      )}
       {round.status !== 'upcoming' && recent.length > 0 && (
         <p className="mt-1 flex flex-wrap gap-x-2 pl-9 text-[11px] text-muted">
           {recent.map((e, i) => (

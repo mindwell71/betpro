@@ -101,6 +101,33 @@ test('a live round shows a running clock and the score', async ({ page }) => {
   await expect(live.locator('[data-testid^="score-"]').first()).toBeVisible();
 });
 
+test('"Watch live" shows the match on an animated pitch with the official score and clock', async ({ page, request }) => {
+  // A Zoom round 40 s into its 180 s: about minute 20.
+  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = now() - interval '40 seconds', ends_at = now() + interval '140 seconds' where id = (select min(id) + 2 from zoom_rounds where product = 'zoom')`);
+  await page.goto('/zoom-football');
+  const round = page.getByRole('region', { name: 'Italian Serie A round 1' });
+  const first = round.getByRole('listitem').first();
+  const name = (await first.getAttribute('aria-label'))!;
+  await first.getByRole('button', { name: `Watch ${name}` }).click();
+  const viewer = page.getByRole('dialog', { name: `Watch ${name}` });
+  await expect(viewer.getByRole('img', { name: 'The match on the pitch' })).toBeVisible();
+  await expect(viewer.getByTestId('watch-clock')).toHaveText(/^\d+'$/);
+  // The scoreboard always ends up equal to the official score (goals are played out within seconds).
+  const [m] = await withDb((h) => h.sql`select m.id from zoom_matches m join zoom_rounds r on r.id = m.round_id where r.id = (select min(id) + 2 from zoom_rounds where product = 'zoom') order by m.id limit 1`);
+  await expect
+    .poll(async () => {
+      const d = await (await request.get(`${API}/v1/zoom/matches/${m!.id}`)).json();
+      const shown = await viewer.getByTestId('watch-score').innerText();
+      return shown.replace(/\s/g, '') === `${d.score.home}-${d.score.away}`;
+    }, { timeout: 15_000 })
+    .toBe(true);
+  await viewer.getByRole('button', { name: 'Close' }).click();
+  await expect(viewer).toBeHidden();
+  // Upcoming matches can be watched too (the line-up until kick-off).
+  await page.getByRole('region', { name: 'German Bundesliga round 1' }).getByRole('button', { name: /^Watch / }).first().click();
+  await expect(page.getByRole('dialog', { name: /^Watch / }).getByTestId('watch-clock')).toContainText('Kick-off in');
+});
+
 test('staff see the report, the schedule (no results before full time), and edit teams', async ({ page }) => {
   test.skip(test.info().project.name === 'mobile', 'Admin covered on desktop');
   await page.goto(`${ADMIN}/login`);

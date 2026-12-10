@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MonitorPlay, Radio, Trophy, Zap } from 'lucide-react';
 import { ZoomSlip } from './bet-slip';
 import { MarketsSheet } from './markets-sheet';
+import { MatchViewer } from './match-viewer';
 import { atHalfTime, clockMinute, countdown, MatchRow, TeamBadge, usd, useNow } from './parts';
 import type { SlipLeg, ZoomBetView, ZoomLeagueView, ZoomOverview, ZoomProduct, ZoomRoundView } from './types';
 
@@ -22,7 +23,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'bets', label: 'My bets' },
 ];
 
-function RoundCard({ r, now, slip, toggle, onMore }: { r: ZoomRoundView; now: number; slip: SlipLeg[]; toggle: (l: SlipLeg) => void; onMore?: (id: number) => void }) {
+function RoundCard({ r, now, slip, toggle, onMore, onWatch }: { r: ZoomRoundView; now: number; slip: SlipLeg[]; toggle: (l: SlipLeg) => void; onMore?: (id: number) => void; onWatch?: (id: number) => void }) {
   const minute = clockMinute(r, now);
   const live = r.status === 'live';
   return (
@@ -48,7 +49,7 @@ function RoundCard({ r, now, slip, toggle, onMore }: { r: ZoomRoundView; now: nu
       )}
       <ul className="divide-y divide-line">
         {r.matches.map((m) => (
-          <MatchRow key={m.id} m={m} round={r} now={now} slip={slip} toggle={toggle} onMore={onMore ? () => onMore(m.id) : undefined} />
+          <MatchRow key={m.id} m={m} round={r} now={now} slip={slip} toggle={toggle} onMore={onMore ? () => onMore(m.id) : undefined} onWatch={onWatch ? () => onWatch(m.id) : undefined} />
         ))}
       </ul>
     </section>
@@ -166,6 +167,7 @@ export function ZoomApp({ initial, signedIn, product = 'zoom' }: { initial: Zoom
   const [bets, setBets] = useState<ZoomBetView[] | null>(null);
   const [slip, setSlip] = useState<SlipLeg[]>([]);
   const [markets, setMarkets] = useState<number | null>(null);
+  const [watching, setWatching] = useState<number | null>(null);
   const now = useNow(offset);
 
   const load = useCallback(async () => {
@@ -276,7 +278,7 @@ export function ZoomApp({ initial, signedIn, product = 'zoom' }: { initial: Zoom
                 <span className="size-2 animate-pulse rounded-full bg-red-600" aria-hidden /> Live now
               </h2>
               {live.map((r) => (
-                <RoundCard key={r.id} r={r} now={now} slip={slip} toggle={toggle} />
+                <RoundCard key={r.id} r={r} now={now} slip={slip} toggle={toggle} onWatch={setWatching} />
               ))}
             </div>
           )}
@@ -285,7 +287,7 @@ export function ZoomApp({ initial, signedIn, product = 'zoom' }: { initial: Zoom
             {upcoming.length === 0 ? (
               <p className="rounded-2xl bg-white p-6 text-center text-sm text-muted ring-1 ring-line">The next round is being scheduled.</p>
             ) : (
-              upcoming.slice(0, league === 'all' ? 3 : 2).map((r) => <RoundCard key={r.id} r={r} now={now} slip={slip} toggle={toggle} onMore={setMarkets} />)
+              upcoming.slice(0, league === 'all' ? 3 : 2).map((r) => <RoundCard key={r.id} r={r} now={now} slip={slip} toggle={toggle} onMore={setMarkets} onWatch={setWatching} />)
             )}
           </div>
         </>
@@ -308,6 +310,7 @@ export function ZoomApp({ initial, signedIn, product = 'zoom' }: { initial: Zoom
         <MyBets bets={bets} signedIn={signedIn} loginPath={look.path} name={name} />
       )}
 
+      {watching !== null && <MatchViewer matchId={watching} product={product} onClose={() => setWatching(null)} />}
       {markets !== null && <MarketsSheet matchId={markets} onClose={() => setMarkets(null)} slip={slip} toggle={toggle} now={now} product={product} />}
       <ZoomSlip product={product} title={look.slip} loginPath={look.path} legs={slip} remove={(id) => setSlip((s) => s.filter((l) => l.matchId !== id))} clear={() => setSlip([])} now={now} signedIn={signedIn} onPlaced={() => { setBets(null); loadBets(); }} />
     </div>
