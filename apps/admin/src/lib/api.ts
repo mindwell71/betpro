@@ -125,10 +125,10 @@ export interface AdminFreeBet {
   expiresAt: string; status: FreeBetStatus; source: string; usedTicketId: number | null; createdAt: string;
 }
 export interface FreeBetsPage extends Paged<AdminFreeBet> { summary: Partial<Record<FreeBetStatus, { count: number; amountCents: number }>> }
-export type CompetitionMetric = 'signups' | 'first_deposits' | 'deposit_volume' | 'stake_volume';
+export type CompetitionMetric = 'signups' | 'first_deposits' | 'deposit_volume' | 'stake_volume' | 'depositing_signups';
 export interface AgentCompetition {
   id: number; name: string; description: string | null; metric: CompetitionMetric; startsAt: string; endsAt: string; active: boolean;
-  tiers: { target: number; rewardCents: number }[]; bonusesPaid: number; bonusCents: number;
+  tiers: { target: number; rewardCents: number }[]; bonusesPaid: number; bonusCents: number; minDepositCents?: number;
 }
 export interface CompetitionBoard {
   competition: AgentCompetition;

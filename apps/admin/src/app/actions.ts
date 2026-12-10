@@ -441,7 +441,15 @@ export async function createCompetitionAction(_prev: SimpleState, form: FormData
   try {
     await apiRequest('/agent-competitions', {
       method: 'POST',
-      body: { name: String(form.get('name') ?? '').slice(0, 80), description: String(form.get('description') ?? '').slice(0, 300) || undefined, metric, startsAt, endsAt, tiers },
+      body: {
+        name: String(form.get('name') ?? '').slice(0, 80),
+        description: String(form.get('description') ?? '').slice(0, 300) || undefined,
+        metric,
+        startsAt,
+        endsAt,
+        tiers,
+        ...(metric === 'depositing_signups' ? { minDepositCents: cents(form, 'minDepositUsd') } : {}),
+      },
     });
   } catch (err) {
     unstable_rethrow(err);

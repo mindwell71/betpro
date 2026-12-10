@@ -9,6 +9,7 @@ const METRICS = {
   first_deposits: { label: 'Customers making a first deposit', unit: 'customers' },
   deposit_volume: { label: 'Customer deposits ($)', unit: '$' },
   stake_volume: { label: 'Customer stakes ($)', unit: '$' },
+  depositing_signups: { label: 'Sign-ups who deposit at least a certain amount', unit: 'sign-ups' },
 } as const;
 
 export function CompetitionForm({ disabled }: { disabled: boolean }) {
@@ -26,6 +27,13 @@ export function CompetitionForm({ disabled }: { disabled: boolean }) {
           {Object.entries(METRICS).map(([k, m]) => <option key={k} value={k}>{m.label}</option>)}
         </select>
       </label>
+      {metric === 'depositing_signups' && (
+        <label className="text-sm font-semibold sm:col-span-2">
+          Each sign-up must deposit at least ($)
+          <input name="minDepositUsd" type="number" min={0.01} step={0.01} required defaultValue={10} className={inputCls} />
+          <span className="mt-0.5 block text-xs font-normal text-muted">A customer counts once they have signed up through the agent during the competition and deposited at least this much in total during it.</span>
+        </label>
+      )}
       <DateTimeField name="startsAt" label="Starts" required />
       <DateTimeField name="endsAt" label="Ends" required />
       <label className="text-sm font-semibold sm:col-span-2">Description (optional)<input name="description" maxLength={300} className={inputCls} /></label>

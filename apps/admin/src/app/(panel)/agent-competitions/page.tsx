@@ -37,7 +37,7 @@ export default async function AgentCompetitionsPage() {
             <tbody className="divide-y divide-line">
               {data.map((c) => (
                 <tr key={c.id}>
-                  <td className="px-4 py-2.5"><Link href={`/agent-competitions/${c.id}`} className="block font-semibold hover:underline">{c.name}</Link><span className="text-xs text-muted">{METRIC_LABEL[c.metric]}</span></td>
+                  <td className="px-4 py-2.5"><Link href={`/agent-competitions/${c.id}`} className="block font-semibold hover:underline">{c.name}</Link><span className="text-xs text-muted">{METRIC_LABEL[c.metric]}{c.metric === 'depositing_signups' && c.minDepositCents ? ` at least ${formatUsd(c.minDepositCents)}` : ''}</span></td>
                   <td className="px-4 py-2.5 text-xs text-muted"><LocalTime iso={c.startsAt} /> – <LocalTime iso={c.endsAt} /></td>
                   <td className="px-4 py-2.5 text-xs">
                     {c.tiers.map((t, i) => <span key={i} className="block">L{i + 1}: {formatProgress(c.metric, t.target)} → {formatUsd(t.rewardCents)}</span>)}

@@ -164,6 +164,8 @@ const competitionSchema = z.object({
   startsAt: z.string().datetime({ offset: true }).transform((v) => new Date(v)),
   endsAt: z.string().datetime({ offset: true }).transform((v) => new Date(v)),
   tiers: z.array(z.object({ target: z.number(), rewardCents: z.number() })),
+  /** depositing_signups only: the minimum each sign-up must deposit during the competition. */
+  minDepositCents: z.number().int().min(0).max(100_000_000).optional(),
 });
 
 @Controller('admin/agent-competitions')
@@ -189,7 +191,7 @@ export class AdminCompetitionsController {
   async create(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     const v = parse(competitionSchema, body);
     const row = await this.comps.create(v, admin.id);
-    await this.audit.record({ adminId: admin.id, action: 'competition.create', entity: 'competition', entityId: row.id, details: { name: row.name, metric: row.metric, tiers: row.tiers }, ip });
+    await this.audit.record({ adminId: admin.id, action: 'competition.create', entity: 'competition', entityId: row.id, details: { name: row.name, metric: row.metric, tiers: row.tiers, minDepositCents: row.minDepositCents }, ip });
     return row;
   }
 

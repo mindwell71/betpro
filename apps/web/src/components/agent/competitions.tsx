@@ -2,14 +2,14 @@ import { Medal } from 'lucide-react';
 import { formatUsd } from '@betpro/shared';
 
 export interface AgentCompetitionView {
-  id: number; name: string; description: string | null; metric: 'signups' | 'first_deposits' | 'deposit_volume' | 'stake_volume';
+  id: number; name: string; description: string | null; metric: 'signups' | 'first_deposits' | 'deposit_volume' | 'stake_volume' | 'depositing_signups'; minDepositCents?: number;
   startsAt: string; endsAt: string; status: 'upcoming' | 'running' | 'ended';
   tiers: { level: number; target: number; rewardCents: number; reached: boolean }[];
   myProgress: number; myRank: number | null; agents: number; earnedCents: number;
   leaderboard: { rank: number; progress: number; isMe: boolean }[];
 }
 
-const UNIT = { signups: 'sign ups', first_deposits: 'first deposits', deposit_volume: 'customer deposits', stake_volume: 'customer stakes' } as const;
+const UNIT = { signups: 'sign ups', first_deposits: 'first deposits', deposit_volume: 'customer deposits', stake_volume: 'customer stakes', depositing_signups: 'sign ups who deposited' } as const;
 const isMoney = (m: AgentCompetitionView['metric']) => m === 'deposit_volume' || m === 'stake_volume';
 
 export function AgentCompetitions({ items }: { items: AgentCompetitionView[] }) {
@@ -31,6 +31,9 @@ export function AgentCompetitions({ items }: { items: AgentCompetitionView[] }) 
               </span>
             </div>
             {c.description && <p className="text-sm text-muted">{c.description}</p>}
+            {c.metric === 'depositing_signups' && c.minDepositCents ? (
+              <p className="text-sm text-muted">A sign-up counts once they deposit at least {formatUsd(c.minDepositCents)} in total during the competition.</p>
+            ) : null}
             <p className="mt-2 text-sm">
               You: <b>{fmt(c.myProgress)}</b> {UNIT[c.metric]}
               {c.myRank && c.status !== 'upcoming' && <> · position <b>{c.myRank}</b> of {c.agents}</>}

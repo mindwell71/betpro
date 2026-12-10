@@ -103,6 +103,25 @@ test('staff create an agent competition and see its standings', async ({ page })
   await expect(page.getByRole('heading', { name: 'December push' })).toBeVisible();
 });
 
+test('staff create a competition on sign-ups who deposit at least a set amount', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Agent competitions' }).click();
+  await page.getByLabel('Name (agents see it)').fill('Real customers');
+  await page.getByLabel('Agents are measured on').selectOption('depositing_signups');
+  await page.getByLabel('Each sign-up must deposit at least ($)').fill('15');
+  await page.getByLabel('Starts').fill('2026-12-01T00:00');
+  await page.getByLabel('Ends').fill('2026-12-31T23:59');
+  for (const [i, [t, r]] of [['3', '20'], ['6', '50'], ['10', '100']].entries()) {
+    await page.locator(`input[name="target${i + 1}"]`).fill(t!);
+    await page.locator(`input[name="reward${i + 1}"]`).fill(r!);
+  }
+  await page.getByRole('button', { name: 'Create competition' }).click();
+  await expect(page.getByRole('status')).toContainText('Competition created');
+  const row = page.getByRole('row', { name: /Real customers/ });
+  await expect(row).toContainText('Sign-ups who deposited at least $15.00');
+  await expect(row).toContainText('L1: 3 → $20.00');
+});
+
 test('staff create an offer players claim; the player claims it on the Promotions page', async ({ page, browser }) => {
   const local = (ms: number) => {
     const d = new Date(Date.now() + ms);

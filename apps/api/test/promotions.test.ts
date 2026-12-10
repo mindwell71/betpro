@@ -305,6 +305,38 @@ describe('agent competitions', () => {
     expect(board.data[0]).toMatchObject({ displayName: 'Agent A', progress: 2, levelsReached: 2, bonusCents: 2000 });
   });
 
+  it('counts sign-ups only once they have deposited at least the minimum during the competition', async () => {
+    await player('+263771200019');
+    const a = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200019', displayName: 'Agent D' } })).json();
+    const body = {
+      name: 'Depositing sign-ups',
+      metric: 'depositing_signups',
+      startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      tiers: [{ target: 2, rewardCents: 1000 }],
+    };
+    // The minimum deposit is required for this kind of competition.
+    expect((await req('POST', '/api/admin/agent-competitions', { token: adminToken, body })).json().reason).toBe('invalid_min_deposit');
+    const res = await req('POST', '/api/admin/agent-competitions', { token: adminToken, body: { ...body, minDepositCents: 1000 } });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().minDepositCents).toBe(1000);
+
+    const c1 = await player('+263771200021', a.code);
+    const c2 = await player('+263771200022', a.code);
+    await player('+263771200023', a.code); // signs up but never deposits
+    await deposit(c1.id, 6); // $6 …
+    await deposit(c1.id, 4); // … + $4 = $10: counts
+    await deposit(c2.id, 5); // $5 only: not yet
+    const board = async () => (await req('GET', `/api/admin/agent-competitions/${res.json().id}`, { token: adminToken })).json().data.find((r: { displayName: string }) => r.displayName === 'Agent D');
+    expect((await board()).progress).toBe(1);
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 0 });
+    await deposit(c2.id, 5); // now $10
+    expect((await board()).progress).toBe(2);
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 1 });
+    const list = (await req('GET', '/api/admin/agent-competitions', { token: adminToken })).json().data;
+    expect(list.find((x: { name: string }) => x.name === 'Depositing sign-ups').minDepositCents).toBe(1000);
+  });
+
   it('validates increasing targets', async () => {
     const r = await req('POST', '/api/admin/agent-competitions', {
       token: adminToken,

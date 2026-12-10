@@ -24,11 +24,13 @@ export class CompetitionsService {
     return r.data;
   }
 
-  async create(input: { name: string; description?: string; metric: CompetitionMetric; startsAt: Date; endsAt: Date; tiers: unknown }, adminId: number) {
+  async create(input: { name: string; description?: string; metric: CompetitionMetric; startsAt: Date; endsAt: Date; tiers: unknown; minDepositCents?: number }, adminId: number) {
     if (input.endsAt <= input.startsAt) throw new BadRequestException({ message: 'The end must be after the start', reason: 'invalid_dates' });
+    const minDepositCents = input.metric === 'depositing_signups' ? (input.minDepositCents ?? 0) : 0;
+    if (input.metric === 'depositing_signups' && minDepositCents < 1) throw new BadRequestException({ message: 'Set the minimum deposit', reason: 'invalid_min_deposit' });
     const [row] = await this.db
       .insert(agentCompetitions)
-      .values({ name: input.name, description: input.description ?? null, metric: input.metric, startsAt: input.startsAt, endsAt: input.endsAt, tiers: this.parseTiers(input.tiers), createdByAdminId: adminId })
+      .values({ name: input.name, description: input.description ?? null, metric: input.metric, startsAt: input.startsAt, endsAt: input.endsAt, tiers: this.parseTiers(input.tiers), minDepositCents, createdByAdminId: adminId })
       .returning();
     return row!;
   }
@@ -50,6 +52,7 @@ export class CompetitionsService {
         endsAt: agentCompetitions.endsAt,
         active: agentCompetitions.active,
         tiers: agentCompetitions.tiers,
+        minDepositCents: agentCompetitions.minDepositCents,
         bonusesPaid: sql<number>`(select count(*)::int from agent_commissions c where c.kind = 'competition_bonus' and c.source_ref like 'competition:' || "agent_competitions"."id" || ':%')`,
         bonusCents: sql<number>`(select coalesce(sum(c.amount_cents), 0)::bigint from agent_commissions c where c.kind = 'competition_bonus' and c.status = 'earned' and c.source_ref like 'competition:' || "agent_competitions"."id" || ':%')`,
       })
@@ -81,6 +84,12 @@ export class CompetitionsService {
       // Real-money stakes only (no free bets or bonus tickets), excluding voided tickets.
       stake_volume: sql`(select coalesce(sum(k.stake_cents), 0) from tickets k join users u on u.id = k.user_id
           where u.referred_by_agent_id = a.id and k.free_bet_id is null and not k.bonus_stake and k.status <> 'void' and k.placed_at >= ${from} and k.placed_at < ${to})`,
+      // Customers who signed up (verified their phone) during the competition and deposited at least
+      // the minimum in total during it.
+      depositing_signups: sql`(select count(*) from users u where u.referred_by_agent_id = a.id and u.phone_verified_at >= ${from} and u.phone_verified_at < ${to}
+          and (select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+               join wallet_accounts w on w.id = e.account_id
+               where w.user_id = u.id and w.kind = 'player' and t.kind = 'deposit' and e.amount_cents > 0 and t.created_at >= ${from} and t.created_at < ${to}) >= ${c.minDepositCents})`,
     }[c.metric];
     const rows = await this.db.execute<{ id: number; display_name: string; progress: string }>(
       sql`select a.id, a.display_name, ${metricSql} as progress from agents a where a.status = 'active' order by progress desc, a.id`,
@@ -145,6 +154,7 @@ export class CompetitionsService {
         name: c.name,
         description: c.description,
         metric: c.metric,
+        minDepositCents: c.minDepositCents,
         startsAt: c.startsAt.toISOString(),
         endsAt: c.endsAt.toISOString(),
         status: c.startsAt > new Date() ? 'upcoming' : c.endsAt <= new Date() ? 'ended' : 'running',

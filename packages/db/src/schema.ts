@@ -737,7 +737,7 @@ export const promotionGrants = pgTable(
 /* Agent competitions                                                  */
 /* ------------------------------------------------------------------ */
 
-export const competitionMetric = pgEnum('competition_metric', ['signups', 'first_deposits', 'deposit_volume', 'stake_volume']);
+export const competitionMetric = pgEnum('competition_metric', ['signups', 'first_deposits', 'deposit_volume', 'stake_volume', 'depositing_signups']);
 
 export const agentCompetitions = pgTable('agent_competitions', {
   id: serial('id').primaryKey(),
@@ -749,6 +749,8 @@ export const agentCompetitions = pgTable('agent_competitions', {
   active: boolean('active').notNull().default(true),
   /** [{ target, rewardCents }] sorted by target. Counts for signups/first_deposits, cents for volumes. */
   tiers: jsonb('tiers').notNull(),
+  /** depositing_signups: a sign-up counts once they have deposited at least this much in the competition. */
+  minDepositCents: integer('min_deposit_cents').notNull().default(0),
   createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
   ...timestamps,
 });

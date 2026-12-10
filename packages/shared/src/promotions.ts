@@ -275,7 +275,7 @@ export { splitFreeBetWinnings } from './betting';
 
 /* ---------------- agent competitions ---------------- */
 
-export const COMPETITION_METRICS = ['signups', 'first_deposits', 'deposit_volume', 'stake_volume'] as const;
+export const COMPETITION_METRICS = ['signups', 'first_deposits', 'deposit_volume', 'stake_volume', 'depositing_signups'] as const;
 export type CompetitionMetric = (typeof COMPETITION_METRICS)[number];
 
 export const METRIC_LABELS: Record<CompetitionMetric, string> = {
@@ -283,6 +283,7 @@ export const METRIC_LABELS: Record<CompetitionMetric, string> = {
   first_deposits: 'Customers who made a first deposit',
   deposit_volume: 'Customers’ deposits ($)',
   stake_volume: 'Customers’ stakes ($)',
+  depositing_signups: 'Sign-ups who deposited at least $…',
 };
 
 export const isMoneyMetric = (m: CompetitionMetric) => m === 'deposit_volume' || m === 'stake_volume';
