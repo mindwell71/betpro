@@ -13,6 +13,7 @@ import { SportsDataModule } from './sports-data/sports-data.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { FinanceModule } from './finance/finance.module';
+import { ZoomModule } from './zoom/zoom.module';
 import { SettingsModule } from './settings/settings.module';
 import { SecretsModule } from './secrets/secrets.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -44,6 +45,7 @@ export class AppModule {
         PromotionsModule,
         AnalyticsModule,
         FinanceModule,
+        ZoomModule,
         ChatModule,
         PaymentsModule,
       ],

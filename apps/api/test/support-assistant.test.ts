@@ -60,6 +60,8 @@ beforeAll(async () => {
   await app.getHttpAdapter().getInstance().ready();
 });
 afterAll(async () => {
+  // Leave no Gemini key or switch behind for other test files.
+  if (handle) await handle.sql`truncate app_secrets`;
   await app?.close();
   await handle?.close();
   gemini?.close();

@@ -985,3 +985,48 @@ export async function rejectAgentRequestAction(requestId: number, _prev: SimpleS
   revalidatePath('/agents');
   return { ok: 'Rejected.' };
 }
+
+/* ---------------- Zoom Football ---------------- */
+
+export async function saveZoomSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const n = (k: string) => Math.round(Number(form.get(k) ?? 0));
+  const body = {
+    enabled: form.get('enabled') === 'on',
+    matchSeconds: n('matchSeconds'),
+    breakSeconds: n('breakSeconds'),
+    marginBp: Math.round(Number(form.get('marginPercent') ?? 0) * 100),
+    closeSeconds: n('closeSeconds'),
+    roundsAhead: n('roundsAhead'),
+    maxLegs: n('maxLegs'),
+  };
+  try {
+    await apiRequest('/zoom/settings', { method: 'PUT', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the settings') };
+  }
+  revalidatePath('/zoom');
+  return { ok: 'Saved. The new settings apply to rounds scheduled from now on.' };
+}
+
+export async function updateZoomTeamAction(teamId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const body = { name: String(form.get('name') ?? '').trim().slice(0, 60), short: String(form.get('short') ?? '').trim().slice(0, 4), rating: Math.round(Number(form.get('rating') ?? 0)) };
+  try {
+    await apiRequest(`/zoom/teams/${id(teamId)}`, { method: 'PATCH', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the team') };
+  }
+  revalidatePath('/zoom');
+  return { ok: 'Saved' };
+}
+
+export async function setZoomLeagueActiveAction(leagueId: number, active: boolean) {
+  await apiRequest(`/zoom/leagues/${id(leagueId)}`, { method: 'PATCH', body: { active: Boolean(active) } });
+  revalidatePath('/zoom');
+}
+
+export async function zoomTickAction() {
+  await apiRequest('/zoom/tick', { method: 'POST' });
+  revalidatePath('/zoom');
+}

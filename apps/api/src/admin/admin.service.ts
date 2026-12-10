@@ -340,7 +340,7 @@ export class AdminService {
       select
         (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = ${id} and kind = 'player') as main,
         (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = ${id} and kind = 'player_bonus') as bonus,
-        (select count(*) from tickets where user_id = ${id} and status = 'open') as open,
+        (select count(*) from tickets where user_id = ${id} and status = 'open') + (select count(*) from zoom_bets where user_id = ${id} and status = 'open') as open,
         (select count(*) from withdrawals where user_id = ${id} and status = 'pending') as withdrawals,
         (select count(*) from agents where user_id = ${id} and status = 'active') as agent`);
     if (Number(money!.main) !== 0) throw new ConflictException({ message: `The player's balance is $${(Number(money!.main) / 100).toFixed(2)}: bring it to $0 first (pay it out or adjust it).`, reason: 'balance_not_zero' });

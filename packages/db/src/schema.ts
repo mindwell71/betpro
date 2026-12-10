@@ -1187,3 +1187,135 @@ export const agentPayouts = pgTable(
   },
   (t) => [index('agent_payouts_agent_idx').on(t.agentId), check('agent_payouts_amount', sql`${t.amountCents} > 0`)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Zoom Football (virtual leagues playing around the clock)            */
+/* ------------------------------------------------------------------ */
+
+export const zoomLeagues = pgTable('zoom_leagues', {
+  id: serial('id').primaryKey(),
+  slug: varchar('slug', { length: 40 }).notNull().unique(),
+  name: varchar('name', { length: 60 }).notNull(),
+  country: varchar('country', { length: 40 }).notNull(),
+  /** Leagues take turns in this order. */
+  sort: integer('sort').notNull().default(0),
+  /** Switched off: no new rounds are scheduled for this league (rounds already scheduled still play). */
+  active: boolean('active').notNull().default(true),
+  ...timestamps,
+});
+
+export const zoomTeams = pgTable(
+  'zoom_teams',
+  {
+    id: serial('id').primaryKey(),
+    leagueId: integer('league_id')
+      .notNull()
+      .references(() => zoomLeagues.id, { onDelete: 'cascade' }),
+    /** 0..19: the team's place in the fixture list. */
+    position: smallint('position').notNull(),
+    name: varchar('name', { length: 60 }).notNull(),
+    short: varchar('short', { length: 4 }).notNull(),
+    /** 50 (weakest) to 95 (strongest): sets the expected goals, so the odds and results. */
+    rating: smallint('rating').notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('zoom_teams_pos_uq').on(t.leagueId, t.position), check('zoom_teams_rating', sql`${t.rating} between 30 and 99`)],
+);
+
+/** One round of a league: its 10 matches kick off together and last the same time. */
+export const zoomRounds = pgTable(
+  'zoom_rounds',
+  {
+    id: serial('id').primaryKey(),
+    leagueId: integer('league_id')
+      .notNull()
+      .references(() => zoomLeagues.id, { onDelete: 'restrict' }),
+    season: integer('season').notNull(),
+    /** 1..38 */
+    round: smallint('round').notNull(),
+    kickoffAt: timestamp('kickoff_at', { withTimezone: true }).notNull(),
+    /** Full time (kickoff + the match duration in real time). */
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('zoom_rounds_uq').on(t.leagueId, t.season, t.round), index('zoom_rounds_kickoff_idx').on(t.kickoffAt), index('zoom_rounds_unsettled_idx').on(t.endsAt).where(sql`${t.settledAt} is null`)],
+);
+
+/**
+ * A match. Its whole result is generated from a secret random seed when the round is scheduled,
+ * before anyone can bet, and the row can never be changed or deleted afterwards (a database
+ * trigger refuses it). The seed's SHA-256 is shown before kickoff and the seed after full time.
+ */
+export const zoomMatches = pgTable(
+  'zoom_matches',
+  {
+    id: serial('id').primaryKey(),
+    roundId: integer('round_id')
+      .notNull()
+      .references(() => zoomRounds.id, { onDelete: 'restrict' }),
+    homeTeamId: integer('home_team_id')
+      .notNull()
+      .references(() => zoomTeams.id, { onDelete: 'restrict' }),
+    awayTeamId: integer('away_team_id')
+      .notNull()
+      .references(() => zoomTeams.id, { onDelete: 'restrict' }),
+    /** The teams' ratings when the match was scheduled. */
+    homeRating: smallint('home_rating').notNull(),
+    awayRating: smallint('away_rating').notNull(),
+    /** Odds × 1000 for every market and pick, fixed when scheduled. */
+    odds: jsonb('odds').notNull(),
+    seed: varchar('seed', { length: 64 }).notNull(),
+    seedHash: varchar('seed_hash', { length: 64 }).notNull(),
+    homeGoals: smallint('home_goals').notNull(),
+    awayGoals: smallint('away_goals').notNull(),
+    htHome: smallint('ht_home').notNull(),
+    htAway: smallint('ht_away').notNull(),
+    firstGoal: varchar('first_goal', { length: 4 }).notNull(),
+    /** [{ minute, type: goal|yellow|red, side: home|away }] */
+    events: jsonb('events').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('zoom_matches_round_idx').on(t.roundId), check('zoom_matches_teams', sql`${t.homeTeamId} <> ${t.awayTeamId}`)],
+);
+
+export const zoomBetStatus = pgEnum('zoom_bet_status', ['open', 'won', 'lost']);
+
+export const zoomBets = pgTable(
+  'zoom_bets',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
+    totalOddsMilli: bigint('total_odds_milli', { mode: 'number' }).notNull(),
+    potentialPayoutCents: bigint('potential_payout_cents', { mode: 'number' }).notNull(),
+    payoutCents: bigint('payout_cents', { mode: 'number' }),
+    status: zoomBetStatus('status').notNull().default('open'),
+    /** From the bet slip, so a double tap never places the bet twice. */
+    clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
+    placedAt: timestamp('placed_at', { withTimezone: true }).notNull().defaultNow(),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('zoom_bets_request_uq').on(t.userId, t.clientRequestId), index('zoom_bets_user_idx').on(t.userId, t.id), index('zoom_bets_open_idx').on(t.status).where(sql`${t.status} = 'open'`), check('zoom_bets_stake', sql`${t.stakeCents} > 0`)],
+);
+
+export const zoomBetLegs = pgTable(
+  'zoom_bet_legs',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    betId: bigint('bet_id', { mode: 'number' })
+      .notNull()
+      .references(() => zoomBets.id, { onDelete: 'cascade' }),
+    matchId: integer('match_id')
+      .notNull()
+      .references(() => zoomMatches.id, { onDelete: 'restrict' }),
+    market: varchar('market', { length: 12 }).notNull(),
+    pick: varchar('pick', { length: 8 }).notNull(),
+    oddsMilli: integer('odds_milli').notNull(),
+    /** null until the match is over. */
+    won: boolean('won'),
+  },
+  (t) => [uniqueIndex('zoom_bet_legs_uq').on(t.betId, t.matchId), index('zoom_bet_legs_match_idx').on(t.matchId)],
+);

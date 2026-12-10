@@ -1,21 +1,12 @@
-import { Zap } from 'lucide-react';
-import { ComingSoonGame } from '@/components/coming-soon-game';
+import { apiCall, getPlayer } from '@/lib/auth';
+import { ZoomApp } from '@/components/zoom/zoom-app';
+import type { ZoomOverview } from '@/components/zoom/types';
 
-const DESCRIPTION = 'Zoom Football at BetProStar: fast football matches decided in minutes, with results straight away.';
+const DESCRIPTION = 'Zoom Football at BetProStar: virtual Premier League, La Liga, Serie A, Bundesliga and Ligue 1 matches every few minutes, 24/7, with live scores, standings and odds.';
 export const metadata = { title: 'Zoom Football', description: DESCRIPTION, alternates: { canonical: '/zoom-football' }, openGraph: { url: '/zoom-football', title: 'Zoom Football', description: DESCRIPTION } };
+export const dynamic = 'force-dynamic';
 
-export default function ZoomFootballPage() {
-  return (
-    <ComingSoonGame
-      title="Zoom Football"
-      intro="Fast football: short matches decided in minutes, so you know your result straight away."
-      icon={<Zap className="size-8" aria-hidden />}
-      colour={{ gradient: 'to-amber-800', badge: 'bg-amber-500' }}
-      steps={[
-        { title: 'Choose a match', text: 'Zoom matches run back to back, all day.' },
-        { title: 'Bet', text: 'Pick the result or the goals and set your stake.' },
-        { title: 'Result in minutes', text: 'The match is over in minutes and winnings go straight to your balance.' },
-      ]}
-    />
-  );
+export default async function ZoomFootballPage() {
+  const [overview, player] = await Promise.all([apiCall<ZoomOverview>('/zoom'), getPlayer()]);
+  return <ZoomApp initial={overview.ok ? overview.data : null} signedIn={Boolean(player)} />;
 }

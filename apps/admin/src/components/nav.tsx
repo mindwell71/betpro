@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useNavTarget } from '@/lib/nav-target';
 import { useEffect, useState } from 'react';
-import { ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
+import { ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Zap, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 
 const MAIN = [
@@ -26,6 +26,7 @@ const MAIN = [
   { href: '/bulk-bonus', label: 'Bulk bonus', icon: Gift },
   { href: '/free-bets', label: 'Free bets', icon: Ticket },
   { href: '/free-spins', label: 'Free spins', icon: Plane },
+  { href: '/zoom', label: 'Zoom Football', icon: Zap },
   { href: '/refunds', label: 'Loss refunds', icon: Undo2 },
   { href: '/settle-markets', label: 'Settle markets', icon: ListChecks },
   { href: '/agent-competitions', label: 'Agent competitions', icon: Medal },
