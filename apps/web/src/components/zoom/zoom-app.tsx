@@ -161,7 +161,7 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
   const now = useNow(offset);
 
   const load = useCallback(async () => {
-    const r = await fetch('/zoom-football/data?view=overview', { cache: 'no-store' }).catch(() => null);
+    const r = await fetch('/zoom-football/feed?view=overview', { cache: 'no-store' }).catch(() => null);
     if (!r?.ok) return;
     const d = (await r.json()) as ZoomOverview;
     setData(d);
@@ -177,7 +177,7 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
     if (tab !== 'table' || !tableSlug) return;
     let live = true;
     const get = () =>
-      fetch(`/zoom-football/data?view=league&slug=${tableSlug}`, { cache: 'no-store' })
+      fetch(`/zoom-football/feed?view=league&slug=${tableSlug}`, { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => live && d && setTable(d));
     void get();
@@ -190,7 +190,7 @@ export function ZoomApp({ initial, signedIn }: { initial: ZoomOverview | null; s
 
   const loadBets = useCallback(() => {
     if (!signedIn) return;
-    void fetch('/zoom-football/data?view=bets', { cache: 'no-store' })
+    void fetch('/zoom-football/feed?view=bets', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setBets(d.data));
   }, [signedIn]);

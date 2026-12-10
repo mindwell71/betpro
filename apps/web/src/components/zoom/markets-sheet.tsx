@@ -14,7 +14,7 @@ export function MarketsSheet({ matchId, onClose, slip, toggle, now }: { matchId:
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    fetch(`/zoom-football/data?view=match&id=${matchId}`, { cache: 'no-store' })
+    fetch(`/zoom-football/feed?view=match&id=${matchId}`, { cache: 'no-store' })
       .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => ({}))).message ?? 'Could not load the match'))))
       .then((d) => live && setM(d))
       .catch((e: Error) => live && setError(e.message));
