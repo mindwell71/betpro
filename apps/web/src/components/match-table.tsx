@@ -45,7 +45,7 @@ function Row({ match }: { match: MatchSummary }) {
         )}
         <span className="block text-[11px] text-muted">ID {match.id}</span>
       </div>
-      <MatchInsights id={match.id} home={match.home.name} away={match.away.name} vertical />
+      <MatchInsights id={match.id} home={match.home.name} away={match.away.name} vertical tracker={match.status === 'live' && match.sport.slug === 'football'} />
       <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="min-w-0 space-y-1.5 text-[15px] font-semibold hover:text-brand-600">
         {([match.home, match.away] as const).map((t, i) => (
           <span key={i} className="flex items-center gap-2.5">

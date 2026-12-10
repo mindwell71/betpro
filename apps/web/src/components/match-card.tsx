@@ -114,7 +114,7 @@ export function MatchRow({ match }: { match: MatchSummary }) {
         <StatusLabel match={match} small />
       </div>
       <div className="mt-1 flex items-center gap-2.5">
-        <MatchInsights id={match.id} home={match.home.name} away={match.away.name} vertical />
+        <MatchInsights id={match.id} home={match.home.name} away={match.away.name} vertical tracker={match.status === 'live' && match.sport.slug === 'football'} />
         <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="min-w-0 flex-1 text-sm font-semibold leading-snug lg:text-base">
           <p className="flex items-center justify-between gap-2">
             <span className="truncate">{match.home.name}</span>

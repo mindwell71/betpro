@@ -12,6 +12,7 @@ import { TeamBadge } from '@/components/team-badge';
 import { toSlip } from '@/components/match-card';
 import { CombinedTables } from '@/components/combined-builder';
 import { MarketBrowser } from '@/components/market-browser';
+import { MatchTracker } from '@/components/match-tracker';
 import { MatchInfo } from '@/components/match-info';
 import { isStaffMarket, MARKET_GROUPS, marketGroup, marketSortKey, withTeams } from '@betpro/shared';
 
@@ -109,6 +110,10 @@ export default async function MatchPage({ params }: MatchProps) {
         </div>
         {m.info?.venue && <p className="mt-3 truncate text-center text-xs text-muted">Stadium: {m.info.venue}</p>}
       </section>
+
+      {live && m.sport.slug === 'football' && (
+        <MatchTracker info={m.info ?? { events: [], stats: [], table: null, teamIds: [], venue: null, headToHead: [], form: { home: [], away: [] } }} minute={m.minute} home={m.home.name} away={m.away.name} score={m.score} />
+      )}
 
       {m.locked && (
         <p role="status" className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">

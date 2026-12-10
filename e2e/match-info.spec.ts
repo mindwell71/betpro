@@ -93,3 +93,42 @@ test('on a phone every option name shows in full, and the picked one stands out'
   await expect(pick).toHaveCSS('background-color', /rgb\((21, 80, 224|47, 107, 255)\)/);
   if (process.env.SHOT_DIR) await goals.screenshot({ path: `${process.env.SHOT_DIR}/options-phone.png` });
 });
+
+test('a live football match has a live tracker with the clock, the latest event on the pitch, possession and stats', async ({ page }) => {
+  const before = await withDb(async (h) => (await h.sql`select starts_at, provider_status from events where id = ${eventId}`)[0]!);
+  await withDb(
+    (h) =>
+      h.sql`update events set status = 'live', elapsed_minutes = 58, home_score = 1, away_score = 0, provider_status = '2H', live_odds_updated_at = now() + interval '1 hour', starts_at = now() - interval '70 minutes' where id = ${eventId}`,
+  );
+  try {
+    await page.goto('/live');
+    const link = page.getByRole('link', { name: 'Live tracker: Sample United vs Demo City' }).first();
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`/match/${eventId}#tracker$`));
+    const tracker = page.getByRole('region', { name: 'Live match tracker' });
+    await expect(tracker).toBeInViewport();
+    await expect(tracker.getByTestId('tracker-clock')).toHaveText("2nd half | 58'");
+    await expect(tracker).toContainText('1 - 0');
+    await expect(tracker.getByTestId('tracker-state')).toContainText('Substitution 46');
+    const ball = tracker.getByTestId('tracker-ball');
+    await expect(ball).toBeVisible(); // the match ball, on the centre spot between events
+    await expect(ball).toHaveAttribute('style', /left: 50%; top: 50%/);
+    await expect(tracker).toContainText('Possession');
+    await expect(tracker).toContainText('61%');
+    await expect(tracker).toContainText("Ball position isn't tracked");
+    await tracker.getByRole('tab', { name: 'Events' }).click();
+    const evs = tracker.getByRole('list', { name: 'Tracker events' }).getByRole('listitem');
+    await expect(evs).toHaveCount(3);
+    await expect(evs.first()).toContainText('D. Fresh'); // newest first
+    await tracker.getByRole('tab', { name: 'Stats' }).click();
+    await expect(tracker.getByRole('list', { name: 'Tracker statistics' })).toContainText('Shots on Goal');
+    await tracker.getByRole('tab', { name: 'Pitch' }).click();
+    if (process.env.SHOT_DIR) await tracker.screenshot({ path: `${process.env.SHOT_DIR}/tracker.png` });
+  } finally {
+    await withDb(
+      (h) =>
+        h.sql`update events set status = 'scheduled', elapsed_minutes = null, home_score = null, away_score = null, provider_status = ${before.provider_status}, live_odds_updated_at = null, starts_at = ${before.starts_at} where id = ${eventId}`,
+    );
+  }
+});
