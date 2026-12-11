@@ -87,6 +87,8 @@ const envSchema = z
   /* Live betting. */
   LIVE_BETTING_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   /** Live bets are re-checked after this delay; refused if odds moved or the market closed. */
+  /** How long match lists, sports and leagues are kept in memory (seconds). Empty = 5, or 0 in tests. */
+  LIST_CACHE_SECONDS: z.coerce.number().min(0).max(60).optional(),
   LIVE_BET_DELAY_SECONDS: z.coerce.number().min(0).max(30).default(5),
   /** Live prices older than this are treated as suspended. */
   LIVE_ODDS_MAX_AGE_SECONDS: z.coerce.number().int().min(5).default(45),

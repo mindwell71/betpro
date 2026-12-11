@@ -33,8 +33,34 @@ export function catDayStart(offset: number, now = Date.now()): Date {
   return new Date(Date.UTC(cat.getUTCFullYear(), cat.getUTCMonth(), cat.getUTCDate() + offset) - 2 * 3_600_000);
 }
 
+/** A short-lived copy of a list answer, shared by everyone asking the same thing at once. */
+type Cached<T> = { until: number; value: Promise<T> };
+
 @Injectable()
 export class SportsService {
+  private readonly cache = new Map<string, Cached<unknown>>();
+
+  /**
+   * Lists (matches, sports, leagues) are asked for by every visitor and on every page change.
+   * Identical questions within a few seconds share one database query. Prices are always checked
+   * again when a ticket is placed, so a list a few seconds old can never place a wrong price.
+   */
+  private cached<T>(key: string, seconds: number, load: () => Promise<T>): Promise<T> {
+    const ttl = Math.min(seconds, this.config.LIST_CACHE_SECONDS ?? (this.config.NODE_ENV === 'test' ? 0 : 5)) * 1000;
+    if (ttl <= 0) return load();
+    const now = Date.now();
+    const hit = this.cache.get(key) as Cached<T> | undefined;
+    if (hit && hit.until > now) return hit.value;
+    const value = load();
+    this.cache.set(key, { until: now + ttl, value });
+    // A failed query is not kept.
+    value.catch(() => this.cache.delete(key));
+    if (this.cache.size > 500) {
+      for (const [k, v] of this.cache) if (v.until <= now) this.cache.delete(k);
+    }
+    return value;
+  }
+
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -72,7 +98,11 @@ export class SportsService {
     return and(eq(events.status, 'scheduled'), gte(events.startsAt, new Date(Date.now() - UPCOMING_GRACE_MS)), lt(events.startsAt, until), this.hasOdds(true));
   }
 
-  async listSports(): Promise<Sport[]> {
+  listSports(): Promise<Sport[]> {
+    return this.cached('sports', 30, () => this.loadSports());
+  }
+
+  private async loadSports(): Promise<Sport[]> {
     const rows = await this.db
       .select({
         id: sports.id,
@@ -90,7 +120,11 @@ export class SportsService {
     return rows;
   }
 
-  async listCompetitions(sportSlug?: string): Promise<Competition[]> {
+  listCompetitions(sportSlug?: string): Promise<Competition[]> {
+    return this.cached(`competitions:${sportSlug ?? ''}`, 30, () => this.loadCompetitions(sportSlug));
+  }
+
+  private async loadCompetitions(sportSlug?: string): Promise<Competition[]> {
     const rows = await this.db
       .select({
         id: competitions.id,
@@ -152,8 +186,29 @@ export class SportsService {
     return sql`(home.name ilike ${like} or away.name ilike ${like} or ${competitions.name} ilike ${like} or ${competitions.countryName} ilike ${like})`;
   }
 
+  /**
+   * One row per market (no prices) for some events: enough to count the markets a match has
+   * without loading every price of every market.
+   */
+  private async marketHeads(eventIds: number[]) {
+    return this.db
+      .select({
+        marketId: markets.id,
+        eventId: markets.eventId,
+        key: markets.key,
+        isMain: markets.isMain,
+        open: markets.open,
+        anyOpen: sql<boolean>`bool_or(${selections.open})`,
+      })
+      .from(markets)
+      .innerJoin(selections, eq(selections.marketId, markets.id))
+      .where(inArray(markets.eventId, eventIds))
+      .groupBy(markets.id);
+  }
+
   /** Markets with their selections for some events (open and closed; filtered per event below). */
-  private async marketRows(eventIds: number[], mainOnly: boolean) {
+  private async marketRows(eventIds: number[], mainOnly: boolean, marketIds?: number[]) {
+    if (marketIds && marketIds.length === 0) return [];
     return this.db
       .select({
         marketId: markets.id,
@@ -170,7 +225,7 @@ export class SportsService {
       })
       .from(markets)
       .innerJoin(selections, eq(selections.marketId, markets.id))
-      .where(and(inArray(markets.eventId, eventIds), mainOnly ? eq(markets.isMain, true) : undefined))
+      .where(and(inArray(markets.eventId, eventIds), mainOnly ? eq(markets.isMain, true) : undefined, marketIds ? inArray(markets.id, marketIds) : undefined))
       .orderBy(sql`${markets.isMain} desc`, asc(markets.id), asc(selections.sortOrder), asc(selections.id));
   }
 
@@ -226,7 +281,12 @@ export class SportsService {
     };
   }
 
-  async listMatches(q: MatchListQuery): Promise<MatchSummary[]> {
+  listMatches(q: MatchListQuery): Promise<MatchSummary[]> {
+    // Live lists change fastest: kept for less time.
+    return this.cached(`matches:${JSON.stringify(q)}`, q.status === 'live' ? 3 : 10, () => this.loadMatches(q));
+  }
+
+  private async loadMatches(q: MatchListQuery): Promise<MatchSummary[]> {
     const statusFilter =
       q.status === 'live'
         ? this.liveFilter()
@@ -264,19 +324,51 @@ export class SportsService {
       .offset(q.offset);
 
     if (rows.length === 0) return [];
-    const all = await this.marketRows(rows.map((r) => r.id), false);
-    const byEvent = new Map<number, typeof all>();
-    for (const m of all) {
+    const ids = rows.map((r) => r.id);
+    const live = new Map(rows.map((r) => [r.id, r.status === 'live']));
+    const event = new Map(rows.map((r) => [r.id, r]));
+    // Count each match's markets the same way buildMarkets shows them: before kick-off an open
+    // market with an open option (counted by the database); live, any market not yet decided
+    // (that depends on the score, so live matches get one row per market).
+    const counts = new Map<number, number>();
+    const shown = new Map<number, number>(); // the market shown in the list, per match
+    const preIds = ids.filter((id) => !live.get(id));
+    const liveIds = ids.filter((id) => live.get(id));
+    if (preIds.length) {
+      const wanted = q.market && q.market !== '1x2' ? sql`${markets.key} = ${q.market}` : sql`${markets.isMain}`;
+      const pre = await this.db
+        .select({ eventId: markets.eventId, n: sql<number>`count(*)::int`, shown: sql<number | null>`min(${markets.id}) filter (where ${wanted})` })
+        .from(markets)
+        .where(and(inArray(markets.eventId, preIds), eq(markets.open, true), sql`exists (select 1 from ${selections} s where s.market_id = ${markets.id} and s.open)`))
+        .groupBy(markets.eventId);
+      for (const p of pre) {
+        counts.set(p.eventId, Number(p.n));
+        if (p.shown !== null) shown.set(p.eventId, Number(p.shown));
+      }
+    }
+    const heads = liveIds.length ? await this.marketHeads(liveIds) : [];
+    for (const h of heads) {
+      const ev = event.get(h.eventId)!;
+      const visible = live.get(h.eventId)
+        ? !(decidedByScore(h.key, ev.homeScore, ev.awayScore) || (isStaffMarket(h.key) && !isLiveStaffMarket(h.key)))
+        : h.open && h.anyOpen;
+      if (!visible) continue;
+      counts.set(h.eventId, (counts.get(h.eventId) ?? 0) + 1);
+      const wanted = q.market && q.market !== '1x2' ? h.key === q.market : h.isMain;
+      if (wanted && !shown.has(h.eventId)) shown.set(h.eventId, h.marketId);
+    }
+    // Prices only for the one market each match shows in the list.
+    const priced = await this.marketRows(ids, false, [...shown.values()]);
+    const byEvent = new Map<number, typeof priced>();
+    for (const m of priced) {
       const list = byEvent.get(m.eventId) ?? [];
       list.push(m);
       byEvent.set(m.eventId, list);
     }
     return rows.map((r) => {
       const { markets: ms } = this.buildMarkets(r, byEvent.get(r.id) ?? []);
-      const mainRow = (byEvent.get(r.id) ?? []).find((m) => m.isMain);
-      // The quick market buttons show another market in the list (only when the match has it open).
-      const main = q.market && q.market !== '1x2' ? (ms.find((m) => m.key === q.market) ?? null) : mainRow ? (ms.find((m) => m.id === mainRow.marketId) ?? null) : null;
-      return { ...this.summary(r), mainMarket: main, extraMarkets: ms.length - (main ? 1 : 0) };
+      const main = ms[0] ?? null;
+      return { ...this.summary(r), mainMarket: main, extraMarkets: (counts.get(r.id) ?? 0) - (main ? 1 : 0) };
     });
   }
 

@@ -15,14 +15,21 @@ const text = 'Every upcoming match for the next 7 days with pre-match odds on fo
 export const metadata = { title: 'Upcoming Matches – Pre-Match Odds for the Next 7 Days', description: text, alternates: { canonical: '/upcoming' }, openGraph: { url: '/upcoming', title: 'Upcoming Matches – Pre-Match Odds', description: text } };
 
 export default async function UpcomingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = await searchParams;
+  // "Show more" loads the next 100 each time (the address keeps how many are shown).
+  const shown = Math.min(20, Math.max(1, Number(Array.isArray(query.show) ? query.show[0] : query.show) || 1));
+  const pages = (g: ReturnType<typeof parseMatchFilters>) =>
+    Promise.all(Array.from({ length: shown }, (_, i) => getMatches({ status: 'upcoming', sport: g.sport, day: g.day, sort: g.sort, limit: 100, offset: i * 100 })));
+  // Everything loads at the same time: the sport in the address is trusted for now and checked
+  // against the sports list below (an unknown sport is ignored, as before).
+  const rawSport = Array.isArray(query.sport) ? query.sport[0] : query.sport;
+  const early = parseMatchFilters(query, rawSport && /^[a-z0-9-]{1,40}$/.test(rawSport) ? [rawSport] : []);
+  const earlyPages = pages(early);
   const [sports, player, featured] = await Promise.all([getSports(), getPlayer(), getMatches({ featured: true, limit: 20 })]);
   const sportList = sports.ok ? sports.data : [];
-  const query = await searchParams;
   const f = parseMatchFilters(query, sportList.map((s) => s.slug));
-  // "Show more" loads the next 100 each time (the address keeps how many are shown).
-  const shown = Math.min(2000, Math.max(1, Number(Array.isArray(query.show) ? query.show[0] : query.show) || 1));
-  const matches = await getMatches({ status: 'upcoming', sport: f.sport, day: f.day, sort: f.sort, limit: 100, offset: 0 });
-  const more = shown > 1 ? await Promise.all(Array.from({ length: shown - 1 }, (_, i) => getMatches({ status: 'upcoming', sport: f.sport, day: f.day, sort: f.sort, limit: 100, offset: (i + 1) * 100 }))) : [];
+  const [first, ...more] = f.sport === early.sport ? await earlyPages : await pages(f);
+  const matches = first!;
   const all = matches.ok ? [...matches.data, ...more.flatMap((r) => (r.ok ? r.data : []))] : [];
   const hasMore = all.length === shown * 100;
   const moreHref = () => {

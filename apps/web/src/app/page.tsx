@@ -48,6 +48,22 @@ function MatchesOrEmpty({ result, tab, filtered, seeAll }: { result: ApiResult<M
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
   const tab = parseHomeTab(query.tab);
+  const market = parseListMarket(Array.isArray(query.market) ? query.market[0] : query.market);
+
+  // The tab's matches load at the same time as everything else (not after): the sport in the
+  // address is trusted for now and checked against the sports list below.
+  const tabMatches = (f: ReturnType<typeof parseMatchFilters>) => {
+    const day = tab === 'live' ? undefined : f.day;
+    const m = market === '1x2' ? undefined : market;
+    const filtered = Boolean(f.sport || day !== undefined || f.sort === 'league' || market !== '1x2');
+    if (tab === 'live') return getMatches({ status: 'live', sport: f.sport, sort: f.sort, market: m, limit: 100 });
+    if (tab === 'top') return filtered ? getMatches({ featured: true, sport: f.sport, day, sort: f.sort, market: m, limit: 50 }) : null;
+    if (tab === 'upcoming') return getMatches({ status: 'upcoming', sport: f.sport, day, sort: f.sort, market: m, limit: day === undefined ? 50 : 100 });
+    return null;
+  };
+  const rawSport = Array.isArray(query.sport) ? query.sport[0] : query.sport;
+  const early = parseMatchFilters(query, rawSport && /^[a-z0-9-]{1,40}$/.test(rawSport) ? [rawSport] : []);
+  const earlyMatches = tabMatches(early);
 
   const [sports, featured, promos, player] = await Promise.all([
     getSports(),
@@ -60,7 +76,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const sportList = sports.ok ? sports.data : [];
   const filters = parseMatchFilters(query, sportList.map((s) => s.slug));
   const isList = tab === 'live' || tab === 'top' || tab === 'upcoming';
-  const market = parseListMarket(Array.isArray(query.market) ? query.market[0] : query.market);
   // Keep the chosen filters when switching tabs.
   const keep = new URLSearchParams(
     Object.entries({ sport: filters.sport, day: filters.day?.toString(), sort: filters.sort === 'league' ? 'league' : undefined }).filter((e): e is [string, string] => Boolean(e[1])),
@@ -77,18 +92,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <CompetitionList competitions={comps.data} groupByCountry={tab === 'countries'} />
     );
   } else {
-    const { sport, sort } = filters;
+    const { sport } = filters;
     const day = tab === 'live' ? undefined : filters.day;
-    const filtered = Boolean(sport || day !== undefined || sort === 'league' || market !== '1x2');
-    const m = market === '1x2' ? undefined : market;
-    const result =
-      tab === 'live'
-        ? await getMatches({ status: 'live', sport, sort, market: m, limit: 100 })
-        : tab === 'top'
-          ? filtered
-            ? await getMatches({ featured: true, sport, day, sort, market: m, limit: 50 })
-            : featured
-          : await getMatches({ status: 'upcoming', sport, day, sort, market: m, limit: day === undefined ? 50 : 100 });
+    // An unknown sport in the address is ignored (as before): load again without it.
+    const result = (filters.sport === early.sport ? await earlyMatches : await tabMatches(filters)) ?? featured;
     // Upcoming shows the first 50 here; the Upcoming page has the whole week with "Show more".
     const seeAll = tab === 'upcoming' && result.ok && result.data.length >= 50 ? `/upcoming${keep ? `?${keep}` : ''}` : undefined;
     tabContent = <MatchesOrEmpty result={result} tab={tab} filtered={Boolean(sport || day !== undefined)} seeAll={seeAll} />;
