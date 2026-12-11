@@ -34,13 +34,7 @@ export function BulkBonusForm({ disabled, maxUsd }: { disabled: boolean; maxUsd:
         <input name="name" required minLength={2} maxLength={80} placeholder={what === 'give' ? 'Weekend boost' : 'Bonus correction'} className={inputCls} />
         <span className="mt-0.5 block text-xs font-normal text-muted">In their notification and bonus history.</span>
       </label>
-      {what === 'give' && (
-        <label className="text-sm font-semibold">
-          Wagering (× the bonus)
-          <input name="wagering" type="number" min={0} max={50} step={0.01} defaultValue={1} className={inputCls} />
-          <span className="mt-0.5 block text-xs font-normal text-muted">How much they must bet before it can turn into winnings. 0 = none.</span>
-        </label>
-      )}
+      <input type="hidden" name="wagering" value="0" />
       <label className="text-sm font-semibold lg:col-span-2">
         Message (optional)
         <input name="message" maxLength={300} className={inputCls} />

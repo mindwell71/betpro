@@ -156,12 +156,7 @@ export function PromotionForm({ disabled, initial, onDone }: { disabled: boolean
         </>
       )}
       {reward === 'cash' ? (
-        field(
-          'wagering',
-          'Bet through (× bonus)',
-          { required: false, max: 50, defaultValue: editing ? (rules.wagering !== undefined ? String(rules.wagering) : '') : type === 'deposit' ? '' : 0 },
-          type === 'deposit' ? '0 = withdrawable at once · empty = the default in Settings' : '0 = withdrawable at once',
-        )
+        <input type="hidden" name="wagering" value="0" />
       ) : (
         <>
           {field('freeBetMinOdds', 'Free bet minimum odds', { min: 1, step: 0.01, defaultValue: v(rules.freeBetMinOddsMilli ? String(Number(rules.freeBetMinOddsMilli) / 1000) : undefined, 1.5) })}

@@ -30,7 +30,7 @@ describe('deposit bonus', () => {
     expect(depositBonus(ranged, 10_000_001, false)).toBe(0); // above "up to"
     expect(depositBonus({ ...ranged, maxBonusCents: 600 }, 300, false)).toBe(600); // biggest bonus $6
     expect(describePromotion('deposit', ranged)).toContain('once a day');
-    expect(describePromotion('deposit', ranged)).toContain('Bet 2× the bonus');
+    expect(describePromotion('deposit', ranged)).not.toContain('Bet 2× the bonus');
     expect(depositFrequency(deposit)).toBe('first');
   });
 

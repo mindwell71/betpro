@@ -257,12 +257,10 @@ export const DEFAULT_BETTING_RULES = `1. General
 - If a bonus ticket wins, the winnings (without the bonus stake) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
 - Bonus tickets can't be cashed out and don't count for the one losing match refund. If a bonus ticket is void, the bonus money goes back to your bonus account.
 
-12. 100% deposit bonus: wagering
-- Deposit bonuses must be wagered {wagering} (bets totalling {wagering} the bonus amount) before the bonus and its winnings can be withdrawn.
-- Settled tickets (won or lost) that meet the bonus ticket rules above count towards wagering, whether paid with bonus money or your own money. Void, cashed-out and free-bet tickets don't count.
-- While wagering is not complete, winnings from bonus tickets stay in your bonus account. When it is complete, the remaining bonus and those winnings move to your main balance and can be withdrawn.
-- Requesting a withdrawal before wagering is complete cancels the remaining bonus, and winnings from that bonus are forfeited. You can't withdraw your deposit while keeping an active bonus.
-- Your deposited money stays in your main balance and follows the normal withdrawal conditions. A bonus not wagered before it expires is removed.
+12. Deposit bonuses: no wagering
+- There are no wagering requirements. Winnings from a bonus ticket go straight to your main balance and can be withdrawn.
+- Bonus money itself can't be withdrawn; it can only be staked on bonus tickets, all at once, and expires {bonusExpiry} after you receive it if it is not used.
+- Your deposited money stays in your main balance and follows the normal withdrawal conditions.
 - BetProStar applies these conditions fairly and consistently.
 
 13. Free spins

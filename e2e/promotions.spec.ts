@@ -232,13 +232,12 @@ test('staff edit a deposit bonus: range, biggest bonus, how often, bet through a
   await dialog.getByLabel('Level 1 bonus percent').fill('500');
   await dialog.getByLabel('Level 1 biggest bonus').fill('6');
   await dialog.getByLabel('How often').selectOption({ label: 'Once a day per player' });
-  await dialog.getByLabel('Bet through (× bonus)').fill('2');
   await dialog.getByLabel('Terms (optional)').fill('One bonus a day per player.');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(dialog).toBeHidden();
   const edited = page.getByRole('row', { name: /Deposit bonus/ });
   await expect(edited).toContainText('500% bonus on your deposit up to $6.00 (deposits $3.00–$100,000.00), once a day');
-  await expect(edited).toContainText('Bet 2× the bonus before it is released.');
+  await expect(edited).not.toContainText('Bet 2× the bonus');
   // Players see the terms on the Promotions page.
   await page.goto('http://localhost:3100/promotions');
   const card = page.getByRole('listitem').filter({ hasText: '500% bonus' });

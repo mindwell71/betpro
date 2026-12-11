@@ -108,7 +108,7 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await withDb((h) => h.sql`update promotions set active = false where name = 'Loyalty reward'`);
 });
 
-test('100% deposit bonus: wagering progress, and a withdrawal needs the player to accept the bonus is cancelled', async ({ page, request }) => {
+test('deposit bonus: no wagering, and the deposit can be withdrawn without any bonus warning', async ({ page, request }) => {
   const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'bonus@betpro.test', password: 'bonus-pass-1234' } })).json()).token;
   const auth = { authorization: `Bearer ${token}` };
   await withDb((h) => h.sql`delete from users where phone = '+263771239991'`);
@@ -128,21 +128,14 @@ test('100% deposit bonus: wagering progress, and a withdrawal needs the player t
   await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
 
   await page.goto('/bonuses');
-  const w = page.getByRole('region', { name: 'Bonus wagering' });
-  await expect(w).toContainText('Welcome 100% (deposit bonus)');
-  await expect(w).toContainText('Bet $30.00 more to unlock $10.00');
-  await expect(w).toContainText('Wagered $0.00 of $30.00');
+  await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$10.00');
+  await expect(page.getByRole('region', { name: 'Bonus wagering' })).toHaveCount(0);
 
   await page.goto('/deposit?tab=withdraw');
-  const warn = page.getByRole('alert').filter({ hasText: 'You have an active bonus' });
-  await expect(warn).toContainText('Withdrawing now cancels your $10.00 bonus');
+  await expect(page.getByRole('alert').filter({ hasText: 'You have an active bonus' })).toHaveCount(0);
   await page.getByLabel('Amount (USD)').fill('5');
-  await expect(page.getByText('Tick the box to confirm your bonus will be cancelled')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();
-  await warn.getByLabel('I understand my bonus will be cancelled').check();
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toBeVisible();
   await page.goto('/bonuses');
-  await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$0.00');
-  await expect(page.getByRole('region', { name: 'Bonus wagering' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$10.00'); // bonus kept
 });

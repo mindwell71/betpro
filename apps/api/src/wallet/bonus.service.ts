@@ -56,7 +56,8 @@ export class BonusService {
         source: g.source.slice(0, 120),
         reference: g.reference.slice(0, 100),
         createdByAdminId: g.adminId ?? null,
-        wageringRequiredCents: Math.max(0, Math.round(g.wageringRequiredCents ?? 0)),
+        // No wagering requirements: winnings from bonus tickets go straight to the main balance.
+        wageringRequiredCents: 0,
       })
       .onConflictDoNothing()
       .returning({ id: bonusGrants.id });
@@ -345,8 +346,48 @@ export class BonusService {
     return total;
   }
 
+  /**
+   * Bonuses given while wagering requirements existed: close their wagering and move any locked
+   * winnings to the main balance (winnings from bonus tickets are now always withdrawable).
+   * Unused bonus money stays bonus money. Safe to run again: each grant is handled once.
+   */
+  async closeOldWagering(): Promise<number> {
+    const open = await this.db
+      .select({ id: bonusGrants.id })
+      .from(bonusGrants)
+      .where(sql`${bonusGrants.parentGrantId} is null and ${bonusGrants.wageringRequiredCents} > ${bonusGrants.wageredCents}`)
+      .limit(500);
+    for (const o of open) {
+      await this.db.transaction(async (tx) => {
+        const [g] = await tx.select().from(bonusGrants).where(eq(bonusGrants.id, o.id)).for('update');
+        if (!g || g.wageringRequiredCents <= g.wageredCents) return;
+        const won = await tx
+          .select()
+          .from(bonusGrants)
+          .where(sql`${bonusGrants.parentGrantId} = ${g.id} and ${bonusGrants.status} in ('active', 'used')`)
+          .for('update');
+        const total = won.reduce((a, r) => a + r.remainingCents, 0);
+        if (total > 0) {
+          await this.wallet.post(tx, {
+            kind: 'bonus',
+            reference: `bonus-winnings-unlocked:${g.id}`,
+            description: 'Bonus ticket winnings moved to your main balance (no wagering requirement)',
+            legs: [
+              { accountId: await this.wallet.bonusAccountId(g.userId, tx), amountCents: -total },
+              { accountId: await this.wallet.playerAccountId(g.userId, tx), amountCents: total },
+            ],
+          });
+        }
+        for (const r of won) await tx.update(bonusGrants).set({ status: 'converted', remainingCents: 0, updatedAt: new Date() }).where(eq(bonusGrants.id, r.id));
+        await tx.update(bonusGrants).set({ wageringRequiredCents: g.wageredCents, updatedAt: new Date() }).where(eq(bonusGrants.id, g.id));
+      });
+    }
+    return open.length;
+  }
+
   /** Worker job: removes what is left of expired bonuses, and closes expired free spins. */
   async expire(): Promise<{ bonuses: number; freeSpins: number }> {
+    await this.closeOldWagering();
     const now = new Date();
     const due = await this.db
       .select({ id: bonusGrants.id })

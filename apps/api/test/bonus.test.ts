@@ -293,7 +293,7 @@ describe('bonus tickets earn nothing for agents or promotions', () => {
   });
 });
 
-describe('100% deposit bonus: 3x wagering', () => {
+describe('deposit bonus: no wagering', () => {
   const depositPromo = () =>
     req('POST', '/api/admin/promotions', { token: adminToken, body: { type: 'deposit', name: 'Welcome 100%', active: true, rules: { reward: 'cash', firstDepositOnly: true, percentBp: 10000, maxBonusCents: 1000 } } });
   const three = async () => {
@@ -323,73 +323,47 @@ describe('100% deposit bonus: 3x wagering', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
-  it('bonus winnings stay locked until 3x the bonus is wagered, then move to the main balance', async () => {
+  it('no wagering: deposit bonus ticket winnings go straight to the main balance and can be withdrawn', async () => {
     await depositPromo();
     const p = await player('+263771660001');
-    await deposit(p.id, 40); // bonus $10, wager $30
+    await deposit(p.id, 40); // bonus $10
     expect(await wallet.bonusBalanceCents(p.id)).toBe(1000);
-    let o = await overview(p.token);
-    expect(o.wagering).toEqual([expect.objectContaining({ bonusCents: 1000, winningsCents: 0, requiredCents: 3000, wageredCents: 0 })]);
-
-    // Bonus is optional: a part of it is refused when chosen (all at once).
-    const single = await match('S');
-    const part = await placeBonus(p.token, [{ selectionId: single.home.id, odds: 2 }], 5);
-    expect(part.json().reason).toBeDefined();
-    expect(await wallet.balanceCents(p.id)).toBe(4000);
-
-    // The whole $10 bonus at 8.00 wins $70.00 (stake not returned), kept in the bonus account.
+    expect((await overview(p.token)).wagering).toEqual([]);
+    // The whole $10 bonus at 8.00 wins $70.00 (stake not returned), paid to the main balance at once.
     const t1 = await three();
     expect((await placeBonus(p.token, t1.legs, 10)).statusCode).toBe(201);
     await finishAll(t1.ms, 1, 0);
-    expect(await wallet.balanceCents(p.id)).toBe(4000);
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(7000);
-    o = await overview(p.token);
-    expect(o.wagering[0]).toMatchObject({ winningsCents: 7000, wageredCents: 1000 });
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    expect(await wallet.balanceCents(p.id)).toBe(4000 + 7000);
     const [won] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'ticket_won'`;
-    expect(won!.body).toBe('$70.00 is in your bonus account until your bonus wagering is complete.');
-
-    // The locked winnings are bonus money too: staked all $70 at once.
-    const t2 = await three();
-    const all = await placeBonus(p.token, t2.legs, 70);
-    expect(all.statusCode).toBe(201);
-    expect(all.json()).toMatchObject({ bonusStake: true });
-    expect(await wallet.balanceCents(p.id)).toBe(4000); // the deposit is untouched
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
-    await finishAll(t2.ms, 1, 0); // wins: wagering ($10 + $70) is now over $30
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
-    expect((await overview(p.token)).wagering).toEqual([]);
-    expect(await wallet.balanceCents(p.id)).toBe(4000 + 10000); // $100.00 (the bonus ticket maximum win) released to the main balance
-    // A normal ticket with own money.
-    const t3 = await three();
-    expect((await cash(p.token, t3.legs, 5)).json()).toMatchObject({ bonusStake: false });
+    expect(won!.body).toBe('$70.00 has been added to your balance.');
+    // Withdraw deposit + winnings with no bonus warning.
+    const w = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 110, clientRequestId: rid() } });
+    expect(w.statusCode).toBe(201);
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+    // Own-money tickets are unaffected.
     expect(await bonus.consistent()).toBe(true);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
-  it('a withdrawal before wagering is complete warns first, then cancels the bonus and its winnings', async () => {
-    await depositPromo();
+  it('winnings locked under the old wagering rules are moved to the main balance; unused bonus stays bonus', async () => {
     const p = await player('+263771660002');
     await deposit(p.id, 40);
+    // An old-style grant: $10 bonus with $30 wagering and $70 locked winnings.
+    await giveBonus('+263771660002', 10);
+    const [g] = await handle.sql<{ id: number }[]>`select id from bonus_grants where user_id = ${p.id}`;
+    await handle.sql`update bonus_grants set wagering_required_cents = 3000 where id = ${g!.id}`;
     const t1 = await three();
     await placeBonus(p.token, t1.legs, 10);
-    await finishAll(t1.ms, 2, 1); // $70 locked
-    const body = { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 20 };
-    const warn = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, clientRequestId: rid() } });
-    expect(warn.statusCode).toBe(409);
-    expect(warn.json()).toMatchObject({ reason: 'active_bonus', bonusCents: 0, winningsCents: 7000, wageringLeftCents: 2000 });
-    expect(warn.json().message).toContain('($20.00 left to bet)');
-    expect(warn.json().message).toBe('Your bonus wagering is not complete ($20.00 left to bet). Withdrawing now cancels your $70.00 bonus winnings.');
-    expect(await wallet.balanceCents(p.id)).toBe(4000); // nothing happened
-
-    const ok = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, clientRequestId: rid(), cancelBonus: true } });
-    expect(ok.statusCode).toBe(201);
-    expect(await wallet.balanceCents(p.id)).toBe(2000); // the deposit follows normal withdrawal rules
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(0); // bonus and its winnings forfeited
+    await finishAll(t1.ms, 1, 0); // settled while the old wagering was open: $70 locked
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(7000);
+    await giveBonus('+263771660002', 2); // a separate unused bonus
+    await bonus.expire(); // the job closes old wagering
+    expect(await wallet.balanceCents(p.id)).toBe(4000 + 7000);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(200);
     expect((await overview(p.token)).wagering).toEqual([]);
-    const statuses = await handle.sql`select status from bonus_grants where user_id = ${p.id} order by id`;
-    expect(statuses.map((r) => r.status)).toEqual(['cancelled', 'cancelled']);
-    // No bonus left: the next withdrawal needs no confirmation.
-    expect((await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, amountUsd: 1, clientRequestId: rid() } })).statusCode).toBe(201);
+    await bonus.expire(); // never twice
+    expect(await wallet.balanceCents(p.id)).toBe(11000);
     expect(await bonus.consistent()).toBe(true);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });

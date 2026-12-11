@@ -250,9 +250,8 @@ export function depositBonus(r: DepositRules, depositCents: number, isFirstDepos
   return percentCapped(depositCents, r.percentBp, r.maxBonusCents > 0 ? r.maxBonusCents : Number.MAX_SAFE_INTEGER);
 }
 
-/** "Bet 2× the bonus before it is released", or nothing for free bets / no wagering. */
-const wageringText = (r: { reward: 'cash' | 'free_bet'; wagering?: number }) =>
-  r.reward === 'cash' && r.wagering ? ` Bet ${r.wagering.toLocaleString('en-US', { maximumFractionDigits: 2 })}× the bonus before it is released.` : '';
+// No wagering requirements any more: bonus ticket winnings always go to the main balance.
+const wageringText = (_r: { reward: 'cash' | 'free_bet'; wagering?: number }) => '';
 
 /** Net loss = stakes − what was paid back, on settled cash tickets. Nothing if the player won overall. */
 export function cashbackAmount(r: CashbackRules, netLossCents: number): number {

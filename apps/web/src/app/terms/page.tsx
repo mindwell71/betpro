@@ -52,7 +52,7 @@ const sections: LegalSection[] = [
         <li>
           <strong>Withdrawals are free: the fee is 0%.</strong>
         </li>
-        <li>Bonus money cannot be withdrawn until its wagering conditions are met.</li>
+        <li>Bonus money itself cannot be withdrawn; winnings from bonus tickets go to your main balance and can be withdrawn.</li>
         <li>Stolen payment methods and fraudulent transactions are forbidden. We may look into suspicious deposits or withdrawals.</li>
       </ul>
     ),
@@ -127,8 +127,8 @@ const sections: LegalSection[] = [
       <>
         <p>We may offer deposit bonuses, free bets, Aviator spins or bets, casino promotions, rewards and promo codes. For each:</p>
         <ul>
-          <li>its own wagering requirements, minimum odds and selection rules may apply, shown with the offer;</li>
-          <li>bonus money cannot be withdrawn directly, and its winnings stay in the bonus balance until wagering is complete;</li>
+          <li>minimum odds and selection rules may apply, shown with the offer;</li>
+          <li>bonus money cannot be withdrawn directly; there are no wagering requirements, and its winnings go straight to your main balance;</li>
           <li>it may expire;</li>
           <li>abuse, multiple accounts and fraudulent claims are forbidden and can cost you the promotion.</li>
         </ul>

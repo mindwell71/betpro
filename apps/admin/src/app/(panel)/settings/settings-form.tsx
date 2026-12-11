@@ -85,7 +85,7 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         {num('bonusMinTotalOdds', 'Minimum total odds', s.bonusMinTotalOddsMilli / 1000, d.bonusMinTotalOddsMilli / 1000, { min: 1, step: 0.01 })}
         {num('bonusMaxWinUsd', 'Maximum win per bonus ticket ($)', usd(s.bonusMaxWinCents), usd(d.bonusMaxWinCents), { min: 0, step: 0.01 }, '0 = no limit')}
         {num('bonusExpiryHours', 'Bonus money expires after (hours)', s.bonusExpiryHours, d.bonusExpiryHours, { min: 1, max: 8760, step: 1 }, 'New bonuses · 6 = six hours · 24 = one day')}
-        {num('depositBonusWagering', 'Deposit bonus wagering (× the bonus)', s.depositBonusWagering, d.depositBonusWagering, { min: 0, max: 50, step: 1 }, '0 = none · new deposit bonuses')}
+        <input type="hidden" name="depositBonusWagering" value={s.depositBonusWagering} />
       </fieldset>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Free spins (Aviator)</legend>
