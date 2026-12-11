@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { and, chatConversations, chatMessages, desc, eq, isNull, sql, type DbHandle } from '@betpro/db';
-import { formatUsd } from '@betpro/shared';
+import { expiryText, formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SecretsService } from '../secrets/secrets.service';
@@ -159,7 +159,7 @@ export class SupportAssistant {
       `- Withdrawals: ${s.withdrawalsEnabled ? `from ${formatUsd(s.minWithdrawalCents)} to ${formatUsd(s.maxWithdrawalCents)}, requested on the Deposit page (Withdraw tab) and approved by our team` : 'currently paused'}.`,
       `- Betting: stakes from ${formatUsd(s.minStakeCents)} to ${formatUsd(s.maxStakeCents)}, up to ${s.maxSelections} selections per ticket, biggest payout ${formatUsd(s.maxPayoutCents)}. Live betting is ${s.liveBettingEnabled ? 'on' : 'off'}. Cash out is ${s.cashoutEnabled ? 'available on some open tickets (the offer is shown on the ticket)' : 'off'}.`,
       '- Tickets are settled automatically about 5 minutes after a match ends, from the official result; markets that need checked statistics can take longer and stay pending until the data is verified.',
-      `- Bonus account: bonus money is kept apart from the main balance and used on bonus tickets (at least ${s.bonusMinSelections} selections, each at odds ${(s.bonusMinSelectionOddsMilli / 1000).toFixed(2)}+, total odds ${(s.bonusMinTotalOddsMilli / 1000).toFixed(2)}+). Bonuses expire after ${s.bonusExpiryDays} days. Some bonuses must be bet through a number of times before they can be withdrawn.`,
+      `- Bonus account: bonus money is kept apart from the main balance and used on bonus tickets (at least ${s.bonusMinSelections} selections, each at odds ${(s.bonusMinSelectionOddsMilli / 1000).toFixed(2)}+, total odds ${(s.bonusMinTotalOddsMilli / 1000).toFixed(2)}+). Bonus money expires ${expiryText(s.bonusExpiryHours)} after it is received if it is not used. Some bonuses must be bet through a number of times before they can be withdrawn.`,
       '- Agents: any player can become an agent from My account → Become an agent (approved at once). Agents earn commission on their customers\' first deposit and tickets; it is kept in a locked agent account and released to their wallet every Wednesday at 12:00.',
       `- Promotions now: ${promos || 'none listed'}.`,
       '- Pages: Home, Live, Upcoming, My bets, Wallet, Deposit, Promotions, My bonuses, Chat. The menu is at the top left.',

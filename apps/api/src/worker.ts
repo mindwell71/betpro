@@ -74,7 +74,8 @@ async function main() {
     // Deposits waiting for Paynow: credited as soon as Paynow confirms them as paid.
     { name: 'payments', seconds: 60, firstAfter: 15, timeoutSec: 120, run: () => paymentsSvc.checkPending() },
     // Bonus money and free spins past their expiry are removed.
-    { name: 'bonuses', seconds: 600, firstAfter: 75, run: () => bonusSvc.expire() },
+    // Bonuses expire after a few hours: removed within a minute of their expiry time.
+    { name: 'bonuses', seconds: 60, firstAfter: 75, run: () => bonusSvc.expire() },
     { name: 'cleanup', seconds: 900, firstAfter: 150, timeoutSec: 300, run: () => maintenance.run() },
     // Cashback, Big Friday, free-bet expiry, and agent competition levels.
     { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },

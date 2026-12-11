@@ -531,7 +531,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     bonusMinSelectionOdds: Math.round(num('bonusMinSelectionOdds') * 100) / 100,
     bonusMinTotalOdds: Math.round(num('bonusMinTotalOdds') * 100) / 100,
     bonusMaxWinUsd: Math.round(num('bonusMaxWinUsd') * 100) / 100,
-    bonusExpiryDays: Math.round(num('bonusExpiryDays')),
+    bonusExpiryHours: Math.round(num('bonusExpiryHours')),
     depositBonusWagering: Math.round(num('depositBonusWagering')),
     freeSpinsEnabled: form.get('freeSpinsEnabled') === 'on',
     freeSpinValueUsd: Math.round(num('freeSpinValueUsd') * 100) / 100,
@@ -581,7 +581,7 @@ export async function resetRefundSettingsAction(): Promise<void> {
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'postponedVoidHours', 'postponedDeductionBp', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'liveRedCardLockSeconds', 'liveBigLeadGoals', 'liveMinOddsMilli', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryDays', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'postponedVoidHours', 'postponedDeductionBp', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'liveRedCardLockSeconds', 'liveBigLeadGoals', 'liveMinOddsMilli', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {

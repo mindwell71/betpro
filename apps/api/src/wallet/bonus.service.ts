@@ -19,10 +19,10 @@ const DAY = 86_400_000;
  * bonus ticket wins, and then the winnings are paid from the house to the main balance.
  */
 
-/** Bonus money is used first, and all of it on one ticket. */
+/** Bonus money is staked all at once, on one ticket. */
 export function bonusAllAtOnce(requiredCents: number) {
   return new BadRequestException({
-    message: `Bonus money is used first and must be staked all at once. Set your stake to ${formatUsd(requiredCents)} (your whole bonus).`,
+    message: `Bonus money must be staked all at once. Set your stake to ${formatUsd(requiredCents)} (your whole bonus).`,
     reason: 'bonus_all_at_once',
     requiredStakeCents: requiredCents,
   });
@@ -45,7 +45,7 @@ export class BonusService {
   /** Puts bonus money in a player's bonus account (inside the caller's transaction). False if this reference was already given. */
   async credit(tx: Tx, g: { userId: number; amountCents: number; source: string; reference: string; adminId?: number; expiresAt?: Date; wageringRequiredCents?: number }): Promise<boolean> {
     if (!Number.isSafeInteger(g.amountCents) || g.amountCents <= 0) throw new BadRequestException('Bonus amount must be positive');
-    const expiresAt = g.expiresAt ?? new Date(Date.now() + this.settings.betting.bonusExpiryDays * DAY);
+    const expiresAt = g.expiresAt ?? new Date(Date.now() + this.settings.betting.bonusExpiryHours * 3_600_000);
     const [row] = await tx
       .insert(bonusGrants)
       .values({
@@ -403,7 +403,7 @@ export class BonusService {
         minSelectionOdds: s.bonusMinSelectionOddsMilli / 1000,
         minTotalOdds: s.bonusMinTotalOddsMilli / 1000,
         maxWinCents: s.bonusMaxWinCents,
-        expiryDays: s.bonusExpiryDays,
+        expiryHours: s.bonusExpiryHours,
       },
       wagering: await this.wageringSummary(userId),
       freeSpins: spins.map((f) => this.spinView(f)),

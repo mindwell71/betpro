@@ -89,8 +89,10 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  // Bonus money is used first, all of it at once: the slip stakes the whole $6.00 bonus by itself.
-  await expect(slip.getByTestId('bonus-first')).toContainText('Bonus first: all of your bonus is staked$6.00');
+  // Paying with bonus is a choice; chosen, the slip stakes the whole $6.00 bonus at once.
+  await expect(slip.getByTestId('bonus-choice')).toContainText('Pay with bonus balance$6.00');
+  await slip.getByLabel('Pay with bonus balance').check();
+  await expect(slip.getByTestId('bonus-choice')).toContainText('your whole bonus goes on this ticket');
   await expect(slip.getByPlaceholder('Stake')).toHaveValue('6.00');
   await expect(slip.getByPlaceholder('Stake')).toHaveAttribute('readonly', '');
   await expect(slip).toContainText('A bonus ticket needs at least 2 selections');

@@ -2,6 +2,14 @@ import { z } from 'zod';
 import { formatUsd } from './commission';
 
 /** Betting settings staff can change in the admin panel. Missing values use the server defaults. */
+/** "6 hours", "1 day", "2 days 12 hours". */
+export function expiryText(hours: number): string {
+  const d = Math.floor(hours / 24);
+  const h = hours % 24;
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [d ? part(d, 'day') : '', h ? part(h, 'hour') : ''].filter(Boolean).join(' ') || '0 hours';
+}
+
 export const bettingSettingsSchema = z
   .object({
     bettingEnabled: z.boolean(),
@@ -62,8 +70,8 @@ export const bettingSettingsSchema = z
     bonusMinTotalOddsMilli: z.number().int().min(1000).max(100_000_000),
     /** The most a bonus ticket can pay (0 = no limit). */
     bonusMaxWinCents: z.number().int().min(0).max(100_000_000),
-    /** New bonus money expires after this many days. */
-    bonusExpiryDays: z.number().int().min(1).max(365),
+    /** New bonus money expires this many hours after it is received. */
+    bonusExpiryHours: z.number().int().min(1).max(8760),
     /** Deposit bonuses: total stakes needed before the bonus and its winnings can be withdrawn, as a multiple of the bonus (0 = none). */
     depositBonusWagering: z.number().int().min(0).max(50),
     /** Free spins (e.g. Aviator), played through the game provider. */
@@ -119,7 +127,7 @@ export const BETTING_SETTING_KEYS = [
   'bonusMinSelectionOddsMilli',
   'bonusMinTotalOddsMilli',
   'bonusMaxWinCents',
-  'bonusExpiryDays',
+  'bonusExpiryHours',
   'depositBonusWagering',
   'freeSpinsEnabled',
   'freeSpinValueCents',
@@ -155,7 +163,9 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     bonusMinOdds: (s.bonusMinSelectionOddsMilli / 1000).toFixed(2),
     bonusMinTotalOdds: (s.bonusMinTotalOddsMilli / 1000).toFixed(2),
     bonusMaxWin: s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit',
-    bonusExpiryDays: String(s.bonusExpiryDays),
+    bonusExpiry: expiryText(s.bonusExpiryHours),
+    // Older rules text used "{bonusExpiryDays} days".
+    bonusExpiryDays: String(Math.round((s.bonusExpiryHours / 24) * 100) / 100),
     wagering: `${s.depositBonusWagering}x`,
     freeSpinMaxWin: s.freeSpinMaxWinCents > 0 ? formatUsd(s.freeSpinMaxWinCents) : 'no limit',
     freeSpinExpiryDays: String(s.freeSpinExpiryDays),
@@ -242,7 +252,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 - Applies to tickets staked at {refundMinStake} or more. Not available on free bets or cashed-out tickets. Largest refund: {refundMax}.
 
 11. Bonus account and bonus tickets
-- Bonuses go to your bonus account, not your main balance. Bonus money can only be used to place bonus tickets, and expires {bonusExpiryDays} days after you receive it.
+- Bonuses go to your bonus account, not your main balance. Bonus money can only be used to place bonus tickets, and expires {bonusExpiry} after you receive it if it is not used.
 - A bonus ticket needs at least {bonusMinSelections} selections, each at odds of {bonusMinOdds} or more, and total odds of at least {bonusMinTotalOdds}.
 - If a bonus ticket wins, the winnings (without the bonus stake) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
 - Bonus tickets can't be cashed out and don't count for the one losing match refund. If a bonus ticket is void, the bonus money goes back to your bonus account.

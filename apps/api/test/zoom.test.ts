@@ -207,21 +207,6 @@ describe('betting', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
-  it('bonus money is used first: no Zoom bet with own money while the player has bonus money', async () => {
-    await zoom.tick();
-    const p = await player('+263771300009');
-    await deposit(p.id, 20);
-    await handle.db.transaction((tx) =>
-      app.get(BonusService).credit(tx, { userId: p.id, amountCents: 300, source: 'Promotion: test', reference: `test:${rid()}`, expiresAt: new Date(Date.now() + 86_400_000) }),
-    );
-    const o = (await req('GET', '/api/v1/zoom')).json();
-    const r = await req('POST', '/api/v1/zoom/bets', { token: p.token, body: { legs: [{ matchId: o.upcoming[0].matches[0].id, market: '1x2', pick: '1' }], stakeCents: 100, clientRequestId: rid() } });
-    expect(r.statusCode).toBe(400);
-    expect(r.json()).toMatchObject({ reason: 'bonus_first', bonusCents: 300 });
-    expect(r.json().message).toBe('Use your bonus first: stake all of your $3.00 bonus on one sports ticket, then you can bet with your own money here.');
-    expect(await wallet.balanceCents(p.id)).toBe(2000);
-  });
-
   it('a winning bet is paid exactly stake × odds; the report adds up', async () => {
     await zoom.tick();
     const p = await player('+263771300002');

@@ -8,7 +8,7 @@ const S: BettingSettings = {
   oneLossRefundEnabled: true, oneLossMinOddsMilli: 25_000, oneLossDivisorMilli: 25_000, oneLossMinStakeCents: 100, oneLossMaxRefundCents: 0,
   depositEcocash: true, depositOnemoney: true, depositInnbucks: true, depositCard: true, minDepositCents: 100, maxDepositCents: 100_000,
   withdrawalsEnabled: true, minWithdrawalCents: 100, maxWithdrawalCents: 50_000,
-  bonusBettingEnabled: true, bonusMinSelections: 3, bonusMinSelectionOddsMilli: 1200, bonusMinTotalOddsMilli: 3000, bonusMaxWinCents: 10_000, bonusExpiryDays: 7, depositBonusWagering: 3,
+  bonusBettingEnabled: true, bonusMinSelections: 3, bonusMinSelectionOddsMilli: 1200, bonusMinTotalOddsMilli: 3000, bonusMaxWinCents: 10_000, bonusExpiryHours: 6, depositBonusWagering: 3,
   freeSpinsEnabled: true, freeSpinValueCents: 10, freeSpinMaxSpins: 100, freeSpinMaxWinCents: 5000, freeSpinExpiryDays: 3,
 };
 

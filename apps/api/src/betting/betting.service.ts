@@ -267,16 +267,13 @@ export class BettingService {
     if (new Set(ids).size !== ids.length) throw new BadRequestException({ message: 'The same selection appears twice', reason: 'duplicate_selection' });
     if (input.useBonus && input.freeBetId) throw new BadRequestException({ message: 'Use either a free bet or your bonus balance, not both', reason: 'bonus_and_free_bet' });
     if (input.useBonus && !this.settings.betting.bonusBettingEnabled) throw new BadRequestException({ message: 'Bonus tickets are not available right now', reason: 'bonus_disabled' });
-    // Bonus money is used first, before the player's own money, and all of it on one ticket.
-    // While a player has bonus money, every ticket (except a free bet) is a bonus ticket for the
-    // whole bonus balance. The final check is made again under the row locks when it is paid.
-    if (!input.freeBetId && this.settings.betting.bonusBettingEnabled) {
+    // A bonus ticket stakes the whole bonus balance at once (the player chooses whether to use it).
+    // The final check is made again under the row locks when it is paid.
+    if (input.useBonus) {
       const bonusCents = await this.bonus.spendableCents(this.db, userId);
-      if (bonusCents > 0) {
-        const required = BonusService.requiredBonusStake(bonusCents, L.maxStakeCents);
-        if (input.stakeCents !== required) throw bonusAllAtOnce(required);
-        input = { ...input, useBonus: true };
-      }
+      if (bonusCents <= 0) throw new BadRequestException({ message: 'You have no bonus money to use', reason: 'insufficient_bonus' });
+      const required = BonusService.requiredBonusStake(bonusCents, L.maxStakeCents);
+      if (input.stakeCents !== required) throw bonusAllAtOnce(required);
     }
     if (!input.freeBetId && !input.useBonus && input.stakeCents < L.minStakeCents) throw new BadRequestException({ message: `The minimum stake is ${formatUsd(L.minStakeCents)}`, reason: 'stake_too_low' });
     if (!input.freeBetId && input.stakeCents > L.maxStakeCents) throw new BadRequestException({ message: `The maximum stake is ${formatUsd(L.maxStakeCents)}`, reason: 'stake_too_high' });

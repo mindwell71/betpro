@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Gift, Plane, Ticket } from 'lucide-react';
-import { formatUsd } from '@betpro/shared';
+import { expiryText, formatUsd } from '@betpro/shared';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { PRIVATE_PAGE } from '@/lib/site';
 
@@ -10,7 +10,7 @@ export const metadata = { title: 'My bonuses', robots: PRIVATE_PAGE };
 interface Overview {
   balanceCents: number;
   bonuses: { id: number; amountCents: number; remainingCents: number; source: string; expiresAt: string }[];
-  rules: { enabled: boolean; minSelections: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number; expiryDays: number };
+  rules: { enabled: boolean; minSelections: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number; expiryHours: number };
   wagering: { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }[];
   freeSpins: { id: number; game: string; spins: number; spinsLeft: number; spinValueCents: number; maxWinCents: number; status: 'available' | 'used' | 'expired' | 'cancelled'; source: string; expiresAt: string }[];
   casinoConnected: boolean;
@@ -82,7 +82,7 @@ export default async function BonusesPage() {
             <li>At least {o.rules.minSelections} selections, each at odds of {o.rules.minSelectionOdds.toFixed(2)} or more.</li>
             <li>Total odds of at least {o.rules.minTotalOdds.toFixed(2)}.</li>
             <li>The bonus stake is not paid back; the winnings go to your main balance{o.rules.maxWinCents > 0 ? ` (up to ${formatUsd(o.rules.maxWinCents)} per ticket)` : ''}.</li>
-            <li>Bonus money expires {o.rules.expiryDays} days after you receive it. No cash out on bonus tickets.</li>
+            <li>Bonus money expires {expiryText(o.rules.expiryHours)} after you receive it if you don&apos;t use it. No cash out on bonus tickets.</li>
             <li>To use it: add selections, then tick <b>Pay with bonus balance</b> on the bet slip.</li>
           </ul>
         ) : (

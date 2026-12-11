@@ -21,7 +21,6 @@ import { SettingsService } from '../settings/settings.module';
 import { WalletService } from '../wallet/wallet.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CommissionService } from '../agents/commission.service';
-import { BonusService } from '../wallet/bonus.service';
 import { FraudService } from '../fraud/fraud.service';
 
 /** Zoom Football settings staff can change. They apply to rounds scheduled from then on. */
@@ -122,7 +121,6 @@ export class ZoomService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(CommissionService) private readonly commission: CommissionService,
     @Inject(FraudService) private readonly fraud: FraudService,
-    @Inject(BonusService) private readonly bonus: BonusService,
   ) {}
 
   private get db() {
@@ -430,18 +428,6 @@ export class ZoomService {
     const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, userId));
     if (u?.status !== 'active') throw new BadRequestException({ message: 'Your account must be active to bet', reason: 'not_active' });
     await this.fraud.assertNotFrozen(userId);
-    // Bonus money is used first: while a player has bonus money, their own money can't be bet
-    // here until the whole bonus has been staked on a sports ticket.
-    if (this.settings.betting.bonusBettingEnabled) {
-      const bonusCents = await this.bonus.spendableCents(this.db, userId);
-      if (bonusCents > 0) {
-        throw new BadRequestException({
-          message: `Use your bonus first: stake all of your ${formatUsd(bonusCents)} bonus on one sports ticket, then you can bet with your own money here.`,
-          reason: 'bonus_first',
-          bonusCents,
-        });
-      }
-    }
 
     const ids = input.legs.map((l) => l.matchId);
     const rows = await this.db

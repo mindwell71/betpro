@@ -96,7 +96,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       bonusMinSelectionOddsMilli: 1200,
       bonusMinTotalOddsMilli: 3000,
       bonusMaxWinCents: 10_000,
-      bonusExpiryDays: 7,
+      bonusExpiryHours: 6,
       depositBonusWagering: 3,
       freeSpinsEnabled: true,
       freeSpinValueCents: 10,
@@ -256,7 +256,7 @@ const bettingPatch = z
     bonusMinSelectionOdds: z.number().min(1).max(1000).multipleOf(0.01),
     bonusMinTotalOdds: z.number().min(1).max(100_000).multipleOf(0.01),
     bonusMaxWinUsd: z.number().min(0).max(1_000_000).multipleOf(0.01),
-    bonusExpiryDays: z.number().int(),
+    bonusExpiryHours: z.number().int(),
     depositBonusWagering: z.number().int(),
     freeSpinsEnabled: z.boolean(),
     freeSpinValueUsd: usd,
@@ -341,7 +341,7 @@ export class AdminSettingsController {
     if (v.maxDepositUsd !== undefined) changes.maxDepositCents = cents(v.maxDepositUsd);
     if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
     if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
-    for (const k of ['bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusExpiryDays', 'depositBonusWagering', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
+    for (const k of ['bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
     if (v.bonusMinSelectionOdds !== undefined) changes.bonusMinSelectionOddsMilli = Math.round(v.bonusMinSelectionOdds * 1000);
     if (v.bonusMinTotalOdds !== undefined) changes.bonusMinTotalOddsMilli = Math.round(v.bonusMinTotalOdds * 1000);
     if (v.bonusMaxWinUsd !== undefined) changes.bonusMaxWinCents = cents(v.bonusMaxWinUsd);

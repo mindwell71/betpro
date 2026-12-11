@@ -20,11 +20,11 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const { selections, combos, remove, removeCombo, updateCombos, count, clear, signedIn, balanceCents, bonusBalanceCents, limits, freeBets, updateOdds } = useBetSlip();
   const [freeBetId, setFreeBetId] = useState<number | null>(null);
   const freeBet = freeBets.find((f) => f.id === freeBetId) ?? null;
-  // Bonus money is used first, and all of it on one ticket: while the player has bonus money,
-  // every ticket (except a free bet) is a bonus ticket for the whole bonus (rules set by staff).
+  // Paying with bonus is the player's choice; when they choose it, the whole bonus is staked at once.
   const bonusRules = limits.bonus;
   const canUseBonus = signedIn && bonusBalanceCents > 0 && Boolean(bonusRules?.enabled);
-  const useBonus = canUseBonus && !freeBet;
+  const [useBonusChoice, setUseBonus] = useState(false);
+  const useBonus = canUseBonus && useBonusChoice && !freeBet;
   const router = useRouter();
   const [stake, setStake] = useState('');
   // Accept a price that went UP since the pick was added (a lower price always asks first).
@@ -108,6 +108,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         clear();
         setStake('');
         setFreeBetId(null);
+        setUseBonus(false);
         setRequestId(newRequestId());
         router.refresh(); // updates the balance in the header
         return;
@@ -231,14 +232,15 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 </select>
               </label>
             )}
-            {useBonus && (
-              <div className="rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-sm" data-testid="bonus-first">
-                <p className="flex items-center gap-2">
+            {canUseBonus && !freeBet && (
+              <div className="rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-sm" data-testid="bonus-choice">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={useBonusChoice} onChange={(e) => setUseBonus(e.target.checked)} className="size-4 accent-violet-700" />
                   <Gift className="size-4 text-violet-700" aria-hidden />
-                  <span className="font-semibold">Bonus first: all of your bonus is staked</span>
-                  <span className="ml-auto font-bold tabular-nums text-violet-800">{formatUsd(stakeCents)}</span>
-                </p>
-                <p className="mt-0.5 text-[11px] text-violet-900">Bonus money is used before your own money and must be staked all at once, on one ticket.</p>
+                  <span className="font-semibold">Pay with bonus balance</span>
+                  <span className="ml-auto font-bold tabular-nums text-violet-800">{formatUsd(bonusBalanceCents)}</span>
+                </label>
+                {useBonus && <p className="mt-0.5 text-[11px] text-violet-900">Bonus money is staked all at once: your whole bonus goes on this ticket.</p>}
               </div>
             )}
             {useBonus && bonusRules && (
