@@ -269,6 +269,13 @@ function depositLevels(form: FormData) {
   const to = form.getAll('levelTo');
   const pct = form.getAll('levelPct');
   const max = form.getAll('levelMax');
+  if (form.get('reward') === 'free_bet') {
+    // Free-bet levels: number of free-bet tickets and the stake of each, per deposit range (always saved as levels).
+    const n = form.getAll('levelCount');
+    const each = form.getAll('levelEach');
+    const fl = from.map((f, i) => ({ fromCents: c(f), toCents: c(to[i]), freeBets: Math.round(Number(n[i] ?? 0)), freeBetCents: c(each[i]) }));
+    return { percentBp: 10_000, maxBonusCents: 0, minDepositCents: fl[0]?.fromCents ?? 0, maxDepositCents: fl.at(-1)?.toCents ?? 0, levels: fl };
+  }
   const levels = from.map((f, i) => ({ fromCents: c(f), toCents: c(to[i]), percentBp: c(pct[i]), maxBonusCents: c(max[i]) }));
   const first = levels[0] ?? { fromCents: 0, toCents: 0, percentBp: 0, maxBonusCents: 0 };
   const last = levels.at(-1) ?? first;

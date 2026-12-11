@@ -121,21 +121,31 @@ export const DEPOSIT_FREQUENCY_LABELS: Record<DepositFrequency, string> = {
   weekly: 'Once a week per player',
 };
 
-/** One deposit bonus level: deposits from $ up to $ get this percentage (and cap). */
+/**
+ * One deposit bonus level: deposits from $ up to $ get this percentage (and cap) as bonus money,
+ * or — for free-bet rewards — this many free-bet tickets of a fixed amount each.
+ */
 export const depositLevelSchema = z.object({
   fromCents: cents,
   /** 0 = no upper limit (only the top level). */
   toCents: cents,
-  percentBp: bigBp,
+  /** Bonus-money levels. */
+  percentBp: z.number().int().min(0).max(100_000).default(0),
   /** Biggest bonus at this level (0 = no cap). */
-  maxBonusCents: cents,
+  maxBonusCents: cents.default(0),
+  /** Free-bet levels: number of free-bet tickets, and the stake of each ticket. */
+  freeBets: z.number().int().min(0).max(50).default(0),
+  freeBetCents: cents.default(0),
 });
 export type DepositLevel = z.infer<typeof depositLevelSchema>;
 
 /** Levels must go up without gaps overlapping: each starts above the one before ends. */
-export function depositLevelsProblem(levels: DepositLevel[]): string | null {
-  for (let i = 0; i < levels.length; i++) {
-    const l = levels[i]!;
+export function depositLevelsProblem(levels: z.input<typeof depositLevelSchema>[], reward: 'cash' | 'free_bet' = 'cash'): string | null {
+  const all = levels.map((l) => depositLevelSchema.parse(l));
+  for (let i = 0; i < all.length; i++) {
+    const l = all[i]!;
+    if (reward === 'free_bet' && (l.freeBets < 1 || l.freeBetCents < 1)) return `Level ${i + 1}: set the number of free bets and the amount of each`;
+    if (reward === 'cash' && l.percentBp < 1) return `Level ${i + 1}: set the bonus percentage`;
     if (l.toCents !== 0 && l.toCents < l.fromCents) return `Level ${i + 1}: "Up to" must be at least "From"`;
     if (l.toCents === 0 && i < levels.length - 1) return `Level ${i + 1}: only the last level can have no upper limit`;
     const next = levels[i + 1];
@@ -239,8 +249,20 @@ export function depositLevelFor(levels: DepositLevel[], depositCents: number): D
   return levels.find((l) => depositCents >= l.fromCents && (l.toCents === 0 || depositCents <= l.toCents)) ?? null;
 }
 
+/** Free-bet deposit levels: how many free-bet tickets of what amount a deposit earns (null = none). */
+export function depositFreeBets(r: DepositRules, depositCents: number, isFirstDeposit: boolean): { count: number; amountCents: number } | null {
+  if (r.reward !== 'free_bet' || !r.levels?.length) return null;
+  if (depositFrequency(r) === 'first' && !isFirstDeposit) return null;
+  const level = depositLevelFor(r.levels, depositCents);
+  return level && level.freeBets > 0 && level.freeBetCents > 0 ? { count: level.freeBets, amountCents: level.freeBetCents } : null;
+}
+
 export function depositBonus(r: DepositRules, depositCents: number, isFirstDeposit: boolean): number {
   if (depositFrequency(r) === 'first' && !isFirstDeposit) return 0;
+  if (r.reward === 'free_bet' && r.levels?.some((l) => l.freeBets > 0)) {
+    const fb = depositFreeBets(r, depositCents, isFirstDeposit);
+    return fb ? fb.count * fb.amountCents : 0;
+  }
   if (r.levels && r.levels.length > 0) {
     const level = depositLevelFor(r.levels, depositCents);
     return level ? percentCapped(depositCents, level.percentBp, level.maxBonusCents > 0 ? level.maxBonusCents : Number.MAX_SAFE_INTEGER) : 0;
@@ -280,6 +302,13 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
       const f = depositFrequency(r);
       const range = r.minDepositCents && r.maxDepositCents ? ` (deposits ${formatUsd(r.minDepositCents)}–${formatUsd(r.maxDepositCents)})` : r.minDepositCents ? ` (min deposit ${formatUsd(r.minDepositCents)})` : r.maxDepositCents ? ` (deposits up to ${formatUsd(r.maxDepositCents)})` : '';
       const often = f === 'once' ? ', once per player' : f === 'daily' ? ', once a day' : f === 'weekly' ? ', once a week' : '';
+      if (r.reward === 'free_bet' && r.levels?.some((l) => l.freeBets > 0)) {
+        const lv = r.levels
+          .map((l) => `${l.toCents ? `${formatUsd(l.fromCents)}–${formatUsd(l.toCents)}` : `${formatUsd(l.fromCents)} or more`}: ${l.freeBets} free bet${l.freeBets === 1 ? '' : 's'} of ${formatUsd(l.freeBetCents)}`)
+          .join('; ');
+        const odds = r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : '';
+        return `Free bets on your ${f === 'first' ? 'first ' : ''}deposit — ${lv}${often}. Choose a free bet on your bet slip to use one${odds}, valid ${r.freeBetExpiryDays} days.${forWho(r.audience)}`;
+      }
       if (r.levels && r.levels.length > 0) {
         const lv = r.levels
           .map((l) => `${l.toCents ? `${formatUsd(l.fromCents)}–${formatUsd(l.toCents)}` : `${formatUsd(l.fromCents)} or more`}: ${pct(l.percentBp)}${l.maxBonusCents ? ` (up to ${formatUsd(l.maxBonusCents)})` : ''}`)

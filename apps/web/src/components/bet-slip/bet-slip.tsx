@@ -217,7 +217,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             {signedIn && freeBets.length > 0 && (
               <label className="flex items-center gap-2 rounded-xl border border-go-600/30 bg-go-600/5 px-3 py-2 text-sm">
                 <Gift className="size-4 shrink-0 text-go-700" aria-hidden />
-                <span className="font-semibold">Free bet</span>
+                <span className="font-semibold">Free bet{freeBets.length > 1 ? `s (${freeBets.length})` : ''}</span>
                 <select
                   value={freeBetId ?? ''}
                   onChange={(e) => setFreeBetId(e.target.value ? Number(e.target.value) : null)}

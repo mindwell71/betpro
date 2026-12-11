@@ -21,6 +21,7 @@ import {
   bigFridayReward,
   cashbackAmount,
   depositBonus,
+  depositFreeBets,
   depositLevelsProblem,
   type DepositLevel,
   depositFrequency,
@@ -73,6 +74,8 @@ export interface GrantInput {
   ip?: string;
   /** At most this many players can get this promotion in total (promo codes with a limit). */
   limit?: number;
+  /** Free-bet rewards: split into this many free-bet tickets of amountCents ÷ count each (default 1). */
+  freeBetCount?: number;
 }
 
 export interface FraudChecks {
@@ -112,6 +115,14 @@ export class PromotionsService {
     if (r.granted) {
       const amount = formatUsd(g.amountCents);
       if (g.spec.reward === 'cash') await this.notifications.notifyUser(g.userId, 'bonus', 'You received a bonus', `${amount} has been added to your bonus account. ${g.source}`.slice(0, 500), '/bonuses');
+      else if ((g.freeBetCount ?? 1) > 1)
+        await this.notifications.notifyUser(
+          g.userId,
+          'free_bet',
+          `You received ${g.freeBetCount} free bets of ${formatUsd(Math.floor(g.amountCents / g.freeBetCount!))}`,
+          `Choose a free bet on your bet slip; the stake is set for you. ${g.source}`.slice(0, 500),
+          '/promotions',
+        );
       else await this.notifications.notifyUser(g.userId, 'free_bet', `You received a ${amount} free bet`, `Use it from your bet slip. ${g.source}`.slice(0, 500), '/promotions');
     }
     return r;
@@ -146,7 +157,13 @@ export class PromotionsService {
         await this.bonus.credit(tx, { userId: g.userId, amountCents: g.amountCents, source: g.source, reference: `promo:${g.reference}`, adminId: g.adminId, wageringRequiredCents: g.wageringRequiredCents, expiresAt: g.expiresAt });
         return { granted: true };
       }
-      const freeBetId = await this.createFreeBet(tx, g.userId, g.amountCents, g.spec.freeBetMinOddsMilli, g.spec.freeBetExpiryDays, g.source, g.adminId, g.expiresAt);
+      const n = Math.max(1, g.freeBetCount ?? 1);
+      const each = Math.floor(g.amountCents / n);
+      let freeBetId = 0;
+      for (let i = 0; i < n; i++) {
+        const id = await this.createFreeBet(tx, g.userId, each, g.spec.freeBetMinOddsMilli, g.spec.freeBetExpiryDays, g.source, g.adminId, g.expiresAt);
+        if (i === 0) freeBetId = id;
+      }
       await tx.update(promotionGrants).set({ freeBetId }).where(eq(promotionGrants.id, row.id));
       return { granted: true, freeBetId };
     });
@@ -179,7 +196,7 @@ export class PromotionsService {
       if (bf.mode === 'percent' && bf.percentBp <= 0) throw new BadRequestException({ message: 'Set the reward percentage', reason: 'invalid_rules' });
     }
     if (type === 'deposit' && 'levels' in r.data && r.data.levels?.length) {
-      const problem = depositLevelsProblem(r.data.levels as DepositLevel[]);
+      const problem = depositLevelsProblem(r.data.levels as DepositLevel[], (r.data as DepositRules).reward);
       if (problem) throw new BadRequestException({ message: problem, reason: 'invalid_rules' });
     }
     return r.data;
@@ -333,6 +350,8 @@ export class PromotionsService {
       const r = p.rules as DepositRules;
       const amount = depositBonus(r, e.amountCents, e.isFirstDeposit);
       if (amount <= 0) continue;
+      // Free-bet levels: N free-bet tickets of a fixed amount each.
+      const fbLevel = depositFreeBets(r, e.amountCents, e.isFirstDeposit);
       if (!(await this.matchesAudience(e.userId, r.audience))) continue;
       // "How often": the reference is per deposit, per player, or per player and day/week, so a second bonus in the same period is never given.
       const f = depositFrequency(r);
@@ -353,6 +372,7 @@ export class PromotionsService {
         baseAmountCents: e.amountCents,
         spec: r,
         source: `${p.name} (deposit bonus)`,
+        freeBetCount: fbLevel?.count,
         // Bet N times the bonus before it (and its winnings) can be withdrawn: the promotion's own "bet through", else the default in settings.
         wageringRequiredCents: this.wageringFor(r, amount, this.settings.betting.depositBonusWagering),
       });

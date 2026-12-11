@@ -256,6 +256,19 @@ test('staff edit a deposit bonus: range, biggest bonus, how often, bet through a
   await again.getByRole('button', { name: 'Save changes' }).click();
   await expect(again).toBeHidden();
   await expect(page.getByRole('row', { name: /Deposit bonus/ })).toContainText('$3.00–$99.99: 500% (up to $6.00); $100.00 or more: 200%');
+
+  // Free bets instead of bonus money: each level gives a number of free-bet tickets of a set amount.
+  await page.getByRole('row', { name: /Deposit bonus/ }).getByRole('button', { name: 'Edit' }).click();
+  const fb = page.getByRole('dialog', { name: 'Edit deposit bonus' });
+  await fb.getByLabel('Reward paid as').selectOption('free_bet');
+  await expect(fb.getByRole('table', { name: 'Free bet levels' })).toBeVisible();
+  await fb.getByLabel('Level 1 number of free bets').fill('2');
+  await fb.getByLabel('Level 1 each free bet').fill('0.5');
+  await fb.getByLabel('Level 2 number of free bets').fill('3');
+  await fb.getByLabel('Level 2 each free bet').fill('1');
+  await fb.getByRole('button', { name: 'Save changes' }).click();
+  await expect(fb).toBeHidden();
+  await expect(page.getByRole('row', { name: /Deposit bonus/ })).toContainText('$3.00–$99.99: 2 free bets of $0.50; $100.00 or more: 3 free bets of $1.00');
 });
 
 test('staff give Aviator free spins and a bulk bonus to everyone, then take bonus back', async ({ page }) => {

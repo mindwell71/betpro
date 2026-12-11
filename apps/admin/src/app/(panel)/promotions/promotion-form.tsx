@@ -69,7 +69,7 @@ export function PromotionForm({ disabled, initial, onDone }: { disabled: boolean
 
       {type === 'deposit' && (
         <>
-          <DepositLevels initial={editing ? dep : null} />
+          <DepositLevels initial={editing ? dep : null} freeBet={reward === 'free_bet'} />
           <label className="text-sm font-semibold">
             How often
             <select name="frequency" defaultValue={editing ? depositFrequency({ frequency: dep.frequency, firstDepositOnly: dep.firstDepositOnly ?? false }) : 'first'} className={inputCls}>

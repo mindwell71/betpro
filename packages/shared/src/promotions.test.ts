@@ -6,6 +6,7 @@ import {
   cashbackRulesSchema,
   competitionTiersSchema,
   depositBonus,
+  depositFreeBets,
   depositFrequency,
   depositRulesSchema,
   depositLevelsProblem,
@@ -51,6 +52,23 @@ describe('deposit bonus', () => {
     expect(depositLevelsProblem([levels[1]!, levels[0]!])).toMatch(/Level 2 must start above/);
     expect(depositLevelsProblem([levels[2]!, levels[1]!])).toMatch(/only the last level/);
     expect(describePromotion('deposit', r)).toContain('$1.00–$9.99: 50%');
+  });
+
+  it('free-bet levels: each deposit range gives a number of free-bet tickets of a set amount', () => {
+    const levels = [
+      { fromCents: 100, toCents: 999, freeBets: 1, freeBetCents: 50 },
+      { fromCents: 1000, toCents: 4999, freeBets: 3, freeBetCents: 100 },
+      { fromCents: 5000, toCents: 0, freeBets: 5, freeBetCents: 200 },
+    ];
+    const r = depositRulesSchema.parse({ reward: 'free_bet', frequency: 'every', percentBp: 10_000, maxBonusCents: 0, levels });
+    expect(depositFreeBets(r, 50, false)).toBeNull();
+    expect(depositFreeBets(r, 500, false)).toEqual({ count: 1, amountCents: 50 });
+    expect(depositFreeBets(r, 2000, false)).toEqual({ count: 3, amountCents: 100 });
+    expect(depositFreeBets(r, 100_000, false)).toEqual({ count: 5, amountCents: 200 });
+    expect(depositBonus(r, 2000, false)).toBe(300); // total value
+    expect(depositLevelsProblem(levels, 'free_bet')).toBeNull();
+    expect(depositLevelsProblem([{ fromCents: 100, toCents: 0, freeBets: 0, freeBetCents: 100 }], 'free_bet')).toMatch(/number of free bets/);
+    expect(describePromotion('deposit', r)).toContain('$10.00–$49.99: 3 free bets of $1.00');
   });
 });
 

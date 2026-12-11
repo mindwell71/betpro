@@ -95,6 +95,30 @@ describe('deposit bonus', () => {
     expect(fbs).toEqual([expect.objectContaining({ amountCents: 500, minOdds: 1.5 })]);
   });
 
+  it('free-bet levels: a deposit range gives a number of free-bet tickets of a set amount', async () => {
+    const levels = [
+      { fromCents: 100, toCents: 999, freeBets: 1, freeBetCents: 50 },
+      { fromCents: 1000, toCents: 0, freeBets: 3, freeBetCents: 100 },
+    ];
+    const res = await promo({ type: 'deposit', name: 'Free bet levels', active: true, rules: { reward: 'free_bet', frequency: 'every', percentBp: 10_000, maxBonusCents: 0, freeBetExpiryDays: 7, levels } });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().summary ?? '').toBeDefined();
+    const p = await player('+263771200009');
+    await deposit(p.id, 0.5); // below every level: nothing
+    await deposit(p.id, 20); // level 2: 3 free bets of $1.00
+    expect(await wallet.balanceCents(p.id)).toBe(2050); // deposits untouched
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0); // no bonus money
+    const fbs = (await req('GET', '/api/v1/free-bets', { token: p.token })).json().data;
+    expect(fbs).toHaveLength(3);
+    expect(fbs.every((f: { amountCents: number }) => f.amountCents === 100)).toBe(true);
+    const [n] = await handle.sql`select title from notifications where user_id = ${p.id} and kind = 'free_bet'`;
+    expect(n!.title).toBe('You received 3 free bets of $1.00');
+    // A level without free bets is refused.
+    const bad = await promo({ type: 'deposit', name: 'Bad levels', rules: { reward: 'free_bet', percentBp: 10_000, maxBonusCents: 0, levels: [{ fromCents: 100, toCents: 0, freeBets: 0, freeBetCents: 100 }] } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().message).toMatch(/number of free bets/);
+  });
+
   it('rejects invalid settings', async () => {
     expect((await promo({ type: 'deposit', name: 'Bad', rules: { reward: 'cash', percentBp: 0, maxBonusCents: 1 } })).statusCode).toBe(400);
   });
