@@ -8,6 +8,7 @@ import {
   depositBonus,
   depositFrequency,
   depositRulesSchema,
+  depositLevelsProblem,
   describePromotion,
   reachedTiers,
   splitFreeBetWinnings,
@@ -31,6 +32,25 @@ describe('deposit bonus', () => {
     expect(describePromotion('deposit', ranged)).toContain('once a day');
     expect(describePromotion('deposit', ranged)).toContain('Bet 2× the bonus');
     expect(depositFrequency(deposit)).toBe('first');
+  });
+
+  it('deposit bonus levels: each deposit gets the percentage and cap of its level', () => {
+    const levels = [
+      { fromCents: 100, toCents: 999, percentBp: 5_000, maxBonusCents: 0 },
+      { fromCents: 1000, toCents: 4999, percentBp: 10_000, maxBonusCents: 0 },
+      { fromCents: 5000, toCents: 0, percentBp: 15_000, maxBonusCents: 10_000 },
+    ];
+    const r = depositRulesSchema.parse({ reward: 'cash', frequency: 'every', percentBp: 5_000, maxBonusCents: 0, levels });
+    expect(depositBonus(r, 50, false)).toBe(0); // below the first level
+    expect(depositBonus(r, 500, false)).toBe(250); // $5 → 50%
+    expect(depositBonus(r, 999, false)).toBe(499);
+    expect(depositBonus(r, 1000, false)).toBe(1000); // $10 → 100%
+    expect(depositBonus(r, 5000, false)).toBe(7500); // $50 → 150%
+    expect(depositBonus(r, 100_000, false)).toBe(10_000); // capped at $100
+    expect(depositLevelsProblem(levels)).toBeNull();
+    expect(depositLevelsProblem([levels[1]!, levels[0]!])).toMatch(/Level 2 must start above/);
+    expect(depositLevelsProblem([levels[2]!, levels[1]!])).toMatch(/only the last level/);
+    expect(describePromotion('deposit', r)).toContain('$1.00–$9.99: 50%');
   });
 });
 

@@ -225,12 +225,12 @@ test('staff edit a deposit bonus: range, biggest bonus, how often, bet through a
   await row.getByRole('button', { name: 'Edit' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit deposit bonus' });
   await expect(dialog.getByLabel('Name (players see it)')).toHaveValue('Welcome bonus');
-  await expect(dialog.getByLabel('Bonus (%)')).toHaveValue('100');
+  await expect(dialog.getByLabel('Level 1 bonus percent')).toHaveValue('100');
   await dialog.getByLabel('Name (players see it)').fill('Deposit bonus');
-  await dialog.getByLabel('Deposit from ($)').fill('3');
-  await dialog.getByLabel('Up to ($)').fill('100000');
-  await dialog.getByLabel('Bonus (%)').fill('500');
-  await dialog.getByLabel('Biggest bonus ($)').fill('6');
+  await dialog.getByLabel('Level 1 deposit from').fill('3');
+  await dialog.getByLabel('Level 1 up to').fill('100000');
+  await dialog.getByLabel('Level 1 bonus percent').fill('500');
+  await dialog.getByLabel('Level 1 biggest bonus').fill('6');
   await dialog.getByLabel('How often').selectOption({ label: 'Once a day per player' });
   await dialog.getByLabel('Bet through (× bonus)').fill('2');
   await dialog.getByLabel('Terms (optional)').fill('One bonus a day per player.');
@@ -244,6 +244,19 @@ test('staff edit a deposit bonus: range, biggest bonus, how often, bet through a
   const card = page.getByRole('listitem').filter({ hasText: '500% bonus' });
   await card.getByText('Terms', { exact: true }).click();
   await expect(card).toContainText('One bonus a day per player.');
+
+  // Levels: each deposit size gets its own percentage.
+  await page.goto('http://localhost:3101/admin/promotions');
+  await page.getByRole('row', { name: /Deposit bonus/ }).getByRole('button', { name: 'Edit' }).click();
+  const again = page.getByRole('dialog', { name: 'Edit deposit bonus' });
+  await expect(again.getByLabel('Level 1 up to')).toHaveValue('100000');
+  await again.getByLabel('Level 1 up to').fill('99.99');
+  await again.getByRole('button', { name: 'Add level' }).click();
+  await expect(again.getByLabel('Level 2 deposit from')).toHaveValue('100');
+  await again.getByLabel('Level 2 bonus percent').fill('200');
+  await again.getByRole('button', { name: 'Save changes' }).click();
+  await expect(again).toBeHidden();
+  await expect(page.getByRole('row', { name: /Deposit bonus/ })).toContainText('$3.00–$99.99: 500% (up to $6.00); $100.00 or more: 200%');
 });
 
 test('staff give Aviator free spins and a bulk bonus to everyone, then take bonus back', async ({ page }) => {

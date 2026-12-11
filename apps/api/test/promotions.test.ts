@@ -127,6 +127,32 @@ describe('deposit bonus: range, biggest bonus, how often and bet-through', () =>
   });
 });
 
+describe('deposit bonus levels', () => {
+  it('each deposit gets the percentage and biggest bonus of its level', async () => {
+    const levels = [
+      { fromCents: 100, toCents: 999, percentBp: 5_000, maxBonusCents: 0 },
+      { fromCents: 1000, toCents: 4999, percentBp: 10_000, maxBonusCents: 0 },
+      { fromCents: 5000, toCents: 0, percentBp: 15_000, maxBonusCents: 10_000 },
+    ];
+    const bad = await promo({ type: 'deposit', name: 'Bad levels', active: true, rules: { reward: 'cash', frequency: 'every', percentBp: 5_000, maxBonusCents: 0, levels: [levels[1], levels[0]] } });
+    expect(bad.json()).toMatchObject({ reason: 'invalid_rules', message: 'Level 2 must start above $49.99 (where level 1 ends)' });
+    const res = await promo({ type: 'deposit', name: 'Levels', active: true, rules: { reward: 'cash', frequency: 'every', percentBp: 5_000, maxBonusCents: 0, wagering: 0, levels } });
+    expect(res.statusCode).toBe(201);
+    const p = await player('+263771200013');
+    await deposit(p.id, 0.5); // below every level: nothing
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    await deposit(p.id, 5); // level 1: 50% → $2.50
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(250);
+    await deposit(p.id, 20); // level 2: 100% → $20
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(250 + 2000);
+    await deposit(p.id, 100); // level 3: 150% = $150, capped at $100
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(250 + 2000 + 10_000);
+    const list = (await req('GET', '/api/admin/promotions', { token: adminToken })).json().data[0];
+    expect(list.summary).toContain('$1.00–$9.99: 50%; $10.00–$49.99: 100%; $50.00 or more: 150% (up to $100.00)');
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+});
+
 describe('free spins and bulk bonus for everyone or a group', () => {
   it('gives Aviator free spins to every player it is for, once per request', async () => {
     const a = await player('+263771200021');

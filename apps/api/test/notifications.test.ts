@@ -161,6 +161,8 @@ describe('personal notifications', () => {
     const p = await player('+263771200001');
     await subscribe(p.token, FCM('p1'));
     await deposit(p.id, 20);
+    // Bonus money is used first; this test bets the deposit, so the bonus is left to expire unused.
+    await handle.sql`update bonus_grants set expires_at = now() - interval '1 minute' where user_id = ${p.id}`;
     const m = await match();
     await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 3 }], stake: 10, clientRequestId: rid() } });
     await finish(m.eventId, 1, 0);

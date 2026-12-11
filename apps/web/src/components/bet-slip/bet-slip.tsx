@@ -20,11 +20,11 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const { selections, combos, remove, removeCombo, updateCombos, count, clear, signedIn, balanceCents, bonusBalanceCents, limits, freeBets, updateOdds } = useBetSlip();
   const [freeBetId, setFreeBetId] = useState<number | null>(null);
   const freeBet = freeBets.find((f) => f.id === freeBetId) ?? null;
-  // Bonus ticket: the stake comes from the bonus account (rules set by staff).
+  // Bonus money is used first, and all of it on one ticket: while the player has bonus money,
+  // every ticket (except a free bet) is a bonus ticket for the whole bonus (rules set by staff).
   const bonusRules = limits.bonus;
   const canUseBonus = signedIn && bonusBalanceCents > 0 && Boolean(bonusRules?.enabled);
-  const [useBonusChoice, setUseBonus] = useState(false);
-  const useBonus = canUseBonus && useBonusChoice && !freeBet;
+  const useBonus = canUseBonus && !freeBet;
   const router = useRouter();
   const [stake, setStake] = useState('');
   // Accept a price that went UP since the pick was added (a lower price always asks first).
@@ -55,7 +55,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   const unitOdds = [...selections.map((s) => s.odds), ...combos.map((c) => c.odds)];
   const totalOdds = accumulatorOdds(unitOdds);
   // A free bet's stake is the free bet itself, used in full.
-  const stakeCents = freeBet ? freeBet.amountCents : Math.round(Number(stake) * 100);
+  const stakeCents = freeBet ? freeBet.amountCents : useBonus ? Math.min(bonusBalanceCents, limits.maxStakeCents) : Math.round(Number(stake) * 100);
   const validStake = Number.isFinite(stakeCents) && stakeCents > 0;
   // Winning tickets pay the full stake × odds: BetProStar takes nothing from winnings.
   const legsMilli = unitOdds.map((o) => toOddsMilli(o));
@@ -71,7 +71,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
 
   let problem: string | null = null;
   if (limits.bettingEnabled === false) problem = 'Betting is paused for a short while. Please try again later.';
-  else if (validStake && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
+  else if (validStake && !useBonus && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
   else if (stakeCents > limits.maxStakeCents) problem = `Maximum stake is ${formatUsd(limits.maxStakeCents)}`;
   else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
   else if (freeBet && totalOdds < freeBet.minOdds) problem = `This free bet needs total odds of at least ${formatOdds(freeBet.minOdds)}`;
@@ -108,7 +108,6 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
         clear();
         setStake('');
         setFreeBetId(null);
-        setUseBonus(false);
         setRequestId(newRequestId());
         router.refresh(); // updates the balance in the header
         return;
@@ -232,12 +231,15 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 </select>
               </label>
             )}
-            {canUseBonus && !freeBet && (
-              <label className="flex items-center gap-2 rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-sm">
-                <input type="checkbox" checked={useBonusChoice} onChange={(e) => setUseBonus(e.target.checked)} className="size-4 accent-violet-700" />
-                <span className="font-semibold">Pay with bonus balance</span>
-                <span className="ml-auto font-bold tabular-nums text-violet-800">{formatUsd(bonusBalanceCents)}</span>
-              </label>
+            {useBonus && (
+              <div className="rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-sm" data-testid="bonus-first">
+                <p className="flex items-center gap-2">
+                  <Gift className="size-4 text-violet-700" aria-hidden />
+                  <span className="font-semibold">Bonus first: all of your bonus is staked</span>
+                  <span className="ml-auto font-bold tabular-nums text-violet-800">{formatUsd(stakeCents)}</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-violet-900">Bonus money is used before your own money and must be staked all at once, on one ticket.</p>
+              </div>
             )}
             {useBonus && bonusRules && (
               <p className="-mt-1 text-[11px] text-violet-900">
@@ -253,7 +255,8 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                     <span className="sr-only">Stake (USD)</span>
                     <input
                       inputMode="decimal"
-                      value={stake}
+                      value={useBonus ? (stakeCents / 100).toFixed(2) : stake}
+                      readOnly={useBonus}
                       onChange={(e) => setStake(e.target.value.replace(/[^0-9.]/g, '').slice(0, 10))}
                       placeholder="Stake"
                       className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-right text-lg font-semibold tabular-nums outline-none placeholder:text-gray-400"
@@ -261,7 +264,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                     <span className="flex items-center border-l border-gray-300 px-2.5 text-lg font-semibold text-gray-400">USD</span>
                   </label>
                 </div>
-                <p className="mt-1 text-right text-sm text-muted">Min stake is {formatUsd(limits.minStakeCents)}</p>
+                <p className="mt-1 text-right text-sm text-muted">{useBonus ? 'Your whole bonus, staked at once' : `Min stake is ${formatUsd(limits.minStakeCents)}`}</p>
               </div>
             )}
             <dl className="space-y-1.5 border-t border-gray-300 pt-3 text-[15px]">

@@ -72,6 +72,8 @@ describe('analytics', () => {
     await promo({ type: 'deposit', name: 'Welcome', active: true, rules: { reward: 'cash', firstDepositOnly: true, percentBp: 1000, maxBonusCents: 500 } });
     const c = await player('+263771200001', agent.code);
     await deposit(c.id, 30); // bonus 10% = $3; agent 25% of $30 capped at $3
+    // Bonus money is used first; this test bets the deposit, so the bonus is left to expire unused.
+    await handle.sql`update bonus_grants set expires_at = now() - interval '1 minute' where user_id = ${c.id}`;
     await req('POST', `/api/admin/players/${c.id}/wallet`, { token: adminToken, body: { type: 'credit', amountUsd: 1, note: 'goodwill', requestId: rid() } });
     const [a, b] = [await match('A'), await match('B')];
     await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: a.home.id, odds: 3 }], stake: 10, clientRequestId: rid() } });

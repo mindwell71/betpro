@@ -21,6 +21,8 @@ test.beforeAll(async ({ request }) => {
   const token = await adminToken(request);
   const [u] = await withDb((h) => h.sql`select id from users where phone = ${PHONE}`);
   await request.post(`${API}/admin/players/${u!.id}/wallet`, { headers: { authorization: `Bearer ${token}` }, data: { type: 'deposit', amountUsd: 50, note: 'cash', requestId: `req-${Date.now()}-zoom` } });
+  // A deposit bonus another test left switched on would have to be used first (bonus first): end it.
+  await withDb((h) => h.sql`update bonus_grants set expires_at = now() - interval '1 minute' where user_id = ${u!.id} and status = 'active'`);
   // The worker isn't running in tests: schedule the next rounds now.
   await request.post(`${API}/admin/zoom/tick`, { headers: { authorization: `Bearer ${token}` } });
 });

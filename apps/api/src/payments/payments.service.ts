@@ -336,7 +336,7 @@ export class PaymentsService {
       const winningsCents = open.reduce((a, g) => a + g.winningsCents, 0);
       const leftCents = open.reduce((a, g) => a + Math.max(0, g.requiredCents - g.wageredCents), 0);
       throw new ConflictException({
-        message: `Your bonus wagering is not complete (${formatUsd(leftCents)} left to bet). Withdrawing now cancels your ${formatUsd(bonusCents)} bonus${winningsCents ? ` and ${formatUsd(winningsCents)} bonus winnings` : ''}.`,
+        message: `Your bonus wagering is not complete (${formatUsd(leftCents)} left to bet). Withdrawing now cancels your ${[bonusCents ? `${formatUsd(bonusCents)} bonus` : '', winningsCents ? `${formatUsd(winningsCents)} bonus winnings` : ''].filter(Boolean).join(' and ') || 'bonus'}.`,
         reason: 'active_bonus',
         bonusCents,
         winningsCents,

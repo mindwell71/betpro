@@ -6,6 +6,7 @@ import { createPromotionAction, updatePromotionAction, type SimpleState } from '
 import { DateTimeField, FormMessages, inputCls } from '@/components/form-bits';
 import type { AdminPromotion } from '@/lib/api';
 import { AudiencePicker } from './audience-picker';
+import { DepositLevels } from './deposit-levels';
 
 type Type = 'deposit' | 'cashback' | 'big_friday' | 'offer' | 'promo_code';
 type Rules = Record<string, unknown>;
@@ -68,10 +69,7 @@ export function PromotionForm({ disabled, initial, onDone }: { disabled: boolean
 
       {type === 'deposit' && (
         <>
-          {field('minUsd', 'Deposit from ($)', { defaultValue: v(usd(dep.minDepositCents), 1) })}
-          {field('maxDepositUsd', 'Up to ($)', { required: false, defaultValue: editing ? (dep.maxDepositCents ? usd(dep.maxDepositCents) : '') : '' }, 'Empty = no upper limit')}
-          {field('percent', 'Bonus (%)', { min: 0.01, max: 1000, defaultValue: v(pctOf(dep.percentBp), 100) })}
-          {field('maxUsd', 'Biggest bonus ($)', { defaultValue: v(usd(dep.maxBonusCents), 20) }, '0 = no cap')}
+          <DepositLevels initial={editing ? dep : null} />
           <label className="text-sm font-semibold">
             How often
             <select name="frequency" defaultValue={editing ? depositFrequency({ frequency: dep.frequency, firstDepositOnly: dep.firstDepositOnly ?? false }) : 'first'} className={inputCls}>

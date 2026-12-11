@@ -21,6 +21,8 @@ import {
   bigFridayReward,
   cashbackAmount,
   depositBonus,
+  depositLevelsProblem,
+  type DepositLevel,
   depositFrequency,
   currentPeriodKey,
   describePromotion,
@@ -175,6 +177,10 @@ export class PromotionsService {
       const bf = r.data as BigFridayRules;
       if (bf.mode === 'fixed' && bf.amountCents <= 0) throw new BadRequestException({ message: 'Set the reward amount', reason: 'invalid_rules' });
       if (bf.mode === 'percent' && bf.percentBp <= 0) throw new BadRequestException({ message: 'Set the reward percentage', reason: 'invalid_rules' });
+    }
+    if (type === 'deposit' && 'levels' in r.data && r.data.levels?.length) {
+      const problem = depositLevelsProblem(r.data.levels as DepositLevel[]);
+      if (problem) throw new BadRequestException({ message: problem, reason: 'invalid_rules' });
     }
     return r.data;
   }

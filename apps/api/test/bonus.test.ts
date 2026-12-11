@@ -151,18 +151,22 @@ describe('bonus account', () => {
     const ms = [await match('A'), await match('B'), await match('C')];
     const p = await player('+263771600002');
     await giveBonus('0771600002', 10);
-    // 3 selections at 2.00 = total 8.00
-    const t = await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 5);
+    // 3 selections at 2.00 = total 8.00. Bonus money is staked all at once: $5 of a $10 bonus is refused.
+    const part = await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 5);
+    expect(part.statusCode).toBe(400);
+    expect(part.json()).toMatchObject({ reason: 'bonus_all_at_once', requiredStakeCents: 1000 });
+    expect(part.json().message).toBe('Bonus money is used first and must be staked all at once. Set your stake to $10.00 (your whole bonus).');
+    const t = await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 10);
     expect(t.statusCode).toBe(201);
-    // Stake not returned: all of the net winnings, 40 − 5 = $35.00
-    expect(t.json()).toMatchObject({ bonusStake: true, potentialPayoutCents: 3500 });
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(500);
+    // Stake not returned: all of the net winnings, 80 − 10 = $70.00
+    expect(t.json()).toMatchObject({ bonusStake: true, potentialPayoutCents: 7000 });
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
     expect(await wallet.balanceCents(p.id)).toBe(0);
     for (const m of ms) await finish(m.eventId, 1, 0);
     const done = (await req('GET', `/api/v1/tickets/${t.json().id}`, { token: p.token })).json();
-    expect(done).toMatchObject({ status: 'won', payoutCents: 3500 });
-    expect(await wallet.balanceCents(p.id)).toBe(3500); // real money, can be withdrawn
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(500);
+    expect(done).toMatchObject({ status: 'won', payoutCents: 7000 });
+    expect(await wallet.balanceCents(p.id)).toBe(7000); // real money, can be withdrawn
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
     // No cash out, no agent commission on bonus tickets.
     expect(await wallet.ledgerIsBalanced()).toBe(true);
     expect(await bonus.consistent()).toBe(true);
@@ -174,7 +178,7 @@ describe('bonus account', () => {
     const ms = [await match('A'), await match('B'), await match('C')];
     const p = await player('+263771600003');
     await giveBonus('0771600003', 10);
-    const t = (await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 5)).json();
+    const t = (await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 10)).json();
     expect(t.potentialPayoutCents).toBe(1000);
     for (const m of ms) await finish(m.eventId, 2, 1);
     expect(await wallet.balanceCents(p.id)).toBe(1000);
@@ -187,13 +191,13 @@ describe('bonus account', () => {
     const ms = [await match('A'), await match('B'), await match('C')];
     const p = await player('+263771600004');
     await giveBonus('0771600004', 3);
-    const two = await placeBonus(p.token, ms.slice(0, 2).map((m) => ({ selectionId: m.home.id, odds: 2 })), 1);
+    const two = await placeBonus(p.token, ms.slice(0, 2).map((m) => ({ selectionId: m.home.id, odds: 2 })), 3);
     expect(two.json()).toMatchObject({ reason: 'bonus_rules', message: 'A bonus ticket needs at least 3 selections' });
     await handle.sql`update selections set odds = '1.100' where id = ${ms[0]!.home.id}`;
-    const low = await placeBonus(p.token, [{ selectionId: ms[0]!.home.id, odds: 1.1 }, { selectionId: ms[1]!.home.id, odds: 2 }, { selectionId: ms[2]!.home.id, odds: 2 }], 1);
+    const low = await placeBonus(p.token, [{ selectionId: ms[0]!.home.id, odds: 1.1 }, { selectionId: ms[1]!.home.id, odds: 2 }, { selectionId: ms[2]!.home.id, odds: 2 }], 3);
     expect(low.json().message).toBe('Every selection on a bonus ticket needs odds of at least 1.20');
     const tooMuch = await placeBonus(p.token, [{ selectionId: ms[0]!.draw.id, odds: 3 }, { selectionId: ms[1]!.home.id, odds: 2 }, { selectionId: ms[2]!.home.id, odds: 2 }], 5);
-    expect(tooMuch.json()).toMatchObject({ reason: 'insufficient_bonus', message: 'Your bonus balance is $3.00. Lower your stake.' });
+    expect(tooMuch.json()).toMatchObject({ reason: 'bonus_all_at_once', requiredStakeCents: 300 });
     expect(await wallet.bonusBalanceCents(p.id)).toBe(300); // nothing taken
     await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { bonusBettingEnabled: false } });
     await settingsSvc.refresh();
@@ -221,7 +225,9 @@ describe('bonus account', () => {
     const p = await player('+263771600006');
     await giveBonus('0771600006', 5, { expiryDays: 30 });
     await giveBonus('0771600006', 3, { expiryDays: 2 });
-    await placeBonus(p.token, ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), 4); // takes the 2-day $3 first, then $1
+    void ms;
+    // Spending $4 takes the 2-day $3 first, then $1 (tickets always stake the whole bonus; the order still matters).
+    await handle.db.transaction((tx) => bonus.spend(tx, p.id, 400, 900_000_000 + Math.floor(Math.random() * 1000)));
     const o = await overview(p.token);
     expect(o.bonuses.map((g: { remainingCents: number }) => g.remainingCents)).toEqual([400]);
     await handle.sql`update bonus_grants set expires_at = now() - interval '1 minute' where user_id = ${p.id} and status = 'active'`;
@@ -242,7 +248,7 @@ describe('bonus tickets earn nothing for agents or promotions', () => {
     await deposit(c.id, 10);
     const ms = [await match('A'), await match('B'), await match('C')];
     const legs = ms.map((m) => ({ selectionId: m.home.id, odds: 2 }));
-    expect((await placeBonus(c.token, legs, 5)).statusCode).toBe(201);
+    expect((await placeBonus(c.token, legs, 10)).statusCode).toBe(201);
     const afterBonus = await handle.sql`select kind, amount_cents from agent_commissions where agent_id = ${agent.id} and kind <> 'first_deposit'`;
     expect(afterBonus).toEqual([]); // nothing from the bonus ticket
     const cash = await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: legs, stake: 5, clientRequestId: rid() } });
@@ -285,37 +291,37 @@ describe('100% deposit bonus: 3x wagering', () => {
     let o = await overview(p.token);
     expect(o.wagering).toEqual([expect.objectContaining({ bonusCents: 1000, winningsCents: 0, requiredCents: 3000, wageredCents: 0 })]);
 
-    // A winning bonus ticket: $5 at 8.00 → $35.00 (stake not returned), kept in the bonus account.
+    // Bonus first: the deposit can't be bet while there is bonus money.
+    const single = await match('S');
+    const blocked = await cash(p.token, [{ selectionId: single.home.id, odds: 2 }], 5);
+    expect(blocked.json()).toMatchObject({ reason: 'bonus_all_at_once', requiredStakeCents: 1000 });
+    expect(await wallet.balanceCents(p.id)).toBe(4000);
+
+    // The whole $10 bonus at 8.00 wins $70.00 (stake not returned), kept in the bonus account.
     const t1 = await three();
-    await placeBonus(p.token, t1.legs, 5);
+    expect((await placeBonus(p.token, t1.legs, 10)).statusCode).toBe(201);
     await finishAll(t1.ms, 1, 0);
     expect(await wallet.balanceCents(p.id)).toBe(4000);
-    expect(await wallet.bonusBalanceCents(p.id)).toBe(500 + 3500);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(7000);
     o = await overview(p.token);
-    expect(o.wagering[0]).toMatchObject({ bonusCents: 500, winningsCents: 3500, wageredCents: 500 });
+    expect(o.wagering[0]).toMatchObject({ winningsCents: 7000, wageredCents: 1000 });
     const [won] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'ticket_won'`;
-    expect(won!.body).toBe('$35.00 is in your bonus account until your bonus wagering is complete.');
+    expect(won!.body).toBe('$70.00 is in your bonus account until your bonus wagering is complete.');
 
-    // A single at 2.00 doesn't meet the bonus ticket rules: it doesn't count.
-    const single = await match('S');
-    await cash(p.token, [{ selectionId: single.home.id, odds: 2 }], 5);
-    await finish(single.eventId, 0, 1);
-    expect((await overview(p.token)).wagering[0].wageredCents).toBe(500);
-
-    // Qualifying cash tickets (lost) complete the wagering: $5 + $15 + $10 = $30.
+    // The locked winnings are bonus money too: all $70 at once, even without asking for a bonus ticket.
     const t2 = await three();
-    await cash(p.token, t2.legs, 15);
-    await finishAll(t2.ms, 0, 1);
-    expect((await overview(p.token)).wagering[0].wageredCents).toBe(2000);
-    const t3 = await three();
-    await cash(p.token, t3.legs, 10);
-    await finishAll(t3.ms, 0, 1);
-    // 40 − 5 (single) − 15 − 10 = 10, plus the released 5 + 35 = $50.00
-    expect(await wallet.balanceCents(p.id)).toBe(1000 + 4000);
+    const all = await cash(p.token, t2.legs, 70);
+    expect(all.statusCode).toBe(201);
+    expect(all.json()).toMatchObject({ bonusStake: true });
+    expect(await wallet.balanceCents(p.id)).toBe(4000); // the deposit is untouched
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    await finishAll(t2.ms, 1, 0); // wins: wagering ($10 + $70) is now over $30
     expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
     expect((await overview(p.token)).wagering).toEqual([]);
-    const [done] = await handle.sql`select body from notifications where user_id = ${p.id} and title = 'Bonus wagering complete'`;
-    expect(done!.body).toBe('$40.00 from your bonus has moved to your main balance and can be withdrawn.');
+    expect(await wallet.balanceCents(p.id)).toBe(4000 + 10000); // $100.00 (the bonus ticket maximum win) released to the main balance
+    // No bonus left: the deposit can be bet again.
+    const t3 = await three();
+    expect((await cash(p.token, t3.legs, 5)).json()).toMatchObject({ bonusStake: false });
     expect(await bonus.consistent()).toBe(true);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
@@ -325,13 +331,14 @@ describe('100% deposit bonus: 3x wagering', () => {
     const p = await player('+263771660002');
     await deposit(p.id, 40);
     const t1 = await three();
-    await placeBonus(p.token, t1.legs, 5);
-    await finishAll(t1.ms, 2, 1); // $35 locked
+    await placeBonus(p.token, t1.legs, 10);
+    await finishAll(t1.ms, 2, 1); // $70 locked
     const body = { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 20 };
     const warn = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, clientRequestId: rid() } });
     expect(warn.statusCode).toBe(409);
-    expect(warn.json()).toMatchObject({ reason: 'active_bonus', bonusCents: 500, winningsCents: 3500, wageringLeftCents: 2500 });
-    expect(warn.json().message).toBe('Your bonus wagering is not complete ($25.00 left to bet). Withdrawing now cancels your $5.00 bonus and $35.00 bonus winnings.');
+    expect(warn.json()).toMatchObject({ reason: 'active_bonus', bonusCents: 0, winningsCents: 7000, wageringLeftCents: 2000 });
+    expect(warn.json().message).toContain('($20.00 left to bet)');
+    expect(warn.json().message).toBe('Your bonus wagering is not complete ($20.00 left to bet). Withdrawing now cancels your $70.00 bonus winnings.');
     expect(await wallet.balanceCents(p.id)).toBe(4000); // nothing happened
 
     const ok = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { ...body, clientRequestId: rid(), cancelBonus: true } });

@@ -258,6 +258,29 @@ export async function changePasswordAction(_prev: PasswordState, form: FormData)
 
 const cents = (form: FormData, k: string) => Math.round(Number(form.get(k) ?? 0) * 100);
 const bp = (form: FormData, k: string) => Math.round(Number(form.get(k) ?? 0) * 100);
+
+/**
+ * Deposit bonus levels from the form's level rows. The first level's percentage and the overall
+ * range and cap are also kept in the single fields (older code and summaries read them).
+ */
+function depositLevels(form: FormData) {
+  const c = (v: FormDataEntryValue | undefined) => Math.round(Number(v ?? 0) * 100);
+  const from = form.getAll('levelFrom');
+  const to = form.getAll('levelTo');
+  const pct = form.getAll('levelPct');
+  const max = form.getAll('levelMax');
+  const levels = from.map((f, i) => ({ fromCents: c(f), toCents: c(to[i]), percentBp: c(pct[i]), maxBonusCents: c(max[i]) }));
+  const first = levels[0] ?? { fromCents: 0, toCents: 0, percentBp: 0, maxBonusCents: 0 };
+  const last = levels.at(-1) ?? first;
+  return {
+    percentBp: first.percentBp,
+    minDepositCents: first.fromCents,
+    maxDepositCents: last.toCents,
+    maxBonusCents: levels.length === 1 ? first.maxBonusCents : levels.some((l) => l.maxBonusCents === 0) ? 0 : Math.max(...levels.map((l) => l.maxBonusCents)),
+    // One level is a plain deposit bonus (from $, up to $, one percentage).
+    levels: levels.length > 1 ? levels : [],
+  };
+}
 const isoOrNull = (v: FormDataEntryValue | null) => {
   const s = String(v ?? '').trim();
   if (!s) return null;
@@ -348,10 +371,7 @@ function promotionFromForm(form: FormData): { formType: string; body: { type: st
           ...base,
           frequency: String(form.get('frequency') || 'first'),
           firstDepositOnly: form.get('frequency') === 'first',
-          percentBp: bp(form, 'percent'),
-          maxBonusCents: cents(form, 'maxUsd'),
-          minDepositCents: cents(form, 'minUsd'),
-          maxDepositCents: cents(form, 'maxDepositUsd'),
+          ...depositLevels(form),
         }
       : type === 'cashback'
         ? { ...base, period: form.get('period') === 'daily' ? 'daily' : 'weekly', percentBp: bp(form, 'percent'), minLossCents: cents(form, 'minUsd'), maxCashbackCents: cents(form, 'maxUsd') }

@@ -18,6 +18,16 @@ const DAY = 86_400_000;
  * Bonus money comes from (and returns to) the "promotions" account: it is not real money until a
  * bonus ticket wins, and then the winnings are paid from the house to the main balance.
  */
+
+/** Bonus money is used first, and all of it on one ticket. */
+export function bonusAllAtOnce(requiredCents: number) {
+  return new BadRequestException({
+    message: `Bonus money is used first and must be staked all at once. Set your stake to ${formatUsd(requiredCents)} (your whole bonus).`,
+    reason: 'bonus_all_at_once',
+    requiredStakeCents: requiredCents,
+  });
+}
+
 @Injectable()
 export class BonusService {
   private readonly logger = new Logger('Bonus');
@@ -65,11 +75,29 @@ export class BonusService {
     return true;
   }
 
+  /** Bonus money the player can stake right now (unexpired, unused). */
+  async spendableCents(db: Tx | Database, userId: number): Promise<number> {
+    const [row] = await db
+      .select({ cents: sql<string>`coalesce(sum(${bonusGrants.remainingCents}), 0)` })
+      .from(bonusGrants)
+      .where(and(eq(bonusGrants.userId, userId), eq(bonusGrants.status, 'active'), gt(bonusGrants.expiresAt, new Date()), gt(bonusGrants.remainingCents, 0)));
+    return Number(row?.cents ?? 0);
+  }
+
+  /**
+   * The stake a bonus ticket must have: bonus money is staked all at once, so the whole bonus
+   * balance (or the maximum stake per ticket, if the bonus is bigger than that).
+   */
+  static requiredBonusStake(availableCents: number, maxStakeCents: number) {
+    return Math.min(availableCents, maxStakeCents);
+  }
+
   /**
    * Takes a bonus ticket's stake from the bonus account, spending the soonest-expiring bonus first.
+   * With `allAtOnce`, the stake must be the whole bonus balance (checked under the row locks).
    * Returns when the spent money would have expired (for a refund if the ticket is void).
    */
-  async spend(tx: Tx, userId: number, amountCents: number, ticketId: number): Promise<Date> {
+  async spend(tx: Tx, userId: number, amountCents: number, ticketId: number, allAtOnce?: { maxStakeCents: number }): Promise<Date> {
     const now = new Date();
     const grants = await tx
       .select()
@@ -79,6 +107,10 @@ export class BonusService {
       .for('update');
     const available = grants.reduce((s, g) => s + g.remainingCents, 0);
     if (available < amountCents) throw new BadRequestException({ message: `Your bonus balance is ${formatUsd(available)}. Lower your stake.`, reason: 'insufficient_bonus' });
+    if (allAtOnce) {
+      const required = BonusService.requiredBonusStake(available, allAtOnce.maxStakeCents);
+      if (amountCents !== required) throw bonusAllAtOnce(required);
+    }
     let left = amountCents;
     let latest = grants[0]!.expiresAt;
     for (const g of grants) {

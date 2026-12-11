@@ -89,18 +89,20 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await page.goto('/');
   await page.getByRole('button', { name: 'Sample United at 2.30' }).first().click();
   const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
-  await slip.getByRole('checkbox', { name: /Pay with bonus balance/ }).check();
+  // Bonus money is used first, all of it at once: the slip stakes the whole $6.00 bonus by itself.
+  await expect(slip.getByTestId('bonus-first')).toContainText('Bonus first: all of your bonus is staked$6.00');
+  await expect(slip.getByPlaceholder('Stake')).toHaveValue('6.00');
+  await expect(slip.getByPlaceholder('Stake')).toHaveAttribute('readonly', '');
   await expect(slip).toContainText('A bonus ticket needs at least 2 selections');
   await page.getByRole('button', { name: 'Test Rovers at 5.00' }).first().click(); // 2.30 × 5.00 = 11.50
-  await slip.getByPlaceholder('Stake').fill('4');
   await expect(slip).toContainText('Bonus $6.00');
-  // Stake not returned: 4 × 11.50 = 46, net winnings $42.00, all paid (max win $100)
-  await expect(slip).toContainText('Potential win$42.00');
-  await slip.getByRole('button', { name: 'Place bonus bet $4.00' }).click();
+  // Stake not returned: 6 × 11.50 = 69, net winnings $63.00, all paid (max win $100)
+  await expect(slip).toContainText('Potential win$63.00');
+  await slip.getByRole('button', { name: 'Place bonus bet $6.00' }).click();
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
   await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible(); // main balance untouched
   await page.goto('/wallet');
-  await expect(page.getByRole('link', { name: /Bonus account \$2\.00/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Bonus account \$0\.00/ })).toBeVisible();
   await withDb((h) => h.sql`update promotions set active = false where name = 'Loyalty reward'`);
 });
 

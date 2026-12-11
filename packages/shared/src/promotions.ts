@@ -121,6 +121,29 @@ export const DEPOSIT_FREQUENCY_LABELS: Record<DepositFrequency, string> = {
   weekly: 'Once a week per player',
 };
 
+/** One deposit bonus level: deposits from $ up to $ get this percentage (and cap). */
+export const depositLevelSchema = z.object({
+  fromCents: cents,
+  /** 0 = no upper limit (only the top level). */
+  toCents: cents,
+  percentBp: bigBp,
+  /** Biggest bonus at this level (0 = no cap). */
+  maxBonusCents: cents,
+});
+export type DepositLevel = z.infer<typeof depositLevelSchema>;
+
+/** Levels must go up without gaps overlapping: each starts above the one before ends. */
+export function depositLevelsProblem(levels: DepositLevel[]): string | null {
+  for (let i = 0; i < levels.length; i++) {
+    const l = levels[i]!;
+    if (l.toCents !== 0 && l.toCents < l.fromCents) return `Level ${i + 1}: "Up to" must be at least "From"`;
+    if (l.toCents === 0 && i < levels.length - 1) return `Level ${i + 1}: only the last level can have no upper limit`;
+    const next = levels[i + 1];
+    if (next && next.fromCents <= l.toCents) return `Level ${i + 2} must start above ${formatUsd(l.toCents)} (where level ${i + 1} ends)`;
+  }
+  return null;
+}
+
 export const depositRulesSchema = rewardSchema.extend({
   /** Older promotions; `frequency` replaces it. */
   firstDepositOnly: z.boolean().default(false),
@@ -131,6 +154,11 @@ export const depositRulesSchema = rewardSchema.extend({
   minDepositCents: cents.default(0),
   /** Deposits above this get no bonus (0 = no upper limit). */
   maxDepositCents: cents.default(0),
+  /**
+   * Bonus levels by deposit size (e.g. $1–$9.99 → 50%, $10–$49.99 → 100%, $50+ → 150%).
+   * When set, they replace the single percentage, range and cap above.
+   */
+  levels: z.array(depositLevelSchema).max(10).optional(),
 });
 
 /** The deposit bonus's "how often" (older promotions used firstDepositOnly). */
@@ -206,8 +234,17 @@ const pct = (b: number) => `${(b / 100).toLocaleString('en-US', { maximumFractio
 export const percentCapped = (baseCents: number, percentBp: number, capCents: number) =>
   Math.max(0, Math.min(Math.floor((Math.max(0, baseCents) * percentBp) / 10_000), capCents));
 
+/** The level a deposit falls in, or null if it is in none. */
+export function depositLevelFor(levels: DepositLevel[], depositCents: number): DepositLevel | null {
+  return levels.find((l) => depositCents >= l.fromCents && (l.toCents === 0 || depositCents <= l.toCents)) ?? null;
+}
+
 export function depositBonus(r: DepositRules, depositCents: number, isFirstDeposit: boolean): number {
   if (depositFrequency(r) === 'first' && !isFirstDeposit) return 0;
+  if (r.levels && r.levels.length > 0) {
+    const level = depositLevelFor(r.levels, depositCents);
+    return level ? percentCapped(depositCents, level.percentBp, level.maxBonusCents > 0 ? level.maxBonusCents : Number.MAX_SAFE_INTEGER) : 0;
+  }
   if (depositCents < r.minDepositCents) return 0;
   if (r.maxDepositCents > 0 && depositCents > r.maxDepositCents) return 0;
   return percentCapped(depositCents, r.percentBp, r.maxBonusCents > 0 ? r.maxBonusCents : Number.MAX_SAFE_INTEGER);
@@ -244,6 +281,12 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
       const f = depositFrequency(r);
       const range = r.minDepositCents && r.maxDepositCents ? ` (deposits ${formatUsd(r.minDepositCents)}–${formatUsd(r.maxDepositCents)})` : r.minDepositCents ? ` (min deposit ${formatUsd(r.minDepositCents)})` : r.maxDepositCents ? ` (deposits up to ${formatUsd(r.maxDepositCents)})` : '';
       const often = f === 'once' ? ', once per player' : f === 'daily' ? ', once a day' : f === 'weekly' ? ', once a week' : '';
+      if (r.levels && r.levels.length > 0) {
+        const lv = r.levels
+          .map((l) => `${l.toCents ? `${formatUsd(l.fromCents)}–${formatUsd(l.toCents)}` : `${formatUsd(l.fromCents)} or more`}: ${pct(l.percentBp)}${l.maxBonusCents ? ` (up to ${formatUsd(l.maxBonusCents)})` : ''}`)
+          .join('; ');
+        return `Bonus on your ${f === 'first' ? 'first ' : ''}deposit by level — ${lv}${often}, ${rewardText(r)}.${wageringText(r)}${forWho(r.audience)}`;
+      }
       return `${pct(r.percentBp)} bonus on your ${f === 'first' ? 'first ' : ''}deposit${r.maxBonusCents ? ` up to ${formatUsd(r.maxBonusCents)}` : ''}${range}${often}, ${rewardText(r)}.${wageringText(r)}${forWho(r.audience)}`;
     }
     case 'cashback': {
