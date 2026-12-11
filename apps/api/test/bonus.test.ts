@@ -172,6 +172,28 @@ describe('bonus account', () => {
     expect(await bonus.consistent()).toBe(true);
   });
 
+  it('a bonus below the minimum stake is staked in full on its own; the deposit is never used to top it up', async () => {
+    const ms = [await match('A'), await match('B'), await match('C')];
+    const p = await player('+263771600007');
+    await deposit(p.id, 10);
+    await giveBonus('0771600007', 0.3); // below the $0.50 minimum stake
+    const legs = ms.map((m) => ({ selectionId: m.home.id, odds: 2 }));
+    // A normal $0.50 ticket is refused while the $0.30 bonus is unused.
+    const half = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: legs, stake: 0.5, clientRequestId: rid() } });
+    expect(half.json()).toMatchObject({ reason: 'bonus_all_at_once', requiredStakeCents: 30 });
+    // The whole $0.30 is accepted although it is under the minimum stake.
+    const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: legs, stake: 0.3, clientRequestId: rid() } });
+    expect(t.statusCode).toBe(201);
+    expect(t.json()).toMatchObject({ bonusStake: true, stakeCents: 30 });
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    expect(await wallet.balanceCents(p.id)).toBe(1000); // the deposit is untouched
+    // Bonus used up: normal tickets follow the minimum stake again.
+    const low = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: legs, stake: 0.3, clientRequestId: rid() } });
+    expect(low.json()).toMatchObject({ reason: 'stake_too_low' });
+    expect((await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: legs, stake: 0.5, clientRequestId: rid() } })).statusCode).toBe(201);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
   it('the maximum win caps a bonus ticket', async () => {
     await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { bonusMaxWinUsd: 10 } });
     await settingsSvc.refresh();
