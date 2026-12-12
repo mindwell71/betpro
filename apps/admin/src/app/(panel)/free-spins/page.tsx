@@ -4,6 +4,7 @@ import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { cancelFreeSpinsAction } from '../../actions';
+import { DeleteButton } from '@/components/delete-button';
 import { GiveFreeSpinsForm } from './give-form';
 
 export const metadata = { title: 'Free spins' };
@@ -55,9 +56,7 @@ export default async function FreeSpinsPage({ searchParams }: { searchParams: Pr
                   <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${CLS[f.status]}`}>{f.status}</span></td>
                   <td className="px-4 py-2.5">
                     {f.status === 'available' && writable && (
-                      <form action={cancelFreeSpinsAction.bind(null, f.id)}>
-                        <button className="text-xs font-semibold text-red-600 hover:underline">Cancel</button>
-                      </form>
+                      <DeleteButton action={cancelFreeSpinsAction.bind(null, f.id)} confirm={`Delete these ${f.spinsLeft} unused free spins? The player can no longer use them.`} />
                     )}
                   </td>
                 </tr>

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { agentLevelsProblem, COMPETITION_METRICS, describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
 import { parse } from '../common/validation';
@@ -248,6 +248,14 @@ export class AdminCompetitionsController {
     const row = await this.comps.setActive(id, active);
     await this.audit.record({ adminId: admin.id, action: 'competition.update', entity: 'competition', entityId: id, details: { active }, ip });
     return row;
+  }
+
+  @Delete(':id')
+  @Roles('owner', 'admin')
+  async remove(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const row = await this.comps.remove(id);
+    await this.audit.record({ adminId: admin.id, action: 'competition.delete', entity: 'competition', entityId: id, details: { name: row.name }, ip });
+    return { ok: true };
   }
 
   /** Check progress and pay reached levels now (the worker also does this every 10 minutes). */

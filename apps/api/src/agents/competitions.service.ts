@@ -35,6 +35,13 @@ export class CompetitionsService {
     return row!;
   }
 
+  /** Delete a competition. Bonuses already paid to agents stay paid. */
+  async remove(id: number) {
+    const [row] = await this.db.delete(agentCompetitions).where(eq(agentCompetitions.id, id)).returning({ id: agentCompetitions.id, name: agentCompetitions.name });
+    if (!row) throw new NotFoundException('Competition not found');
+    return row;
+  }
+
   async setActive(id: number, active: boolean) {
     const [row] = await this.db.update(agentCompetitions).set({ active }).where(eq(agentCompetitions.id, id)).returning();
     if (!row) throw new NotFoundException('Competition not found');

@@ -48,6 +48,16 @@ export class AdminBonusController {
   }
 
 
+  /** Delete a player's active bonus: the unused part goes back to the company. */
+  @Post('bonuses/:id/delete')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async deleteBonus(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.bonus.deleteGrant(id, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'bonus.delete', entity: 'bonus', entityId: id, details: r, ip });
+    return r;
+  }
+
   @Post('free-spins/:id/cancel')
   @HttpCode(200)
   @Roles('owner', 'admin')

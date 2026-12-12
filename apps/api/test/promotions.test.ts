@@ -20,7 +20,7 @@ let promos: PromotionsService;
 let comps: CompetitionsService;
 let seq = 0;
 
-const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 const rid = () => `req-${Date.now()}-${++seq}`;
 
@@ -393,5 +393,67 @@ describe('agent competitions', () => {
       body: { name: 'Bad', metric: 'signups', startsAt: new Date().toISOString(), endsAt: new Date(Date.now() + 1000).toISOString(), tiers: [{ target: 5, rewardCents: 1 }, { target: 2, rewardCents: 1 }] },
     });
     expect(r.statusCode).toBe(400);
+  });
+});
+
+describe('staff can delete promotions, bonuses, free bets, competitions and messages', () => {
+  it('deleting a promotion removes it but keeps what players already got', async () => {
+    const id = (await promo({ type: 'deposit', name: 'Welcome', active: true, rules: { reward: 'cash', firstDepositOnly: false, percentBp: 10000, maxBonusCents: 2000 } })).json().id as number;
+    const p = await player('+263771200001');
+    await deposit(p.id, 10);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(1000);
+    expect((await req('DELETE', `/api/admin/promotions/${id}`, { token: adminToken })).statusCode).toBe(200);
+    expect((await req('GET', '/api/admin/promotions', { token: adminToken })).json().data).toEqual([]);
+    expect((await req('GET', '/api/v1/promotions')).json().data ?? []).toEqual([]);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(1000); // already given: kept
+    await deposit(p.id, 10);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(1000); // deleted promotion pays nothing more
+    const [g] = await handle.sql<{ promotion_id: number | null; note: string }[]>`select promotion_id, note from promotion_grants`;
+    expect(g).toMatchObject({ promotion_id: null, note: 'Promotion deleted: Welcome' });
+    expect((await req('DELETE', `/api/admin/promotions/${id}`, { token: adminToken })).statusCode).toBe(404);
+    const audit = await handle.sql`select 1 from admin_audit_log where action = 'promotion.delete'`;
+    expect(audit.length).toBe(1);
+  });
+
+  it('deleting a bonus returns what is left of it to the company', async () => {
+    await promo({ type: 'deposit', name: 'Welcome', active: true, rules: { reward: 'cash', firstDepositOnly: false, percentBp: 10000, maxBonusCents: 2000 } });
+    const p = await player('+263771200001');
+    await deposit(p.id, 15);
+    const grant = (await req('GET', '/api/admin/bonuses', { token: adminToken })).json().data[0];
+    expect(grant).toMatchObject({ status: 'active', remainingCents: 1500 });
+    const r = await req('POST', `/api/admin/bonuses/${grant.id}/delete`, { token: adminToken });
+    expect(r.json()).toEqual({ takenBackCents: 1500 });
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    expect(await wallet.balanceCents(p.id)).toBe(1500); // the deposit is untouched
+    expect((await req('GET', '/api/admin/bonuses', { token: adminToken })).json().data[0]).toMatchObject({ status: 'cancelled', remainingCents: 0 });
+    expect((await req('POST', `/api/admin/bonuses/${grant.id}/delete`, { token: adminToken })).statusCode).toBe(409); // not twice
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('a free bet can be deleted only while unused', async () => {
+    await promo({ type: 'deposit', name: 'FB', active: true, rules: { reward: 'free_bet', firstDepositOnly: false, percentBp: 10000, maxBonusCents: 500 } });
+    const p = await player('+263771200001');
+    await deposit(p.id, 5);
+    const fb = (await req('GET', '/api/admin/free-bets', { token: adminToken })).json().data[0];
+    expect((await req('POST', `/api/admin/free-bets/${fb.id}/cancel`, { token: adminToken })).statusCode).toBe(200);
+    expect((await req('GET', '/api/v1/free-bets', { token: p.token })).json().data.filter((f: { status: string }) => f.status === 'available')).toEqual([]);
+  });
+
+  it('competitions and messages to all players can be deleted', async () => {
+    const c = (
+      await req('POST', '/api/admin/agent-competitions', {
+        token: adminToken,
+        body: { name: 'December', metric: 'signups', startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString(), tiers: [{ target: 1, rewardCents: 500 }] },
+      })
+    ).json();
+    expect((await req('DELETE', `/api/admin/agent-competitions/${c.id}`, { token: adminToken })).statusCode).toBe(200);
+    expect((await req('GET', '/api/admin/agent-competitions', { token: adminToken })).json().data).toEqual([]);
+
+    const p = await player('+263771200001');
+    const n = (await req('POST', '/api/admin/notifications', { token: adminToken, body: { title: 'Big Friday', body: 'Bet today.' } })).json();
+    expect((await req('GET', '/api/v1/notifications', { token: p.token })).json().data.some((x: { title: string }) => x.title === 'Big Friday')).toBe(true);
+    expect((await req('DELETE', `/api/admin/notifications/${n.id}`, { token: adminToken })).statusCode).toBe(200);
+    expect((await req('GET', '/api/v1/notifications', { token: p.token })).json().data.some((x: { title: string }) => x.title === 'Big Friday')).toBe(false);
+    expect((await req('GET', '/api/admin/notifications', { token: adminToken })).json().data).toEqual([]);
   });
 });

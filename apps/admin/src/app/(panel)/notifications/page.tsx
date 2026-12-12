@@ -2,6 +2,8 @@ import { apiRequest, canWrite, type BroadcastsPage, type Me } from '@/lib/api';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { BroadcastForm } from './broadcast-form';
+import { deleteBroadcastAction } from '../../actions';
+import { DeleteButton } from '@/components/delete-button';
 
 export const metadata = { title: 'Notifications' };
 
@@ -26,7 +28,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Sent</th><th className="px-4 py-2.5">Message</th><th className="px-4 py-2.5">Link</th><th className="px-4 py-2.5 text-right">Push delivered</th></tr>
+              <tr><th className="px-4 py-2.5">Sent</th><th className="px-4 py-2.5">Message</th><th className="px-4 py-2.5">Link</th><th className="px-4 py-2.5 text-right">Push delivered</th><th className="px-4 py-2.5"></th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {list.data.map((n) => (
@@ -35,6 +37,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
                   <td className="max-w-md px-4 py-2.5"><span className="block font-semibold">{n.title}</span><span className="text-xs text-muted">{n.body}</span></td>
                   <td className="px-4 py-2.5 font-mono text-xs">{n.url ?? '—'}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">{n.pushRequested ? `${n.pushSent} sent · ${n.pushFailed} failed` : 'Not sent as push'}</td>
+                  <td className="px-4 py-2.5 text-right"><DeleteButton action={deleteBroadcastAction.bind(null, n.id)} disabled={!canWrite(me.role)} confirm={`Delete the message "${n.title}"? It is removed from every player's Notifications page (push messages already shown on phones can't be taken back).`} /></td>
                 </tr>
               ))}
             </tbody>

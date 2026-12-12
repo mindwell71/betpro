@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Global, HttpCode, Inject, Module, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Global, HttpCode, Inject, Module, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -111,6 +111,14 @@ export class AdminNotificationsController {
     const { notification } = await this.n.create({ userId: null, kind: 'broadcast', title: v.title, body: v.body, url: v.url ?? null, push: v.push, adminId: admin.id });
     await this.audit.record({ adminId: admin.id, action: 'notification.broadcast', entity: 'notification', entityId: notification.id, details: { title: v.title, push: v.push }, ip });
     return { id: notification.id, pushing: notification.pushRequested };
+  }
+
+  @Delete(':id')
+  @Roles('owner', 'admin')
+  async remove(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const row = await this.n.deleteBroadcast(id);
+    await this.audit.record({ adminId: admin.id, action: 'notification.delete', entity: 'notification', entityId: id, details: { title: row.title }, ip });
+    return { ok: true };
   }
 }
 

@@ -1,5 +1,7 @@
 import Link from 'next/link';
-import { apiRequest, type BettingSettings } from '@/lib/api';
+import { apiRequest, canWrite, type BettingSettings, type Me } from '@/lib/api';
+import { deleteBonusAction } from '../../actions';
+import { DeleteButton } from '@/components/delete-button';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -12,7 +14,8 @@ const CLS = { active: 'bg-green-100 text-green-800', used: 'bg-gray-100 text-gra
 export default async function BonusesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const [list, settings] = await Promise.all([
+  const [me, list, settings] = await Promise.all([
+    apiRequest<Me>('/me'),
     apiRequest<{ data: Grant[]; total: number; outstandingCents: number; page: number; pageSize: number }>(`/bonuses?page=${page}&pageSize=50`),
     apiRequest<{ betting: BettingSettings }>('/settings'),
   ]);
@@ -33,7 +36,7 @@ export default async function BonusesPage({ searchParams }: { searchParams: Prom
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Given</th><th className="px-4 py-2.5">Player</th><th className="px-4 py-2.5">Bonus</th><th className="px-4 py-2.5">Left</th><th className="px-4 py-2.5">Wagering</th><th className="px-4 py-2.5">Expires</th><th className="px-4 py-2.5">Status</th></tr>
+              <tr><th className="px-4 py-2.5">Given</th><th className="px-4 py-2.5">Player</th><th className="px-4 py-2.5">Bonus</th><th className="px-4 py-2.5">Left</th><th className="px-4 py-2.5">Wagering</th><th className="px-4 py-2.5">Expires</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5"></th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {list.data.map((g) => (
@@ -45,6 +48,7 @@ export default async function BonusesPage({ searchParams }: { searchParams: Prom
                   <td className="px-4 py-2.5 text-xs tabular-nums">{g.wageringRequiredCents ? `${formatUsd(Math.min(g.wageredCents ?? 0, g.wageringRequiredCents))} / ${formatUsd(g.wageringRequiredCents)}` : '—'}</td>
                   <td className="px-4 py-2.5 text-xs"><LocalTime iso={g.expiresAt} /></td>
                   <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${CLS[g.status]}`}>{g.status === 'converted' ? 'released' : g.status}</span></td>
+                  <td className="px-4 py-2.5 text-right">{g.status === 'active' && <DeleteButton action={deleteBonusAction.bind(null, g.id)} disabled={!canWrite(me.role)} confirm={`Delete this bonus? The ${formatUsd(g.remainingCents)} left goes back to the company. Winnings already paid stay with the player.`} />}</td>
                 </tr>
               ))}
             </tbody>

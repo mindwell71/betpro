@@ -307,3 +307,27 @@ test('staff give Aviator free spins and a bulk bonus to everyone, then take bonu
   await expect(page.getByRole('status').filter({ hasText: 'Taking back up to $3.00' })).toBeVisible();
   await expect.poll(bonusOf).toBe(Math.max(0, before + 500 - 300));
 });
+
+test('staff delete a promotion and an agent competition (after confirming)', async ({ page }) => {
+  await withDb(async (h) => {
+    await h.sql`insert into promotions (type, name, active, rules) values ('deposit', 'Old promo to delete', false, ${JSON.stringify({ reward: 'cash', firstDepositOnly: true, percentBp: 10000, maxBonusCents: 1000 })}::jsonb)`;
+    await h.sql`insert into agent_competitions (name, metric, starts_at, ends_at, tiers) values ('Old competition', 'signups', now() - interval '1 day', now() + interval '1 day', ${JSON.stringify([{ target: 1, rewardCents: 100 }])}::jsonb)`;
+  });
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/promotions`);
+  const row = page.getByRole('row', { name: /Old promo to delete/ });
+  page.once('dialog', (d) => d.dismiss()); // "No" keeps it
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await expect(row).toBeVisible();
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('Delete the promotion "Old promo to delete"?');
+    void d.accept();
+  });
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('row', { name: /Old promo to delete/ })).toHaveCount(0);
+
+  await page.goto(`${ADMIN}/agent-competitions`);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('row', { name: /Old competition/ }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('row', { name: /Old competition/ })).toHaveCount(0);
+});

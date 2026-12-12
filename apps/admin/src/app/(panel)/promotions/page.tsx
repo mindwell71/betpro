@@ -1,6 +1,7 @@
 import { apiRequest, canWrite, type AdminPromotion, type Me, type Paged, type PromotionGrant } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
-import { giveOfferToAllAction, runPromotionsAction, setPromotionActive, takeBackOfferAction } from '../../actions';
+import { deletePromotionAction, giveOfferToAllAction, runPromotionsAction, setPromotionActive, takeBackOfferAction } from '../../actions';
+import { DeleteButton } from '@/components/delete-button';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -77,6 +78,9 @@ export default async function PromotionsPage() {
                       <span className={`text-xs font-semibold ${p.active ? 'text-green-700' : 'text-muted'}`}>{p.active ? 'Active' : 'Off'}</span>
                       <ActionButton variant={p.active ? 'danger' : 'default'} disabled={!writable}>{p.active ? 'Turn off' : 'Turn on'}</ActionButton>
                     </form>
+                    <span className="mt-1 block">
+                      <DeleteButton action={deletePromotionAction.bind(null, p.id)} disabled={!writable} confirm={`Delete the promotion "${p.name}"? It stops at once and is removed from the site. Rewards already given stay with players.`} />
+                    </span>
                   </td>
                 </tr>
               ))}

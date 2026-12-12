@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { apiRequest, canWrite, type FreeBetsPage, type FreeBetStatus, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { cancelFreeBet } from '../../actions';
-import { ActionButton } from '@/components/action-button';
+import { DeleteButton } from '@/components/delete-button';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 
@@ -63,9 +63,7 @@ export default async function FreeBetsPageView({ searchParams }: { searchParams:
                   <td className="px-4 py-2.5 text-right">
                     <span className={`mr-2 inline-block rounded-full px-2 py-0.5 text-xs font-semibold capitalize ${BADGE[f.status]}`}>{f.status}</span>
                     {f.status === 'available' && (
-                      <form action={cancelFreeBet.bind(null, f.id)} className="inline">
-                        <ActionButton variant="danger" disabled={!writable}>Cancel</ActionButton>
-                      </form>
+                      <DeleteButton action={cancelFreeBet.bind(null, f.id)} disabled={!writable} confirm={`Delete this ${formatUsd(f.amountCents)} free bet? The player can no longer use it.`} />
                     )}
                   </td>
                 </tr>

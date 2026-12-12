@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Module, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpException, HttpStatus, Inject, Module, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { audienceSchema, describeAudience } from '@betpro/shared';
 import { parse } from '../common/validation';
@@ -144,6 +144,14 @@ export class AdminPromotionsController {
     const row = await this.promos.update(id, v);
     await this.audit.record({ adminId: admin.id, action: 'promotion.update', entity: 'promotion', entityId: id, details: v, ip });
     return row;
+  }
+
+  @Delete(':id')
+  @Roles('owner', 'admin')
+  async remove(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const p = await this.promos.remove(id);
+    await this.audit.record({ adminId: admin.id, action: 'promotion.delete', entity: 'promotion', entityId: id, details: { name: p.name, type: p.type }, ip });
+    return { ok: true };
   }
 
   /** Give a claimable offer to every active player now (no target needed). */

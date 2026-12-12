@@ -479,8 +479,48 @@ export async function runPromotionsAction(): Promise<void> {
   revalidatePath('/promotions');
 }
 
+export async function deletePromotionAction(promotionId: number) {
+  try {
+    await apiRequest(`/promotions/${id(promotionId)}`, { method: 'DELETE' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/promotions');
+}
+
+export async function deleteBonusAction(bonusId: number) {
+  try {
+    await apiRequest(`/bonuses/${id(bonusId)}/delete`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/bonuses');
+}
+
+export async function deleteCompetitionAction(competitionId: number) {
+  try {
+    await apiRequest(`/agent-competitions/${id(competitionId)}`, { method: 'DELETE' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/agent-competitions', 'layout');
+}
+
+export async function deleteBroadcastAction(notificationId: number) {
+  try {
+    await apiRequest(`/notifications/${id(notificationId)}`, { method: 'DELETE' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath('/notifications');
+}
+
 export async function cancelFreeBet(freeBetId: number) {
-  await apiRequest(`/free-bets/${id(freeBetId)}/cancel`, { method: 'POST' });
+  try {
+    await apiRequest(`/free-bets/${id(freeBetId)}/cancel`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
   revalidatePath('/free-bets');
 }
 

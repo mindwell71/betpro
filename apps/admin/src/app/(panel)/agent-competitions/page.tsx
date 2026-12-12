@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { apiRequest, canWrite, type AgentCompetition, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
-import { evaluateCompetitionsAction, setCompetitionRunning } from '../../actions';
+import { deleteCompetitionAction, evaluateCompetitionsAction, setCompetitionRunning } from '../../actions';
+import { DeleteButton } from '@/components/delete-button';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
@@ -48,6 +49,9 @@ export default async function AgentCompetitionsPage() {
                       <span className="text-xs font-semibold">{state(c)}</span>
                       <ActionButton variant={c.active ? 'danger' : 'default'} disabled={!writable}>{c.active ? 'Turn off' : 'Turn on'}</ActionButton>
                     </form>
+                    <span className="mt-1 block">
+                      <DeleteButton action={deleteCompetitionAction.bind(null, c.id)} disabled={!writable} confirm={`Delete the competition "${c.name}"? Bonuses already paid to agents stay paid.`} />
+                    </span>
                   </td>
                 </tr>
               ))}

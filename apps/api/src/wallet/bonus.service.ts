@@ -471,6 +471,33 @@ export class BonusService {
 
   /* ---------------- staff ---------------- */
 
+  /**
+   * Staff delete one bonus: what is left of it goes back to the promotions account and the bonus
+   * is marked cancelled. Money already won with it is never touched. Safe to press twice.
+   */
+  async deleteGrant(id: number, adminId?: number): Promise<{ takenBackCents: number }> {
+    return this.db.transaction(async (tx) => {
+      const [g] = await tx.select().from(bonusGrants).where(eq(bonusGrants.id, id)).for('update');
+      if (!g) throw new ConflictException({ message: 'Bonus not found', reason: 'not_found' });
+      if (g.status !== 'active') throw new ConflictException({ message: 'Only active bonuses can be deleted', reason: 'not_active' });
+      const left = g.remainingCents;
+      if (left > 0) {
+        await this.wallet.post(tx, {
+          kind: 'bonus_expired',
+          reference: `bonus-deleted:${g.id}`,
+          description: 'Bonus deleted by staff',
+          adminId,
+          legs: [
+            { accountId: await this.wallet.bonusAccountId(g.userId, tx), amountCents: -left },
+            { accountId: await this.wallet.systemAccountId('promotions', tx), amountCents: left },
+          ],
+        });
+      }
+      await tx.update(bonusGrants).set({ status: 'cancelled', remainingCents: 0, updatedAt: new Date() }).where(eq(bonusGrants.id, g.id));
+      return { takenBackCents: left };
+    });
+  }
+
   async cancelFreeSpins(id: number) {
     const [r] = await this.db.update(freeSpins).set({ status: 'cancelled', updatedAt: new Date() }).where(and(eq(freeSpins.id, id), eq(freeSpins.status, 'available'))).returning({ id: freeSpins.id });
     if (!r) throw new ConflictException({ message: 'Only unused free spins can be cancelled', reason: 'not_available' });

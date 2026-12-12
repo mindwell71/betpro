@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { and, count, desc, eq, gt, isNull, notifications, or, pushSubscriptions, sql, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { PUSH_SENDER, type PushPayload, type PushSender } from './push';
@@ -172,6 +172,13 @@ export class NotificationsService {
   }
 
   /* ---------------- admin side ---------------- */
+
+  /** Delete a message sent to all players: it disappears from every player's Notifications page. */
+  async deleteBroadcast(id: number) {
+    const [row] = await this.db.delete(notifications).where(and(eq(notifications.id, id), isNull(notifications.userId))).returning({ id: notifications.id, title: notifications.title });
+    if (!row) throw new NotFoundException('Message not found');
+    return row;
+  }
 
   async broadcasts(page: number, pageSize: number) {
     const where = isNull(notifications.userId);

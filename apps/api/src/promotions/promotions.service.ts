@@ -232,6 +232,25 @@ export class PromotionsService {
     return row!;
   }
 
+  /**
+   * Delete a promotion. It stops at once and disappears from the site and the admin list. Rewards
+   * already given stay with players (use "Take back unused" first to remove them); the history of
+   * who got what is kept, just no longer linked to the deleted promotion.
+   */
+  async remove(id: number) {
+    return this.db.transaction(async (tx) => {
+      const [p] = await tx.select({ id: promotions.id, name: promotions.name, type: promotions.type }).from(promotions).where(eq(promotions.id, id)).for('update');
+      if (!p) throw new NotFoundException('Promotion not found');
+      await tx
+        .update(promotionGrants)
+        .set({ promotionId: null, note: sql`left(coalesce(${promotionGrants.note} || ' · ', '') || ${`Promotion deleted: ${p.name}`}, 200)` })
+        .where(eq(promotionGrants.promotionId, id));
+      await tx.delete(promotions).where(eq(promotions.id, id));
+      this.givingAll.delete(id);
+      return p;
+    });
+  }
+
   async list() {
     const rows = await this.db
       .select({
