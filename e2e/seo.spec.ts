@@ -36,7 +36,7 @@ test('the sitemap index lists several sitemaps: pages, sports, matches per sport
     return body;
   };
   const pages = await xml('/sitemaps/pages.xml');
-  for (const p of ['/', '/live', '/sports', '/promotions', '/register']) expect(pages).toContain(`<loc>${SITE}${p}</loc>`);
+  for (const p of ['/', '/live', '/sports', '/promotions', '/register', '/about', '/upcoming', '/zoom-football', '/virtual']) expect(pages).toContain(`<loc>${SITE}${p}</loc>`);
   expect(pages).not.toContain('/wallet');
   expect(await xml('/sitemaps/sports.xml')).toContain(`<loc>${SITE}/sports/football</loc>`);
   expect(await xml('/sitemaps/matches-football.xml')).toMatch(/<loc>http:\/\/localhost:3100\/match\/\d+<\/loc>/);
@@ -85,4 +85,17 @@ test('the sharing image is a 1200×630 picture', async ({ request }) => {
   expect(res.status()).toBe(200);
   expect(res.headers()['content-type']).toBe('image/png');
   expect((await res.body()).length).toBeGreaterThan(10_000);
+});
+
+test('the About us page is indexable, linked from the footer, with its own title and structured data', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('footer').getByRole('link', { name: 'About us' }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(page).toHaveTitle(/About Us – Online Sports Betting in Zimbabwe/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /About BetProStar/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${SITE}/about`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('online sports betting made simple');
+  const all = await page.locator('script[type="application/ld+json"]').allTextContents();
+  const types = all.flatMap((t) => (JSON.parse(t) as { '@type': string }[]).map((x) => x['@type']));
+  expect(types).toEqual(expect.arrayContaining(['AboutPage', 'FAQPage', 'BreadcrumbList']));
 });
