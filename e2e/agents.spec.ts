@@ -178,3 +178,35 @@ test('commission goes into the locked account (not the wallet) until Wednesday 1
   expect(await agentWallet()).toBe(before);
   await withDb((h) => h.sql`delete from agent_commissions where source_ref = 'deposit:e2e-agent'`);
 });
+
+test('staff set commission levels by sign-ups; the agent sees their level and what unlocks the next', async ({ page, browser }) => {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('agents@betpro.test');
+  await page.getByLabel('Password').fill('agents-pass-123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.goto(`${ADMIN}/agents`);
+  const t = page.getByRole('table', { name: 'Commission levels' });
+  await page.getByLabel('Use commission levels for every agent').check();
+  await page.getByLabel('Count only sign-ups who have deposited').uncheck();
+  await t.getByLabel('Level 2 from sign-ups').fill('1');
+  await t.getByLabel('Level 2 ticket percent').fill('35');
+  await t.getByLabel('Level 3 from sign-ups').fill('10');
+  await page.getByRole('button', { name: 'Save levels' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Agents now earn the level their sign-ups unlock' })).toBeVisible();
+
+  const ctx = await browser.newContext();
+  const agent = await ctx.newPage();
+  await loginPlayer(agent, AGENT_LOCAL, 'agentpass1');
+  await agent.goto('/agent');
+  const card = agent.getByRole('region', { name: 'Commission level' });
+  await expect(card).toContainText('Level 2 · 1 sign-up');
+  await expect(card).toContainText('9 more sign-ups unlock level 3');
+  await expect(agent.getByText('35% of the stake on every ticket')).toBeVisible();
+  await ctx.close();
+
+  // Off again: agents earn their own plan; the card is gone.
+  await page.getByLabel('Use commission levels for every agent').uncheck();
+  await page.getByRole('button', { name: 'Save levels' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Levels are off' })).toBeVisible();
+});

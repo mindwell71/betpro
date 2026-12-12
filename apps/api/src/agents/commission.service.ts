@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { agentCommissions, agents, and, eq, sql, users, type DbHandle } from '@betpro/db';
 import { firstDepositCommission, ticketCommission, type CommissionPlan } from '@betpro/shared';
 import { DB } from '../db/db.module';
+import { AgentLevelsService } from './agent-levels.service';
 
 export type CommissionOutcome =
   | { paid: true; agentId: number; amountCents: number }
@@ -19,7 +20,10 @@ export type CommissionOutcome =
 export class CommissionService {
   private readonly logger = new Logger('Commission');
 
-  constructor(@Inject(DB) private readonly handle: DbHandle) {}
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(AgentLevelsService) private readonly levels: AgentLevelsService,
+  ) {}
 
   private async agentFor(customerId: number) {
     const [row] = await this.handle.db
@@ -49,9 +53,11 @@ export class CommissionService {
     const agent = await this.agentFor(customerId);
     if (!agent) return { paid: false, reason: 'not_referred' };
     if (agent.status !== 'active') return { paid: false, reason: 'agent_inactive' };
-    const amountCents = compute(baseCents, agent);
+    // Commission levels by sign-ups (when staff switched them on) replace the agent's own plan.
+    const plan = await this.levels.planFor(agent.agentId, agent);
+    const amountCents = compute(baseCents, plan);
     if (amountCents <= 0) return { paid: false, reason: 'zero' };
-    const [rateBp, capCents] = rateOf(agent);
+    const [rateBp, capCents] = rateOf(plan);
     const inserted = await this.handle.db
       .insert(agentCommissions)
       .values({ agentId: agent.agentId, customerId, kind, sourceRef, baseAmountCents: baseCents, rateBp, capCents, amountCents })

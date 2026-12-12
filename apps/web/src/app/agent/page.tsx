@@ -5,7 +5,7 @@ import { Banknote, ChevronRight, MousePointerClick, Percent, Ticket, Trophy, Use
 import { formatUsd, PERIOD_LABELS } from '@betpro/shared';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { AgentCompetitions, type AgentCompetitionView } from '@/components/agent/competitions';
-import { periodQuery, readPeriod, type AgentProfile, type AgentStats, type CustomersPage, type Metric } from '@/lib/agent';
+import { periodQuery, readPeriod, type AgentLevelsProgress, type AgentProfile, type AgentStats, type CustomersPage, type Metric } from '@/lib/agent';
 import { PeriodPicker } from '@/components/agent/period-picker';
 import { CopyLink } from '@/components/agent/copy-link';
 import { PRIVATE_PAGE } from '@/lib/site';
@@ -76,6 +76,7 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
             <li>🎟️ {profile.data.planText.tickets}</li>
           </ul>
         </div>
+        {profile.data.levels && <LevelsCard p={profile.data.levels} />}
         <p className="mb-1.5 mt-3 text-xs font-semibold uppercase tracking-wide text-white/60">Your referral link</p>
         <CopyLink url={link} />
       </section>
@@ -157,5 +158,40 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
         </section>
       )}
     </div>
+  );
+}
+
+const pctOf = (bp: number) => `${(bp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+
+/** Commission levels by sign-ups: the agent's level, and what the next one unlocks. */
+function LevelsCard({ p }: { p: AgentLevelsProgress }) {
+  const target = p.next?.minSignups ?? p.current.minSignups;
+  const fromHere = p.current.minSignups;
+  const pct = p.next ? Math.min(100, Math.round(((p.signups - fromHere) / Math.max(1, target - fromHere)) * 100)) : 100;
+  return (
+    <section aria-label="Commission level" className="mt-3 rounded-xl bg-white/5 p-3 text-sm">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-white/60">Your level</p>
+        <p className="font-bold">
+          Level {p.level} · {p.signups} sign-up{p.signups === 1 ? '' : 's'}
+        </p>
+      </div>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Progress to the next level" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-amber-400" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-2 text-white/80">
+        {p.next
+          ? `${p.next.signupsLeft} more sign-up${p.next.signupsLeft === 1 ? '' : 's'} unlock level ${p.next.level}: ${pctOf(p.next.firstDepositRateBp)} of first deposits and ${pctOf(p.next.ticketStakeRateBp)} of every ticket.`
+          : 'You have reached the top level.'}
+        {p.depositedOnly ? ' Only sign-ups who have deposited count.' : ''}
+      </p>
+      <ul className="mt-2 grid gap-1 text-xs text-white/70">
+        {p.levels.map((l, i) => (
+          <li key={i} className={i + 1 === p.level ? 'font-bold text-white' : ''}>
+            Level {i + 1} ({l.minSignups}+ sign-ups): {pctOf(l.firstDepositRateBp)} first deposit · {pctOf(l.ticketStakeRateBp)} tickets{i + 1 === p.level ? ' ← you' : ''}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

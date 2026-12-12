@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { COMPETITION_METRICS, describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
+import { agentLevelsProblem, COMPETITION_METRICS, describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
@@ -8,6 +8,7 @@ import { AuditService } from '../admin/audit.service';
 import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
 import type { PlayerIdentity } from '../auth/players.service';
 import { AgentsService } from './agents.service';
+import { AgentLevelsService } from './agent-levels.service';
 import { CompetitionsService } from './competitions.service';
 
 export const referralCode = z.string().trim().regex(/^[A-Za-z0-9]{3,20}$/, 'Codes use 3–20 letters and numbers');
@@ -39,14 +40,18 @@ export class ReferralsController {
 @Controller({ path: 'agent', version: '1' })
 @UseGuards(PlayerGuard)
 export class AgentController {
-  constructor(@Inject(AgentsService) private readonly agents: AgentsService) {}
+  constructor(
+    @Inject(AgentsService) private readonly agents: AgentsService,
+    @Inject(AgentLevelsService) private readonly levels: AgentLevelsService,
+  ) {}
 
   @Get()
   async me(@CurrentPlayer() p: PlayerIdentity) {
     const a = await this.agents.requireAgent(p.id);
     // Caps apply silently: agents get the plain description only, never the maximum amounts.
-    const plan = { firstDepositRateBp: a.firstDepositRateBp, firstDepositCapCents: a.firstDepositCapCents, ticketStakeRateBp: a.ticketStakeRateBp, ticketCapCents: a.ticketCapCents };
-    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, planText: describePlan(plan) };
+    const own = { firstDepositRateBp: a.firstDepositRateBp, firstDepositCapCents: a.firstDepositCapCents, ticketStakeRateBp: a.ticketStakeRateBp, ticketCapCents: a.ticketCapCents };
+    const plan = await this.levels.planFor(a.id, own);
+    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, planText: describePlan(plan), levels: await this.levels.progress(a.id) };
   }
 
   @Get('stats')
@@ -88,6 +93,22 @@ const updateSchema = z
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+const levelsSchema = z.object({
+  enabled: z.boolean(),
+  depositedOnly: z.boolean(),
+  levels: z
+    .array(
+      z.object({
+        minSignups: z.number().int().min(0).max(1_000_000),
+        firstDepositPercent: z.number().min(0).max(100),
+        firstDepositCapUsd: z.number().min(0).max(100_000),
+        ticketStakePercent: z.number().min(0).max(100),
+        ticketCapUsd: z.number().min(0).max(100_000),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
 const toBp = (pct: number) => Math.round(pct * 100);
 const toCents = (usd: number) => Math.round(usd * 100);
 
@@ -97,11 +118,36 @@ export class AdminAgentsController {
   constructor(
     @Inject(AgentsService) private readonly agents: AgentsService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(AgentLevelsService) private readonly levels: AgentLevelsService,
   ) {}
 
   @Get()
   async list() {
     return { data: await this.agents.list() };
+  }
+
+  /** Commission levels by sign-ups. */
+  @Get('levels')
+  async getLevels() {
+    return this.levels.get();
+  }
+
+  @Patch('levels')
+  @Roles('owner', 'admin')
+  async setLevels(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(levelsSchema, body);
+    const levels = v.levels.map((l) => ({
+      minSignups: l.minSignups,
+      firstDepositRateBp: toBp(l.firstDepositPercent),
+      firstDepositCapCents: toCents(l.firstDepositCapUsd),
+      ticketStakeRateBp: toBp(l.ticketStakePercent),
+      ticketCapCents: toCents(l.ticketCapUsd),
+    }));
+    const problem = agentLevelsProblem(levels);
+    if (problem) throw new BadRequestException({ message: problem, reason: 'invalid_levels' });
+    const saved = await this.levels.set({ enabled: v.enabled, depositedOnly: v.depositedOnly, levels }, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'agent.levels', entity: 'agent', details: { ...saved }, ip });
+    return saved;
   }
 
   @Post()

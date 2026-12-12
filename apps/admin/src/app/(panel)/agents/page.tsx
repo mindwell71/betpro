@@ -6,15 +6,17 @@ import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { RequestRow, type AgentRequest } from './requests';
+import { AgentLevelsForm, type AgentLevelsValue } from './levels-form';
 
 export const metadata = { title: 'Agents' };
 
 export default async function AgentsPage() {
-  const [me, { data }, requests, decided] = await Promise.all([
+  const [me, { data }, requests, decided, levels] = await Promise.all([
     apiRequest<Me>('/me'),
     apiRequest<{ data: AdminAgent[] }>('/agents'),
     apiRequest<{ data: AgentRequest[] }>('/agent-applications?status=pending'),
     apiRequest<{ data: AgentRequest[] }>('/agent-applications?status=all'),
+    apiRequest<AgentLevelsValue>('/agents/levels'),
   ]);
   const writable = canWrite(me.role);
   return (
@@ -51,13 +53,22 @@ export default async function AgentsPage() {
           </details>
         )}
       </Card>
+      <Card className="mb-4">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="font-bold">Commission levels by sign-ups {levels.enabled ? <span className="ml-1 rounded-full bg-green-600 px-2 py-0.5 text-xs text-white">On</span> : <span className="ml-1 rounded-full bg-gray-400 px-2 py-0.5 text-xs text-white">Off</span>}</h2>
+          <p className="text-sm text-muted">
+            Agents unlock higher percentages as their sign-ups grow: each agent earns the rates of the highest level they have reached, on new first deposits and tickets. While levels are on they replace each agent’s own plan below. Agents see their level and how many sign-ups unlock the next one (the maximum amounts are never shown to them).
+          </p>
+        </div>
+        <AgentLevelsForm initial={levels} disabled={!writable} />
+      </Card>
       <Card className="overflow-x-auto">
         {data.length === 0 ? (
           <Empty>No agents yet.</Empty>
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">Plan</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5 text-right">Status</th></tr>
+              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">{levels.enabled ? 'Own plan (not used while levels are on)' : 'Plan'}</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5 text-right">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {data.map((a) => (

@@ -5,11 +5,12 @@ import { AdminAgentsController, AdminCompetitionsController, AgentCompetitionsCo
 import { CompetitionsService } from './competitions.service';
 import { AgentsService } from './agents.service';
 import { CommissionService } from './commission.service';
+import { AgentLevelsService } from './agent-levels.service';
 
 @Module({
   imports: [AuthModule, AdminModule],
   controllers: [ReferralsController, AgentController, AgentCompetitionsController, AdminAgentsController, AdminCompetitionsController],
-  providers: [AgentsService, CommissionService, CompetitionsService],
-  exports: [AgentsService, CommissionService, CompetitionsService],
+  providers: [AgentsService, CommissionService, CompetitionsService, AgentLevelsService],
+  exports: [AgentsService, CommissionService, CompetitionsService, AgentLevelsService],
 })
 export class AgentsModule {}

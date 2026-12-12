@@ -53,3 +53,56 @@ export function describePlan(p: CommissionPlan, opts: { showCaps?: boolean } = {
     tickets: `${pct(p.ticketStakeRateBp)} of the stake on every ticket (max ${formatUsd(p.ticketCapCents)} per ticket)`,
   };
 }
+
+/* ---------------- commission levels by sign-ups ---------------- */
+
+/**
+ * One commission level: agents with at least `minSignups` sign-ups earn these rates.
+ * Rates in basis points (2500 = 25%), caps in US cents (0 = no cap).
+ */
+export interface CommissionLevel extends CommissionPlan {
+  minSignups: number;
+}
+
+/** Staff settings: when on, every agent's commission follows the level their sign-ups unlock. */
+export interface AgentLevels {
+  enabled: boolean;
+  /** Count only sign-ups who have made a deposit (stops fake sign-ups unlocking levels). */
+  depositedOnly: boolean;
+  /** Sorted by minSignups; the first level starts at 0. */
+  levels: CommissionLevel[];
+}
+
+export const DEFAULT_AGENT_LEVELS: AgentLevels = {
+  enabled: false,
+  depositedOnly: true,
+  levels: [
+    { minSignups: 0, ...STANDARD_PLAN },
+    { minSignups: 20, firstDepositRateBp: 3000, firstDepositCapCents: 400, ticketStakeRateBp: 3500, ticketCapCents: 400 },
+    { minSignups: 50, firstDepositRateBp: 4000, firstDepositCapCents: 500, ticketStakeRateBp: 4000, ticketCapCents: 500 },
+  ],
+};
+
+/** Problems with staff-entered levels, or null. */
+export function agentLevelsProblem(levels: CommissionLevel[]): string | null {
+  if (levels.length < 1) return 'Add at least one level';
+  if (levels.length > 10) return 'At most 10 levels';
+  if (levels[0]!.minSignups !== 0) return 'Level 1 must start at 0 sign-ups';
+  for (let i = 0; i < levels.length; i++) {
+    const l = levels[i]!;
+    if (![l.minSignups, l.firstDepositRateBp, l.firstDepositCapCents, l.ticketStakeRateBp, l.ticketCapCents].every((n) => Number.isSafeInteger(n) && n >= 0)) return `Level ${i + 1}: numbers must be 0 or more`;
+    if (l.firstDepositRateBp > 10_000 || l.ticketStakeRateBp > 10_000) return `Level ${i + 1}: a percentage can't be over 100%`;
+    const next = levels[i + 1];
+    if (next && next.minSignups <= l.minSignups) return `Level ${i + 2} must need more sign-ups than level ${i + 1}`;
+  }
+  return null;
+}
+
+/** The level (0-based index) an agent with `signups` sign-ups has unlocked. */
+export function agentLevelIndex(levels: CommissionLevel[], signups: number): number {
+  let idx = 0;
+  levels.forEach((l, i) => {
+    if (signups >= l.minSignups) idx = i;
+  });
+  return idx;
+}

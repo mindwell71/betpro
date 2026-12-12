@@ -101,6 +101,39 @@ export async function newAgentLink(agentId: number) {
   revalidatePath('/agents');
 }
 
+/** Commission levels by sign-ups (Agents page). */
+export async function saveAgentLevelsAction(_prev: AgentFormState, form: FormData): Promise<AgentFormState> {
+  const n = (v: FormDataEntryValue | undefined) => Math.round(Number(v ?? 0) * 100) / 100;
+  const signups = form.getAll('lvSignups');
+  const fd = form.getAll('lvFirstPct');
+  const fdCap = form.getAll('lvFirstCap');
+  const tk = form.getAll('lvTicketPct');
+  const tkCap = form.getAll('lvTicketCap');
+  const body = {
+    enabled: form.get('enabled') === 'on',
+    depositedOnly: form.get('depositedOnly') === 'on',
+    levels: signups.map((s, i) => ({
+      minSignups: Math.round(Number(s)),
+      firstDepositPercent: n(fd[i]),
+      firstDepositCapUsd: n(fdCap[i]),
+      ticketStakePercent: n(tk[i]),
+      ticketCapUsd: n(tkCap[i]),
+    })),
+  };
+  try {
+    await apiRequest('/agents/levels', { method: 'PATCH', body });
+    revalidatePath('/agents');
+    return { ok: body.enabled ? 'Saved. Agents now earn the level their sign-ups unlock.' : 'Saved. Levels are off: agents earn their own plan.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    if (err instanceof ApiError) {
+      const issues = (err.body as { issues?: { message: string }[] } | undefined)?.issues;
+      return { error: issues?.[0]?.message ?? err.message };
+    }
+    return { error: 'Could not save the levels' };
+  }
+}
+
 export async function setAgentPlan(agentId: number, form: FormData) {
   const num = (k: string) => Math.round(Number(form.get(k)) * 100) / 100;
   const body = {

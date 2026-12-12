@@ -254,3 +254,56 @@ describe('commission engine: 25% of first deposit (max $3) + 30% of each ticket 
     expect(JSON.stringify(res)).not.toMatch(/max|Cap|300/); // case-sensitive: random codes are upper-case
   });
 });
+
+describe('commission levels by sign-ups (set by staff)', () => {
+  const levelsBody = (enabled: boolean, depositedOnly = false) => ({
+    enabled,
+    depositedOnly,
+    levels: [
+      { minSignups: 0, firstDepositPercent: 10, firstDepositCapUsd: 100, ticketStakePercent: 10, ticketCapUsd: 100 },
+      { minSignups: 2, firstDepositPercent: 50, firstDepositCapUsd: 100, ticketStakePercent: 40, ticketCapUsd: 100 },
+    ],
+  });
+
+  it('agents unlock higher percentages as their sign-ups grow; off = their own plan', async () => {
+    const { token, code, agent } = await makeAgent('+263771000501', 'Level Agent');
+    const engine = app.get(CommissionService);
+    const save = await req('PATCH', '/api/admin/agents/levels', { token: adminToken, body: levelsBody(true) });
+    expect(save.statusCode).toBe(200);
+    expect((await req('GET', '/api/admin/agents/levels', { token: adminToken })).json()).toMatchObject({ enabled: true, levels: [{ minSignups: 0, ticketStakeRateBp: 1000 }, { minSignups: 2, ticketStakeRateBp: 4000 }] });
+
+    await player('+263771000502', code);
+    await handle.sql`update users set phone_verified_at = now() where referred_by_agent_id = ${agent.id}`;
+    const [c1] = await handle.sql<{ id: number }[]>`select id from users where phone = '+263771000502'`;
+    // 1 sign-up: level 1 (10% of a $10 stake = $1.00)
+    expect(await engine.onTicketPlaced({ customerId: c1!.id, ticketId: 'L1', stakeCents: 1000 })).toMatchObject({ paid: true, amountCents: 100 });
+    let me = (await req('GET', '/api/v1/agent', { token })).json();
+    expect(me.levels).toMatchObject({ signups: 1, level: 1, next: { level: 2, signupsLeft: 1, ticketStakeRateBp: 4000 } });
+    expect(me.planText.tickets).toBe('10% of the stake on every ticket');
+
+    await player('+263771000503', code);
+    await handle.sql`update users set phone_verified_at = now() where referred_by_agent_id = ${agent.id}`;
+    // 2 sign-ups: level 2 unlocked (40% of $10 = $4.00)
+    expect(await engine.onTicketPlaced({ customerId: c1!.id, ticketId: 'L2', stakeCents: 1000 })).toMatchObject({ paid: true, amountCents: 400 });
+    me = (await req('GET', '/api/v1/agent', { token })).json();
+    expect(me.levels).toMatchObject({ signups: 2, level: 2, next: null });
+    expect(me.planText.tickets).toBe('40% of the stake on every ticket');
+
+    // "Only sign-ups who deposited": nobody has deposited, so back to level 1.
+    await req('PATCH', '/api/admin/agents/levels', { token: adminToken, body: levelsBody(true, true) });
+    expect(await engine.onTicketPlaced({ customerId: c1!.id, ticketId: 'L3', stakeCents: 1000 })).toMatchObject({ paid: true, amountCents: 100 });
+
+    // Levels off: the agent's own plan (standard 30%, max $3).
+    await req('PATCH', '/api/admin/agents/levels', { token: adminToken, body: levelsBody(false) });
+    expect(await engine.onTicketPlaced({ customerId: c1!.id, ticketId: 'L4', stakeCents: 1000 })).toMatchObject({ paid: true, amountCents: 300 });
+    expect((await req('GET', '/api/v1/agent', { token })).json().levels).toBeNull();
+  });
+
+  it('refuses levels that do not start at 0 or do not go up', async () => {
+    const bad = levelsBody(true);
+    bad.levels[1]!.minSignups = 0;
+    const r = await req('PATCH', '/api/admin/agents/levels', { token: adminToken, body: bad });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().message).toBe('Level 2 must need more sign-ups than level 1');
+  });
+});
