@@ -197,6 +197,99 @@ export class AnalyticsService {
   }
 }
 
+/** Everything the dashboard needs that the period report does not: risk, money held for players, big wins. */
+@Injectable()
+export class DashboardService {
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  async overview() {
+    const db = this.handle.db;
+    const tz = this.config.REPORTS_TIMEZONE;
+    const [open] = await db.execute<Record<string, string>>(sql`
+      select
+        count(*) as tickets,
+        coalesce(sum(stake_cents) filter (where free_bet_id is null and not bonus_stake), 0) as stakes,
+        coalesce(sum(potential_payout_cents), 0) as liability,
+        coalesce(max(potential_payout_cents), 0) as biggest,
+        (select count(*) from zoom_bets where status = 'open') as zoom_bets,
+        (select coalesce(sum(stake_cents), 0) from zoom_bets where status = 'open') as zoom_stakes,
+        (select coalesce(sum(potential_payout_cents), 0) from zoom_bets where status = 'open') as zoom_liability
+      from tickets where status = 'open'`);
+    const topTickets = await db.execute<Record<string, unknown>>(sql`
+      select t.id, t.user_id, u.full_name, u.phone, t.stake_cents, t.total_odds_milli, t.potential_payout_cents, t.placed_at,
+        t.free_bet_id is not null as free_bet, t.bonus_stake,
+        (select count(*) from ticket_selections s where s.ticket_id = t.id) as legs
+      from tickets t join users u on u.id = t.user_id
+      where t.status = 'open'
+      order by t.potential_payout_cents desc limit 5`);
+    const topMatches = await db.execute<Record<string, unknown>>(sql`
+      select e.id, h.name as home, a.name as away, e.status, e.starts_at,
+        count(distinct t.id) as tickets,
+        coalesce(sum(t.stake_cents) filter (where t.free_bet_id is null and not t.bonus_stake), 0) as stakes,
+        coalesce(sum(t.potential_payout_cents), 0) as liability
+      from (select distinct ticket_id, event_id from ticket_selections) s
+      join tickets t on t.id = s.ticket_id and t.status = 'open'
+      join events e on e.id = s.event_id
+      join teams h on h.id = e.home_team_id
+      join teams a on a.id = e.away_team_id
+      group by e.id, h.name, a.name
+      order by liability desc limit 5`);
+    const [funds] = await db.execute<Record<string, string>>(sql`
+      select
+        coalesce((select sum(balance_cents) from wallet_accounts where kind = 'player' and balance_cents > 0), 0) as main,
+        (select count(*) from wallet_accounts where kind = 'player' and balance_cents > 0) as funded,
+        coalesce((select sum(balance_cents) from wallet_accounts where kind = 'player_bonus'), 0) as bonus,
+        coalesce((select sum(balance_cents) from wallet_accounts where kind = 'withdrawals_pending'), 0) as pending_withdrawals,
+        greatest(0, coalesce((select sum(amount_cents) from agent_commissions where status = 'earned'), 0) - coalesce((select sum(amount_cents) from agent_payouts), 0)) as agents_locked,
+        coalesce((select sum(amount_cents) from free_bets where status = 'available' and expires_at > now()), 0) as free_bets`);
+    const bigWins = await db.execute<Record<string, unknown>>(sql`
+      select t.id, t.user_id, u.full_name, u.phone, t.stake_cents, t.total_odds_milli, t.payout_cents, t.settled_at, t.free_bet_id is not null as free_bet
+      from tickets t join users u on u.id = t.user_id
+      where t.status = 'won' and t.settled_at > now() - interval '24 hours'
+      order by t.payout_cents desc limit 5`);
+    // Last 7 days (report time zone): stakes and sportsbook profit per day.
+    const days = await db.execute<{ day: string; stakes: string; profit: string }>(sql`
+      with d as (select generate_series((now() at time zone ${tz})::date - 6, (now() at time zone ${tz})::date, interval '1 day')::date as day)
+      select to_char(d.day, 'YYYY-MM-DD') as day,
+        coalesce(-sum(e.amount_cents) filter (where t.kind = 'stake'), 0) as stakes,
+        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'refund', 'cashout', 'commission')), 0) as profit
+      from d
+      left join ledger_transactions t on (t.created_at at time zone ${tz})::date = d.day and t.kind in ('stake', 'payout', 'refund', 'cashout', 'commission')
+      left join ledger_entries e on e.transaction_id = t.id and e.account_id in (select id from wallet_accounts where kind = 'player')
+      group by d.day order by d.day`);
+    const player = (r: Record<string, unknown>) => ({ userId: n(r.user_id), name: (r.full_name as string | null) ?? null, phone: String(r.phone ?? '') });
+    const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
+    const zoomBets = n(open!.zoom_bets);
+    return {
+      openBets: {
+        tickets: n(open!.tickets),
+        stakesCents: n(open!.stakes),
+        liabilityCents: n(open!.liability),
+        biggestCents: n(open!.biggest),
+        zoomBets,
+        zoomStakesCents: n(open!.zoom_stakes),
+        zoomLiabilityCents: n(open!.zoom_liability),
+      },
+      topTickets: topTickets.map((r) => ({ id: n(r.id), ...player(r), stakeCents: n(r.stake_cents), odds: n(r.total_odds_milli) / 1000, potentialCents: n(r.potential_payout_cents), legs: n(r.legs), freeBet: r.free_bet === true, bonus: r.bonus_stake === true, placedAt: iso(r.placed_at) })),
+      topMatches: topMatches.map((r) => ({ eventId: n(r.id), name: `${String(r.home)} v ${String(r.away)}`, status: String(r.status), startsAt: iso(r.starts_at), tickets: n(r.tickets), stakesCents: n(r.stakes), liabilityCents: n(r.liability) })),
+      funds: {
+        mainCents: n(funds!.main),
+        fundedWallets: n(funds!.funded),
+        bonusCents: n(funds!.bonus),
+        pendingWithdrawalsCents: n(funds!.pending_withdrawals),
+        agentsLockedCents: n(funds!.agents_locked),
+        freeBetsCents: n(funds!.free_bets),
+      },
+      bigWins: bigWins.map((r) => ({ id: n(r.id), ...player(r), stakeCents: n(r.stake_cents), odds: n(r.total_odds_milli) / 1000, payoutCents: n(r.payout_cents), freeBet: r.free_bet === true, settledAt: iso(r.settled_at) })),
+      last7Days: days.map((d) => ({ day: d.day, stakesCents: n(d.stakes), profitCents: n(d.profit) })),
+      timeZone: tz,
+    };
+  }
+}
+
 const query = z.object({ period: z.enum(PERIOD_PRESETS).default('today'), from: z.string().optional(), to: z.string().optional() });
 
 @Controller('admin/analytics')
@@ -204,8 +297,15 @@ const query = z.object({ period: z.enum(PERIOD_PRESETS).default('today'), from: 
 export class AdminAnalyticsController {
   constructor(
     @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
+    @Inject(DashboardService) private readonly dashboard: DashboardService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  /** The admin home page: open bets and risk, money held for players, big wins, the last 7 days. */
+  @Get('dashboard')
+  overview() {
+    return this.dashboard.overview();
+  }
 
   @Get()
   async report(@Query() q: Record<string, unknown>) {
@@ -225,7 +325,7 @@ export class AdminAnalyticsController {
 @Module({
   imports: [AdminModule],
   controllers: [AdminAnalyticsController],
-  providers: [AnalyticsService],
+  providers: [AnalyticsService, DashboardService],
   exports: [AnalyticsService],
 })
 export class AnalyticsModule {}

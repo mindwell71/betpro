@@ -116,3 +116,36 @@ describe('analytics', () => {
     expect((await req('GET', '/api/admin/analytics?period=custom', { token: adminToken })).statusCode).toBe(400);
   });
 });
+
+describe('dashboard', () => {
+  const place = (token: string, selectionId: number, odds: number, stake: number) =>
+    req('POST', '/api/v1/tickets', { token, body: { selections: [{ selectionId, odds }], stake, clientRequestId: rid() } });
+
+  it('shows open-bet risk, the matches with most at risk, money held for players, big wins and the last 7 days', async () => {
+    const a = await player('+263771880001');
+    const b = await player('+263771880002');
+    await deposit(a.id, 50);
+    await deposit(b.id, 20);
+    const m1 = await match('Big', '3.000');
+    const m2 = await match('Small', '2.000');
+    expect((await place(a.token, m1.home.id, 3, 10)).statusCode).toBe(201); // could pay $30
+    expect((await place(b.token, m2.home.id, 2, 5)).statusCode).toBe(201); // could pay $10
+    const m3 = await match('Done', '2.000');
+    expect((await place(b.token, m3.home.id, 2, 4)).statusCode).toBe(201);
+    await finish(m3.eventId, 1, 0); // b wins $8
+
+    const d = (await req('GET', '/api/admin/analytics/dashboard', { token: adminToken })).json();
+    expect(d.openBets).toMatchObject({ tickets: 2, stakesCents: 1500, liabilityCents: 4000, biggestCents: 3000 });
+    expect(d.topTickets.map((t: { potentialCents: number }) => t.potentialCents)).toEqual([3000, 1000]);
+    expect(d.topTickets[0]).toMatchObject({ userId: a.id, stakeCents: 1000, odds: 3, legs: 1, freeBet: false, bonus: false });
+    expect(d.topMatches.map((m: { name: string; liabilityCents: number }) => [m.name, m.liabilityCents])).toEqual([['Big H v Big A', 3000], ['Small H v Small A', 1000]]);
+    // a: 50 − 10 = 40; b: 20 − 5 − 4 + 8 = 19
+    expect(d.funds).toMatchObject({ mainCents: 5900, fundedWallets: 2, bonusCents: 0, pendingWithdrawalsCents: 0, agentsLockedCents: 0 });
+    expect(d.bigWins).toEqual([expect.objectContaining({ userId: b.id, stakeCents: 400, payoutCents: 800 })]);
+    expect(d.last7Days).toHaveLength(7);
+    // Today: stakes 10 + 5 + 4 = 19; profit 19 − 8 = 11.
+    expect(d.last7Days[6]).toMatchObject({ stakesCents: 1900, profitCents: 1100 });
+    expect((await req('GET', '/api/admin/analytics/dashboard')).statusCode).toBe(401);
+  });
+});
+

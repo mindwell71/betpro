@@ -52,6 +52,17 @@ test('wrong password shows an error', async ({ page }) => {
 test('dashboard shows live numbers and the session cookie is locked down', async ({ page }) => {
   await signIn(page, OWNER);
   await expect(page.getByRole('link', { name: 'Upcoming matches' })).toBeVisible();
+  // Money, risk and what needs doing, at a glance.
+  await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+  const today = page.getByRole('region', { name: 'Today' });
+  await expect(today).toContainText('Sportsbook profit (GGR)');
+  await expect(today).toContainText('Margin (hold)');
+  await expect(today).toContainText('Yesterday');
+  await expect(page.getByRole('heading', { name: 'Open bets (risk)' })).toBeVisible();
+  await expect(page.getByTestId('dash-liability')).toHaveText(/^\$[\d,]+\.\d\d$/);
+  await expect(page.getByRole('heading', { name: 'Money held for players' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sportsbook profit, last 7 days' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Matches with the most money at risk' })).toBeVisible();
   await expect(page.getByLabel('Catalogue')).toContainText('average markets per match');
   // Day by day: how many matches each day has, and how many of them have odds.
   // "Diagnose API-Football": with no key it says so in plain words.
