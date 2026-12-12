@@ -1125,17 +1125,30 @@ export const fraudAlerts = pgTable(
 /* Business finance (owner's own books, apart from player wallets)     */
 /* ------------------------------------------------------------------ */
 
-export const businessEntryKind = pgEnum('business_entry_kind', ['investment', 'expense']);
+export const businessEntryKind = pgEnum('business_entry_kind', ['investment', 'expense', 'distribution']);
 
 /**
  * Money the owner puts into the business (investment) and what the business spends (expenses:
  * rent, salaries, data feed, hosting, marketing…). Expenses are taken off the betting profit to
  * give the net profit. Kept apart from the player ledger: no player balance ever changes.
  */
+/** Business partners (owner only): who owns what share of the business. */
+export const businessPartners = pgTable('business_partners', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 80 }).notNull(),
+  /** Share of the business, basis points (2500 = 25%). */
+  ownershipBp: integer('ownership_bp').notNull(),
+  note: varchar('note', { length: 300 }),
+  active: boolean('active').notNull().default(true),
+  ...timestamps,
+});
+
 export const businessEntries = pgTable(
   'business_entries',
   {
     id: serial('id').primaryKey(),
+    /** The partner who put in this capital, or was paid this distribution. */
+    partnerId: integer('partner_id').references(() => businessPartners.id, { onDelete: 'set null' }),
     kind: businessEntryKind('kind').notNull(),
     category: varchar('category', { length: 40 }).notNull(),
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
@@ -1329,3 +1342,44 @@ export const zoomBetLegs = pgTable(
   },
   (t) => [uniqueIndex('zoom_bet_legs_uq').on(t.betId, t.matchId), index('zoom_bet_legs_match_idx').on(t.matchId)],
 );
+
+/* ------------------------------------------------------------------ */
+/* Loyalty rewards: weekly VIP cashback and daily streak free bets      */
+/* ------------------------------------------------------------------ */
+
+/** One VIP cashback per player per week (Monday date, reports time zone). */
+export const vipPayouts = pgTable(
+  'vip_payouts',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    levelName: varchar('level_name', { length: 40 }).notNull(),
+    stakesCents: bigint('stakes_cents', { mode: 'number' }).notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    reward: varchar('reward', { length: 10 }).notNull(),
+    freeBetId: integer('free_bet_id').references(() => freeBets.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('vip_payouts_user_week_uq').on(t.userId, t.weekStart), index('vip_payouts_week_idx').on(t.weekStart)],
+);
+
+/** One row per player per day they kept their streak going (reports time zone). */
+export const streakDays = pgTable(
+  'streak_days',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    streakDay: integer('streak_day').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    freeBetId: integer('free_bet_id').references(() => freeBets.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('streak_days_user_day_uq').on(t.userId, t.day), index('streak_days_day_idx').on(t.day)],
+);
+

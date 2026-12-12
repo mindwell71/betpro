@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Compass, Gift, Headphones, LayoutDashboard, MonitorPlay, Plane, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
+import { Compass, Crown, Gift, Headphones, LayoutDashboard, MonitorPlay, Plane, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { Logo } from './logo';
@@ -71,6 +71,11 @@ export function DesktopSidebar({ sports, signedIn, isAgent }: { sports: Sport[];
           {signedIn && (
             <Link href="/bonuses" className={row}>
               <Receipt className="size-5 text-brand-600" aria-hidden /> My bonuses
+            </Link>
+          )}
+          {signedIn && (
+            <Link href="/rewards" className={row}>
+              <Crown className="size-5 text-brand-600" aria-hidden /> VIP &amp; daily rewards
             </Link>
           )}
           {isAgent && (

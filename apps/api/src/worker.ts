@@ -20,6 +20,7 @@ import { PaymentsService } from './payments/payments.service';
 import { BonusService } from './wallet/bonus.service';
 import { MaintenanceService } from './sports-data/maintenance.service';
 import { AgentAccountService } from './agent-account/agent-account.module';
+import { RewardsService } from './rewards/rewards.module';
 import { ZoomService } from './zoom/zoom.service';
 
 const LOCK_KEY = 728_431_901; // arbitrary constant identifying the BetProStar sync worker
@@ -53,6 +54,7 @@ async function main() {
   const bonusSvc = app.get(BonusService);
   const agentAccounts = app.get(AgentAccountService);
   const zoom = app.get(ZoomService);
+  const rewards = app.get(RewardsService);
 
   const reserved = await db.sql.reserve();
   const [row] = await reserved<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
@@ -69,7 +71,7 @@ async function main() {
   // and leagues daily. API requests are made only from 02:00 to midnight Zimbabwe time, 15% of the
   // daily quota is never used, and the budget planner pauses any job that gets ahead of its share.
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
-  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom' | 'rewards'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
     // Deposits waiting for Paynow: credited as soon as Paynow confirms them as paid.
     { name: 'payments', seconds: 60, firstAfter: 15, timeoutSec: 120, run: () => paymentsSvc.checkPending() },
@@ -83,6 +85,7 @@ async function main() {
     { name: 'agent-payouts', seconds: 60, firstAfter: 45, run: () => agentAccounts.releaseDue() },
     // Zoom Football: keep the next rounds scheduled and settle rounds at full time, around the clock.
     { name: 'zoom', seconds: 5, firstAfter: 10, timeoutSec: 60, run: () => zoom.tick() },
+    { name: 'rewards', seconds: 300, firstAfter: 60, run: () => rewards.payVipWeek() },
     { name: 'competitions', seconds: 600, firstAfter: 120, run: () => comps.evaluateAll() },
     // Every country and its leagues, once a day (1 request). Checked hourly so a missing key or a
     // failed try doesn't leave the list empty for a whole day.

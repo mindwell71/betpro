@@ -13,7 +13,7 @@ let owner: string;
 let admin: string;
 let seq = 0;
 
-const req = (method: 'GET' | 'POST' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Harare' });
 
@@ -29,7 +29,7 @@ afterAll(async () => {
   await handle?.close();
 });
 beforeEach(async () => {
-  await handle.sql`truncate business_entries, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
+  await handle.sql`truncate business_entries, business_partners, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
     selections, markets, events, teams, competitions, sports restart identity cascade`;
   const pw = await hashPassword('owner-pass-123456');
   await handle.db.insert(adminUsers).values([{ email: 'owner@example.com', passwordHash: pw, role: 'owner' }, { email: 'ops@example.com', passwordHash: pw, role: 'admin' }]);
@@ -76,5 +76,37 @@ describe('business finance', () => {
     expect(r.period).toMatchObject({ expensesCents: 500, netProfitCents: 1500 });
     // Player money is never touched by the books.
     expect(Number((await handle.sql`select balance_cents from wallet_accounts where kind = 'player'`)[0]!.balance_cents)).toBe(3000);
+  });
+
+  it('partners: ownership up to 100%, profit share, distributions and what is still owed', async () => {
+    const add = (body: object) => req('POST', '/api/admin/finance/entries', { token: owner, body: { occurredOn: today(), ...body } });
+    const a = await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Tendai', ownershipPercent: 60 } });
+    expect(a.statusCode, a.body).toBe(201);
+    const b = (await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Rudo', ownershipPercent: 40, note: 'Signed 1 March' } })).json();
+    // More than 100% together is refused; other staff cannot add partners.
+    expect((await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Extra', ownershipPercent: 1 } })).json().reason).toBe('ownership_over_100');
+    expect((await req('POST', '/api/admin/finance/partners', { token: admin, body: { name: 'X', ownershipPercent: 1 } })).statusCode).toBe(403);
+
+    // No betting profit yet: an expense of $10 makes a loss, so nobody has a profit share.
+    expect((await add({ kind: 'investment', category: 'Partner capital', amountCents: 50_000, partnerId: b.id })).statusCode).toBe(201);
+    expect((await add({ kind: 'expense', category: 'Rent', amountCents: 1000 })).statusCode).toBe(201);
+    let r = (await req('GET', '/api/admin/finance?period=all_time', { token: owner })).json();
+    expect(r.partners.find((p: { name: string }) => p.name === 'Rudo')).toMatchObject({ ownershipBp: 4000, capitalCents: 50_000, allTimeShareCents: 0, owedCents: 0 });
+
+    // A payout to a partner must name the partner; it is not an expense.
+    expect((await add({ kind: 'distribution', category: 'Profit share', amountCents: 2000 })).json().reason).toBe('partner_required');
+    expect((await add({ kind: 'distribution', category: 'Profit share', amountCents: 2000, partnerId: a.json().id })).statusCode).toBe(201);
+    r = (await req('GET', '/api/admin/finance?period=all_time', { token: owner })).json();
+    expect(r.period).toMatchObject({ expensesCents: 1000, distributedCents: 2000 });
+    expect(r.allTime).toMatchObject({ netProfitCents: -1000, distributedCents: 2000, retainedCents: 50_000 - 1000 - 2000 });
+    expect(r.partners.find((p: { name: string }) => p.name === 'Tendai')).toMatchObject({ distributedCents: 2000, owedCents: 0 });
+
+    // Editing ownership is checked against the others; deactivating frees the share.
+    expect((await req('PATCH', `/api/admin/finance/partners/${b.id}`, { token: owner, body: { name: 'Rudo', ownershipPercent: 50 } })).json().reason).toBe('ownership_over_100');
+    expect((await req('PATCH', `/api/admin/finance/partners/${b.id}`, { token: owner, body: { name: 'Rudo', ownershipPercent: 40, active: false } })).statusCode).toBe(200);
+    expect((await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Extra', ownershipPercent: 40 } })).statusCode).toBe(201);
+    // Deleting a partner keeps their entries.
+    expect((await req('DELETE', `/api/admin/finance/partners/${b.id}`, { token: owner })).statusCode).toBe(200);
+    expect(Number((await handle.sql`select count(*) as n from business_entries`)[0]!.n)).toBe(3);
   });
 });

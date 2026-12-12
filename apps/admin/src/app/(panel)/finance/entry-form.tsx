@@ -11,20 +11,30 @@ const today = () => {
 };
 
 /** Money the owner puts in, or a business expense. Pick a category or type your own. */
-export function EntryForm() {
+export function EntryForm({ partners }: { partners: { id: number; name: string }[] }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(addBusinessEntryAction, {});
-  const [kind, setKind] = useState<'expense' | 'investment'>('expense');
-  const cats = kind === 'expense' ? EXPENSE_CATEGORIES : INVESTMENT_CATEGORIES;
+  const [kind, setKind] = useState<'expense' | 'investment' | 'distribution'>('expense');
+  const cats = kind === 'expense' ? EXPENSE_CATEGORIES : kind === 'distribution' ? ['Profit share'] : INVESTMENT_CATEGORIES;
   return (
     <form action={action} key={state.ok ?? 'entry'} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <FormMessages state={state} />
       <label className="text-sm font-semibold">
         Type
-        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as 'expense' | 'investment')} className={inputCls}>
+        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as 'expense' | 'investment' | 'distribution')} className={inputCls}>
           <option value="expense">Business expense</option>
           <option value="investment">Money I invest (capital)</option>
+          {partners.length > 0 && <option value="distribution">Profit paid to a partner</option>}
         </select>
       </label>
+      {partners.length > 0 && kind !== 'expense' && (
+        <label className="text-sm font-semibold">
+          Partner{kind === 'investment' ? ' (optional)' : ''}
+          <select name="partnerId" required={kind === 'distribution'} defaultValue="" className={inputCls}>
+            <option value="">{kind === 'investment' ? 'Not a partner / owner' : 'Choose…'}</option>
+            {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
       <label className="text-sm font-semibold">
         Category
         <input name="category" required minLength={2} maxLength={40} list={`cats-${kind}`} placeholder={cats[0]} className={inputCls} />

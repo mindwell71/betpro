@@ -21,6 +21,7 @@ import { SettingsService } from '../settings/settings.module';
 import { WalletService } from '../wallet/wallet.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CommissionService } from '../agents/commission.service';
+import { RewardsService } from '../rewards/rewards.module';
 import { FraudService } from '../fraud/fraud.service';
 
 /** Zoom Football settings staff can change. They apply to rounds scheduled from then on. */
@@ -120,6 +121,7 @@ export class ZoomService {
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(CommissionService) private readonly commission: CommissionService,
+    @Inject(RewardsService) private readonly rewards: RewardsService,
     @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
 
@@ -475,6 +477,7 @@ export class ZoomService {
     }
     // Agents earn their usual commission on real-money stakes.
     await this.commission.onTicketPlaced({ customerId: userId, ticketId: `zoom-${betId}`, stakeCents: input.stakeCents }).catch((e) => this.logger.warn(`Commission on Zoom bet ${betId}: ${(e as Error).message}`));
+    await this.rewards.onRealMoneyBet(userId, input.stakeCents);
     return this.bet(userId, betId);
   }
 

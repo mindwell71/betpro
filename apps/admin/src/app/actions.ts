@@ -1043,9 +1043,12 @@ export async function bulkBonusAction(_prev: SimpleState, form: FormData): Promi
 /* ---------------- business finance (owner only) ---------------- */
 
 export async function addBusinessEntryAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
-  const kind = form.get('kind') === 'investment' ? 'investment' : 'expense';
+  const k = form.get('kind');
+  const kind = k === 'investment' || k === 'distribution' ? k : 'expense';
+  const partner = Number(form.get('partnerId') ?? 0);
   const body = {
     kind,
+    partnerId: partner > 0 ? partner : undefined,
     category: String(form.get('category') ?? '').trim().slice(0, 40),
     amountCents: cents(form, 'amountUsd'),
     note: String(form.get('note') ?? '').trim().slice(0, 300) || undefined,
@@ -1058,7 +1061,29 @@ export async function addBusinessEntryAction(_prev: SimpleState, form: FormData)
     return { error: errorMessage(err, 'Could not save it') };
   }
   revalidatePath('/finance');
-  return { ok: kind === 'expense' ? `Expense of ${formatUsd(body.amountCents)} saved.` : `${formatUsd(body.amountCents)} invested, saved.` };
+  return { ok: kind === 'expense' ? `Expense of ${formatUsd(body.amountCents)} saved.` : kind === 'distribution' ? `Profit paid out ${formatUsd(body.amountCents)}, saved.` : `${formatUsd(body.amountCents)} invested, saved.` };
+}
+
+export async function savePartnerAction(partnerId: number | null, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const body = {
+    name: String(form.get('name') ?? '').trim().slice(0, 80),
+    ownershipPercent: Math.round(Number(form.get('ownershipPercent') ?? 0) * 100) / 100,
+    note: String(form.get('note') ?? '').trim().slice(0, 300) || undefined,
+    active: partnerId ? form.get('active') === 'on' : true,
+  };
+  try {
+    await apiRequest(partnerId ? `/finance/partners/${id(partnerId)}` : '/finance/partners', { method: partnerId ? 'PATCH' : 'POST', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the partner') };
+  }
+  revalidatePath('/finance');
+  return { ok: `${body.name} saved.` };
+}
+
+export async function deletePartnerAction(partnerId: number) {
+  await apiRequest(`/finance/partners/${id(partnerId)}`, { method: 'DELETE' });
+  revalidatePath('/finance');
 }
 
 export async function deleteBusinessEntryAction(entryId: number) {
@@ -1141,4 +1166,41 @@ export async function zoomTickAction() {
   await apiRequest('/zoom/tick', { method: 'POST' });
   revalidatePath('/zoom');
   revalidatePath('/virtual-soccer');
+}
+
+/** VIP cashback levels and daily streak rewards (Rewards page). */
+export async function saveRewardsAction(_prev: AgentFormState, form: FormData): Promise<AgentFormState> {
+  const n = (v: FormDataEntryValue | null | undefined) => Math.round(Number(v ?? 0) * 100) / 100;
+  const names = form.getAll('vipName');
+  const mins = form.getAll('vipMin');
+  const pcts = form.getAll('vipPct');
+  const caps = form.getAll('vipCap');
+  const body = {
+    vip: {
+      enabled: form.get('vipEnabled') === 'on',
+      reward: form.get('vipReward') === 'free_bet' ? 'free_bet' : 'cash',
+      freeBetMinOdds: n(form.get('vipMinOdds')),
+      freeBetExpiryDays: Math.round(Number(form.get('vipExpiry') ?? 7)),
+      levels: names.map((name, i) => ({ name: String(name), minWeeklyStakeUsd: n(mins[i]), cashbackPercent: n(pcts[i]), maxCashbackUsd: n(caps[i]) })),
+    },
+    streak: {
+      enabled: form.get('streakEnabled') === 'on',
+      minStakeUsd: n(form.get('streakMinStake')),
+      dayRewardsUsd: form.getAll('streakDay').map((v) => n(v)),
+      freeBetMinOdds: n(form.get('streakMinOdds')),
+      freeBetExpiryDays: Math.round(Number(form.get('streakExpiry') ?? 2)),
+    },
+  };
+  try {
+    await apiRequest('/rewards', { method: 'PATCH', body });
+    revalidatePath('/rewards');
+    return { ok: 'Saved.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    if (err instanceof ApiError) {
+      const issues = (err.body as { issues?: { message: string }[] } | undefined)?.issues;
+      return { error: issues?.[0]?.message ?? err.message };
+    }
+    return { error: 'Could not save the rewards' };
+  }
 }

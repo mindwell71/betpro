@@ -31,6 +31,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
 import { BonusService, bonusAllAtOnce } from '../wallet/bonus.service';
 import { CommissionService } from '../agents/commission.service';
+import { RewardsService } from '../rewards/rewards.module';
 import { SettingsService } from '../settings/settings.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FraudService, frozenError } from '../fraud/fraud.service';
@@ -75,6 +76,7 @@ export class BettingService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(CommissionService) private readonly commission: CommissionService,
+    @Inject(RewardsService) private readonly rewards: RewardsService,
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(BonusService) private readonly bonus: BonusService,
@@ -405,7 +407,10 @@ export class BettingService {
     });
 
     // Agent commission is paid on real-money stakes only, not on free bets or bonus tickets.
-    if (!input.freeBetId && !input.useBonus) await this.commission.onTicketPlaced({ customerId: userId, ticketId: String(ticketId), stakeCents: input.stakeCents });
+    if (!input.freeBetId && !input.useBonus) {
+      await this.commission.onTicketPlaced({ customerId: userId, ticketId: String(ticketId), stakeCents: input.stakeCents });
+      await this.rewards.onRealMoneyBet(userId, input.stakeCents);
+    }
     this.logger.log(`Ticket #${ticketId} placed by user ${userId}: ${input.stakeCents}c on ${legs.length} selection(s)`);
     return this.ticket(userId, ticketId);
   }

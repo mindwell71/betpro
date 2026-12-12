@@ -5,14 +5,16 @@ import { PeriodNav, readPeriod } from '@/components/period-nav';
 import { deleteBusinessEntryAction } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { EntryForm } from './entry-form';
+import { Partners, type Partner } from './partners';
 
 export const metadata = { title: 'Business finance' };
 
 interface Finance {
   range: { preset: string; fromDate: string | null; toDate: string | null; timeZone: string };
-  period: { bettingProfitCents: number; expensesCents: number; netProfitCents: number; investedCents: number; expensesByCategory: Cat[]; investmentByCategory: Cat[] };
-  allTime: { bettingProfitCents: number; expensesCents: number; netProfitCents: number; investedCents: number; paidBackBp: number | null; positionCents: number };
-  entries: { id: number; kind: 'investment' | 'expense'; category: string; amountCents: number; note: string | null; occurredOn: string }[];
+  period: { bettingProfitCents: number; expensesCents: number; netProfitCents: number; investedCents: number; distributedCents: number; expensesByCategory: Cat[]; investmentByCategory: Cat[] };
+  allTime: { bettingProfitCents: number; expensesCents: number; netProfitCents: number; investedCents: number; paidBackBp: number | null; positionCents: number; distributedCents: number; retainedCents: number };
+  partners: Partner[];
+  entries: { id: number; kind: 'investment' | 'expense' | 'distribution'; category: string; amountCents: number; note: string | null; occurredOn: string; partnerId: number | null }[];
 }
 type Cat = { category: string; totalCents: number; entries: number };
 
@@ -62,6 +64,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const p = readPeriod({ ...sp, period: sp.period ?? 'this_month' });
   const qs = new URLSearchParams({ period: p.period, ...(p.from && { from: p.from }), ...(p.to && { to: p.to }) });
   const f = p.needsDates ? null : await apiRequest<Finance>(`/finance?${qs}`);
+  const partnerList = f?.partners ?? (await apiRequest<Finance>('/finance?period=today')).partners;
+  const partnerName = (pid: number | null) => partnerList.find((x) => x.id === pid)?.name;
   const range = f?.range.fromDate ? (f.range.fromDate === f.range.toDate ? f.range.fromDate : `${f.range.fromDate} → ${f.range.toDate}`) : 'All time';
   return (
     <>
@@ -71,7 +75,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       />
       <Card className="mb-4 p-4">
         <h2 className="mb-3 font-bold">Add money in or an expense</h2>
-        <EntryForm />
+        <EntryForm partners={partnerList.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} />
       </Card>
       <PeriodNav basePath="/finance" period={p.period} from={p.from} to={p.to} />
       {!f ? (
@@ -98,7 +102,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <div className="flex justify-between gap-3"><dt>Net profit</dt><dd className="font-semibold tabular-nums">{money(f.allTime.netProfitCents)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Investment earned back</dt><dd className="font-semibold tabular-nums" data-testid="paid-back">{f.allTime.paidBackBp === null ? '—' : `${(f.allTime.paidBackBp / 100).toFixed(1)}%`}</dd></div>
               <div className="flex justify-between gap-3"><dt>Invested + net profit</dt><dd className="font-semibold tabular-nums">{money(f.allTime.positionCents)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Profit paid out to partners</dt><dd className="font-semibold tabular-nums">{money(-f.allTime.distributedCents)}</dd></div>
+              <div className="flex justify-between gap-3"><dt>Kept in the business</dt><dd className="font-semibold tabular-nums">{money(f.allTime.retainedCents)}</dd></div>
             </dl>
+          </Card>
+          <Card className="mb-4 p-4">
+            <h2 className="mb-1 font-bold">Partners</h2>
+            <p className="mb-3 text-sm text-muted">Record who owns the business and how much. Each partner’s share of the profit is worked out from the net profit; record money you pay them as “Profit paid to a partner”. Real investors should still have a signed agreement made with a lawyer.</p>
+            <Partners partners={f.partners} />
           </Card>
           <h2 className="mb-2 font-bold">Entries</h2>
           <Card className="overflow-x-auto">
@@ -113,10 +124,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                   {f.entries.map((e) => (
                     <tr key={e.id}>
                       <td className="px-4 py-2.5 tabular-nums">{e.occurredOn}</td>
-                      <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${e.kind === 'investment' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-700'}`}>{e.kind === 'investment' ? 'Money in' : 'Expense'}</span></td>
-                      <td className="px-4 py-2.5">{e.category}</td>
+                      <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${e.kind === 'investment' ? 'bg-green-100 text-green-800' : e.kind === 'distribution' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'}`}>{e.kind === 'investment' ? 'Money in' : e.kind === 'distribution' ? 'Profit paid out' : 'Expense'}</span></td>
+                      <td className="px-4 py-2.5">{e.category}{partnerName(e.partnerId) ? <span className="block text-xs text-muted">{partnerName(e.partnerId)}</span> : null}</td>
                       <td className="max-w-xs px-4 py-2.5 text-xs text-muted">{e.note}</td>
-                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{e.kind === 'expense' ? '−' : '+'}{formatUsd(e.amountCents)}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">{e.kind === 'investment' ? '+' : '−'}{formatUsd(e.amountCents)}</td>
                       <td className="px-4 py-2.5 text-right">
                         <form action={deleteBusinessEntryAction.bind(null, e.id)}>
                           <ActionButton variant="danger" title="Remove this entry (kept in the Audit log)">Delete</ActionButton>

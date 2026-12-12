@@ -19,6 +19,7 @@ const LINKS = [
   { href: '/my-bets', label: 'My bets' },
   { href: '/promotions', label: 'Promotions' },
   { href: '/bonuses', label: 'My bonuses' },
+  { href: '/rewards', label: 'VIP & daily rewards' },
   { href: '/chat', label: 'Group chat' },
   { href: '/chat/support', label: 'Support' },
   { href: '/rules', label: 'Betting rules' },

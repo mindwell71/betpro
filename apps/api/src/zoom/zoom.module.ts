@@ -1,3 +1,4 @@
+import { RewardsModule } from '../rewards/rewards.module';
 import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
@@ -165,7 +166,7 @@ return AdminController;
 }
 
 @Module({
-  imports: [AdminModule, AuthModule, WalletModule, AgentsModule, FraudModule],
+  imports: [AdminModule, AuthModule, WalletModule, AgentsModule, FraudModule, RewardsModule],
   // Zoom Football at /zoom, Virtual Soccer at /virtual: same teams, separate competitions.
   controllers: [
     publicController('zoom', 'zoom'),

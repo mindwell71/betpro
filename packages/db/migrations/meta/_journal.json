@@ -330,6 +330,13 @@
       "when": 1797088910240,
       "tag": "0046_withdrawal_fee",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797096516610,
+      "tag": "0047_rewards_partners",
+      "breakpoints": true
     }
   ]
 }
