@@ -233,7 +233,11 @@ export function autoSettle(market: string, selection: string, f: MatchFacts, opt
   if (/last goal ?scorer|last scorer/.test(m)) return scorer(f, selection, 'last');
   if (/anytime goal ?scorer|anytime scorer|to score anytime|player to score/.test(m)) return scorer(f, selection, 'anytime');
 
-  // Anything about a part of the match (first half, first 10 minutes, next goal…) is left to staff.
+  // Goal markets for one half (or both halves), decided from the half-time and full-time score.
+  const pg = periodGoals(m, selection, f, opts.live === true);
+  if (pg !== undefined) return pg;
+
+  // Anything else about a part of the match (first 10 minutes, next goal, race to…) is left to staff.
   if (HALF.test(m)) return null;
 
   // Corners.
@@ -378,6 +382,123 @@ export function autoSettle(market: string, selection: string, f: MatchFacts, opt
     }
     const t = threeWay(selection);
     return t === 'home' || t === 'away' ? (halves.includes(t) ? 'won' : 'lost') : null;
+  }
+  return null;
+}
+
+/* ---------------- goal markets for a half ---------------- */
+
+/** Goals scored in each half (null if the half-time score is unknown or does not fit the final score). */
+function halves(f: MatchFacts): { h1: Score; h2: Score } | null {
+  if (!f.ht) return null;
+  const h2 = { home: f.ft.home - f.ht.home, away: f.ft.away - f.ht.away };
+  return h2.home < 0 || h2.away < 0 ? null : { h1: f.ht, h2 };
+}
+
+/**
+ * Goal markets about the 1st or 2nd half, and "to score in both halves". Returns undefined when the
+ * market is not one of these (other rules then apply), null when it is but cannot be decided.
+ * Markets that depend on when the bet was placed or on minutes (next goal, race to, first 10 minutes)
+ * are never taken here.
+ */
+function periodGoals(m: string, selection: string, f: MatchFacts, live: boolean): Outcome | undefined {
+  if (/minute|min\b|next|race to|\d+(st|nd|rd|th) goal|interval|period|corner|card|booking|shot|foul|offside|scorer|player/.test(m)) return undefined;
+  const sel = norm(selection);
+
+  // Scoring in both halves (whole match).
+  if (/(score|scoring|scores) in both halves/.test(m)) {
+    const hv = halves(f);
+    if (!hv) return null;
+    const both = (side: Side) => hv.h1[side] > 0 && hv.h2[side] > 0;
+    if (/both teams/.test(m)) {
+      const yn = yesNo(sel);
+      return yn === null ? null : (both('home') && both('away')) === yn ? 'won' : 'lost';
+    }
+    const team: Side | null = /\bhome\b/.test(m) ? 'home' : /\baway\b/.test(m) ? 'away' : null;
+    if (team) {
+      const yn = yesNo(sel);
+      return yn === null ? null : both(team) === yn ? 'won' : 'lost';
+    }
+    const t = threeWay(sel);
+    return t === 'home' || t === 'away' ? (both(t) ? 'won' : 'lost') : null;
+  }
+
+  const period = /(1st|first) half|\b1h\b|half ?time|\bht\b/.test(m) ? 'h1' : /(2nd|second) half|\b2h\b/.test(m) ? 'h2' : null;
+  if (!period) return undefined;
+  const hv = halves(f);
+  if (!hv) return null;
+  const s = hv[period];
+  const total = s.home + s.away;
+
+  // Combos: "Halftime Result/Total Goals" (Home/Over 1.5), "Halftime Result/Both Teams Score" (Home/Yes).
+  const combo = /^(home|draw|away|1|x|2)\s*(?:\/|&|and)\s*(.+)$/.exec(sel);
+  if (combo && /result|winner|1x2/.test(m) && /total|over|under|goals|both teams|btts/.test(m)) {
+    const r = threeWay(combo[1]!);
+    if (!r) return null;
+    const rest = combo[2]!;
+    let second: boolean | null = null;
+    const ou = overUnder(rest);
+    if (ou) {
+      // Only .5 lines: a whole line hit exactly has no clear result in a combo.
+      if (ou.kind === 'exactly' || Math.round(ou.line * 2) !== ou.line * 2 || Number.isInteger(ou.line)) return null;
+      second = (total > ou.line) === (ou.kind === 'over');
+    } else if (yesNo(rest) !== null) second = (s.home > 0 && s.away > 0) === yesNo(rest);
+    if (second === null) return null;
+    return r === compare(s.home, s.away) && second ? 'won' : 'lost';
+  }
+
+  if (/handicap/.test(m)) {
+    if (live || !/asian/.test(m)) return null; // in-play handicaps and 3-way handicaps: staff decide
+    const h = handicap(sel);
+    return h ? handicapOutcome(s, h) : null;
+  }
+
+  const team: Side | null = /\bhome\b/.test(m) ? 'home' : /\baway\b/.test(m) ? 'away' : null;
+  if (team && /(to )?score|score a goal/.test(m) && !/total|over|under|exact|odd|even|clean|nil/.test(m)) {
+    const yn = yesNo(sel);
+    return yn === null ? null : (s[team] > 0) === yn ? 'won' : 'lost';
+  }
+  if (/clean sheet/.test(m) && team) {
+    const yn = yesNo(sel);
+    return yn === null ? null : (s[team === 'home' ? 'away' : 'home'] === 0) === yn ? 'won' : 'lost';
+  }
+  if (/both teams/.test(m)) {
+    const yn = yesNo(sel);
+    return yn === null ? null : (s.home > 0 && s.away > 0) === yn ? 'won' : 'lost';
+  }
+  if (/odd|even/.test(m)) {
+    if (sel !== 'odd' && sel !== 'even') return null;
+    return (team ? s[team] : total) % 2 === (sel === 'odd' ? 1 : 0) ? 'won' : 'lost';
+  }
+  if (/exact goals|goals number|exact number/.test(m)) {
+    const v = team ? s[team] : total;
+    const exact = /^(\d{1,2})$/.exec(sel);
+    if (exact) return Number(exact[1]) === v ? 'won' : 'lost';
+    const plus = /^(\d{1,2})\s*(\+|or more)$/.exec(sel);
+    return plus ? (v >= Number(plus[1]) ? 'won' : 'lost') : null;
+  }
+  if (/correct score|exact score/.test(m)) {
+    const cs = /^(\d{1,2})\s*[:\s-]\s*(\d{1,2})$/.exec(sel);
+    return cs ? (Number(cs[1]) === s.home && Number(cs[2]) === s.away ? 'won' : 'lost') : null;
+  }
+  const ou = overUnder(sel);
+  if (ou && /total|over|under|goal ?line|goals/.test(m)) return totalOutcome(team ? s[team] : total, ou, /3 ?way/.test(m));
+  if (/double chance/.test(m)) {
+    const r = compare(s.home, s.away);
+    const dc = sel.replace(/\s+/g, '');
+    const map: Record<string, string[]> = { '1x': ['home', 'draw'], 'home/draw': ['home', 'draw'], 'x2': ['draw', 'away'], 'draw/away': ['draw', 'away'], '12': ['home', 'away'], 'home/away': ['home', 'away'] };
+    const ok = map[dc];
+    return ok ? (ok.includes(r) ? 'won' : 'lost') : null;
+  }
+  if (/draw no bet/.test(m)) {
+    const t = threeWay(sel);
+    if (t !== 'home' && t !== 'away') return null;
+    const r = compare(s.home, s.away);
+    return r === 'draw' ? 'void' : r === t ? 'won' : 'lost';
+  }
+  if (/winner|result|1x2|3 ?way/.test(m)) {
+    const t = threeWay(sel);
+    return t ? (t === compare(s.home, s.away) ? 'won' : 'lost') : null;
   }
   return null;
 }

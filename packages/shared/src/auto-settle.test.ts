@@ -157,3 +157,47 @@ describe('quarter lines and half results', () => {
     expect(autoSettle('Total - Away', 'Under 0.75', facts())).toBe('half_lost'); // away 1: 0.5 lost, 1 void
   });
 });
+
+describe('goal markets for one half (settled from the half-time and full-time score)', () => {
+  // Half-time 1–0, full time 2–1: second half 1–1.
+  const f = facts();
+  it('half totals, team goals and both teams to score', () => {
+    expect(autoSettle('Goals Over/Under - Second Half', 'Over 1.5', f)).toBe('won');
+    expect(autoSettle('Goal Line (1st Half)', 'Under 1', f)).toBe('void');
+    expect(autoSettle('Goal Line (1st Half)', 'Over 0.75', f)).toBe('half_won');
+    expect(autoSettle('Home Team Total Goals(1st Half)', 'Over 0.5', f)).toBe('won');
+    expect(autoSettle('Away Team Total Goals(1st Half)', 'Over 0.5', f)).toBe('lost');
+    expect(autoSettle('Away Team Total Goals(2nd Half)', 'Under 1.5', f)).toBe('won');
+    expect(autoSettle('Both Teams To Score - Second Half', 'Yes', f)).toBe('won');
+    expect(autoSettle('Both Teams Score - First Half', 'Yes', f)).toBe('lost');
+    expect(autoSettle('Home Team Score a Goal (2nd Half)', 'Yes', f)).toBe('won');
+    expect(autoSettle('Away Team Score a Goal (1st Half)', 'No', f)).toBe('won');
+  });
+  it('half results, correct score, exact goals, odd/even, double chance and draw no bet', () => {
+    expect(autoSettle('Second Half Exact Goals Number', '2', f)).toBe('won');
+    expect(autoSettle('Exact Goals Number - First Half', '0', f)).toBe('lost');
+    expect(autoSettle('Correct Score - Second Half', '1:1', f)).toBe('won');
+    expect(autoSettle('Odd/Even - Second Half', 'Even', f)).toBe('won');
+    expect(autoSettle('Double Chance - Second Half', 'Home/Away', f)).toBe('lost');
+    expect(autoSettle('Draw No Bet (2nd Half)', 'Home', f)).toBe('void');
+    expect(autoSettle('Draw No Bet (1st Half)', 'Home', f)).toBe('won');
+    expect(autoSettle('Asian Handicap First Half', 'Away +0.5', f)).toBe('lost');
+    expect(autoSettle('Asian Handicap First Half', 'Away +0.5', f, { live: true })).toBeNull();
+  });
+  it('half-time combos and scoring in both halves', () => {
+    expect(autoSettle('Halftime Result/Total Goals', 'Home/Over 0.5', f)).toBe('won');
+    expect(autoSettle('Halftime Result/Total Goals', 'Draw/Under 1.5', f)).toBe('lost');
+    expect(autoSettle('Halftime Result/Both Teams Score', 'Home/No', f)).toBe('won');
+    expect(autoSettle('Home team will score in both halves', 'Yes', f)).toBe('won');
+    expect(autoSettle('Away team will score in both halves', 'Yes', f)).toBe('lost');
+    expect(autoSettle('Both Teams To Score in Both Halves', 'No', f)).toBe('won');
+    expect(autoSettle('To Score In Both Halves By Teams', 'Home', f)).toBe('won');
+  });
+  it('never guesses: unknown half-time score, minutes and next-goal markets stay with staff', () => {
+    expect(autoSettle('Goals Over/Under - Second Half', 'Over 1.5', facts({ ht: null }))).toBeNull();
+    expect(autoSettle('Goals Over/Under - Second Half', 'Over 1.5', facts({ ht: { home: 3, away: 0 } }))).toBeNull(); // does not fit 2–1
+    expect(autoSettle('First 10 min Winner', 'Home', f)).toBeNull();
+    expect(autoSettle('Next Goal', 'Home', f)).toBeNull();
+    expect(autoSettle('Total Corners (1st Half)', 'Over 4.5', f)).toBeNull();
+  });
+});
