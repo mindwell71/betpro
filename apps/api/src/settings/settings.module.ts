@@ -70,6 +70,8 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       liveOddsMaxAgeSeconds: c.LIVE_ODDS_MAX_AGE_SECONDS,
       liveGoalLockSeconds: 60,
       liveCutoffMinute: 75,
+      liveLateMarkets: [],
+      liveLateCutoffMinute: 88,
       liveRedCardLockSeconds: 60,
       liveBigLeadGoals: 2,
       liveMinOddsMilli: 1150,
@@ -230,6 +232,8 @@ const bettingPatch = z
     liveOddsMaxAgeSeconds: z.number().int(),
     liveGoalLockSeconds: z.number().int(),
     liveCutoffMinute: z.number().int(),
+    liveLateMarkets: z.array(z.string()).max(20),
+    liveLateCutoffMinute: z.number().int(),
     liveRedCardLockSeconds: z.number().int(),
     liveBigLeadGoals: z.number().int(),
     liveMinOdds: z.number().min(1).max(3).multipleOf(0.01),
@@ -323,6 +327,8 @@ export class AdminSettingsController {
     if (v.liveOddsMaxAgeSeconds !== undefined) changes.liveOddsMaxAgeSeconds = v.liveOddsMaxAgeSeconds;
     if (v.liveGoalLockSeconds !== undefined) changes.liveGoalLockSeconds = v.liveGoalLockSeconds;
     if (v.liveCutoffMinute !== undefined) changes.liveCutoffMinute = v.liveCutoffMinute;
+    if (v.liveLateMarkets !== undefined) changes.liveLateMarkets = [...new Set(v.liveLateMarkets)] as BettingSettings['liveLateMarkets'];
+    if (v.liveLateCutoffMinute !== undefined) changes.liveLateCutoffMinute = v.liveLateCutoffMinute;
     if (v.liveRedCardLockSeconds !== undefined) changes.liveRedCardLockSeconds = v.liveRedCardLockSeconds;
     if (v.liveBigLeadGoals !== undefined) changes.liveBigLeadGoals = v.liveBigLeadGoals;
     if (v.liveMinOdds !== undefined) changes.liveMinOddsMilli = Math.round(v.liveMinOdds * 1000);
@@ -350,7 +356,7 @@ export class AdminSettingsController {
     if (v.reset?.length) await this.settings.resetBetting(v.reset);
     const after = await this.settings.updateBetting(changes, admin.id);
     const diff = Object.fromEntries(
-      (Object.keys(after) as (keyof BettingSettings)[]).filter((k) => after[k] !== before[k]).map((k) => [k, { from: before[k], to: after[k] }]),
+      (Object.keys(after) as (keyof BettingSettings)[]).filter((k) => JSON.stringify(after[k]) !== JSON.stringify(before[k])).map((k) => [k, { from: before[k], to: after[k] }]),
     );
     if (Object.keys(diff).length) await this.audit.record({ adminId: admin.id, action: 'settings.betting', details: diff, ip });
     return { betting: after, defaults: this.settings.defaults };

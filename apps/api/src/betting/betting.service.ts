@@ -25,7 +25,7 @@ import {
   users,
   type DbHandle,
 } from '@betpro/db';
-import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli, autoSettle, type MatchEventItem, type MatchPlayers, type MatchStat, type Score, type SelectionOutcome } from '@betpro/shared';
+import { COMBINABLE_MARKETS, MARKETS, priceCombined, ticketUnits, oneLossRefund, type MatchMarketOdds, decidedByScore, selectionDecided, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, combinedOddsMilli, evaluateTicket, formatUsd, payoutCents, potentialPayout, settleMarket, pickName, withTeams, splitFreeBetWinnings, splitWinnings, toOddsMilli, autoSettle, type MatchEventItem, type MatchPlayers, type MatchStat, type Score, type SelectionOutcome } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { WalletService } from '../wallet/wallet.service';
@@ -132,6 +132,8 @@ export class BettingService {
         redCardAt: events.redCardAt,
         homeScore: events.homeScore,
         awayScore: events.awayScore,
+        halftimeHome: events.halftimeHomeScore,
+        halftimeAway: events.halftimeAwayScore,
         sportActive: sports.active,
         competitionActive: competitions.active,
         homeName: home.name,
@@ -159,8 +161,9 @@ export class BettingService {
     const liveOk =
       r.status === 'live' &&
       (!isStaffMarket(r.marketKey) || isLiveStaffMarket(r.marketKey)) &&
-      liveLock(r, this.settings.betting, new Date(now)) === null &&
+      liveLock(r, this.settings.betting, new Date(now), r.marketKey) === null &&
       !decidedByScore(r.marketKey, r.homeScore, r.awayScore) &&
+      !selectionDecided(r.marketKey, r.label, { home: r.homeScore, away: r.awayScore, providerStatus: r.providerStatus, elapsedMinutes: r.elapsedMinutes, halftimeHome: r.halftimeHome, halftimeAway: r.halftimeAway }) &&
       selectionLock(r.marketKey, r.label, Number(r.odds), { home: r.homeScore, away: r.awayScore }, this.settings.betting) === null;
     return preMatch || liveOk;
   }

@@ -291,9 +291,11 @@ test('staff give Aviator free spins and a bulk bonus to everyone, then take bonu
   await expect(page.getByRole('heading', { name: 'Bulk bonus' })).toBeVisible();
   await page.getByLabel('Amount per player ($)').fill('5');
   await page.getByLabel('Name players see').fill('Weekend boost');
-  await expect(page.getByRole('button', { name: 'Give bonus' })).toBeDisabled(); // preview first
-  await page.getByRole('button', { name: 'Preview' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'will get $5.00 each' })).toBeVisible();
+  // No Preview needed: the button counts the players and asks before giving.
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('will get $5.00 each');
+    void d.accept();
+  });
   await page.getByRole('button', { name: 'Give bonus' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Giving $5.00 bonus to' })).toBeVisible();
   await expect.poll(bonusOf).toBe(before + 500);
@@ -303,6 +305,7 @@ test('staff give Aviator free spins and a bulk bonus to everyone, then take bonu
   await page.getByLabel('Reason players see').fill('Correction');
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'will be taken back' })).toBeVisible();
+  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Take bonus back' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Taking back up to $3.00' })).toBeVisible();
   await expect.poll(bonusOf).toBe(Math.max(0, before + 500 - 300));

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LATE_MARKET_GROUP_IDS, LATE_MARKET_GROUPS, type LateMarketGroup } from './live-markets';
 import { formatUsd } from './commission';
 
 /** Betting settings staff can change in the admin panel. Missing values use the server defaults. */
@@ -29,6 +30,10 @@ export const bettingSettingsSchema = z
     liveCutoffMinute: z.number().int().min(1).max(130),
     /** Live prices lock for this long after a red card (0 = off). */
     liveRedCardLockSeconds: z.number().int().min(0).max(600),
+    /** Kinds of market that stay open after liveCutoffMinute (see LATE_MARKET_GROUPS). */
+    liveLateMarkets: z.array(z.enum(LATE_MARKET_GROUP_IDS as [LateMarketGroup, ...LateMarketGroup[]])).max(20),
+    /** Those kinds close at this minute instead. */
+    liveLateCutoffMinute: z.number().int().min(1).max(130),
     /** A team leading by this many goals: prices backing it lock until the lead drops (0 = off). */
     liveBigLeadGoals: z.number().int().min(0).max(10),
     /** Live prices below this lock (milli-odds: 1150 = 1.15; 1000 = off). */
@@ -102,6 +107,8 @@ export const BETTING_SETTING_KEYS = [
   'liveGoalLockSeconds',
   'liveCutoffMinute',
   'liveRedCardLockSeconds',
+  'liveLateMarkets',
+  'liveLateCutoffMinute',
   'liveBigLeadGoals',
   'liveMinOddsMilli',
   'cashoutEnabled',
@@ -151,6 +158,7 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     liveDelay: String(s.liveBetDelaySeconds),
     goalLock: String(s.liveGoalLockSeconds),
     liveCutoff: String(s.liveCutoffMinute),
+    liveLateMarkets: s.liveLateMarkets.length ? `${s.liveLateMarkets.map((g) => LATE_MARKET_GROUPS[g]).join('; ')} stay open until the ${s.liveLateCutoffMinute}th minute` : 'No markets stay open after that',
     redCardLock: String(s.liveRedCardLockSeconds),
     bigLead: String(s.liveBigLeadGoals),
     liveMinOdds: (s.liveMinOddsMilli / 1000).toFixed(2),
@@ -224,8 +232,8 @@ export const DEFAULT_BETTING_RULES = `1. General
 - A padlock means a price is locked for a moment (for example just after a goal, for {goalLock} seconds, after a red card, for {redCardLock} seconds, or while prices update). It unlocks by itself.
 - When a team leads by {bigLead} goals or more, the options backing that team (its win, double chances with it, draw no bet on it) are locked. They unlock when the lead drops.
 - Live prices below {liveMinOdds} are locked.
-- Markets already decided by the score disappear (for example Over/Under 2.5 once three goals are scored).
-- Live betting on a match closes at the {liveCutoff}th minute, and during extra time, penalties or if the match is interrupted.
+- Markets and options already decided by the score disappear (for example Over/Under 2.5 once three goals are scored, or the correct score 0:0 once a goal is scored). First-half markets close at half time.
+- Live betting on a match closes at the {liveCutoff}th minute, and during extra time, penalties or if the match is interrupted. {liveLateMarkets}.
 
 7. COMBINED bets
 - Normally you can pick one option per match. COMBINED bets (marked CO) join two picks from the same match into ONE selection with one price, shown below the normal markets in groups such as Result + Goals, Double chance + Goals and Result + Both teams score.

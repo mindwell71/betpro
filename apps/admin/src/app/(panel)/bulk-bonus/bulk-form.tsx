@@ -5,18 +5,56 @@ import { bulkBonusAction, bulkPreviewAction, type SimpleState } from '../../acti
 import { FormMessages, inputCls, newRequestId } from '@/components/form-bits';
 import { AudiencePicker } from '../promotions/audience-picker';
 
-/** Give every player (or a group) a bonus, or take bonus back: preview first, then confirm. */
+/**
+ * Give every player (or a group) a bonus, or take bonus back. Pressing the main button first
+ * counts the players and asks "Are you sure?"; Preview just shows the count without doing anything.
+ */
 export function BulkBonusForm({ disabled, maxUsd }: { disabled: boolean; maxUsd: number }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(bulkBonusAction, {});
   const [what, setWhat] = useState<'give' | 'take'>('give');
-  const [preview, setPreview] = useState<string | null>(null);
-  const [previewing, start] = useTransition();
+  const [preview, setPreview] = useState<{ ok: boolean; text: string; players: number } | null>(null);
+  const [checking, start] = useTransition();
   const form = useRef<HTMLFormElement>(null);
-  const [requestId] = useState(newRequestId);
+  const confirmed = useRef(false);
+  const [requestId, setRequestId] = useState(newRequestId);
+  const [doneFor, setDoneFor] = useState<SimpleState | null>(null);
+  // A new request id after every finished grant, so the next one is never mistaken for a repeat.
+  if (state !== doneFor && (state.ok || state.error)) {
+    setDoneFor(state);
+    if (state.ok) setRequestId(newRequestId());
+  }
+  const check = (then?: (p: { ok: boolean; text: string; players: number }) => void) => {
+    if (!form.current?.reportValidity()) return;
+    const data = new FormData(form.current);
+    start(async () => {
+      const p = await bulkPreviewAction(data);
+      setPreview(p);
+      then?.(p);
+    });
+  };
   return (
-    <form ref={form} action={action} key={state.ok ?? 'bulk'} onChange={() => setPreview(null)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <form
+      ref={form}
+      action={action}
+      onChange={() => setPreview(null)}
+      onSubmit={(e) => {
+        if (confirmed.current) {
+          confirmed.current = false;
+          return;
+        }
+        e.preventDefault();
+        check((p) => {
+          if (!p.ok) return;
+          if (p.players === 0) return;
+          if (!window.confirm(`${p.text}\n\n${what === 'give' ? 'Give this bonus now?' : 'Take this bonus back now?'}`)) return;
+          confirmed.current = true;
+          form.current?.requestSubmit();
+        });
+      }}
+      className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+    >
       <FormMessages state={state} />
-      <input type="hidden" name="requestId" value={state.ok ? newRequestId() : requestId} />
+      <input type="hidden" name="requestId" value={requestId} />
       <label className="text-sm font-semibold">
         What
         <select name="what" value={what} onChange={(e) => setWhat(e.target.value as 'give' | 'take')} className={inputCls}>
@@ -42,22 +80,18 @@ export function BulkBonusForm({ disabled, maxUsd }: { disabled: boolean; maxUsd:
       </label>
       <AudiencePicker label="Who" />
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3">
-        <button
-          type="button"
-          disabled={previewing}
-          onClick={() => {
-            if (!form.current?.reportValidity()) return;
-            const data = new FormData(form.current);
-            start(async () => setPreview(await bulkPreviewAction(data)));
-          }}
-          className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-surface disabled:opacity-50"
-        >
-          {previewing ? 'Checking…' : 'Preview'}
+        <button type="button" disabled={checking} onClick={() => check()} className="rounded-lg border border-line px-4 py-2 text-sm font-semibold hover:bg-surface disabled:opacity-50">
+          {checking ? 'Checking…' : 'Preview'}
         </button>
-        <button disabled={disabled || pending || !preview} title={preview ? undefined : 'Preview first'} className={`rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${what === 'give' ? 'bg-brand-600' : 'bg-red-600'}`}>
+        <button disabled={disabled || pending || checking} className={`rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${what === 'give' ? 'bg-brand-600' : 'bg-red-600'}`}>
           {pending ? 'Working…' : what === 'give' ? 'Give bonus' : 'Take bonus back'}
         </button>
-        {preview && <span role="status" className="text-sm">{preview}</span>}
+        {preview && (
+          <span role="status" className={`text-sm ${preview.ok ? '' : 'font-semibold text-red-700'}`}>
+            {preview.text}
+            {preview.ok && preview.players === 0 ? ' Nobody to give it to: check Who.' : ''}
+          </span>
+        )}
       </div>
     </form>
   );

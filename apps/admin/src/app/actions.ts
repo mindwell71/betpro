@@ -589,6 +589,8 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     liveOddsMaxAgeSeconds: Math.round(num('liveOddsMaxAgeSeconds')),
     liveGoalLockSeconds: Math.round(num('liveGoalLockSeconds')),
     liveCutoffMinute: Math.round(num('liveCutoffMinute')),
+    liveLateMarkets: form.getAll('liveLateMarkets').map(String).slice(0, 20),
+    liveLateCutoffMinute: Math.round(num('liveLateCutoffMinute')),
     cashoutEnabled: form.get('cashoutEnabled') === 'on',
     cashoutPercent: Math.round(num('cashoutPercent') * 100) / 100,
     postponedDeductionPercent: Math.round(num('postponedDeductionPercent') * 100) / 100,
@@ -661,7 +663,7 @@ export async function resetRefundSettingsAction(): Promise<void> {
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'postponedVoidHours', 'postponedDeductionBp', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'liveRedCardLockSeconds', 'liveBigLeadGoals', 'liveMinOddsMilli', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'postponedVoidHours', 'postponedDeductionBp', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'liveLateMarkets', 'liveLateCutoffMinute', 'liveRedCardLockSeconds', 'liveBigLeadGoals', 'liveMinOddsMilli', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {
@@ -1000,15 +1002,16 @@ function bulkFromForm(form: FormData) {
 }
 
 /** How many players a bulk grant would reach, and its total. */
-export async function bulkPreviewAction(form: FormData): Promise<string> {
+export async function bulkPreviewAction(form: FormData): Promise<{ ok: boolean; text: string; players: number }> {
   const v = bulkFromForm(form);
   try {
     const r = await apiRequest<{ players: number; totalCents: number; forWho: string }>('/bulk-bonus/preview', { method: 'POST', body: v });
     const n = `${r.players.toLocaleString('en-US')} player${r.players === 1 ? '' : 's'}`;
-    return v.what === 'give' ? `${n} will get ${formatUsd(v.amountCents)} each: ${formatUsd(r.totalCents)} in total. ${r.forWho}.` : `${n} have bonus money: up to ${formatUsd(r.totalCents)} will be taken back in total. ${r.forWho}.`;
+    const text = v.what === 'give' ? `${n} will get ${formatUsd(v.amountCents)} each: ${formatUsd(r.totalCents)} in total. ${r.forWho}.` : `${n} have bonus money: up to ${formatUsd(r.totalCents)} will be taken back in total. ${r.forWho}.`;
+    return { ok: true, text, players: r.players };
   } catch (err) {
     unstable_rethrow(err);
-    return errorMessage(err, 'Check the form');
+    return { ok: false, text: errorMessage(err, 'Check the form'), players: 0 };
   }
 }
 

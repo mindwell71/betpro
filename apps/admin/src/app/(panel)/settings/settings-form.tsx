@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState } from 'react';
 import type { BettingSettings } from '@/lib/api';
+import { LATE_MARKET_GROUPS, LATE_MARKET_GROUP_IDS } from '@betpro/shared/live-markets';
 import { saveBettingSettingsAction, type SimpleState } from '../../actions';
 import { FormMessages, inputCls } from '@/components/form-bits';
 
@@ -45,6 +46,20 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
       {num('liveOddsMaxAgeSeconds', 'Suspend live odds older than (seconds)', s.liveOddsMaxAgeSeconds, d.liveOddsMaxAgeSeconds, { min: 5, max: 600, step: 1 })}
       {num('liveGoalLockSeconds', 'Lock live prices after a goal (seconds)', s.liveGoalLockSeconds, d.liveGoalLockSeconds, { min: 0, max: 600, step: 1 })}
       {num('liveCutoffMinute', 'Close live betting and cash out at minute', s.liveCutoffMinute, d.liveCutoffMinute, { min: 1, max: 130, step: 1 })}
+      <fieldset className="col-span-full grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2">
+        <legend className="px-1 text-sm font-semibold">Markets that stay open after live betting closes</legend>
+        <p className="col-span-full text-xs text-muted">
+          Live betting closes at the minute above. The kinds of market ticked here stay open longer, until the minute below. Options the score has already decided (for example Under 1.5 once two goals are in) are always locked and hidden, whatever the time.
+        </p>
+        <div className="grid gap-1.5">
+          {LATE_MARKET_GROUP_IDS.map((g) => (
+            <label key={g} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="liveLateMarkets" value={g} defaultChecked={s.liveLateMarkets.includes(g)} disabled={disabled} className="size-4" /> {LATE_MARKET_GROUPS[g]}
+            </label>
+          ))}
+        </div>
+        {num('liveLateCutoffMinute', 'Close the ticked markets at minute', s.liveLateCutoffMinute, d.liveLateCutoffMinute, { min: 1, max: 130, step: 1 }, 'Must be later than the usual closing minute to make a difference, e.g. 88')}
+      </fieldset>
       {num('liveRedCardLockSeconds', 'Lock live prices after a red card (seconds)', s.liveRedCardLockSeconds, d.liveRedCardLockSeconds, { min: 0, max: 600, step: 1 }, '0 = off')}
       {num('liveBigLeadGoals', 'Lock the leading team’s prices when it leads by (goals)', s.liveBigLeadGoals, d.liveBigLeadGoals, { min: 0, max: 10, step: 1 }, 'Its win, double chances with it and draw no bet on it. Unlocks when the lead drops. 0 = off')}
       {num('liveMinOdds', 'Lock live prices below', s.liveMinOddsMilli / 1000, d.liveMinOddsMilli / 1000, { min: 1, max: 3, step: 0.01 }, '1.00 = off')}

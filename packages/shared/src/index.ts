@@ -17,3 +17,4 @@ export * from './match-info';
 export * from './auto-settle';
 export * from './finance';
 export * from './zoom';
+export * from './live-markets';

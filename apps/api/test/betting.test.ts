@@ -15,7 +15,7 @@ let betting: BettingService;
 let wallet: WalletService;
 let seq = 0;
 
-const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 const rid = () => `req-${Date.now()}-${++seq}`;
 
@@ -314,6 +314,43 @@ describe('live safety: locks and decided markets', () => {
     await goLive(m.eventId, { minute: 95, status: 'ET' });
     expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed');
     expect((await req('GET', `/api/v1/matches/${m.eventId}`)).json().locked).toBe(true);
+  });
+
+  it('options the score has already decided disappear one by one (correct score)', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 10);
+    const [cs] = await handle.db.insert(markets).values({ eventId: m.eventId, key: 'correct_score', name: 'Correct score' }).returning();
+    const sels = await handle.db
+      .insert(selections)
+      .values(['0:0', '1:0', '2:0', '0:1'].map((label, i) => ({ marketId: cs!.id, label, name: label, odds: '8.000', sortOrder: i })))
+      .returning();
+    await goLive(m.eventId, { home: 1, away: 0, goalSecondsAgo: 300 });
+    const detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    const shown = detail.markets.find((x: { key: string }) => x.key === 'correct_score').selections.map((x: { label: string }) => x.label);
+    expect(shown).toEqual(['1:0', '2:0']); // 0:0 and 0:1 can no longer happen
+    const zero = sels.find((x) => x.label === '0:0')!;
+    expect((await place(p.token, [{ selectionId: zero.id, odds: 8 }], 5)).json().reason).toBe('odds_changed');
+    expect((await place(p.token, [{ selectionId: sels.find((x) => x.label === '2:0')!.id, odds: 8 }], 5)).statusCode).toBe(201);
+  });
+
+  it('admin can keep chosen kinds of market open after the usual cutoff, up to a later minute', async () => {
+    const p = await player('+263771100001');
+    const m = await match();
+    await deposit(p.id, 20);
+    const set = (body: unknown) => req('PATCH', '/api/admin/settings/betting', { token: adminToken, body });
+    expect((await set({ liveLateMarkets: ['nonsense'] })).statusCode).toBe(400);
+    expect((await set({ liveCutoffMinute: 75, liveLateMarkets: ['goals'], liveLateCutoffMinute: 88 })).statusCode).toBe(200);
+    await goLive(m.eventId, { minute: 80, home: 1, away: 0, goalSecondsAgo: 300 });
+    const detail = (await req('GET', `/api/v1/matches/${m.eventId}`)).json();
+    const locked = Object.fromEntries(detail.markets.map((x: { key: string; selections: { locked: boolean }[] }) => [x.key, x.selections.every((s) => s.locked)]));
+    expect(locked).toEqual({ '1x2': true, over_under_2_5: false });
+    expect(detail.locked).toBe(false);
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json().reason).toBe('odds_changed'); // result: closed at 75'
+    expect((await place(p.token, [{ selectionId: m.over.id, odds: 1.8 }], 5)).statusCode).toBe(201); // goals: open until 88'
+    await goLive(m.eventId, { minute: 88, home: 1, away: 0, goalSecondsAgo: 300 });
+    expect((await place(p.token, [{ selectionId: m.over.id, odds: 1.8 }], 5)).json().reason).toBe('odds_changed');
+    await set({ reset: ['liveLateMarkets', 'liveLateCutoffMinute', 'liveCutoffMinute'] });
   });
 
   it('decided markets disappear and cannot be bet on', async () => {

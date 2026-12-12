@@ -138,7 +138,7 @@ export interface CompetitionBoard {
 export interface BettingSettings {
   bettingEnabled: boolean; liveBettingEnabled: boolean; minStakeCents: number; maxStakeCents: number; maxPayoutCents: number;
   maxSelections: number; postponedVoidHours: number; liveBetDelaySeconds: number; liveOddsMaxAgeSeconds: number;
-  liveGoalLockSeconds: number; liveCutoffMinute: number; postponedDeductionBp: number; liveRedCardLockSeconds: number; liveBigLeadGoals: number; liveMinOddsMilli: number; cashoutEnabled: boolean; cashoutMarginBp: number; combinedEnabled: boolean; combinedMarginBp: number;
+  liveGoalLockSeconds: number; liveCutoffMinute: number; liveLateMarkets: string[]; liveLateCutoffMinute: number; postponedDeductionBp: number; liveRedCardLockSeconds: number; liveBigLeadGoals: number; liveMinOddsMilli: number; cashoutEnabled: boolean; cashoutMarginBp: number; combinedEnabled: boolean; combinedMarginBp: number;
   oneLossRefundEnabled: boolean; oneLossMinOddsMilli: number; oneLossDivisorMilli: number; oneLossMinStakeCents: number; oneLossMaxRefundCents: number;
   depositEcocash: boolean; depositOnemoney: boolean; depositInnbucks: boolean; depositCard: boolean; minDepositCents: number; maxDepositCents: number;
   withdrawalsEnabled: boolean; minWithdrawalCents: number; maxWithdrawalCents: number;

@@ -19,7 +19,7 @@ import {
   teams,
   type DbHandle,
 } from '@betpro/db';
-import { buildCombinedTables, decidedByScore, type FormItem, type HeadToHeadItem, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
+import { buildCombinedTables, decidedByScore, selectionDecided, type FormItem, type HeadToHeadItem, type MatchEventItem, type MatchStat, type StandingGroup, isStaffMarket, isLiveStaffMarket, liveLock, selectionLock, type Competition, type MatchDetail, type MatchListQuery, type MatchSummary, type Market, type Sport } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -157,6 +157,8 @@ export class SportsService {
         providerStatus: events.providerStatus,
         homeScore: events.homeScore,
         awayScore: events.awayScore,
+        halftimeHome: events.halftimeHomeScore,
+        halftimeAway: events.halftimeAwayScore,
         featured: events.featured,
         elapsedMinutes: events.elapsedMinutes,
         liveOddsUpdatedAt: events.liveOddsUpdatedAt,
@@ -236,14 +238,22 @@ export class SportsService {
    *   (locked) when the market is suspended or live prices can't be used right now.
    */
   private buildMarkets(
-    ev: { status: string; providerStatus: string | null; elapsedMinutes: number | null; liveOddsUpdatedAt: Date | null; scoreChangedAt: Date | null; redCardAt?: Date | null; homeScore: number | null; awayScore: number | null },
+    ev: { status: string; providerStatus: string | null; elapsedMinutes: number | null; liveOddsUpdatedAt: Date | null; scoreChangedAt: Date | null; redCardAt?: Date | null; homeScore: number | null; awayScore: number | null; halftimeHome?: number | null; halftimeAway?: number | null },
     rows: Awaited<ReturnType<SportsService['marketRows']>>,
   ): { markets: Market[]; locked: boolean } {
     const live = ev.status === 'live';
     const lock = liveLock(ev, this.settings.betting);
+    const phase = { home: ev.homeScore, away: ev.awayScore, providerStatus: ev.providerStatus, elapsedMinutes: ev.elapsedMinutes, halftimeHome: ev.halftimeHome, halftimeAway: ev.halftimeAway };
+    // Per kind of market: some stay open after the usual cutoff minute (admin setting).
+    const lockFor = new Map<string, boolean>();
+    const lockedFor = (key: string) => {
+      let v = lockFor.get(key);
+      if (v === undefined) lockFor.set(key, (v = Boolean(liveLock(ev, this.settings.betting, undefined, key))));
+      return v;
+    };
     const byMarket = new Map<number, Market>();
     for (const r of rows) {
-      if (live ? decidedByScore(r.key, ev.homeScore, ev.awayScore) || (isStaffMarket(r.key) && !isLiveStaffMarket(r.key)) : !r.marketOpen || !r.selectionOpen) continue;
+      if (live ? decidedByScore(r.key, ev.homeScore, ev.awayScore) || (isStaffMarket(r.key) && !isLiveStaffMarket(r.key)) || selectionDecided(r.key, r.label, phase) : !r.marketOpen || !r.selectionOpen) continue;
       let m = byMarket.get(r.marketId);
       if (!m) byMarket.set(r.marketId, (m = { id: r.marketId, key: r.key, name: r.marketName, selections: [] }));
       m.selections.push({
@@ -254,7 +264,7 @@ export class SportsService {
         ...(live
           ? {
               locked:
-                Boolean(lock) ||
+                lockedFor(r.key) ||
                 !r.marketOpen ||
                 !r.selectionOpen ||
                 // The leading team's options while it leads by a big margin; very low prices.
@@ -263,7 +273,9 @@ export class SportsService {
           : {}),
       });
     }
-    return { markets: [...byMarket.values()].filter((m) => m.selections.length > 0), locked: live && Boolean(lock) };
+    const shown = [...byMarket.values()].filter((m) => m.selections.length > 0);
+    // The whole match shows a padlock only when nothing on it can be bet on.
+    return { markets: shown, locked: live && Boolean(lock) && shown.every((m) => m.selections.every((s) => s.locked)) };
   }
 
   private summary(r: Awaited<ReturnType<SportsService['matchRows']>>[number]) {
