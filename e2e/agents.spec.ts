@@ -76,8 +76,9 @@ test('the agent sees an empty dashboard with their link', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', new RegExp(`^https://wa\\.me/\\?text=http[^ ]*%2Fr%2F${code}$`));
   await expect(page.getByTestId('stat-Clicks')).toHaveText('0');
   await expect(page.getByTestId('stat-Balance')).toHaveText('$0.00');
-  await expect(page.getByText('25% of each customer’s first deposit', { exact: false })).toBeVisible();
-  await expect(page.getByText('30% of the stake on every ticket', { exact: false })).toBeVisible();
+  // Commission rates are for staff only.
+  await expect(page.locator('main')).not.toContainText('You earn');
+  await expect(page.locator('main')).not.toContainText('%');
   await expect(page.locator('main')).not.toContainText('max');
   await expect(page.locator('main')).not.toContainText('$3');
   await expect(page.getByTestId('stat-Tickets played')).toHaveText('0');
@@ -201,8 +202,9 @@ test('staff set commission levels by sign-ups; the agent sees their level and wh
   await agent.goto('/agent');
   const card = agent.getByRole('region', { name: 'Commission level' });
   await expect(card).toContainText('Level 2 · 1 sign-up');
-  await expect(card).toContainText('9 more sign-ups unlock level 3');
-  await expect(agent.getByText('35% of the stake on every ticket')).toBeVisible();
+  await expect(card).toContainText('9 more sign-ups unlock level 3: a higher commission.');
+  await expect(card).toContainText('Level 3: 10+ sign-ups');
+  await expect(agent.locator('main')).not.toContainText('35%');
   await ctx.close();
 
   // Off again: agents earn their own plan; the card is gone.

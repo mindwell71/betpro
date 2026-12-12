@@ -63,7 +63,8 @@ export class AgentLevelsService {
     const signups = await this.signups(agentId, s.depositedOnly);
     const i = agentLevelIndex(s.levels, signups);
     const next = s.levels[i + 1] ?? null;
-    const view = (l: (typeof s.levels)[number]) => ({ minSignups: l.minSignups, firstDepositRateBp: l.firstDepositRateBp, ticketStakeRateBp: l.ticketStakeRateBp });
+    // For the agent: sign-ups only. The rates of each level are known to staff only.
+    const view = (l: (typeof s.levels)[number]) => ({ minSignups: l.minSignups });
     return {
       depositedOnly: s.depositedOnly,
       signups,

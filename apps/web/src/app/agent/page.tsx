@@ -69,13 +69,6 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
         {profile.data.status === 'suspended' && (
           <p className="mt-2 rounded-lg bg-red-500/20 px-3 py-2 text-sm">Your agent account is suspended, so your link is not counting new visitors. Please contact support.</p>
         )}
-        <div className="mt-3 rounded-xl bg-white/5 p-3 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-white/60">You earn</p>
-          <ul className="mt-1 space-y-0.5">
-            <li>💵 {profile.data.planText.firstDeposit}</li>
-            <li>🎟️ {profile.data.planText.tickets}</li>
-          </ul>
-        </div>
         {profile.data.levels && <LevelsCard p={profile.data.levels} />}
         <p className="mb-1.5 mt-3 text-xs font-semibold uppercase tracking-wide text-white/60">Your referral link</p>
         <CopyLink url={link} />
@@ -161,7 +154,6 @@ export default async function AgentDashboard({ searchParams }: { searchParams: P
   );
 }
 
-const pctOf = (bp: number) => `${(bp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 
 /** Commission levels by sign-ups: the agent's level, and what the next one unlocks. */
 function LevelsCard({ p }: { p: AgentLevelsProgress }) {
@@ -181,14 +173,14 @@ function LevelsCard({ p }: { p: AgentLevelsProgress }) {
       </div>
       <p className="mt-2 text-white/80">
         {p.next
-          ? `${p.next.signupsLeft} more sign-up${p.next.signupsLeft === 1 ? '' : 's'} unlock level ${p.next.level}: ${pctOf(p.next.firstDepositRateBp)} of first deposits and ${pctOf(p.next.ticketStakeRateBp)} of every ticket.`
+          ? `${p.next.signupsLeft} more sign-up${p.next.signupsLeft === 1 ? '' : 's'} unlock level ${p.next.level}: a higher commission.`
           : 'You have reached the top level.'}
         {p.depositedOnly ? ' Only sign-ups who have deposited count.' : ''}
       </p>
       <ul className="mt-2 grid gap-1 text-xs text-white/70">
         {p.levels.map((l, i) => (
           <li key={i} className={i + 1 === p.level ? 'font-bold text-white' : ''}>
-            Level {i + 1} ({l.minSignups}+ sign-ups): {pctOf(l.firstDepositRateBp)} first deposit · {pctOf(l.ticketStakeRateBp)} tickets{i + 1 === p.level ? ' ← you' : ''}
+            Level {i + 1}: {l.minSignups}+ sign-ups{i + 1 === p.level ? ' ← you' : ''}
           </li>
         ))}
       </ul>

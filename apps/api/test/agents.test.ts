@@ -243,15 +243,12 @@ describe('commission engine: 25% of first deposit (max $3) + 30% of each ticket 
     expect(await engine.onTicketPlaced({ customerId, ticketId: 't10', stakeCents: 5000 })).toMatchObject({ amountCents: 150 });
   });
 
-  it('shows the plan to the agent in plain words, without revealing the maximums', async () => {
+  it('never shows the agent their commission rates or maximums (staff only)', async () => {
     const { token } = await setup();
     const res = (await req('GET', '/api/v1/agent', { token })).json();
-    expect(res.planText).toEqual({
-      firstDeposit: '25% of each customer’s first deposit',
-      tickets: '30% of the stake on every ticket',
-    });
-    expect(res).not.toHaveProperty("plan");
-    expect(JSON.stringify(res)).not.toMatch(/max|Cap|300/); // case-sensitive: random codes are upper-case
+    expect(res).not.toHaveProperty('planText');
+    expect(res).not.toHaveProperty('plan');
+    expect(JSON.stringify(res)).not.toMatch(/%|Rate|max|Cap|2500|3000|300/); // case-sensitive: random codes are upper-case
   });
 });
 
@@ -278,8 +275,8 @@ describe('commission levels by sign-ups (set by staff)', () => {
     // 1 sign-up: level 1 (10% of a $10 stake = $1.00)
     expect(await engine.onTicketPlaced({ customerId: c1!.id, ticketId: 'L1', stakeCents: 1000 })).toMatchObject({ paid: true, amountCents: 100 });
     let me = (await req('GET', '/api/v1/agent', { token })).json();
-    expect(me.levels).toMatchObject({ signups: 1, level: 1, next: { level: 2, signupsLeft: 1, ticketStakeRateBp: 4000 } });
-    expect(me.planText.tickets).toBe('10% of the stake on every ticket');
+    expect(me.levels).toEqual({ depositedOnly: false, signups: 1, level: 1, current: { minSignups: 0 }, next: { minSignups: 2, level: 2, signupsLeft: 1 }, levels: [{ minSignups: 0 }, { minSignups: 2 }] });
+    expect(JSON.stringify(me)).not.toMatch(/Rate|%/); // the rates of each level are for staff only
 
     await player('+263771000503', code);
     await handle.sql`update users set phone_verified_at = now() where referred_by_agent_id = ${agent.id}`;
@@ -287,7 +284,6 @@ describe('commission levels by sign-ups (set by staff)', () => {
     expect(await engine.onTicketPlaced({ customerId: c1!.id, ticketId: 'L2', stakeCents: 1000 })).toMatchObject({ paid: true, amountCents: 400 });
     me = (await req('GET', '/api/v1/agent', { token })).json();
     expect(me.levels).toMatchObject({ signups: 2, level: 2, next: null });
-    expect(me.planText.tickets).toBe('40% of the stake on every ticket');
 
     // "Only sign-ups who deposited": nobody has deposited, so back to level 1.
     await req('PATCH', '/api/admin/agents/levels', { token: adminToken, body: levelsBody(true, true) });

@@ -2,7 +2,7 @@ import 'server-only';
 import { PERIOD_PRESETS, type PeriodPreset } from '@betpro/shared';
 
 export interface Metric { value: number; available: boolean }
-export interface AgentLevelView { minSignups: number; firstDepositRateBp: number; ticketStakeRateBp: number }
+export interface AgentLevelView { minSignups: number }
 export interface AgentLevelsProgress {
   depositedOnly: boolean;
   signups: number;
@@ -11,7 +11,7 @@ export interface AgentLevelsProgress {
   next: (AgentLevelView & { level: number; signupsLeft: number }) | null;
   levels: AgentLevelView[];
 }
-export interface AgentProfile { id: number; code: string; displayName: string; status: 'active' | 'suspended'; planText: { firstDeposit: string; tickets: string }; levels?: AgentLevelsProgress | null }
+export interface AgentProfile { id: number; code: string; displayName: string; status: 'active' | 'suspended'; levels?: AgentLevelsProgress | null }
 export interface AgentStats {
   period: { preset: PeriodPreset; fromDate: string | null; toDate: string | null; timeZone: string };
   clicks: Metric; uniqueVisitors: Metric; signups: Metric; unverifiedSignups: Metric; totalCustomers: Metric;

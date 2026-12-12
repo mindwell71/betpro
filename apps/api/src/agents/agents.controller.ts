@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { agentLevelsProblem, COMPETITION_METRICS, describePlan, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
+import { agentLevelsProblem, COMPETITION_METRICS, normalizePhone, PERIOD_PRESETS } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
@@ -48,10 +48,8 @@ export class AgentController {
   @Get()
   async me(@CurrentPlayer() p: PlayerIdentity) {
     const a = await this.agents.requireAgent(p.id);
-    // Caps apply silently: agents get the plain description only, never the maximum amounts.
-    const own = { firstDepositRateBp: a.firstDepositRateBp, firstDepositCapCents: a.firstDepositCapCents, ticketStakeRateBp: a.ticketStakeRateBp, ticketCapCents: a.ticketCapCents };
-    const plan = await this.levels.planFor(a.id, own);
-    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, planText: describePlan(plan), levels: await this.levels.progress(a.id) };
+    // Commission rates and maximums are known to staff only: agents never see them.
+    return { id: a.id, code: a.code, displayName: a.displayName, status: a.status, levels: await this.levels.progress(a.id) };
   }
 
   @Get('stats')
