@@ -89,7 +89,7 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         {num('maxDepositUsd', 'Maximum deposit ($)', usd(s.maxDepositCents), usd(d.maxDepositCents), { min: 0.01, step: 0.01 })}
         {num('minWithdrawalUsd', 'Minimum withdrawal ($)', usd(s.minWithdrawalCents), usd(d.minWithdrawalCents), { min: 0.01, step: 0.01 })}
         {num('maxWithdrawalUsd', 'Maximum withdrawal ($)', usd(s.maxWithdrawalCents), usd(d.maxWithdrawalCents), { min: 0.01, step: 0.01 })}
-        {num('withdrawalTurnoverPercent', 'Bet at least (% of deposits) for a free withdrawal; 0 = off', s.withdrawalTurnoverBp / 100, d.withdrawalTurnoverBp / 100, { min: 0, max: 1000, step: 0.01 })}
+        {num('withdrawalTurnoverPercent', 'Players who got free bets: bet at least (% of deposits) for a free withdrawal; 0 = off', s.withdrawalTurnoverBp / 100, d.withdrawalTurnoverBp / 100, { min: 0, max: 1000, step: 0.01 })}
         {num('withdrawalFeePercent', 'Withdrawal fee before that (%)', s.withdrawalFeeBp / 100, d.withdrawalFeeBp / 100, { min: 0, max: 90, step: 0.01 })}
         <label className="col-span-full flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" name="withdrawalForfeitsFreeBets" defaultChecked={s.withdrawalForfeitsFreeBets} disabled={disabled} className="size-4" /> A withdrawal cancels unused free bets and takes back free-bet winnings since the last withdrawal

@@ -66,7 +66,7 @@ export const bettingSettingsSchema = z
     withdrawalsEnabled: z.boolean(),
     minWithdrawalCents: z.number().int().min(1).max(10_000_000),
     maxWithdrawalCents: z.number().int().min(1).max(100_000_000),
-    /** Players must bet this share of what they deposited (basis points: 5000 = 50%) before a withdrawal is free; 0 = off. */
+    /** Players who received free bets must bet this share of what they deposited (basis points: 5000 = 50%) before a withdrawal is free; 0 = off. */
     withdrawalTurnoverBp: z.number().int().min(0).max(100_000),
     /** Fee on a withdrawal made before that (basis points: 2500 = 25%). */
     withdrawalFeeBp: z.number().int().min(0).max(9000),
@@ -183,7 +183,7 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     bonusExpiry: expiryText(s.bonusExpiryHours),
     withdrawalFeeRule:
       s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0
-        ? `bet at least ${pct(s.withdrawalTurnoverBp)} of what you deposited (since your last withdrawal) with your own money before you withdraw. Withdrawals made before that have a ${pct(s.withdrawalFeeBp)} fee.`
+        ? `if you received free bets since your last withdrawal, bet at least ${pct(s.withdrawalTurnoverBp)} of what you deposited with your own money before you withdraw. Withdrawals made before that have a ${pct(s.withdrawalFeeBp)} fee. Without free bets there is no fee.`
         : 'no withdrawal fee.',
     freeBetWithdrawalRule: s.withdrawalForfeitsFreeBets
       ? 'When you request a withdrawal, your unused free bets are cancelled and money won with free bets since your last withdrawal is taken back.'

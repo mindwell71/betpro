@@ -607,7 +607,7 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {check.feePercent > 0 && (
                   <li>
-                    You have bet <b>{formatUsd(check.stakedCents)}</b> of the <b>{formatUsd(check.neededCents)}</b> needed ({check.turnoverPercent}% of your deposits). Withdrawing now has a{' '}
+                    You received free bets and have bet <b>{formatUsd(check.stakedCents)}</b> of the <b>{formatUsd(check.neededCents)}</b> needed ({check.turnoverPercent}% of your deposits). Withdrawing now has a{' '}
                     <b>{check.feePercent}% fee</b>
                     {cents > 0 && (
                       <>

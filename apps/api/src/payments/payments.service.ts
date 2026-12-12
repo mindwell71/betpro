@@ -317,7 +317,8 @@ export class PaymentsService {
 
   /**
    * Withdrawal conditions since the player's last withdrawal (all time if none):
-   * - a fee when less than withdrawalTurnoverBp of what they deposited was bet with their own money;
+   * - a fee when they received free bets and bet less than withdrawalTurnoverBp of what they
+   *   deposited with their own money (stops "deposit, take the free bets, withdraw the deposit");
    * - with withdrawalForfeitsFreeBets, unused free bets are cancelled and free-bet winnings still in
    *   the main balance are taken back (up to the balance).
    */
@@ -341,7 +342,9 @@ export class PaymentsService {
     const depositsCents = Number(m!.deposits);
     const stakedCents = Math.max(0, Number(m!.staked));
     const balanceCents = Number(m!.balance ?? 0);
-    const neededCents = s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0 && depositsCents > 0 ? Math.ceil((depositsCents * s.withdrawalTurnoverBp) / 10_000) : 0;
+    const [got] = await db.select({ n: count() }).from(freeBets).where(and(eq(freeBets.userId, userId), sql`${freeBets.createdAt} > ${since}`));
+    const gotFreeBets = Number(got?.n ?? 0) > 0;
+    const neededCents = gotFreeBets && s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0 && depositsCents > 0 ? Math.ceil((depositsCents * s.withdrawalTurnoverBp) / 10_000) : 0;
     const feeApplies = stakedCents < neededCents;
 
     let freeBetIds: number[] = [];
@@ -451,7 +454,7 @@ export class PaymentsService {
       if ((feeCents > 0 || terms.freeBetIds.length > 0 || terms.winningsCents > 0) && !input.acceptTerms) {
         const parts: string[] = [];
         if (feeCents > 0)
-          parts.push(`You have bet ${formatUsd(terms.stakedCents)} of the ${formatUsd(terms.neededCents)} needed (${terms.turnoverBp / 100}% of your deposits), so this withdrawal has a ${terms.feeBp / 100}% fee of ${formatUsd(feeCents)}: you will receive ${formatUsd(amountCents - feeCents)}.`);
+          parts.push(`You received free bets and have bet ${formatUsd(terms.stakedCents)} of the ${formatUsd(terms.neededCents)} needed (${terms.turnoverBp / 100}% of your deposits), so this withdrawal has a ${terms.feeBp / 100}% fee of ${formatUsd(feeCents)}: you will receive ${formatUsd(amountCents - feeCents)}.`);
         if (terms.freeBetIds.length) parts.push(`Your ${terms.freeBetIds.length} unused free bet${terms.freeBetIds.length === 1 ? '' : 's'} (${formatUsd(terms.freeBetsCents)}) will be cancelled.`);
         if (terms.winningsCents > 0) parts.push(`${formatUsd(terms.winningsCents)} won with free bets will be taken back.`);
         throw new ConflictException({

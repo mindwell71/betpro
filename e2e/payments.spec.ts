@@ -15,6 +15,7 @@ test.beforeAll(async ({ request }, info) => {
   let id = 0;
   await withDb(async (h) => {
     await h.sql`delete from withdrawals`;
+    await h.sql`delete from free_bets where user_id in (select id from users where phone = ${PHONE})`;
     await h.sql`delete from payments`;
     await h.sql`delete from app_secrets where name like 'PAYNOW_%'`;
     await h.sql`delete from admin_users where email = 'pay@betpro.test'`;
@@ -133,10 +134,12 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
   await page.getByLabel('Amount (USD)').fill('25');
   await expect(page.getByText('This is more than your balance')).toBeVisible();
+  // The player received free bets (already used) and has bet nothing: a 25% fee, which they must accept.
+  await withDb((h) => h.sql`insert into free_bets (user_id, amount_cents, status, expires_at, source) select id, 100, 'used', now() + interval '1 day', 'Promotion: deposit free bets' from users where phone = ${PHONE}`);
+  await page.goto('/deposit?tab=withdraw');
   await page.getByLabel('Amount (USD)').fill('7.50');
-  // Nothing was bet yet: a 25% fee, which the player must accept.
   const terms = page.getByTestId('withdraw-terms');
-  await expect(terms).toContainText('You have bet $0.00 of the $10.00 needed (50% of your deposits)');
+  await expect(terms).toContainText('You received free bets and have bet $0.00 of the $10.00 needed (50% of your deposits)');
   await expect(terms).toContainText('25% fee of $1.88: you receive $5.62');
   await expect(page.getByText('Tick the box to accept the withdrawal conditions')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();

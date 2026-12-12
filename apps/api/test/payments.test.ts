@@ -353,14 +353,27 @@ describe('withdrawal fee and free bets', () => {
   const withdraw = (token: string, amountUsd: number, extra: Record<string, unknown> = {}) =>
     req('POST', '/api/v1/payments/withdrawals', { token, body: { clientRequestId: rid(), fullName: 'Tendai Moyo', ecocash: '0771234567', amountUsd, ...extra } });
   const check = async (token: string) => (await req('GET', '/api/v1/payments/withdrawal-check', { token })).json();
+  /** A free bet received (e.g. from a deposit promotion), already used so only the fee rule shows. */
+  const gotFreeBet = (userId: number) => handle.db.insert(freeBets).values({ userId, amountCents: 100, status: 'used', expiresAt: new Date(Date.now() + 86_400_000), source: 'Promotion: deposit free bets' });
 
-  it('a 25% fee until 50% of the deposits was bet; the player must accept it; a rejection gives the fee back', async () => {
+  it('no free bets received: no fee, whatever was bet', async () => {
+    const p = await player('+263771700006');
+    await deposit(p.id, 20);
+    expect(await check(p.token)).toMatchObject({ depositsCents: 2000, stakedCents: 0, neededCents: 0, feePercent: 0, freeBets: 0 });
+    const w = await withdraw(p.token, 20);
+    expect(w.statusCode).toBe(201);
+    expect(w.json()).toMatchObject({ amountCents: 2000, feeCents: 0 });
+  });
+
+  it('after free bets: a 25% fee until 50% of the deposits was bet; the player must accept it; a rejection gives the fee back', async () => {
     const p = await player('+263771700001');
     await deposit(p.id, 20);
+    await gotFreeBet(p.id);
     expect(await check(p.token)).toMatchObject({ depositsCents: 2000, stakedCents: 0, neededCents: 1000, leftToBetCents: 1000, feePercent: 25, freeBets: 0, freeBetWinningsCents: 0, availableCents: 2000 });
     const refused = await withdraw(p.token, 10);
     expect(refused.statusCode).toBe(409);
     expect(refused.json()).toMatchObject({ reason: 'withdrawal_terms', feeCents: 250, receiveCents: 750, leftToBetCents: 1000 });
+    expect(refused.json().message).toContain('You received free bets and have bet $0.00 of the $10.00 needed');
     expect(refused.json().message).toContain('25% fee of $2.50: you will receive $7.50');
     expect(await wallet.balanceCents(p.id)).toBe(2000);
 
@@ -378,6 +391,7 @@ describe('withdrawal fee and free bets', () => {
   it('no fee once 50% of the deposits was bet with own money; the count starts again after each withdrawal', async () => {
     const p = await player('+263771700002');
     await deposit(p.id, 20);
+    await gotFreeBet(p.id);
     const m = await match();
     expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 9.99)).statusCode).toBe(201);
     expect(await check(p.token)).toMatchObject({ stakedCents: 999, leftToBetCents: 1, feePercent: 25 });
@@ -386,8 +400,10 @@ describe('withdrawal fee and free bets', () => {
     const w = await withdraw(p.token, 5);
     expect(w.statusCode).toBe(201);
     expect(w.json()).toMatchObject({ amountCents: 500, feeCents: 0 });
-    // A new deposit after that withdrawal must be bet again.
+    // After that withdrawal the count starts again: a new deposit is free to withdraw until new free bets come.
     await deposit(p.id, 10);
+    expect(await check(p.token)).toMatchObject({ depositsCents: 1000, stakedCents: 0, neededCents: 0, feePercent: 0 });
+    await gotFreeBet(p.id);
     expect(await check(p.token)).toMatchObject({ depositsCents: 1000, stakedCents: 0, neededCents: 500, feePercent: 25 });
     // Winnings with nothing new deposited: no fee.
     const q = await player('+263771700003');
