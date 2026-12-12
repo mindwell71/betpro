@@ -134,6 +134,8 @@ test('deposit bonus: no wagering, and the deposit can be withdrawn without any b
   await page.goto('/deposit?tab=withdraw');
   await expect(page.getByRole('alert').filter({ hasText: 'You have an active bonus' })).toHaveCount(0);
   await page.getByLabel('Amount (USD)').fill('5');
+  // Nothing bet yet: the withdrawal fee applies.
+  await page.getByTestId('withdraw-terms').getByLabel('I understand and want to withdraw').check();
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toBeVisible();
   await page.goto('/bonuses');

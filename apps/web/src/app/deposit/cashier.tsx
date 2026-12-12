@@ -8,7 +8,7 @@ import type { PaymentMethod } from '@betpro/shared';
 import { formatUsd } from '@betpro/shared/commission';
 import { mobileMoneyNumber, PAYMENT_METHOD_INFO } from '@betpro/shared/payments';
 import { BrandBadge } from './pay-brand';
-import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, type DepositView, type WithdrawalView } from './actions';
+import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, withdrawalCheckAction, type DepositView, type WithdrawalCheck, type WithdrawalView } from './actions';
 
 /** An unfinished wagering bonus (100% deposit bonus rules). */
 export interface ActiveBonus { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }
@@ -45,6 +45,7 @@ export function CashierSheet({
   returnedPayment,
   withdrawals: initialWithdrawals,
   activeBonuses = [],
+  withdrawalCheck = null,
 }: {
   options: CashierOptions | null;
   balanceCents: number;
@@ -54,6 +55,7 @@ export function CashierSheet({
   returnedPayment: number | null;
   withdrawals: WithdrawalView[];
   activeBonuses?: ActiveBonus[];
+  withdrawalCheck?: WithdrawalCheck | null;
 }) {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
   const [depositStep, setDepositStep] = useState<1 | 2>(returnedPayment ? 2 : 1);
@@ -92,7 +94,7 @@ export function CashierSheet({
         {tab === 'deposit' ? (
           <DepositTab options={options} phone={phone} step={depositStep} setStep={setDepositStep} returnedPayment={returnedPayment} />
         ) : (
-          <WithdrawTab options={options} balanceCents={balanceCents} phone={phone} fullName={fullName} initial={initialWithdrawals} onDone={setWithdrawDone} activeBonuses={activeBonuses} />
+          <WithdrawTab options={options} balanceCents={balanceCents} phone={phone} fullName={fullName} initial={initialWithdrawals} onDone={setWithdrawDone} activeBonuses={activeBonuses} initialCheck={withdrawalCheck} />
         )}
       </div>
     </div>
@@ -457,7 +459,7 @@ const W_STATUS: Record<WithdrawalView['status'], { label: string; cls: string }>
   rejected: { label: 'Not approved', cls: 'bg-red-100 text-red-700' },
 };
 
-function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, activeBonuses }: { options: CashierOptions | null; balanceCents: number; phone: string; fullName: string | null; initial: WithdrawalView[]; onDone: (d: boolean) => void; activeBonuses: ActiveBonus[] }) {
+function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, activeBonuses, initialCheck }: { options: CashierOptions | null; balanceCents: number; phone: string; fullName: string | null; initial: WithdrawalView[]; onDone: (d: boolean) => void; activeBonuses: ActiveBonus[]; initialCheck: WithdrawalCheck | null }) {
   const own = useMemo(() => mobileMoneyNumber(phone, 'ecocash'), [phone]);
   const [name, setName] = useState(fullName ?? '');
   const [ecocash, setEcocash] = useState(own ? prettyLocal(own.local) : '');
@@ -473,6 +475,9 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
   const bonusCents = bonusOpen.reduce((a, b) => a + b.bonusCents, 0);
   const winningsCents = bonusOpen.reduce((a, b) => a + b.winningsCents, 0);
   const leftCents = bonusOpen.reduce((a, b) => a + Math.max(0, b.requiredCents - b.wageredCents), 0);
+  // Withdrawal fee (too little bet since the last withdrawal) and free bets that are lost.
+  const [check, setCheck] = useState(initialCheck);
+  const [acceptTerms, setAcceptTerms] = useState(false);
 
   // Waiting requests: refresh their status every 20 seconds.
   useEffect(() => {
@@ -490,6 +495,9 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
     );
   }
   const cents = Math.round(Number(amount || 0) * 100);
+  const feeCents = check && check.feePercent > 0 ? Math.round((cents * check.feePercent) / 100) : 0;
+  const availableCents = check ? Math.min(balanceCents, check.availableCents) : balanceCents;
+  const termsApply = !!check && (check.feePercent > 0 || check.freeBets > 0 || check.freeBetWinningsCents > 0);
   const problem =
     name.trim().length < 3
       ? 'Enter your full name'
@@ -503,14 +511,18 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
               ? `The maximum withdrawal is ${formatUsd(options.maxWithdrawalCents)}`
               : cents > balanceCents
                 ? 'This is more than your balance'
-                : bonusOpen.length > 0 && !acceptCancel
-                  ? 'Tick the box to confirm your bonus will be cancelled'
-                  : null;
+                : cents > availableCents
+                  ? `Free-bet winnings are taken back when you withdraw: you can withdraw up to ${formatUsd(availableCents)}`
+                  : bonusOpen.length > 0 && !acceptCancel
+                    ? 'Tick the box to confirm your bonus will be cancelled'
+                    : termsApply && !acceptTerms
+                      ? 'Tick the box to accept the withdrawal conditions'
+                      : null;
 
   const submit = () => {
     setError(null);
     start(async () => {
-      const r = await withdrawAction({ fullName: name, ecocash, amountUsd: cents / 100, clientRequestId: requestId, cancelBonus: bonusOpen.length > 0 && acceptCancel });
+      const r = await withdrawAction({ fullName: name, ecocash, amountUsd: cents / 100, clientRequestId: requestId, cancelBonus: bonusOpen.length > 0 && acceptCancel, acceptTerms: termsApply && acceptTerms });
       if (!r.ok) return setError(r.message);
       setSent(r.data);
       setList((l) => [r.data, ...l.filter((w) => w.id !== r.data.id)]);
@@ -518,6 +530,8 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
       setRequestId(newId());
       setBonusOpen([]);
       setAcceptCancel(false);
+      setAcceptTerms(false);
+      setCheck(await withdrawalCheckAction());
       onDone(true);
     });
   };
@@ -532,6 +546,7 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
           <p className="mt-1 text-muted">
             Your request to withdraw {formatUsd(sent.amountCents)} to EcoCash {sent.ecocashNumber.replace(/^\+263/, '0')} has been sent.
           </p>
+          {sent.feeCents > 0 && <p className="mt-1 text-sm text-muted">Withdrawal fee: {formatUsd(sent.feeCents)}</p>}
           <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">Withdrawals take 2 to 5 minutes once approved.</p>
           <button
             type="button"
@@ -567,7 +582,7 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
           <div>
             <div className="flex items-center justify-between">
               <label htmlFor="withdraw-amount" className="text-sm font-semibold text-navy-900/80">Amount (USD)</label>
-              <button type="button" onClick={() => setAmount(String(Math.min(balanceCents, options.maxWithdrawalCents) / 100))} className="text-xs font-bold text-brand-600">
+              <button type="button" onClick={() => setAmount(String(Math.min(availableCents, options.maxWithdrawalCents) / 100))} className="text-xs font-bold text-brand-600">
                 Max
               </button>
             </div>
@@ -583,6 +598,40 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
               <label className="mt-2 flex items-start gap-2 font-semibold">
                 <input type="checkbox" checked={acceptCancel} onChange={(e) => setAcceptCancel(e.target.checked)} className="mt-0.5 size-4" />
                 I understand my bonus will be cancelled
+              </label>
+            </div>
+          )}
+          {termsApply && check && (
+            <div role="alert" data-testid="withdraw-terms" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+              <p className="font-bold">Before you withdraw</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {check.feePercent > 0 && (
+                  <li>
+                    You have bet <b>{formatUsd(check.stakedCents)}</b> of the <b>{formatUsd(check.neededCents)}</b> needed ({check.turnoverPercent}% of your deposits). Withdrawing now has a{' '}
+                    <b>{check.feePercent}% fee</b>
+                    {cents > 0 && (
+                      <>
+                        {' '}
+                        of <b>{formatUsd(feeCents)}</b>: you receive <b>{formatUsd(cents - feeCents)}</b>
+                      </>
+                    )}
+                    . Bet <b>{formatUsd(check.leftToBetCents)}</b> more to withdraw with no fee.
+                  </li>
+                )}
+                {check.freeBets > 0 && (
+                  <li>
+                    Your <b>{check.freeBets} unused free bet{check.freeBets === 1 ? '' : 's'}</b> ({formatUsd(check.freeBetsCents)}) will be cancelled.
+                  </li>
+                )}
+                {check.freeBetWinningsCents > 0 && (
+                  <li>
+                    <b>{formatUsd(check.freeBetWinningsCents)}</b> won with free bets will be taken back.
+                  </li>
+                )}
+              </ul>
+              <label className="mt-2 flex items-start gap-2 font-semibold">
+                <input type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-0.5 size-4" />
+                I understand and want to withdraw
               </label>
             </div>
           )}

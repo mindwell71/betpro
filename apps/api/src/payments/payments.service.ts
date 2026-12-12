@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { and, count, desc, eq, lt, or, isNull, payments, sql, users, withdrawals, type DbHandle } from '@betpro/db';
+import { and, count, desc, eq, freeBets, inArray, lt, or, isNull, payments, sql, users, withdrawals, type DbHandle } from '@betpro/db';
 import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, type PaymentMethod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -306,6 +306,8 @@ export class PaymentsService {
       fullName: w.fullName,
       ecocashNumber: w.ecocashNumber,
       amountCents: w.amountCents,
+      feeCents: w.feeCents,
+      forfeitedCents: w.forfeitedCents,
       status: w.status,
       note: w.status === 'rejected' ? w.adminNote : null,
       createdAt: w.createdAt.toISOString(),
@@ -313,8 +315,98 @@ export class PaymentsService {
     };
   }
 
+  /**
+   * Withdrawal conditions since the player's last withdrawal (all time if none):
+   * - a fee when less than withdrawalTurnoverBp of what they deposited was bet with their own money;
+   * - with withdrawalForfeitsFreeBets, unused free bets are cancelled and free-bet winnings still in
+   *   the main balance are taken back (up to the balance).
+   */
+  private async withdrawalTerms(userId: number, db: NonNullable<Parameters<WalletService['playerAccountId']>[1]> = this.db) {
+    const s = this.settings.betting;
+    const account = await this.wallet.playerAccountId(userId, db);
+    const [last] = await db
+      .select({ at: withdrawals.createdAt })
+      .from(withdrawals)
+      .where(and(eq(withdrawals.userId, userId), inArray(withdrawals.status, ['pending', 'paid'])))
+      .orderBy(desc(withdrawals.createdAt))
+      .limit(1);
+    const since = (last?.at ?? new Date(0)).toISOString();
+    const [m] = await db.execute<{ deposits: string; staked: string; balance: string }>(sql`
+      select
+        coalesce(sum(case when lt.kind = 'deposit' and e.amount_cents > 0 then e.amount_cents else 0 end), 0) as deposits,
+        coalesce(-sum(case when lt.kind in ('stake', 'refund') then e.amount_cents else 0 end), 0) as staked,
+        (select balance_cents from wallet_accounts where id = ${account}) as balance
+      from ledger_entries e join ledger_transactions lt on lt.id = e.transaction_id
+      where e.account_id = ${account} and e.created_at > ${since}`);
+    const depositsCents = Number(m!.deposits);
+    const stakedCents = Math.max(0, Number(m!.staked));
+    const balanceCents = Number(m!.balance ?? 0);
+    const neededCents = s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0 && depositsCents > 0 ? Math.ceil((depositsCents * s.withdrawalTurnoverBp) / 10_000) : 0;
+    const feeApplies = stakedCents < neededCents;
+
+    let freeBetIds: number[] = [];
+    let freeBetsCents = 0;
+    let winnings: { ticketId: number; cents: number }[] = [];
+    if (s.withdrawalForfeitsFreeBets) {
+      const fb = await db.select({ id: freeBets.id, amountCents: freeBets.amountCents }).from(freeBets).where(and(eq(freeBets.userId, userId), eq(freeBets.status, 'available')));
+      freeBetIds = fb.map((f) => f.id);
+      freeBetsCents = fb.reduce((a, f) => a + f.amountCents, 0);
+      // Everything a free-bet ticket put into (or took from) the main balance: payouts, cash outs,
+      // corrections and earlier take-backs all reference "<kind>:ticket:<id>".
+      const rows = await db.execute<{ ticket_id: string; cents: string }>(sql`
+        select t.id as ticket_id, sum(x.amount_cents) as cents
+        from (
+          select substring(lt.reference from '^[a-z]+:ticket:([0-9]+)')::bigint as ticket_id, e.amount_cents
+          from ledger_entries e join ledger_transactions lt on lt.id = e.transaction_id
+          where e.account_id = ${account} and e.created_at > ${since} and lt.reference ~ '^[a-z]+:ticket:[0-9]+(:|$)'
+        ) x join tickets t on t.id = x.ticket_id
+        where t.user_id = ${userId} and t.free_bet_id is not null
+        group by t.id having sum(x.amount_cents) > 0
+        order by t.id`);
+      let room = Math.max(0, balanceCents);
+      for (const r of rows) {
+        const cents = Math.min(Number(r.cents), room);
+        if (cents <= 0) break;
+        winnings.push({ ticketId: Number(r.ticket_id), cents });
+        room -= cents;
+      }
+    }
+    const winningsCents = winnings.reduce((a, w) => a + w.cents, 0);
+    return {
+      depositsCents,
+      stakedCents,
+      neededCents,
+      leftToBetCents: Math.max(0, neededCents - stakedCents),
+      feeBp: feeApplies ? s.withdrawalFeeBp : 0,
+      turnoverBp: s.withdrawalTurnoverBp,
+      freeBetIds,
+      freeBetsCents,
+      winnings,
+      winningsCents,
+      /** The most that can be asked for after free-bet winnings are taken back. */
+      availableCents: Math.max(0, balanceCents - winningsCents),
+    };
+  }
+
+  /** For the withdraw screen: what a withdrawal would cost right now. */
+  async withdrawalCheck(userId: number) {
+    const t = await this.withdrawalTerms(userId);
+    return {
+      depositsCents: t.depositsCents,
+      stakedCents: t.stakedCents,
+      neededCents: t.neededCents,
+      leftToBetCents: t.leftToBetCents,
+      feePercent: t.feeBp / 100,
+      turnoverPercent: t.turnoverBp / 100,
+      freeBets: t.freeBetIds.length,
+      freeBetsCents: t.freeBetsCents,
+      freeBetWinningsCents: t.winningsCents,
+      availableCents: t.availableCents,
+    };
+  }
+
   /** A player asks to be paid to EcoCash. The amount leaves their balance now (held) until staff decide. */
-  async requestWithdrawal(userId: number, input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean }) {
+  async requestWithdrawal(userId: number, input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean; acceptTerms?: boolean }) {
     const s = this.settings.betting;
     if (!s.withdrawalsEnabled) throw new ServiceUnavailableException({ message: 'Withdrawals are paused right now. Please try again later.', reason: 'withdrawals_disabled' });
     const amountCents = Math.round(input.amountUsd * 100);
@@ -347,18 +439,57 @@ export class PaymentsService {
     if (Number(pending!.n) >= MAX_PENDING_WITHDRAWALS) throw new ConflictException({ message: 'You already have withdrawals waiting for approval.', reason: 'too_many_pending' });
 
     const w = await this.db.transaction(async (tx) => {
+      // One withdrawal at a time per player, so the conditions below can't be raced.
+      await tx.execute(sql`select pg_advisory_xact_lock(${7_310_000_000 + userId})`);
+      const terms = await this.withdrawalTerms(userId, tx);
+      const feeCents = Math.round((amountCents * terms.feeBp) / 10_000);
+      if (amountCents > terms.availableCents && terms.winningsCents > 0)
+        throw new BadRequestException({
+          message: `${formatUsd(terms.winningsCents)} of your balance was won with free bets and is taken back when you withdraw. You can withdraw up to ${formatUsd(terms.availableCents)}.`,
+          reason: 'insufficient_funds',
+        });
+      if ((feeCents > 0 || terms.freeBetIds.length > 0 || terms.winningsCents > 0) && !input.acceptTerms) {
+        const parts: string[] = [];
+        if (feeCents > 0)
+          parts.push(`You have bet ${formatUsd(terms.stakedCents)} of the ${formatUsd(terms.neededCents)} needed (${terms.turnoverBp / 100}% of your deposits), so this withdrawal has a ${terms.feeBp / 100}% fee of ${formatUsd(feeCents)}: you will receive ${formatUsd(amountCents - feeCents)}.`);
+        if (terms.freeBetIds.length) parts.push(`Your ${terms.freeBetIds.length} unused free bet${terms.freeBetIds.length === 1 ? '' : 's'} (${formatUsd(terms.freeBetsCents)}) will be cancelled.`);
+        if (terms.winningsCents > 0) parts.push(`${formatUsd(terms.winningsCents)} won with free bets will be taken back.`);
+        throw new ConflictException({
+          message: parts.join(' '),
+          reason: 'withdrawal_terms',
+          feeCents,
+          receiveCents: amountCents - feeCents,
+          leftToBetCents: terms.leftToBetCents,
+          freeBets: terms.freeBetIds.length,
+          freeBetsCents: terms.freeBetsCents,
+          forfeitCents: terms.winningsCents,
+        });
+      }
+      const account = await this.wallet.playerAccountId(userId, tx);
       const [row] = await tx
         .insert(withdrawals)
-        .values({ userId, fullName: input.fullName.replace(/\s+/g, ' ').trim(), ecocashNumber: number.e164, amountCents, clientRequestId: input.clientRequestId })
+        .values({ userId, fullName: input.fullName.replace(/\s+/g, ' ').trim(), ecocashNumber: number.e164, amountCents: amountCents - feeCents, feeCents, forfeitedCents: terms.winningsCents, clientRequestId: input.clientRequestId })
         .returning();
+      if (terms.freeBetIds.length) await tx.update(freeBets).set({ status: 'cancelled' }).where(and(inArray(freeBets.id, terms.freeBetIds), eq(freeBets.status, 'available')));
+      for (const fw of terms.winnings)
+        await this.mustPost(tx, {
+          kind: 'correction',
+          reference: `fbforfeit:ticket:${fw.ticketId}:w${row!.id}`,
+          description: `Free bet winnings taken back (withdrawal #${row!.id})`,
+          legs: [
+            { accountId: account, amountCents: -fw.cents },
+            { accountId: await this.wallet.systemAccountId('promotions', tx), amountCents: fw.cents },
+          ],
+        });
       // Throws InsufficientFunds (and rolls everything back) if the balance is too low.
       await this.mustPost(tx, {
         kind: 'withdrawal',
         reference: withdrawalRef('hold', row!),
-        description: `Withdrawal to EcoCash ${number.local} (waiting for approval)`,
+        description: `Withdrawal to EcoCash ${number.local} (waiting for approval)${feeCents ? `, fee ${formatUsd(feeCents)}` : ''}`,
         legs: [
-          { accountId: await this.wallet.playerAccountId(userId, tx), amountCents: -amountCents },
-          { accountId: await this.wallet.systemAccountId('withdrawals_pending', tx), amountCents },
+          { accountId: account, amountCents: -amountCents },
+          { accountId: await this.wallet.systemAccountId('withdrawals_pending', tx), amountCents: amountCents - feeCents },
+          ...(feeCents ? [{ accountId: await this.wallet.systemAccountId('house', tx), amountCents: feeCents }] : []),
         ],
       });
       if (input.cancelBonus) await this.bonus.cancelWagering(tx, userId);
@@ -405,7 +536,9 @@ export class PaymentsService {
           adminId,
           legs: [
             { accountId: held, amountCents: -w.amountCents },
-            { accountId: await this.wallet.playerAccountId(w.userId, tx), amountCents: w.amountCents },
+            // The fee is given back too.
+            ...(w.feeCents ? [{ accountId: await this.wallet.systemAccountId('house', tx), amountCents: -w.feeCents }] : []),
+            { accountId: await this.wallet.playerAccountId(w.userId, tx), amountCents: w.amountCents + w.feeCents },
           ],
         });
       }

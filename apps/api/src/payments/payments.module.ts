@@ -63,6 +63,12 @@ export class PlayerPaymentsController {
     return this.payments.requestWithdrawal(p.id, parse(withdrawalRequestSchema, body));
   }
 
+  /** What a withdrawal would cost right now: the fee (if too little was bet) and free bets that would be lost. */
+  @Get('withdrawal-check')
+  withdrawalCheck(@CurrentPlayer() p: PlayerIdentity) {
+    return this.payments.withdrawalCheck(p.id);
+  }
+
   @Get('withdrawals')
   withdrawals(@CurrentPlayer() p: PlayerIdentity) {
     return this.payments.myWithdrawals(p.id);

@@ -93,6 +93,9 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       withdrawalsEnabled: true,
       minWithdrawalCents: 100,
       maxWithdrawalCents: 50_000,
+      withdrawalTurnoverBp: 5000,
+      withdrawalFeeBp: 2500,
+      withdrawalForfeitsFreeBets: true,
       bonusBettingEnabled: true,
       bonusMinSelections: 3,
       bonusMinSelectionOddsMilli: 1200,
@@ -255,6 +258,9 @@ const bettingPatch = z
     withdrawalsEnabled: z.boolean(),
     minWithdrawalUsd: usd,
     maxWithdrawalUsd: usd,
+    withdrawalTurnoverPercent: z.number().min(0).max(1000).multipleOf(0.01),
+    withdrawalFeePercent: z.number().min(0).max(90).multipleOf(0.01),
+    withdrawalForfeitsFreeBets: z.boolean(),
     bonusBettingEnabled: z.boolean(),
     bonusMinSelections: z.number().int(),
     bonusMinSelectionOdds: z.number().min(1).max(1000).multipleOf(0.01),
@@ -347,6 +353,9 @@ export class AdminSettingsController {
     if (v.maxDepositUsd !== undefined) changes.maxDepositCents = cents(v.maxDepositUsd);
     if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
     if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
+    if (v.withdrawalTurnoverPercent !== undefined) changes.withdrawalTurnoverBp = Math.round(v.withdrawalTurnoverPercent * 100);
+    if (v.withdrawalFeePercent !== undefined) changes.withdrawalFeeBp = Math.round(v.withdrawalFeePercent * 100);
+    if (v.withdrawalForfeitsFreeBets !== undefined) changes.withdrawalForfeitsFreeBets = v.withdrawalForfeitsFreeBets;
     for (const k of ['bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
     if (v.bonusMinSelectionOdds !== undefined) changes.bonusMinSelectionOddsMilli = Math.round(v.bonusMinSelectionOdds * 1000);
     if (v.bonusMinTotalOdds !== undefined) changes.bonusMinTotalOddsMilli = Math.round(v.bonusMinTotalOdds * 1000);

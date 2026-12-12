@@ -9,7 +9,7 @@ export const metadata = { title: 'Payments' };
 
 interface Withdrawal {
   id: number; userId: number; playerName: string | null; playerPhone: string; fullName: string; ecocashNumber: string;
-  amountCents: number; status: 'pending' | 'paid' | 'rejected'; adminNote: string | null; createdAt: string; decidedAt: string | null;
+  amountCents: number; feeCents: number; forfeitedCents: number; status: 'pending' | 'paid' | 'rejected'; adminNote: string | null; createdAt: string; decidedAt: string | null;
 }
 interface Deposit {
   id: number; userId: number; playerName: string | null; playerPhone: string; method: string; amountCents: number; phone: string | null;
@@ -77,7 +77,11 @@ async function Withdrawals({ qs, writable, pageHref }: { qs: URLSearchParams; wr
                   <td className="px-4 py-2.5"><Link href={`/users/${w.userId}`} className="font-semibold text-brand-600 hover:underline">{w.playerName ?? 'Player'}</Link><span className="block text-xs text-muted">{w.playerPhone}</span></td>
                   <td className="px-4 py-2.5 font-semibold">{w.fullName}</td>
                   <td className="px-4 py-2.5 font-mono tabular-nums">{local(w.ecocashNumber)}</td>
-                  <td className="px-4 py-2.5 text-base font-bold tabular-nums">{formatUsd(w.amountCents)}</td>
+                  <td className="px-4 py-2.5 text-base font-bold tabular-nums">
+                    {formatUsd(w.amountCents)}
+                    {w.feeCents > 0 && <span className="block text-xs font-normal text-muted">fee {formatUsd(w.feeCents)} kept</span>}
+                    {w.forfeitedCents > 0 && <span className="block text-xs font-normal text-muted">free-bet winnings {formatUsd(w.forfeitedCents)} taken back</span>}
+                  </td>
                   <td className="px-4 py-2.5">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${W_CLS[w.status]}`}>{w.status === 'pending' ? 'waiting' : w.status === 'paid' ? 'sent' : 'rejected'}</span>
                     {w.adminNote && <span className="mt-1 block max-w-48 text-xs text-muted">{w.adminNote}</span>}

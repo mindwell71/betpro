@@ -323,6 +323,13 @@
       "when": 1796898230343,
       "tag": "0045_virtual_soccer",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797088910240,
+      "tag": "0046_withdrawal_fee",
+      "breakpoints": true
     }
   ]
 }

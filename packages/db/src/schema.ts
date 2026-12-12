@@ -992,7 +992,12 @@ export const withdrawals = pgTable(
     fullName: varchar('full_name', { length: 100 }).notNull(),
     /** EcoCash number (E.164). */
     ecocashNumber: varchar('ecocash_number', { length: 20 }).notNull(),
+    /** What is sent to the player's EcoCash (after any fee). */
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** Fee kept by BetProStar: a withdrawal before the player bet enough of their deposits. */
+    feeCents: bigint('fee_cents', { mode: 'number' }).notNull().default(0),
+    /** Taken back from free-bet winnings when the withdrawal was requested. */
+    forfeitedCents: bigint('forfeited_cents', { mode: 'number' }).notNull().default(0),
     status: withdrawalStatus('status').notNull().default('pending'),
     /** Random id from the form so a double tap never creates two requests. */
     clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),

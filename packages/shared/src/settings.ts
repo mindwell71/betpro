@@ -66,6 +66,12 @@ export const bettingSettingsSchema = z
     withdrawalsEnabled: z.boolean(),
     minWithdrawalCents: z.number().int().min(1).max(10_000_000),
     maxWithdrawalCents: z.number().int().min(1).max(100_000_000),
+    /** Players must bet this share of what they deposited (basis points: 5000 = 50%) before a withdrawal is free; 0 = off. */
+    withdrawalTurnoverBp: z.number().int().min(0).max(100_000),
+    /** Fee on a withdrawal made before that (basis points: 2500 = 25%). */
+    withdrawalFeeBp: z.number().int().min(0).max(9000),
+    /** A withdrawal cancels unused free bets and takes back what free bets won since the last withdrawal. */
+    withdrawalForfeitsFreeBets: z.boolean(),
     /** Bonus tickets: bets paid from the bonus account. */
     bonusBettingEnabled: z.boolean(),
     bonusMinSelections: z.number().int().min(1).max(50),
@@ -129,6 +135,9 @@ export const BETTING_SETTING_KEYS = [
   'withdrawalsEnabled',
   'minWithdrawalCents',
   'maxWithdrawalCents',
+  'withdrawalTurnoverBp',
+  'withdrawalFeeBp',
+  'withdrawalForfeitsFreeBets',
   'bonusBettingEnabled',
   'bonusMinSelections',
   'bonusMinSelectionOddsMilli',
@@ -172,6 +181,13 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     bonusMinTotalOdds: (s.bonusMinTotalOddsMilli / 1000).toFixed(2),
     bonusMaxWin: s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit',
     bonusExpiry: expiryText(s.bonusExpiryHours),
+    withdrawalFeeRule:
+      s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0
+        ? `bet at least ${pct(s.withdrawalTurnoverBp)} of what you deposited (since your last withdrawal) with your own money before you withdraw. Withdrawals made before that have a ${pct(s.withdrawalFeeBp)} fee.`
+        : 'no withdrawal fee.',
+    freeBetWithdrawalRule: s.withdrawalForfeitsFreeBets
+      ? 'When you request a withdrawal, your unused free bets are cancelled and money won with free bets since your last withdrawal is taken back.'
+      : 'Money won with free bets can be withdrawn like any other winnings.',
     // Older rules text used "{bonusExpiryDays} days".
     bonusExpiryDays: String(Math.round((s.bonusExpiryHours / 24) * 100) / 100),
     wagering: `${s.depositBonusWagering}x`,
@@ -251,6 +267,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 - A free bet must be used in full on one ticket and meet its minimum odds before it expires.
 - A winning free bet pays all of the net winnings (winnings minus the free bet stake); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
+- {freeBetWithdrawalRule}
 
 10. One losing match refund
 - If your ticket has total odds above {refundMinOdds} and exactly ONE losing match (all the other matches won or were void), you get a refund.
@@ -270,6 +287,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 - Bonus money itself can't be withdrawn; it can only be staked on bonus tickets, all at once, and expires {bonusExpiry} after you receive it if it is not used.
 - Your deposited money stays in your main balance and follows the normal withdrawal conditions.
 - BetProStar applies these conditions fairly and consistently.
+- Withdrawals: {withdrawalFeeRule}
 
 13. Free spins
 - Free spins are given for selected casino games (such as Aviator). Each spin is played at the value shown, and unused spins expire after {freeSpinExpiryDays} days.

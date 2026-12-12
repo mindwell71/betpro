@@ -28,7 +28,7 @@ test.beforeAll(async ({ request }, info) => {
   });
   const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'pay@betpro.test', password: 'pay-pass-12345' } })).json()).token;
   // Deposits and withdrawals switched on (other test runs may have switched them off).
-  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { reset: ['depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents'] } });
+  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { reset: ['depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'withdrawalTurnoverBp', 'withdrawalFeeBp', 'withdrawalForfeitsFreeBets'] } });
   // Remove Paynow keys left from an earlier run (through the API so its key cache updates at once).
   await request.put(`${API}/admin/integrations`, { headers: { authorization: `Bearer ${token}` }, data: { values: { PAYNOW_INTEGRATION_ID: null, PAYNOW_INTEGRATION_KEY: null, PAYNOW_AUTH_EMAIL: null } } });
   await request.post(`${API}/admin/players/${id}/wallet`, { headers: { authorization: `Bearer ${token}` }, data: { type: 'deposit', amountUsd: 20, note: 'cash', requestId: `pay-${Date.now()}` } });
@@ -134,17 +134,26 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await page.getByLabel('Amount (USD)').fill('25');
   await expect(page.getByText('This is more than your balance')).toBeVisible();
   await page.getByLabel('Amount (USD)').fill('7.50');
+  // Nothing was bet yet: a 25% fee, which the player must accept.
+  const terms = page.getByTestId('withdraw-terms');
+  await expect(terms).toContainText('You have bet $0.00 of the $10.00 needed (50% of your deposits)');
+  await expect(terms).toContainText('25% fee of $1.88: you receive $5.62');
+  await expect(page.getByText('Tick the box to accept the withdrawal conditions')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();
+  await terms.getByLabel('I understand and want to withdraw').check();
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toContainText('Withdrawals take 2 to 5 minutes once approved.');
+  await expect(page.getByRole('status')).toContainText('Withdrawal fee: $1.88');
   await expect(page.getByRole('link', { name: 'Balance $12.50' })).toBeVisible(); // held until staff decide
   await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('Waiting for approval');
 
   const admin = await browser.newPage();
   await adminLogin(admin);
   await admin.goto(`${ADMIN}/payments`);
-  await expect(admin.getByText('1 waiting for approval, $7.50 in total')).toBeVisible();
+  await expect(admin.getByText('1 waiting for approval, $5.62 in total')).toBeVisible();
   const row = admin.getByRole('row', { name: /Tendai Moyo/ });
   await expect(row).toContainText('0771239980');
+  await expect(row).toContainText('fee $1.88 kept');
   await row.getByRole('button', { name: 'Approve' }).click();
   await row.getByLabel(/EcoCash reference/).fill('MP241202.1530.A12345');
   await row.getByRole('button', { name: 'I have sent it' }).click();
@@ -153,8 +162,9 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await page.goto('/deposit?tab=withdraw');
   await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('Sent to EcoCash');
 
-  // A second request, rejected: the money comes back.
+  // A second request (nothing deposited since the last withdrawal: no fee), rejected: the money comes back.
   await page.getByLabel('Amount (USD)').fill('5');
+  await expect(page.getByTestId('withdraw-terms')).toHaveCount(0);
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('link', { name: 'Balance $7.50' })).toBeVisible();
   await admin.goto(`${ADMIN}/payments`);

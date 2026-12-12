@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { adminUsers, competitions, createDb, events, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
+import { adminUsers, competitions, createDb, events, freeBets, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
@@ -300,6 +300,10 @@ describe('Paynow deposits', () => {
 
 describe('EcoCash withdrawals', () => {
   const withdraw = (token: string, body: Record<string, unknown>) => req('POST', '/api/v1/payments/withdrawals', { token, body: { clientRequestId: rid(), ...body } });
+  // The fee and free-bet rules are tested below.
+  beforeEach(async () => {
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalTurnoverPercent: 0, withdrawalForfeitsFreeBets: false } });
+  });
 
   it('the amount is held at once; staff approve after sending it, or reject and it comes back', async () => {
     const p = await player('+263771500001');
@@ -342,5 +346,97 @@ describe('EcoCash withdrawals', () => {
     expect(await wallet.balanceCents(p.id)).toBe(600);
     await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalsEnabled: false } });
     expect((await withdraw(p.token, { fullName: 'Rudo Banda', ecocash: '0771234567', amountUsd: 1 })).json().reason).toBe('withdrawals_disabled');
+  });
+});
+
+describe('withdrawal fee and free bets', () => {
+  const withdraw = (token: string, amountUsd: number, extra: Record<string, unknown> = {}) =>
+    req('POST', '/api/v1/payments/withdrawals', { token, body: { clientRequestId: rid(), fullName: 'Tendai Moyo', ecocash: '0771234567', amountUsd, ...extra } });
+  const check = async (token: string) => (await req('GET', '/api/v1/payments/withdrawal-check', { token })).json();
+
+  it('a 25% fee until 50% of the deposits was bet; the player must accept it; a rejection gives the fee back', async () => {
+    const p = await player('+263771700001');
+    await deposit(p.id, 20);
+    expect(await check(p.token)).toMatchObject({ depositsCents: 2000, stakedCents: 0, neededCents: 1000, leftToBetCents: 1000, feePercent: 25, freeBets: 0, freeBetWinningsCents: 0, availableCents: 2000 });
+    const refused = await withdraw(p.token, 10);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({ reason: 'withdrawal_terms', feeCents: 250, receiveCents: 750, leftToBetCents: 1000 });
+    expect(refused.json().message).toContain('25% fee of $2.50: you will receive $7.50');
+    expect(await wallet.balanceCents(p.id)).toBe(2000);
+
+    const w = await withdraw(p.token, 10, { acceptTerms: true });
+    expect(w.statusCode).toBe(201);
+    expect(w.json()).toMatchObject({ amountCents: 750, feeCents: 250, status: 'pending' });
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    const list = (await req('GET', '/api/admin/payments/withdrawals?status=pending', { token: adminToken })).json();
+    expect(list.pending).toEqual({ count: 1, amountCents: 750 }); // staff send $7.50
+    await req('POST', `/api/admin/payments/withdrawals/${w.json().id}/reject`, { token: adminToken, body: { note: 'test' } });
+    expect(await wallet.balanceCents(p.id)).toBe(2000); // all of it, fee included
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('no fee once 50% of the deposits was bet with own money; the count starts again after each withdrawal', async () => {
+    const p = await player('+263771700002');
+    await deposit(p.id, 20);
+    const m = await match();
+    expect((await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 9.99)).statusCode).toBe(201);
+    expect(await check(p.token)).toMatchObject({ stakedCents: 999, leftToBetCents: 1, feePercent: 25 });
+    expect((await place(p.token, [{ selectionId: m.away.id, odds: 4 }], 0.5)).statusCode).toBe(201);
+    expect(await check(p.token)).toMatchObject({ stakedCents: 1049, leftToBetCents: 0, feePercent: 0 });
+    const w = await withdraw(p.token, 5);
+    expect(w.statusCode).toBe(201);
+    expect(w.json()).toMatchObject({ amountCents: 500, feeCents: 0 });
+    // A new deposit after that withdrawal must be bet again.
+    await deposit(p.id, 10);
+    expect(await check(p.token)).toMatchObject({ depositsCents: 1000, stakedCents: 0, neededCents: 500, feePercent: 25 });
+    // Winnings with nothing new deposited: no fee.
+    const q = await player('+263771700003');
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalFeePercent: 25 } });
+    expect(await check(q.token)).toMatchObject({ depositsCents: 0, feePercent: 0 });
+  });
+
+  it('withdrawing cancels unused free bets and takes back free-bet winnings', async () => {
+    const p = await player('+263771700004');
+    const fb = async (cents: number) => (await handle.db.insert(freeBets).values({ userId: p.id, amountCents: cents, expiresAt: new Date(Date.now() + 86_400_000), source: 'Promotion: test' }).returning({ id: freeBets.id }))[0]!.id;
+    const used = await fb(500);
+    const m = await match();
+    const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 2 }], stake: 5, freeBetId: used, clientRequestId: rid() } });
+    expect(t.statusCode).toBe(201);
+    await finish(m.eventId, 1, 0);
+    expect(await wallet.balanceCents(p.id)).toBe(500); // free-bet winnings
+    const unused = await fb(300);
+    await deposit(p.id, 10);
+    // Bet half of the deposit so only the free-bet rule applies.
+    const m2 = await match('B');
+    await place(p.token, [{ selectionId: m2.home.id, odds: 2 }], 5);
+    expect(await check(p.token)).toMatchObject({ feePercent: 0, freeBets: 1, freeBetsCents: 300, freeBetWinningsCents: 500, availableCents: 500 });
+    expect((await withdraw(p.token, 6, { acceptTerms: true })).json()).toMatchObject({ reason: 'insufficient_funds' });
+    const refused = await withdraw(p.token, 5);
+    expect(refused.json()).toMatchObject({ reason: 'withdrawal_terms', feeCents: 0, freeBets: 1, forfeitCents: 500 });
+    expect(refused.json().message).toBe('Your 1 unused free bet ($3.00) will be cancelled. $5.00 won with free bets will be taken back.');
+
+    const w = await withdraw(p.token, 5, { acceptTerms: true });
+    expect(w.json()).toMatchObject({ amountCents: 500, feeCents: 0, forfeitedCents: 500 });
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+    const [left] = await handle.sql`select status from free_bets where id = ${unused}`;
+    expect(left!.status).toBe('cancelled');
+    // Never taken twice.
+    expect(await check(p.token)).toMatchObject({ freeBets: 0, freeBetWinningsCents: 0 });
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('free-bet winnings already lost are only taken back up to the balance', async () => {
+    const p = await player('+263771700005');
+    const [row] = await handle.db.insert(freeBets).values({ userId: p.id, amountCents: 500, expiresAt: new Date(Date.now() + 86_400_000), source: 'Promotion: test' }).returning({ id: freeBets.id });
+    const m = await match();
+    const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: m.home.id, odds: 2 }], stake: 5, freeBetId: row!.id, clientRequestId: rid() } });
+    expect(t.statusCode).toBe(201);
+    await finish(m.eventId, 1, 0); // +$5
+    const m2 = await match('B');
+    expect((await place(p.token, [{ selectionId: m2.home.id, odds: 2 }], 4)).statusCode).toBe(201);
+    await finish(m2.eventId, 0, 1); // lost $4: $1 left
+    expect(await wallet.balanceCents(p.id)).toBe(100);
+    expect(await check(p.token)).toMatchObject({ freeBetWinningsCents: 100, availableCents: 0 });
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 });

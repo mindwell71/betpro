@@ -47,4 +47,6 @@ export const withdrawalRequestSchema = z.object({
   clientRequestId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
   /** The player agreed that an unfinished wagering bonus is cancelled. */
   cancelBonus: z.boolean().optional(),
+  /** The player agreed to the withdrawal fee and/or losing free bets and their winnings. */
+  acceptTerms: z.boolean().optional(),
 });

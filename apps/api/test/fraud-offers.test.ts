@@ -29,7 +29,7 @@ const deposit = (userId: number, usd: number) =>
   req('POST', `/api/admin/players/${userId}/wallet`, { token: adminToken, body: { type: 'deposit', amountUsd: usd, note: 'cash', requestId: rid() } });
 const fraudSettings = (patch: Record<string, unknown>) => req('PUT', '/api/admin/fraud/settings', { token: adminToken, body: { ...DEFAULT_FRAUD_SETTINGS, ...patch } });
 const withdraw = (token: string, ecocash: string, amountUsd = 2) =>
-  req('POST', '/api/v1/payments/withdrawals', { token, body: { clientRequestId: rid(), fullName: 'Test Player', ecocash, amountUsd } });
+  req('POST', '/api/v1/payments/withdrawals', { token, body: { clientRequestId: rid(), fullName: 'Test Player', ecocash, amountUsd, acceptTerms: true } });
 
 async function match() {
   const db = handle.db;

@@ -338,7 +338,7 @@ describe('deposit bonus: no wagering', () => {
     const [won] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'ticket_won'`;
     expect(won!.body).toBe('$70.00 has been added to your balance.');
     // Withdraw deposit + winnings with no bonus warning.
-    const w = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 110, clientRequestId: rid() } });
+    const w = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 110, clientRequestId: rid(), acceptTerms: true } });
     expect(w.statusCode).toBe(201);
     expect(await wallet.balanceCents(p.id)).toBe(0);
     // Own-money tickets are unaffected.

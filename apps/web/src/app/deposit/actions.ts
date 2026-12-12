@@ -20,7 +20,10 @@ export interface WithdrawalView {
   id: number;
   fullName: string;
   ecocashNumber: string;
+  /** What is sent to EcoCash (after any fee). */
   amountCents: number;
+  feeCents: number;
+  forfeitedCents: number;
   status: 'pending' | 'paid' | 'rejected';
   note: string | null;
   createdAt: string;
@@ -48,16 +51,36 @@ export async function depositStatusAction(id: number): Promise<Result<DepositVie
   return r.ok ? { ok: true, data: r.data } : fail(r);
 }
 
-export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean }): Promise<Result<WithdrawalView>> {
+export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean; acceptTerms?: boolean }): Promise<Result<WithdrawalView>> {
   const token = await getToken();
   if (!token) return { ok: false, message: 'Log in to withdraw.', needsLogin: true };
   const r = await apiCall<WithdrawalView>('/payments/withdrawals', {
     method: 'POST',
     token,
-    body: { fullName: String(input.fullName).slice(0, 100), ecocash: String(input.ecocash).slice(0, 40), amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, clientRequestId: String(input.clientRequestId).slice(0, 64), ...(input.cancelBonus ? { cancelBonus: true } : {}) },
+    body: { fullName: String(input.fullName).slice(0, 100), ecocash: String(input.ecocash).slice(0, 40), amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, clientRequestId: String(input.clientRequestId).slice(0, 64), ...(input.cancelBonus ? { cancelBonus: true } : {}), ...(input.acceptTerms ? { acceptTerms: true } : {}) },
   });
   if (r.ok) revalidatePath('/', 'layout');
   return r.ok ? { ok: true, data: r.data } : fail(r);
+}
+
+export interface WithdrawalCheck {
+  depositsCents: number;
+  stakedCents: number;
+  neededCents: number;
+  leftToBetCents: number;
+  feePercent: number;
+  turnoverPercent: number;
+  freeBets: number;
+  freeBetsCents: number;
+  freeBetWinningsCents: number;
+  availableCents: number;
+}
+
+export async function withdrawalCheckAction(): Promise<WithdrawalCheck | null> {
+  const token = await getToken();
+  if (!token) return null;
+  const r = await apiCall<WithdrawalCheck>('/payments/withdrawal-check', { token });
+  return r.ok ? r.data : null;
 }
 
 export async function myWithdrawalsAction(): Promise<WithdrawalView[]> {
