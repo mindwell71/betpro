@@ -27,6 +27,7 @@ import {
   depositFrequency,
   currentPeriodKey,
   describePromotion,
+  promotionLevels,
   lastCompletedDay,
   lastCompletedFriday,
   lastCompletedWeek,
@@ -289,7 +290,7 @@ export class PromotionsService {
       .filter((p) => p.type !== 'offer' || new Date((p.rules as OfferRules).useBy) > now)
       // Promo codes are shared by staff (posters, SMS, social media), not listed.
       .filter((p) => !(p.rules as { code?: string }).code)
-      .map((p) => ({ id: p.id, type: p.type, typeLabel: TYPE_LABEL[p.type], name: p.name, description: p.description, summary: describePromotion(p.type, p.rules), terms: (p.rules as { terms?: string }).terms ?? null, endsAt: p.endsAt?.toISOString() ?? null }));
+      .map((p) => ({ id: p.id, type: p.type, typeLabel: TYPE_LABEL[p.type], name: p.name, description: p.description, summary: describePromotion(p.type, p.rules), levels: promotionLevels(p.type, p.rules), terms: (p.rules as { terms?: string }).terms ?? null, endsAt: p.endsAt?.toISOString() ?? null }));
   }
 
   async grants(promotionId: number | null, page: number, pageSize: number) {

@@ -334,3 +334,27 @@ test('staff delete a promotion and an agent competition (after confirming)', asy
   await page.getByRole('row', { name: /Old competition/ }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByRole('row', { name: /Old competition/ })).toHaveCount(0);
 });
+
+test('players see a deposit promotion by level as a clear table', async ({ page }) => {
+  await withDb(async (h) => {
+    await h.sql`insert into promotions (type, name, active, rules) values ('deposit', 'Gold deposit Bonus', true, ${JSON.stringify({
+      reward: 'free_bet', percentBp: 10000, maxBonusCents: 0, frequency: 'daily', freeBetMinOddsMilli: 1500, freeBetExpiryDays: 1,
+      levels: [
+        { fromCents: 100, toCents: 299, freeBets: 1, freeBetCents: 50 },
+        { fromCents: 300, toCents: 899, freeBets: 2, freeBetCents: 100 },
+        { fromCents: 30000, toCents: 100000, freeBets: 1, freeBetCents: 100 },
+      ],
+    })}::jsonb)`;
+  });
+  await page.goto('/promotions');
+  const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Gold deposit Bonus' }) });
+  const table = card.getByRole('table', { name: 'What you get for your deposit' });
+  await expect(table.getByRole('row', { name: '$1.00 – $2.99 1 free bet of $0.50' })).toBeVisible();
+  await expect(table.getByRole('row', { name: '$300.00 – $1,000.00 1 free bet of $1.00' })).toBeVisible();
+  await expect(card).toContainText('Once a day');
+  await expect(card).toContainText('Minimum odds 1.50');
+  await expect(card).toContainText('Free bets are valid for 1 day');
+  await withDb(async (h) => {
+    await h.sql`delete from promotions where name = 'Gold deposit Bonus'`;
+  });
+});

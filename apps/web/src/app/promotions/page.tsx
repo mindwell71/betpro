@@ -13,7 +13,8 @@ interface Offer {
   target: 'none' | 'stakes' | 'deposits' | 'tickets'; targetValue: number; targetText: string; progress: number;
   reached: boolean; claimed: boolean; canClaim: boolean; endsAt: string | null; useBy: string;
 }
-interface PublicPromotion { id: number; type: string; typeLabel: string; name: string; description: string | null; summary: string; terms?: string | null; endsAt: string | null }
+interface PromotionLevels { rows: { deposit: string; reward: string }[]; notes: string[] }
+interface PublicPromotion { id: number; type: string; typeLabel: string; name: string; description: string | null; summary: string; levels?: PromotionLevels | null; terms?: string | null; endsAt: string | null }
 
 export default async function PromotionsPage() {
   const token = await getToken();
@@ -98,7 +99,7 @@ export default async function PromotionsPage() {
               <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-brand-600">{p.typeLabel}</span>
               <h2 className="mt-1.5 text-lg font-bold">{p.name}</h2>
               {p.description && <p className="text-sm">{p.description}</p>}
-              <p className="mt-1 text-sm text-muted">{p.summary}</p>
+              {p.levels ? <Levels levels={p.levels} /> : <p className="mt-1 text-sm text-muted">{p.summary}</p>}
               <Terms text={p.terms} />
               {p.endsAt && <p className="mt-1 text-xs text-muted">Ends {date(p.endsAt)}</p>}
             </li>
@@ -108,6 +109,38 @@ export default async function PromotionsPage() {
       {!token && (
         <Link href="/register" className="block rounded-xl bg-go-600 py-3 text-center font-bold text-white">Join BetProStar</Link>
       )}
+    </div>
+  );
+}
+
+/** A deposit promotion by level: what you deposit → what you get, then the short rules. */
+function Levels({ levels }: { levels: PromotionLevels }) {
+  return (
+    <div className="mt-2">
+      <table className="w-full overflow-hidden rounded-xl text-sm ring-1 ring-line" aria-label="What you get for your deposit">
+        <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
+          <tr>
+            <th className="px-3 py-2 font-semibold">You deposit</th>
+            <th className="px-3 py-2 font-semibold">You get</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {levels.rows.map((r) => (
+            <tr key={r.deposit}>
+              <td className="whitespace-nowrap px-3 py-2 font-bold text-ink tabular-nums">{r.deposit}</td>
+              <td className="px-3 py-2 font-bold text-ink">{r.reward}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="mt-2.5 space-y-1 text-sm font-semibold text-ink">
+        {levels.notes.map((n) => (
+          <li key={n} className="flex gap-2">
+            <span aria-hidden className="text-go-600">✓</span>
+            {n}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -292,7 +292,43 @@ const forWho = (a: Audience | undefined) => (a && a.length ? ` For: ${describeAu
 const rewardText = (r: z.infer<typeof rewardSchema>) =>
   r.reward === 'cash'
     ? 'paid to your bonus account'
-    : `as a free bet${r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : ''}, valid ${r.freeBetExpiryDays} days`;
+    : `as a free bet${r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : ''}, valid ${dayCount(r.freeBetExpiryDays)}`;
+
+const dayCount = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
+
+/** A deposit promotion's levels as a table for players: what you deposit → what you get, plus short notes. */
+export interface PromotionLevelsView {
+  rows: { deposit: string; reward: string }[];
+  notes: string[];
+}
+
+export function promotionLevels(type: PromotionType, rules: unknown): PromotionLevelsView | null {
+  if (type !== 'deposit') return null;
+  const parsed = depositRulesSchema.safeParse(rules);
+  if (!parsed.success) return null;
+  const r = parsed.data;
+  if (!r.levels?.length) return null;
+  const freeBets = r.reward === 'free_bet' && r.levels.some((l) => l.freeBets > 0);
+  const rows = r.levels.map((l) => ({
+    deposit: l.toCents ? `${formatUsd(l.fromCents)} – ${formatUsd(l.toCents)}` : `${formatUsd(l.fromCents)} or more`,
+    reward: freeBets
+      ? `${l.freeBets} free bet${l.freeBets === 1 ? '' : 's'} of ${formatUsd(l.freeBetCents)}`
+      : `${pct(l.percentBp)} bonus${l.maxBonusCents ? ` (up to ${formatUsd(l.maxBonusCents)})` : ''}`,
+  }));
+  const f = depositFrequency(r);
+  const notes: string[] = [];
+  notes.push(f === 'first' ? 'On your first deposit only' : f === 'once' ? 'Once per player' : f === 'daily' ? 'Once a day' : f === 'weekly' ? 'Once a week' : 'On every deposit');
+  if (freeBets) {
+    notes.push('To use a free bet, choose it on your bet slip: the stake is paid for you');
+    if (r.freeBetMinOddsMilli > 1000) notes.push(`Minimum odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)}`);
+    notes.push(`Free bets are valid for ${dayCount(r.freeBetExpiryDays)}`);
+    notes.push('You keep the winnings; the free bet stake itself is not paid out');
+  } else {
+    notes.push(r.reward === 'cash' ? 'Paid to your bonus account' : rewardText(r));
+  }
+  if (r.audience?.length) notes.push(`For ${describeAudience(r.audience).replace(/^Players who /, 'players who ')}`);
+  return { rows, notes };
+}
 
 /** Plain-English summary of a promotion's rules for players and staff. */
 export function describePromotion(type: PromotionType, rules: unknown): string {
@@ -307,7 +343,7 @@ export function describePromotion(type: PromotionType, rules: unknown): string {
           .map((l) => `${l.toCents ? `${formatUsd(l.fromCents)}–${formatUsd(l.toCents)}` : `${formatUsd(l.fromCents)} or more`}: ${l.freeBets} free bet${l.freeBets === 1 ? '' : 's'} of ${formatUsd(l.freeBetCents)}`)
           .join('; ');
         const odds = r.freeBetMinOddsMilli > 1000 ? ` (min odds ${(r.freeBetMinOddsMilli / 1000).toFixed(2)})` : '';
-        return `Free bets on your ${f === 'first' ? 'first ' : ''}deposit — ${lv}${often}. Choose a free bet on your bet slip to use one${odds}, valid ${r.freeBetExpiryDays} days.${forWho(r.audience)}`;
+        return `Free bets on your ${f === 'first' ? 'first ' : ''}deposit — ${lv}${often}. Choose a free bet on your bet slip to use one${odds}, valid ${dayCount(r.freeBetExpiryDays)}.${forWho(r.audience)}`;
       }
       if (r.levels && r.levels.length > 0) {
         const lv = r.levels

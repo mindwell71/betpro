@@ -121,3 +121,29 @@ describe('agent competition tiers', () => {
     expect(competitionTiersSchema.safeParse([{ target: 10, rewardCents: 1 }, { target: 5, rewardCents: 1 }]).success).toBe(false);
   });
 });
+
+describe('deposit levels shown to players as a table', () => {
+  it('free bets by level: rows and short notes', async () => {
+    const { promotionLevels } = await import('./promotions');
+    const v = promotionLevels('deposit', {
+      reward: 'free_bet',
+      percentBp: 10000,
+      maxBonusCents: 0,
+      frequency: 'daily',
+      freeBetMinOddsMilli: 1500,
+      freeBetExpiryDays: 1,
+      levels: [
+        { fromCents: 100, toCents: 299, freeBets: 1, freeBetCents: 50 },
+        { fromCents: 300, toCents: 0, freeBets: 2, freeBetCents: 100 },
+      ],
+    });
+    expect(v!.rows).toEqual([
+      { deposit: '$1.00 – $2.99', reward: '1 free bet of $0.50' },
+      { deposit: '$3.00 or more', reward: '2 free bets of $1.00' },
+    ]);
+    expect(v!.notes).toContain('Once a day');
+    expect(v!.notes).toContain('Minimum odds 1.50');
+    expect(v!.notes).toContain('Free bets are valid for 1 day');
+    expect(promotionLevels('cashback', {})).toBe(null);
+  });
+});
