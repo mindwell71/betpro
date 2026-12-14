@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
 import { CashierSheet, type ActiveBonus, type CashierOptions } from './cashier';
-import type { WithdrawalCheck, WithdrawalView } from './actions';
+import type { ManualDepositInfo, WithdrawalCheck, WithdrawalView } from './actions';
 import { PRIVATE_PAGE } from '@/lib/site';
 
 export const metadata = { title: 'Deposit', robots: PRIVATE_PAGE };
@@ -11,12 +11,13 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
   if (!player) redirect('/login?next=/deposit');
   const token = await getToken();
   const sp = await searchParams;
-  const [options, wallet, withdrawals, bonuses, check] = await Promise.all([
+  const [options, wallet, withdrawals, bonuses, check, manual] = await Promise.all([
     apiCall<CashierOptions>('/payments/options'),
     apiCall<{ balanceCents: number }>('/wallet', { token }),
     apiCall<WithdrawalView[]>('/payments/withdrawals', { token }),
     apiCall<{ wagering: ActiveBonus[] }>('/bonuses', { token }),
     apiCall<WithdrawalCheck>('/payments/withdrawal-check', { token }),
+    apiCall<ManualDepositInfo>('/manual-deposits', { token }),
   ]);
   return (
     <CashierSheet
@@ -29,6 +30,7 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
       withdrawals={withdrawals.ok ? withdrawals.data : []}
       activeBonuses={bonuses.ok ? bonuses.data.wagering : []}
       withdrawalCheck={check.ok ? check.data : null}
+      manual={manual.ok ? manual.data : null}
     />
   );
 }

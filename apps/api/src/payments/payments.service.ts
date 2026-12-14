@@ -375,7 +375,11 @@ export class PaymentsService {
       }
     }
     const winningsCents = winnings.reduce((a, w) => a + w.cents, 0);
+    // EcoCash deposits still being checked (and what was won with them) cannot be withdrawn yet.
+    const [lk] = await db.execute<{ s: string }>(sql`select coalesce(sum(locked_cents), 0) as s from manual_deposits where user_id = ${userId} and status = 'pending'`);
+    const lockedCents = Number(lk?.s ?? 0);
     return {
+      lockedCents,
       depositsCents,
       stakedCents,
       neededCents,
@@ -387,7 +391,7 @@ export class PaymentsService {
       winnings,
       winningsCents,
       /** The most that can be asked for after free-bet winnings are taken back. */
-      availableCents: Math.max(0, balanceCents - winningsCents),
+      availableCents: Math.max(0, balanceCents - winningsCents - lockedCents),
     };
   }
 
@@ -404,6 +408,7 @@ export class PaymentsService {
       freeBets: t.freeBetIds.length,
       freeBetsCents: t.freeBetsCents,
       freeBetWinningsCents: t.winningsCents,
+      lockedCents: t.lockedCents,
       availableCents: t.availableCents,
     };
   }
@@ -446,6 +451,11 @@ export class PaymentsService {
       await tx.execute(sql`select pg_advisory_xact_lock(${7_310_000_000 + userId})`);
       const terms = await this.withdrawalTerms(userId, tx);
       const feeCents = Math.round((amountCents * terms.feeBp) / 10_000);
+      if (amountCents > terms.availableCents && terms.lockedCents > 0)
+        throw new BadRequestException({
+          message: `${formatUsd(terms.lockedCents)} of your balance comes from EcoCash deposits we are still checking (and what you won with them). It can be withdrawn once they are confirmed. You can withdraw up to ${formatUsd(terms.availableCents)} now.`,
+          reason: 'insufficient_funds',
+        });
       if (amountCents > terms.availableCents && terms.winningsCents > 0)
         throw new BadRequestException({
           message: `${formatUsd(terms.winningsCents)} of your balance was won with free bets and is taken back when you withdraw. You can withdraw up to ${formatUsd(terms.availableCents)}.`,
@@ -498,6 +508,7 @@ export class PaymentsService {
       if (input.cancelBonus) await this.bonus.cancelWagering(tx, userId);
       return row!;
     }).catch((err) => {
+      if (err instanceof BadRequestException) throw err;
       if (err?.response?.reason === 'insufficient_funds') throw new BadRequestException({ message: 'Your balance is too low for this withdrawal.', reason: 'insufficient_funds' });
       throw err;
     });

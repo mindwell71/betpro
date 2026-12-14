@@ -337,6 +337,13 @@
       "when": 1797096516610,
       "tag": "0047_rewards_partners",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797235862055,
+      "tag": "0048_manual_deposits",
+      "breakpoints": true
     }
   ]
 }

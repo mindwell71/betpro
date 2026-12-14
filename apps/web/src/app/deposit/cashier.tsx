@@ -9,6 +9,8 @@ import { formatUsd } from '@betpro/shared/commission';
 import { mobileMoneyNumber, PAYMENT_METHOD_INFO } from '@betpro/shared/payments';
 import { BrandBadge } from './pay-brand';
 import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, withdrawalCheckAction, type DepositView, type WithdrawalCheck, type WithdrawalView } from './actions';
+import type { ManualDepositInfo } from './actions';
+import { ManualEcocash } from './manual-ecocash';
 
 /** An unfinished wagering bonus (100% deposit bonus rules). */
 export interface ActiveBonus { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }
@@ -46,6 +48,7 @@ export function CashierSheet({
   withdrawals: initialWithdrawals,
   activeBonuses = [],
   withdrawalCheck = null,
+  manual = null,
 }: {
   options: CashierOptions | null;
   balanceCents: number;
@@ -56,6 +59,7 @@ export function CashierSheet({
   withdrawals: WithdrawalView[];
   activeBonuses?: ActiveBonus[];
   withdrawalCheck?: WithdrawalCheck | null;
+  manual?: ManualDepositInfo | null;
 }) {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
   const [depositStep, setDepositStep] = useState<1 | 2>(returnedPayment ? 2 : 1);
@@ -92,7 +96,10 @@ export function CashierSheet({
         </div>
 
         {tab === 'deposit' ? (
-          <DepositTab options={options} phone={phone} step={depositStep} setStep={setDepositStep} returnedPayment={returnedPayment} />
+          <>
+            {manual?.enabled && <ManualEcocash info={manual} phone={phone} />}
+            <DepositTab options={options} phone={phone} step={depositStep} setStep={setDepositStep} returnedPayment={returnedPayment} />
+          </>
         ) : (
           <WithdrawTab options={options} balanceCents={balanceCents} phone={phone} fullName={fullName} initial={initialWithdrawals} onDone={setWithdrawDone} activeBonuses={activeBonuses} initialCheck={withdrawalCheck} />
         )}

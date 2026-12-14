@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { AgentsModule } from './agents/agents.module';
 import { AgentAccountModule } from './agent-account/agent-account.module';
 import { RewardsModule } from './rewards/rewards.module';
+import { ManualDepositsModule } from './manual-deposits/manual-deposits.module';
 import { WalletModule } from './wallet/wallet.module';
 import { BettingModule } from './betting/betting.module';
 import { SportsDataModule } from './sports-data/sports-data.module';
@@ -41,6 +42,7 @@ export class AppModule {
         AgentsModule,
         AgentAccountModule,
         RewardsModule,
+        ManualDepositsModule,
         WalletModule,
         BettingModule,
         SportsDataModule,

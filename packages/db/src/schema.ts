@@ -1383,3 +1383,78 @@ export const streakDays = pgTable(
   (t) => [uniqueIndex('streak_days_user_day_uq').on(t.userId, t.day), index('streak_days_day_idx').on(t.day)],
 );
 
+
+/* ---------------- manual EcoCash deposits ---------------- */
+
+export const manualDepositStatus = pgEnum('manual_deposit_status', ['pending', 'approved', 'rejected']);
+
+/**
+ * A deposit the player sent by EcoCash themselves and reported with the SMS. It is credited at once
+ * (provisionally, up to the limits in settings) while staff check it. Until it is approved, the money
+ * it brought and everything won with it stays locked: it can be bet but not withdrawn.
+ */
+export const manualDeposits = pgTable(
+  'manual_deposits',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** The EcoCash number the money came from (E.164). */
+    senderPhone: varchar('sender_phone', { length: 20 }).notNull(),
+    /** EcoCash transaction reference, normalised (upper case, no spaces): never accepted twice. */
+    reference: varchar('reference', { length: 60 }).notNull(),
+    smsText: varchar('sms_text', { length: 1000 }).notNull(),
+    /** sha256 of the SMS (normalised): the same SMS is never accepted twice. */
+    smsHash: varchar('sms_hash', { length: 64 }).notNull(),
+    /** The number the player was told to pay to. */
+    receivingNumber: varchar('receiving_number', { length: 20 }).notNull(),
+    status: manualDepositStatus('status').notNull().default('pending'),
+    /** True when the amount was credited at submission (provisionally). */
+    creditedEarly: boolean('credited_early').notNull().default(false),
+    /** Still in the player's balance and not withdrawable: unspent deposit + winnings from it. */
+    lockedCents: bigint('locked_cents', { mode: 'number' }).notNull().default(0),
+    /** Staked from this deposit (and its winnings). */
+    spentCents: bigint('spent_cents', { mode: 'number' }).notNull().default(0),
+    /** Won (or refunded) on tickets paid from this deposit. */
+    winningsCents: bigint('winnings_cents', { mode: 'number' }).notNull().default(0),
+    /** Taken back when rejected. */
+    reversedCents: bigint('reversed_cents', { mode: 'number' }).notNull().default(0),
+    /** Automatic checks of the SMS against what the player typed. */
+    checks: jsonb('checks').notNull().default([]),
+    clientRequestId: varchar('client_request_id', { length: 64 }).notNull(),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    adminNote: varchar('admin_note', { length: 300 }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('manual_deposits_reference_uq').on(t.reference),
+    uniqueIndex('manual_deposits_sms_uq').on(t.smsHash),
+    uniqueIndex('manual_deposits_client_request_uq').on(t.userId, t.clientRequestId),
+    index('manual_deposits_status_idx').on(t.status, t.createdAt),
+    index('manual_deposits_user_idx').on(t.userId, t.status),
+    check('manual_deposits_amount_pos', sql`${t.amountCents} > 0`),
+  ],
+);
+
+/** Which tickets (and Zoom bets) were paid from which unchecked deposit, and what they paid back. */
+export const manualDepositAllocations = pgTable(
+  'manual_deposit_allocations',
+  {
+    id: serial('id').primaryKey(),
+    depositId: integer('deposit_id')
+      .notNull()
+      .references(() => manualDeposits.id, { onDelete: 'cascade' }),
+    /** "t:<ticket id>" or "z:<zoom bet id>". */
+    betKey: varchar('bet_key', { length: 40 }).notNull(),
+    /** The whole stake of the bet, and the part paid from this deposit. */
+    stakeCents: bigint('stake_cents', { mode: 'number' }).notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** Returned to the deposit's locked money from this bet (winnings, refunds, cash outs; less corrections). */
+    returnedCents: bigint('returned_cents', { mode: 'number' }).notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('manual_deposit_alloc_uq').on(t.depositId, t.betKey), index('manual_deposit_alloc_bet_idx').on(t.betKey)],
+);

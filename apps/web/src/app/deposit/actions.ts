@@ -89,3 +89,44 @@ export async function myWithdrawalsAction(): Promise<WithdrawalView[]> {
   const r = await apiCall<WithdrawalView[]>('/payments/withdrawals', { token });
   return r.ok ? r.data : [];
 }
+
+export interface ManualDepositView {
+  id: number;
+  amountCents: number;
+  reference: string;
+  senderPhone: string;
+  status: 'pending' | 'approved' | 'rejected';
+  creditedEarly: boolean;
+  lockedCents: number;
+  reversedCents: number;
+  note: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+export interface ManualDepositInfo {
+  enabled: boolean;
+  number: string | null;
+  accountName: string | null;
+  minCents: number;
+  maxCents: number;
+  lockedCents: number;
+  deposits: ManualDepositView[];
+}
+
+export async function submitManualDepositAction(input: { amountUsd: number; senderPhone: string; reference: string; smsText: string; clientRequestId: string }): Promise<Result<ManualDepositView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in to deposit.', needsLogin: true };
+  const r = await apiCall<ManualDepositView>('/manual-deposits', {
+    method: 'POST',
+    token,
+    body: {
+      amountUsd: Math.round(Number(input.amountUsd) * 100) / 100,
+      senderPhone: String(input.senderPhone).slice(0, 20),
+      reference: String(input.reference).slice(0, 60),
+      smsText: String(input.smsText).slice(0, 1000),
+      clientRequestId: String(input.clientRequestId).slice(0, 64),
+    },
+  });
+  if (r.ok) revalidatePath('/', 'layout'); // new balance in the header
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}

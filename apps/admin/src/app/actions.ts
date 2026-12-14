@@ -1220,3 +1220,45 @@ export async function saveMaintenanceAction(_prev: SimpleState, form: FormData):
   revalidatePath('/', 'layout');
   return { ok: enabled ? 'Maintenance mode is ON: players now see the “back soon” page.' : 'Maintenance mode is OFF: the site is open to players again.' };
 }
+
+/* ---------------- manual EcoCash deposits ---------------- */
+
+export async function decideManualDepositAction(depositId: number, decision: 'approve' | 'reject', _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  if (decision !== 'approve' && decision !== 'reject') return { error: 'Unknown action' };
+  const note = String(form.get('note') ?? '').trim().slice(0, 300);
+  if (decision === 'reject' && note.length < 3) return { error: 'Say why it is rejected (the player sees this)' };
+  let reversed = 0;
+  try {
+    const r = await apiRequest<{ reversedCents?: number }>(`/manual-deposits/${id(depositId)}/${decision}`, { method: 'POST', body: decision === 'reject' ? { reason: note } : note ? { note } : {} });
+    reversed = r.reversedCents ?? 0;
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the decision') };
+  }
+  revalidatePath('/ecocash-deposits');
+  return { ok: decision === 'approve' ? 'Approved: the money can now be withdrawn.' : `Rejected${reversed ? `: ${formatUsd(reversed)} taken back from the player` : ''}.` };
+}
+
+export async function saveManualDepositSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const c = (k: string) => Math.round(Number(form.get(k) ?? 0) * 100);
+  const body = {
+    enabled: form.get('enabled') === 'on',
+    number: String(form.get('number') ?? '').trim().slice(0, 20),
+    accountName: String(form.get('accountName') ?? '').trim().slice(0, 80),
+    minCents: c('minUsd'),
+    maxCents: c('maxUsd'),
+    instantCredit: form.get('instantCredit') === 'on',
+    instantMaxCents: c('instantMaxUsd'),
+    maxPendingCents: c('maxPendingUsd'),
+    maxPendingCount: Math.round(Number(form.get('maxPendingCount') ?? 3)),
+    noInstantAfterRejections: Math.round(Number(form.get('noInstantAfterRejections') ?? 1)),
+  };
+  try {
+    await apiRequest('/manual-deposits/settings', { method: 'PUT', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the settings') };
+  }
+  revalidatePath('/ecocash-deposits');
+  return { ok: 'Saved.' };
+}

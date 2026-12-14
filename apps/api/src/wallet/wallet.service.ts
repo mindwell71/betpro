@@ -16,6 +16,8 @@ import {
 import { DB } from '../db/db.module';
 
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+/** Called inside the ledger transaction for every movement on a player's main account. */
+export type PlayerMovementHook = (tx: Tx, e: { userId: number; amountCents: number; kind: TxnKind; reference: string }) => Promise<void>;
 export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired' | 'correction' | 'agent_payout';
 export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions' | 'paynow' | 'withdrawals_pending' | 'cash_out';
 
@@ -102,7 +104,21 @@ export class WalletService {
     for (const [id, acc] of balances) {
       await tx.update(walletAccounts).set({ balanceCents: acc.balance }).where(eq(walletAccounts.id, id));
     }
+    if (this.hooks.length) {
+      for (const leg of t.legs) {
+        const acc = locked.find((a) => a.id === leg.accountId);
+        if (acc?.kind !== 'player' || acc.userId === null) continue;
+        for (const h of this.hooks) await h(tx, { userId: acc.userId, amountCents: leg.amountCents, kind: t.kind, reference: t.reference });
+      }
+    }
     return { duplicate: false, transactionId: txn.id };
+  }
+
+  private readonly hooks: PlayerMovementHook[] = [];
+
+  /** Registers a hook run inside every ledger transaction that moves a player's main balance. */
+  onPlayerMovement(hook: PlayerMovementHook) {
+    this.hooks.push(hook);
   }
 
   /** Convenience: move money between two accounts in its own database transaction. */

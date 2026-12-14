@@ -101,7 +101,14 @@ export class RewardsService {
       join wallet_accounts a on a.id = e.account_id and a.kind = 'player'
       where t.kind in ('stake', 'refund') and t.created_at >= ${from.toISOString()} and t.created_at < ${to.toISOString()}
         ${userId ? sql`and a.user_id = ${userId}` : sql``}
-      group by a.user_id`);
+      group by a.user_id`).then(async (rows) => {
+      // Stakes paid with EcoCash deposits that were not confirmed (yet) earn no cashback.
+      const unconfirmed = await this.db.execute<{ user_id: number; s: string }>(sql`
+        select d.user_id, sum(al.amount_cents) as s from manual_deposit_allocations al join manual_deposits d on d.id = al.deposit_id
+        where d.status <> 'approved' and al.created_at >= ${from.toISOString()} and al.created_at < ${to.toISOString()} ${userId ? sql`and d.user_id = ${userId}` : sql``}
+        group by d.user_id`);
+      return rows.map((r) => ({ ...r, stakes: String(Number(r.stakes) - Number(unconfirmed.find((u) => Number(u.user_id) === Number(r.user_id))?.s ?? 0)) }));
+    });
   }
 
   /* ---------------- VIP cashback (weekly) ---------------- */
