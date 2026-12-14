@@ -6,11 +6,12 @@ import { LocalTime } from '@/components/local-time';
 import { SettingsForm } from './settings-form';
 import { RulesForm } from './rules-form';
 import { WhatsappForm } from './whatsapp-form';
+import { MaintenanceForm, type MaintenanceValue } from './maintenance-form';
 
 export const metadata = { title: 'Betting settings' };
 
 export default async function SettingsPage() {
-  const [me, s] = await Promise.all([apiRequest<Me>('/me'), apiRequest<SettingsResponse>('/settings')]);
+  const [me, s, maintenance] = await Promise.all([apiRequest<Me>('/me'), apiRequest<SettingsResponse>('/settings'), apiRequest<MaintenanceValue>('/maintenance')]);
   const writable = canWrite(me.role);
   return (
     <>
@@ -26,6 +27,10 @@ export default async function SettingsPage() {
           </form>
         </div>
         <SettingsForm s={s.betting} d={s.defaults} disabled={!writable} />
+      </Card>
+      <Card className={`mb-4 p-4 ${maintenance.enabled ? 'ring-2 ring-red-500' : ''}`}>
+        <h2 className="mb-3 font-bold" id="maintenance">Maintenance mode</h2>
+        <MaintenanceForm value={maintenance} disabled={!writable} />
       </Card>
       <Card className="mb-4 p-4">
         <h2 className="mb-3 font-bold">WhatsApp group</h2>

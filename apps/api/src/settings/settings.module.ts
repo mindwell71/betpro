@@ -10,6 +10,8 @@ import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
+import { APP_GUARD } from '@nestjs/core';
+import { AdminMaintenanceController, MaintenanceGuard, MaintenanceModeService } from './maintenance-mode';
 
 const RULES_KEY = 'bettingRules';
 const WHATSAPP_KEY = 'whatsappGroupUrl';
@@ -198,11 +200,14 @@ export class PublicSiteController {
   constructor(
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(SecretsService) private readonly secrets: SecretsService,
+    @Inject(MaintenanceModeService) private readonly maintenance: MaintenanceModeService,
   ) {}
 
   @Get()
-  site() {
+  async site() {
+    const m = await this.maintenance.state();
     return {
+      maintenance: m.enabled ? { message: m.message, endsAt: m.endsAt } : null,
       whatsappGroupUrl: this.settings.whatsappGroupUrl,
       // The AI assistant answers in the support chat (players are told so).
       supportAssistant: this.secrets.get('GEMINI_SUPPORT') === 'on' && Boolean(this.secrets.get('GEMINI_API_KEY')),
@@ -384,8 +389,8 @@ export class AdminSettingsController {
 @Global()
 @Module({
   imports: [AdminModule],
-  controllers: [PublicRulesController, PublicSiteController, AdminSettingsController],
-  providers: [SettingsService],
-  exports: [SettingsService],
+  controllers: [PublicRulesController, PublicSiteController, AdminSettingsController, AdminMaintenanceController],
+  providers: [SettingsService, MaintenanceModeService, { provide: APP_GUARD, useClass: MaintenanceGuard }],
+  exports: [SettingsService, MaintenanceModeService],
 })
 export class SettingsModule {}

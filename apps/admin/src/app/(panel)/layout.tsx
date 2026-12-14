@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { LogOut } from 'lucide-react';
 import { apiRequest, type Me } from '@/lib/api';
 import { logoutAction } from '../actions';
@@ -7,12 +8,13 @@ import { PageLoader } from '@/components/page-loader';
 import { Suspense } from 'react';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const [me, chat, fraud, staff, agentRequests] = await Promise.all([
+  const [me, chat, fraud, staff, agentRequests, maintenance] = await Promise.all([
     apiRequest<Me>('/me'),
     apiRequest<{ support: number; reports: number }>('/chat/unread').catch(() => ({ support: 0, reports: 0 })),
     apiRequest<{ open: number }>('/fraud/alerts?status=open&pageSize=1').catch(() => ({ open: 0 })),
     apiRequest<{ data: unknown[] }>('/tickets/staff-markets?limit=200').catch(() => ({ data: [] })),
     apiRequest<{ data: unknown[] }>('/agent-applications?status=pending').catch(() => ({ data: [] })),
+    apiRequest<{ enabled: boolean }>('/maintenance').catch(() => ({ enabled: false })),
   ]);
   const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length, '/agents': agentRequests.data.length };
   return (
@@ -37,6 +39,11 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             </form>
           </div>
         </header>
+        {maintenance.enabled && (
+          <Link href="/settings#maintenance" role="alert" className="block bg-red-600 px-4 py-2 text-center text-sm font-bold text-white hover:bg-red-700">
+            Maintenance mode is ON: players see the “back soon” page and cannot bet, deposit or withdraw. Turn it off in Betting settings.
+          </Link>
+        )}
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 lg:p-6">
           {children}
         </main>

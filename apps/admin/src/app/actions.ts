@@ -1204,3 +1204,19 @@ export async function saveRewardsAction(_prev: AgentFormState, form: FormData): 
     return { error: 'Could not save the rewards' };
   }
 }
+
+/* ---------------- maintenance mode ---------------- */
+
+export async function saveMaintenanceAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const enabled = form.get('enabled') === 'on';
+  const endsAt = String(form.get('endsAtIso') ?? '').trim();
+  const body = { enabled, message: String(form.get('message') ?? '').trim().slice(0, 500) || null, endsAt: enabled && endsAt ? endsAt : null };
+  try {
+    await apiRequest('/maintenance', { method: 'PUT', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save maintenance mode') };
+  }
+  revalidatePath('/', 'layout');
+  return { ok: enabled ? 'Maintenance mode is ON: players now see the “back soon” page.' : 'Maintenance mode is OFF: the site is open to players again.' };
+}

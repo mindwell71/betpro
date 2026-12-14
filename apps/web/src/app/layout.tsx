@@ -6,6 +6,7 @@ import { StaffViewBanner } from '@/components/staff-view-banner';
 import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
 import { WhatsappButton } from '@/components/whatsapp-button';
+import { MaintenancePage } from '@/components/maintenance-page';
 import { Preloader } from '@/components/preloader';
 import { Suspense } from 'react';
 import { cookies } from 'next/headers';
@@ -55,8 +56,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     getPlayer(),
     apiCall<BetLimits>('/betting/limits'),
     apiCall<{ enabled: boolean; publicKey: string | null }>('/push/config'),
-    apiCall<{ whatsappGroupUrl: string | null }>('/site'),
+    apiCall<{ whatsappGroupUrl: string | null; maintenance: { message: string; endsAt: string | null } | null }>('/site'),
   ]);
+  // Maintenance mode: players only see the "back soon" page.
+  if (site.ok && site.data.maintenance) {
+    const dark = (await cookies()).get('theme')?.value === 'dark';
+    return (
+      <html lang="en" className={dark ? 'dark' : undefined}>
+        <body>
+          <MaintenancePage message={site.data.maintenance.message} endsAt={site.data.maintenance.endsAt} whatsappUrl={site.data.whatsappGroupUrl} />
+        </body>
+      </html>
+    );
+  }
   const token = player ? await getToken() : undefined;
   const wallet = token ? await apiCall<{ balanceCents: number; bonusBalanceCents?: number }>('/wallet', { token }) : null;
   const balanceCents = wallet?.ok ? wallet.data.balanceCents : null;
