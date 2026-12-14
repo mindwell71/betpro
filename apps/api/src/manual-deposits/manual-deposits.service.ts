@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, type OnModuleInit } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { and, appSettings, asc, count, desc, eq, inArray, manualDepositAllocations, manualDeposits, sql, users, type DbHandle } from '@betpro/db';
+import { and, appSettings, asc, count, desc, eq, inArray, manualDepositAllocations, manualDeposits, sql, users, walletAccounts, type DbHandle } from '@betpro/db';
 import { formatUsd, mobileMoneyNumber } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { WalletService, type Tx } from '../wallet/wallet.service';
@@ -72,6 +72,13 @@ export function checkSms(sms: string, d: { reference: string; amountCents: numbe
 }
 
 /** "t:12" (sports ticket) or "z:5" (Zoom / Virtual bet) from a ledger reference, and what the movement is. */
+/**
+ * Every ledger posting for a casino game (stakes, wins, refunds) must use a reference starting with
+ * this, e.g. `casino:aviator:round:123`. Casino stakes are refused when they would use unchecked
+ * EcoCash deposit money.
+ */
+export const CASINO_REFERENCE_PREFIX = 'casino:';
+
 function betOf(reference: string): { key: string; stake: boolean } | null {
   let m = /^stake:ticket:(\d+)$/.exec(reference);
   if (m) return { key: `t:${m[1]}`, stake: true };
@@ -143,6 +150,20 @@ export class ManualDepositsService implements OnModuleInit {
   /** Runs inside every ledger transaction on a player's main balance. */
   private async track(tx: Tx, e: { userId: number; amountCents: number; kind: string; reference: string }) {
     if (e.reference.startsWith('manual')) return;
+    if (e.reference.startsWith(CASINO_REFERENCE_PREFIX)) {
+      // Casino games can only be played with checked money: a casino stake may never dip into
+      // money from EcoCash deposits staff have not approved yet (nor what it has won).
+      if (e.amountCents >= 0) return;
+      const locked = await this.lockedCents(e.userId, tx);
+      if (locked === 0) return;
+      const [acc] = await tx.select({ b: walletAccounts.balanceCents }).from(walletAccounts).where(and(eq(walletAccounts.userId, e.userId), eq(walletAccounts.kind, 'player')));
+      if ((acc?.b ?? 0) < locked)
+        throw new BadRequestException({
+          message: `Casino games can only be played with checked money. ${formatUsd(locked)} of your balance is from EcoCash deposits we are still checking; you can use it on sports until then.`,
+          reason: 'unverified_funds',
+        });
+      return;
+    }
     const bet = betOf(e.reference);
     if (!bet) return;
     if (bet.stake) {
@@ -202,6 +223,12 @@ export class ManualDepositsService implements OnModuleInit {
   }
 
   /** Money in the player's balance that cannot be withdrawn yet (deposits being checked and their winnings). */
+  /** What a player may play casino games with: their main balance less unchecked deposit money. */
+  async casinoPlayableCents(userId: number): Promise<number> {
+    const [acc] = await this.db.select({ b: walletAccounts.balanceCents }).from(walletAccounts).where(and(eq(walletAccounts.userId, userId), eq(walletAccounts.kind, 'player')));
+    return Math.max(0, (acc?.b ?? 0) - (await this.lockedCents(userId)));
+  }
+
   async lockedCents(userId: number, db: Tx | DbHandle['db'] = this.db): Promise<number> {
     const [r] = await db.execute<{ s: string }>(sql`select coalesce(sum(locked_cents), 0) as s from manual_deposits where user_id = ${userId} and status = 'pending'`);
     return Number(r?.s ?? 0);

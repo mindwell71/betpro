@@ -71,7 +71,7 @@ export function ManualEcocash({ info, phone }: { info: ManualDepositInfo; phone:
         <li>Paste the whole confirmation SMS and press Submit.</li>
       </ol>
       <p className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-sm text-navy-900">
-        It is added to your balance straight away so you can bet. It can be withdrawn once we have checked it with EcoCash. Fake or reused SMS are taken back, with anything won from them.
+        It is added to your balance straight away so you can bet on sports, Zoom Football and Virtual Soccer. Casino games and withdrawals are open for it once we have checked it with EcoCash. Fake or reused SMS are taken back, with anything won from them.
       </p>
 
       {done && (
@@ -108,7 +108,7 @@ export function ManualEcocash({ info, phone }: { info: ManualDepositInfo; phone:
 
       {info.lockedCents > 0 && (
         <p className="mt-4 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <Lock className="size-4 shrink-0" aria-hidden /> {formatUsd(info.lockedCents)} of your balance is being checked and cannot be withdrawn yet.
+          <Lock className="size-4 shrink-0" aria-hidden /> {formatUsd(info.lockedCents)} of your balance is being checked: it cannot be withdrawn or used on casino games yet.
         </p>
       )}
 

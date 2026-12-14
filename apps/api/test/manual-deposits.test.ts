@@ -5,7 +5,8 @@ import { createApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { BettingService } from '../src/betting/betting.service';
-import { checkSms } from '../src/manual-deposits/manual-deposits.service';
+import { checkSms, ManualDepositsService } from '../src/manual-deposits/manual-deposits.service';
+import { WalletService } from '../src/wallet/wallet.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
@@ -170,6 +171,31 @@ describe('manual EcoCash deposits', () => {
     expect(await balance(p.id)).toBe(0);
     expect(await dep(d.id)).toMatchObject({ reversed_cents: '1000' });
     expect(await ledgerSum()).toBe(0);
+  });
+
+  it('casino games cannot be played with unchecked deposit money until staff approve it', async () => {
+    await enable();
+    const p = await player();
+    const d = (await submit(p.token, 'MP2412.1530.CASIN1', 10)).json();
+    const wallet = app.get(WalletService);
+    const svc = app.get(ManualDepositsService);
+    const playerAcc = await wallet.playerAccountId(p.id);
+    const house = await wallet.systemAccountId('house');
+    const stake = (ref: string, cents: number) =>
+      wallet.transfer({ kind: 'stake', reference: `casino:test:${ref}`, fromAccountId: playerAcc, toAccountId: house, amountCents: cents }).then(
+        () => 'ok',
+        (e: { response?: { reason?: string } }) => e.response?.reason ?? 'error',
+      );
+    expect(await svc.casinoPlayableCents(p.id)).toBe(0);
+    expect(await stake('1', 100)).toBe('unverified_funds');
+    expect(await balance(p.id)).toBe(1000);
+    // Sports betting with it is still fine.
+    const m = await match();
+    expect((await bet(p.token, m.selectionId, 2)).statusCode).toBe(201);
+    expect((await approve(d.id)).statusCode).toBe(200);
+    expect(await svc.casinoPlayableCents(p.id)).toBe(800);
+    expect(await stake('2', 100)).toBe('ok');
+    expect(await balance(p.id)).toBe(700);
   });
 
   it('after a rejection, or when the SMS does not match, deposits wait for approval before they are credited', async () => {
