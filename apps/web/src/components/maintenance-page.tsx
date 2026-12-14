@@ -1,5 +1,6 @@
 import { Wrench } from 'lucide-react';
 import { Logo } from './logo';
+import { WhatsappChoice } from './whatsapp-choice';
 
 const when = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Harare' }).format(new Date(iso));
@@ -21,11 +22,7 @@ export function MaintenancePage({ message, endsAt, whatsappUrl }: { message: str
         </p>
       )}
       <a href="/" className="mt-8 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-brand-800">Try again</a>
-      {whatsappUrl && (
-        <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="mt-3 text-sm font-semibold text-white underline">
-          Get updates in our WhatsApp group
-        </a>
-      )}
+      {whatsappUrl && <WhatsappChoice url={whatsappUrl} />}
       <p className="mt-10 text-xs text-white/70">This page refreshes by itself. 18+ · Bet responsibly.</p>
     </main>
   );
