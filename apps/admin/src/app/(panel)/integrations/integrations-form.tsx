@@ -11,11 +11,6 @@ const GROUPS: { id: IntegrationKey['group']; title: string; intro: string }[] = 
   { id: 'sports', title: 'Sports data: API-Football', intro: 'Matches, odds, live scores and results. Without a key no matches are imported (tickets still settle).' },
   { id: 'push', title: 'Push notifications', intro: 'Lets players get notifications on their phone or computer (wins, messages, your announcements).' },
   {
-    id: 'payments',
-    title: 'Payments: Paynow',
-    intro: 'Deposits with EcoCash, OneMoney, InnBucks and Visa/Mastercard. In Paynow: Settings → 3rd Party Integrations → create a USD integration, then paste its ID and key here. Deposits are added to the balance only after Paynow confirms them as paid.',
-  },
-  {
     id: 'ai',
     title: 'AI support assistant: Google Gemini',
     intro: 'Gemini answers players in the support chat as “BetProStar Assistant (AI)”, using your site’s rules and a short summary of the player’s account (balances, latest tickets, waiting withdrawals; never their name or phone). It hands the chat to your team when it cannot help or the player asks for a person, and stays quiet in a chat once someone from the team replies. Use a Gemini API key from aistudio.google.com (starts with AIza) or a Vertex AI express key from Google Cloud (starts with AQ.).',
@@ -28,25 +23,6 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
       {ok ? <CheckCircle2 className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
       {label}
     </span>
-  );
-}
-
-function CopyRow({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div>
-      <p className="text-xs font-semibold text-muted">{label}</p>
-      <div className="mt-1 flex items-center gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-md bg-white px-2 py-1.5 text-xs ring-1 ring-line">{value}</code>
-        <button
-          type="button"
-          onClick={() => void navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}
-          className="shrink-0 rounded-md border border-line bg-white px-2 py-1 text-xs font-semibold hover:bg-surface"
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -101,7 +77,7 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
   };
 
   const statusFor = (g: IntegrationKey['group']) =>
-    g === 'sports' ? data.status.sports.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : g === 'ai' ? Boolean(data.status.ai?.ready) : data.status.push.ready;
+    g === 'sports' ? data.status.sports.ready : g === 'ai' ? Boolean(data.status.ai?.ready) : data.status.push.ready;
 
   return (
     <div className="space-y-4">
@@ -147,20 +123,6 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
                   </span>
                 </label>
               ))}
-              {g.id === 'payments' && (
-                <div className="space-y-2 rounded-lg bg-surface p-3 text-sm sm:col-span-2">
-                  <p className="font-semibold">Paynow links</p>
-                  {data.status.payments?.resultUrl ? (
-                    <>
-                      <p className="text-muted">BetProStar sends these to Paynow with every payment. If Paynow asks for them in the integration settings, paste them there.</p>
-                      <CopyRow label="Result URL (Paynow tells us a payment is paid)" value={data.status.payments.resultUrl} />
-                      <CopyRow label="Return URL (where the player comes back after paying)" value={data.status.payments.returnUrl ?? ''} />
-                    </>
-                  ) : (
-                    <p className="text-red-700">PUBLIC_SITE_URL is not set on the server, so Paynow cannot be used. Run the installer again or add PUBLIC_SITE_URL=https://betprostar.com to .env.production.</p>
-                  )}
-                </div>
-              )}
               {g.id === 'push' && (
                 <div className="text-sm">
                   <p className="font-semibold">Keys</p>

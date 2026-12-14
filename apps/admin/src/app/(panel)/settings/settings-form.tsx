@@ -69,14 +69,10 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         The one losing match refund has its own page: <Link href="/refunds" className="font-semibold text-brand-700 underline">Loss refunds</Link>.
       </p>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
-        <legend className="px-1 text-sm font-semibold">Deposits (Paynow) and withdrawals (EcoCash)</legend>
+        <legend className="px-1 text-sm font-semibold">Withdrawals (EcoCash)</legend>
         <div className="col-span-full flex flex-wrap gap-5">
           {(
             [
-              ['depositEcocash', 'EcoCash deposits', s.depositEcocash],
-              ['depositOnemoney', 'OneMoney deposits', s.depositOnemoney],
-              ['depositInnbucks', 'InnBucks deposits', s.depositInnbucks],
-              ['depositCard', 'Visa / Mastercard deposits', s.depositCard],
               ['withdrawalsEnabled', 'Withdrawal requests', s.withdrawalsEnabled],
             ] as const
           ).map(([name, label, on]) => (
@@ -85,8 +81,6 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
             </label>
           ))}
         </div>
-        {num('minDepositUsd', 'Minimum deposit ($)', usd(s.minDepositCents), usd(d.minDepositCents), { min: 0.01, step: 0.01 })}
-        {num('maxDepositUsd', 'Maximum deposit ($)', usd(s.maxDepositCents), usd(d.maxDepositCents), { min: 0.01, step: 0.01 })}
         {num('minWithdrawalUsd', 'Minimum withdrawal ($)', usd(s.minWithdrawalCents), usd(d.minWithdrawalCents), { min: 0.01, step: 0.01 })}
         {num('maxWithdrawalUsd', 'Maximum withdrawal ($)', usd(s.maxWithdrawalCents), usd(d.maxWithdrawalCents), { min: 0.01, step: 0.01 })}
         {num('withdrawalTurnoverPercent', 'Players who got free bets: bet at least (% of deposits) for a free withdrawal; 0 = off', s.withdrawalTurnoverBp / 100, d.withdrawalTurnoverBp / 100, { min: 0, max: 1000, step: 0.01 })}

@@ -37,12 +37,6 @@ export class AdminIntegrationsController {
     return {
       sports: { ready: Boolean(af.current()) },
       push: { ready: Boolean(this.secrets.get('VAPID_PUBLIC_KEY') && this.secrets.get('VAPID_PRIVATE_KEY') && this.secrets.get('VAPID_SUBJECT')) },
-      payments: {
-        ready: Boolean(this.secrets.get('PAYNOW_INTEGRATION_ID') && this.secrets.get('PAYNOW_INTEGRATION_KEY') && this.secrets.get('PAYNOW_AUTH_EMAIL') && this.config.PUBLIC_SITE_URL),
-        // Sent to Paynow with every payment; also safe to paste into Paynow's integration settings.
-        resultUrl: site ? `${site}/api/v1/payments/paynow/result` : null,
-        returnUrl: site ? `${site}/deposit` : null,
-      },
       ai: { ready: Boolean(this.secrets.get('GEMINI_API_KEY')) && this.secrets.get('GEMINI_SUPPORT') === 'on' },
     };
   }
@@ -122,14 +116,6 @@ export class AdminIntegrationsController {
   async testAi() {
     const { SupportAssistant } = await import('../chat/support-assistant');
     return this.moduleRef.get(SupportAssistant, { strict: false }).test();
-  }
-
-  @Post('test/payments')
-  @HttpCode(200)
-  @Roles('owner', 'admin')
-  async testPayments() {
-    const { PaymentsService } = await import('../payments/payments.service');
-    return this.moduleRef.get(PaymentsService, { strict: false }).testConnection();
   }
 }
 

@@ -4,11 +4,10 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2, ShieldCheck, Store, X, XCircle } from 'lucide-react';
-import type { PaymentMethod } from '@betpro/shared';
 import { formatUsd } from '@betpro/shared/commission';
 import { mobileMoneyNumber, PAYMENT_METHOD_INFO } from '@betpro/shared/payments';
 import { BrandBadge } from './pay-brand';
-import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, withdrawalCheckAction, type DepositView, type WithdrawalCheck, type WithdrawalView } from './actions';
+import { myWithdrawalsAction, withdrawAction, withdrawalCheckAction, type WithdrawalCheck, type WithdrawalView } from './actions';
 import type { ManualDepositInfo } from './actions';
 import { ManualEcocash } from './manual-ecocash';
 
@@ -16,10 +15,6 @@ import { ManualEcocash } from './manual-ecocash';
 export interface ActiveBonus { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }
 
 export interface CashierOptions {
-  depositsAvailable: boolean;
-  methods: PaymentMethod[];
-  minDepositCents: number;
-  maxDepositCents: number;
   withdrawalsEnabled: boolean;
   minWithdrawalCents: number;
   maxWithdrawalCents: number;
@@ -44,7 +39,6 @@ export function CashierSheet({
   phone,
   fullName,
   initialTab,
-  returnedPayment,
   withdrawals: initialWithdrawals,
   activeBonuses = [],
   withdrawalCheck = null,
@@ -55,16 +49,14 @@ export function CashierSheet({
   phone: string;
   fullName: string | null;
   initialTab: 'deposit' | 'withdraw';
-  returnedPayment: number | null;
   withdrawals: WithdrawalView[];
   activeBonuses?: ActiveBonus[];
   withdrawalCheck?: WithdrawalCheck | null;
   manual?: ManualDepositInfo | null;
 }) {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
-  const [depositStep, setDepositStep] = useState<1 | 2>(returnedPayment ? 2 : 1);
   const [withdrawDone, setWithdrawDone] = useState(false);
-  const step: 1 | 2 = tab === 'deposit' ? depositStep : withdrawDone ? 2 : 1;
+  const step: 1 | 2 = tab === 'deposit' ? 1 : withdrawDone ? 2 : 1;
 
   return (
     <div className="mx-auto max-w-lg px-0 sm:px-4 sm:pt-4">
@@ -97,8 +89,7 @@ export function CashierSheet({
 
         {tab === 'deposit' ? (
           <>
-            {manual?.enabled && <ManualEcocash info={manual} phone={phone} />}
-            <DepositTab options={options} phone={phone} step={depositStep} setStep={setDepositStep} returnedPayment={returnedPayment} />
+            <DepositTab phone={phone} manual={manual} />
           </>
         ) : (
           <WithdrawTab options={options} balanceCents={balanceCents} phone={phone} fullName={fullName} initial={initialWithdrawals} onDone={setWithdrawDone} activeBonuses={activeBonuses} initialCheck={withdrawalCheck} />
@@ -110,98 +101,28 @@ export function CashierSheet({
 
 /* ---------------- deposit ---------------- */
 
-type Choice = PaymentMethod | 'cash';
+type CardId = 'cash' | 'ecocash' | 'onemoney' | 'innbucks' | 'card' | 'omari' | 'usdt';
+type Choice = 'cash' | 'ecocash';
 /** Order of the method cards, left to right. */
-const CARDS: { id: Choice | 'omari' | 'usdt'; name: string; soon?: boolean }[] = [
-  { id: 'cash', name: 'Cash deposit' },
-  { id: 'ecocash', name: 'EcoCash' },
-  { id: 'onemoney', name: 'OneMoney' },
-  { id: 'innbucks', name: 'InnBucks' },
-  { id: 'card', name: 'Visa / Mastercard' },
+const CARDS: { id: CardId; name: string; speed?: string; soon?: boolean }[] = [
+  { id: 'cash', name: 'Cash deposit', speed: 'Via agent' },
+  { id: 'ecocash', name: 'EcoCash', speed: 'Send & paste SMS' },
+  { id: 'onemoney', name: 'OneMoney', soon: true },
+  { id: 'innbucks', name: 'InnBucks', soon: true },
+  { id: 'card', name: 'Visa / Mastercard', soon: true },
   { id: 'omari', name: "O'mari", soon: true },
   { id: 'usdt', name: 'USDT (crypto)', soon: true },
 ];
-const ADD_AMOUNTS = [1, 5, 10, 50] as const;
 
-function DepositTab({ options, phone, setStep, returnedPayment }: { options: CashierOptions | null; phone: string; step: 1 | 2; setStep: (s: 1 | 2) => void; returnedPayment: number | null }) {
-  const available = options?.depositsAvailable ? options.methods : [];
-  const [method, setMethod] = useState<Choice>(available.includes('ecocash') ? 'ecocash' : (available[0] ?? 'cash'));
-  const [amount, setAmount] = useState(() => String(Math.max(5, Math.ceil((options?.minDepositCents ?? 100) / 100))));
-  const [number, setNumber] = useState('');
-  const [payment, setPayment] = useState<DepositView | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const router = useRouter();
+function DepositTab({ phone, manual }: { phone: string; manual: ManualDepositInfo | null }) {
+  const [method, setMethod] = useState<Choice>('ecocash');
   const rail = useRef<HTMLDivElement>(null);
 
-  // Default the number to the player's own phone when it fits the network.
-  useEffect(() => {
-    if (method === 'cash' || !PAYMENT_METHOD_INFO[method].mobile) return;
-    const own = mobileMoneyNumber(phone, method);
-    setNumber(own ? prettyLocal(own.local) : '');
-  }, [method, phone]);
-
-  // Keep the chosen card in view (e.g. EcoCash, the second card, on first load).
+  // Keep the chosen card in view (EcoCash, the second card, on first load).
   useEffect(() => {
     rail.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, []);
-
-  // Back from the Paynow card page (or reopened): follow that deposit.
-  useEffect(() => {
-    if (!returnedPayment) return;
-    void depositStatusAction(returnedPayment).then((r) => (r.ok ? setPayment(r.data) : setError(r.message)));
-  }, [returnedPayment]);
-
-  // While the player approves on the phone, ask for news every 3 seconds (up to 10 minutes).
-  const polls = useRef(0);
-  useEffect(() => {
-    if (!payment || payment.status !== 'pending' || payment.redirectUrl) return;
-    polls.current = 0;
-    const t = setInterval(async () => {
-      if (++polls.current > 200) return clearInterval(t);
-      const r = await depositStatusAction(payment.id);
-      if (r.ok && r.data.status !== 'pending') {
-        setPayment(r.data);
-        if (r.data.status === 'paid') router.refresh();
-        clearInterval(t);
-      }
-    }, 3000);
-    return () => clearInterval(t);
-  }, [payment, router]);
-  useEffect(() => setStep(payment ? 2 : 1), [payment, setStep]);
-
-  const min = options?.minDepositCents ?? 100;
-  const max = options?.maxDepositCents ?? 100_000;
-  const cents = Math.round(Number(amount || 0) * 100);
-  const amountProblem = !amount || !Number.isFinite(cents) || cents <= 0 ? 'Enter an amount' : cents < min ? `Minimum ${formatUsd(min)}` : cents > max ? `Maximum ${formatUsd(max)}` : null;
-  const online = method !== 'cash';
-  const info = online ? PAYMENT_METHOD_INFO[method] : null;
-  const mobile = info?.mobile ?? false;
-  const numberOk = !mobile || (online && mobileMoneyNumber(number, method) !== null);
-  const own = online && mobile ? mobileMoneyNumber(number, method) : null;
-  const whole = (c: number) => formatUsd(c).replace(/\.00$/, '');
-
-  const pay = () => {
-    if (!online) return;
-    setError(null);
-    start(async () => {
-      const r = await startDepositAction({ method, amountUsd: cents / 100, phone: mobile ? number : undefined });
-      if (!r.ok) return setError(r.message);
-      if (r.data.redirectUrl && r.data.redirectUrl.startsWith('https://')) {
-        window.location.assign(r.data.redirectUrl); // Paynow's secure card page
-        return;
-      }
-      setPayment(r.data);
-    });
-  };
-  const restart = () => {
-    setPayment(null);
-    setError(null);
-    router.replace('/deposit');
-  };
   const scroll = (dir: 1 | -1) => rail.current?.scrollBy({ left: dir * rail.current.clientWidth * 0.7, behavior: 'smooth' });
-
-  if (payment) return <PaymentStatus payment={payment} onAgain={restart} />;
 
   return (
     <div className="mt-5">
@@ -212,8 +133,6 @@ function DepositTab({ options, phone, setStep, returnedPayment }: { options: Cas
         </button>
         <div ref={rail} role="radiogroup" aria-label="Payment method" className="no-scrollbar flex min-w-0 flex-1 snap-x gap-2.5 overflow-x-auto scroll-smooth px-1 py-2">
           {CARDS.map((c) => {
-            const usable = c.id === 'cash' || (!c.soon && available.includes(c.id as PaymentMethod));
-            if (!usable && !c.soon) return null;
             if (c.soon)
               return (
                 <div key={c.id} aria-disabled="true" className="relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-[#fff] opacity-55 shadow-sm ring-1 ring-black/5">
@@ -223,22 +142,18 @@ function DepositTab({ options, phone, setStep, returnedPayment }: { options: Cas
                 </div>
               );
             const on = method === c.id;
-            const speed = c.id === 'cash' ? 'Via agent' : PAYMENT_METHOD_INFO[c.id as PaymentMethod].speed;
             return (
               <button
                 key={c.id}
                 type="button"
                 role="radio"
                 aria-checked={on}
-                aria-label={`${c.name}, ${speed}`}
-                onClick={() => {
-                  setMethod(c.id as Choice);
-                  setError(null);
-                }}
+                aria-label={`${c.name}, ${c.speed}`}
+                onClick={() => setMethod(c.id as Choice)}
                 className={`relative flex h-24 w-[calc((100%-1.25rem)/3)] min-w-[84px] shrink-0 snap-start flex-col items-center justify-center rounded-2xl bg-[#fff] shadow-sm transition ${on ? 'ring-[3px] ring-brand-600' : 'ring-1 ring-black/5 hover:ring-brand-600/40'}`}
               >
                 <span aria-hidden="true" className="contents"><MethodMark id={c.id} /></span>
-                <span className="mt-1.5 text-[11px] font-semibold text-[#5b6478]">{speed}</span>
+                <span className="mt-1.5 text-[11px] font-semibold text-[#5b6478]">{c.speed}</span>
                 {on && (
                   <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-navy-900 text-white">
                     <Check className="size-3" strokeWidth={3.5} aria-hidden />
@@ -253,102 +168,21 @@ function DepositTab({ options, phone, setStep, returnedPayment }: { options: Cas
         </button>
       </div>
 
-      {!options?.depositsAvailable && online === false && (
-        <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Online deposits are not available right now. You can still pay with cash.</p>
-      )}
-      {!online ? (
+      {method === 'cash' ? (
         <CashDeposit phone={phone} />
-      ) : !options?.depositsAvailable ? (
+      ) : manual?.enabled ? (
+        <ManualEcocash info={manual} phone={phone} />
+      ) : (
         <div className="mt-6 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100">
-          <p className="text-lg font-bold">Online deposits are not available right now</p>
+          <p className="text-lg font-bold">EcoCash deposits are not available right now</p>
           <p className="mt-1 text-sm text-muted">Please try again later, or use Cash deposit with an agent.</p>
         </div>
-      ) : (
-        <>
-          <label htmlFor="amount" className="mt-6 block text-xl font-bold text-navy-900">
-            Amount <span className="text-base font-medium text-navy-900/70">(lowest {whole(min)}, highest {whole(max)})</span>
-          </label>
-          <div className="mt-3 grid grid-cols-4 gap-2.5">
-            {ADD_AMOUNTS.map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-label={`Add $${a}`}
-                onClick={() => setAmount((v) => String(Math.round((Number(v || 0) + a) * 100) / 100))}
-                className="h-12 rounded-xl bg-white text-lg font-semibold text-navy-900/80 ring-1 ring-black/5 hover:bg-brand-50 active:scale-95"
-              >
-                +{a}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 flex items-center rounded-xl border border-black/15 bg-white px-4 focus-within:border-brand-600">
-            <span className="text-lg font-semibold text-navy-900/40" aria-hidden>USD</span>
-            <input
-              id="amount"
-              aria-label="Deposit amount in USD"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))}
-              inputMode="decimal"
-              className="h-14 min-w-0 flex-1 bg-transparent px-4 text-xl tabular-nums text-navy-900 outline-none"
-            />
-            {amount && (
-              <button type="button" onClick={() => setAmount('')} aria-label="Clear amount" className="text-navy-900/50 hover:text-navy-900">
-                <X className="size-6" aria-hidden />
-              </button>
-            )}
-          </div>
-          {amountProblem && amount !== '' && <p className="mt-1.5 text-sm font-semibold text-red-700">{amountProblem}</p>}
-
-          {mobile && info && (
-            <label className="mt-4 block text-sm font-semibold text-navy-900/80">
-              {info.name} number
-              <input
-                value={number}
-                onChange={(e) => setNumber(e.target.value)}
-                inputMode="tel"
-                autoComplete="tel-national"
-                placeholder={method === 'onemoney' ? '071 234 5678' : '077 123 4567'}
-                className="mt-1.5 h-12 w-full rounded-xl border border-black/15 bg-white px-4 text-lg tracking-wide outline-none focus:border-brand-600"
-              />
-              {!numberOk && number.length > 6 && <span className="mt-1 block text-xs font-normal text-red-700">Enter a valid {info.name} number</span>}
-            </label>
-          )}
-
-          {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p>}
-          <button
-            type="button"
-            onClick={pay}
-            disabled={pending || amountProblem !== null || !numberOk}
-            className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-go-600 text-xl font-bold uppercase tracking-[0.15em] text-white shadow-sm hover:bg-go-700 disabled:opacity-50"
-          >
-            {pending && <Loader2 className="size-5 animate-spin" aria-hidden />}
-            Deposit{amountProblem === null ? ` ${formatUsd(cents)}` : ''}
-          </button>
-
-          <ol className="mt-5 list-decimal space-y-1.5 pl-6 text-[15px] text-navy-900/85" aria-label="How it works">
-            {mobile && info ? (
-              <>
-                <li>Make sure <b className="tabular-nums">{own ? own.e164 : `your ${info.name} number`}</b> is yours and has at least {amountProblem === null ? formatUsd(cents) : 'the amount'} in it.</li>
-                <li>Pick the amount, then tap <b>Deposit</b>.</li>
-                <li>{method === 'innbucks' ? 'Open InnBucks and pay with the code we show you.' : <>A prompt pops up on your phone: type your {info.name} <b>PIN</b> to approve.</>}</li>
-              </>
-            ) : (
-              <>
-                <li>Pick the amount, then tap <b>Deposit</b>.</li>
-                <li>Enter your card details on Paynow&apos;s secure page.</li>
-                <li>You come straight back here once the payment goes through.</li>
-              </>
-            )}
-          </ol>
-          <SecureNote />
-        </>
       )}
     </div>
   );
 }
 
-/** Brand-coloured wordmarks for the white method cards (our own lettering, no logo files). */
-function MethodMark({ id }: { id: Choice | 'omari' | 'usdt' }) {
+function MethodMark({ id }: { id: CardId }) {
   switch (id) {
     case 'cash':
       return (
@@ -405,56 +239,6 @@ function CashDeposit({ phone }: { phone: string }) {
       </ol>
       <Link href="/chat/support" className="mt-4 flex h-12 items-center justify-center rounded-xl bg-navy-900 font-bold text-white">Message support</Link>
     </section>
-  );
-}
-
-function SecureNote() {
-  return (
-    <p className="mt-4 flex items-center justify-center gap-2 text-sm text-muted">
-      <ShieldCheck className="size-5 text-navy-900/70" aria-hidden /> Payments processed securely by Paynow
-    </p>
-  );
-}
-
-function PaymentStatus({ payment, onAgain }: { payment: DepositView; onAgain: () => void }) {
-  const info = PAYMENT_METHOD_INFO[payment.method];
-  if (payment.status === 'paid')
-    return (
-      <div className="mt-8 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100" role="status">
-        <CheckCircle2 className="mx-auto size-16 text-green-600" aria-hidden />
-        <p className="mt-3 text-2xl font-black">Deposit received</p>
-        <p className="mt-1 text-muted">{formatUsd(payment.amountCents)} has been added to your balance.</p>
-        <Link href="/" className="mt-6 block h-14 rounded-full bg-brand-600 pt-3.5 text-lg font-bold text-white">Start betting</Link>
-      </div>
-    );
-  if (payment.status !== 'pending')
-    return (
-      <div className="mt-8 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100" role="alert">
-        <XCircle className="mx-auto size-16 text-red-600" aria-hidden />
-        <p className="mt-3 text-2xl font-black">{payment.status === 'cancelled' ? 'Payment cancelled' : payment.status === 'expired' ? 'Payment expired' : 'Payment failed'}</p>
-        <p className="mt-1 text-muted">{payment.error ?? 'No money was taken. You can try again.'}</p>
-        <button type="button" onClick={onAgain} className="mt-6 h-14 w-full rounded-full bg-brand-600 text-lg font-bold text-white">Try again</button>
-      </div>
-    );
-  return (
-    <div className="mt-8 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100" role="status" aria-live="polite">
-      <Loader2 className="mx-auto size-14 animate-spin text-brand-600" aria-hidden />
-      <p className="mt-3 text-2xl font-black">{payment.redirectUrl ? 'Waiting for Paynow' : 'Check your phone'}</p>
-      {payment.method === 'innbucks' && payment.authCode ? (
-        <>
-          <p className="mt-1 text-muted">Open InnBucks and pay {formatUsd(payment.amountCents)} with this code:</p>
-          <p className="mt-3 text-4xl font-black tracking-[0.2em] text-navy-900">{payment.authCode}</p>
-          <a href={`schinn.wbpycode://innbucks.co.zw?pymInnCode=${encodeURIComponent(payment.authCode)}`} className="mt-4 inline-block rounded-full bg-violet-700 px-6 py-3 font-bold text-white">Open InnBucks</a>
-        </>
-      ) : payment.redirectUrl ? (
-        <p className="mt-1 text-muted">We are waiting for Paynow to confirm your {formatUsd(payment.amountCents)} card payment. This page updates by itself.</p>
-      ) : (
-        <p className="mt-1 text-muted">Approve the {formatUsd(payment.amountCents)} {info.name} payment on your phone with your PIN.</p>
-      )}
-      {payment.instructions && <p className="mt-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-navy-900/80">{payment.instructions}</p>}
-      <p className="mt-4 text-xs text-muted">Reference {payment.reference}. Your balance updates as soon as Paynow confirms the payment.</p>
-      <button type="button" onClick={onAgain} className="mt-4 text-sm font-semibold text-brand-600">Start a new deposit</button>
-    </div>
   );
 }
 

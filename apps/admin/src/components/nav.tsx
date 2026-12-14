@@ -21,7 +21,7 @@ const MAIN = [
   { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/promotions', label: 'Promotions', icon: Gift },
-  { href: '/payments', label: 'Payments', icon: CreditCard },
+  { href: '/payments', label: 'Withdrawals', icon: CreditCard },
   { href: '/ecocash-deposits', label: 'EcoCash deposits', icon: Smartphone },
   { href: '/bonuses', label: 'Bonuses', icon: Coins },
   { href: '/bulk-bonus', label: 'Bulk bonus', icon: Gift },

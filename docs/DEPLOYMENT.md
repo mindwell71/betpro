@@ -62,7 +62,7 @@ nano .env.production        # set DOMAIN, POSTGRES_PASSWORD and AUTH_SECRET
 chmod 600 .env.production
 ```
 
-The keys for Paynow, push notifications and API-Football are **not** put in this file: you enter them in the admin
+The keys for push notifications and API-Football are **not** put in this file: you enter them in the admin
 panel after the first start (step 9). `AUTH_SECRET` also encrypts those keys, so never change it once they are saved.
 
 `ALLOWED_PHONE_COUNTRIES` is empty, so players from every country can register. BetProStar sends no SMS.

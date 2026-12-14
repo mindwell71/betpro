@@ -73,8 +73,6 @@ async function main() {
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
   const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom' | 'rewards'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
-    // Deposits waiting for Paynow: credited as soon as Paynow confirms them as paid.
-    { name: 'payments', seconds: 60, firstAfter: 15, timeoutSec: 120, run: () => paymentsSvc.checkPending() },
     // Bonus money and free spins past their expiry are removed.
     // Bonuses expire after a few hours: removed within a minute of their expiry time.
     { name: 'bonuses', seconds: 60, firstAfter: 75, run: () => bonusSvc.expire() },

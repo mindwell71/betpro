@@ -145,7 +145,8 @@ export class SupportAssistant {
   /** What Gemini knows: who it is, the rules, the site's facts, and the player's own account. */
   private async instructions(userId: number) {
     const s = this.settings.betting;
-    const methods = [s.depositEcocash && 'EcoCash', s.depositOnemoney && 'OneMoney', s.depositInnbucks && 'InnBucks', s.depositCard && 'card (Visa/Mastercard)'].filter(Boolean).join(', ');
+    const { ManualDepositsService } = await import('../manual-deposits/manual-deposits.service');
+    const manual = await this.moduleRef.get(ManualDepositsService, { strict: false }).settings();
     const promos = await this.promotions();
     const acct = await this.account(userId);
     return [
@@ -155,7 +156,9 @@ export class SupportAssistant {
       'Never ask for passwords, PINs or verification codes. Never promise money, bonuses or results. Encourage responsible gambling: players must be 18+, and can ask support for limits or a break.',
       '',
       'SITE FACTS',
-      `- Deposits: ${methods || 'currently unavailable'}, from ${formatUsd(s.minDepositCents)} to ${formatUsd(s.maxDepositCents)}, on the Deposit page. Money arrives as soon as the payment is confirmed.`,
+      manual.enabled
+        ? `- Deposits: EcoCash only, from ${formatUsd(manual.minCents)} to ${formatUsd(manual.maxCents)}. On the Deposit page the player sends EcoCash to ${manual.number}${manual.accountName ? ` (${manual.accountName})` : ''}, then enters the amount, their EcoCash number and the reference and pastes the confirmation SMS. It is usually added at once but stays locked (can be bet on sports, not withdrawn or used on casino games) until our team checks it with EcoCash. Fake or reused SMS are taken back with anything won from them. Cash deposits are also possible through an agent or support.`
+        : '- Deposits: EcoCash deposits are paused right now; cash deposits through an agent or support still work.',
       `- Withdrawals: ${s.withdrawalsEnabled ? `from ${formatUsd(s.minWithdrawalCents)} to ${formatUsd(s.maxWithdrawalCents)}, requested on the Deposit page (Withdraw tab) and approved by our team` : 'currently paused'}.`,
       `- Betting: stakes from ${formatUsd(s.minStakeCents)} to ${formatUsd(s.maxStakeCents)}, up to ${s.maxSelections} selections per ticket, biggest payout ${formatUsd(s.maxPayoutCents)}. Live betting is ${s.liveBettingEnabled ? 'on' : 'off'}. Cash out is ${s.cashoutEnabled ? 'available on some open tickets (the offer is shown on the ticket)' : 'off'}.`,
       '- Tickets are settled automatically about 5 minutes after a match ends, from the official result; markets that need checked statistics can take longer and stay pending until the data is verified.',

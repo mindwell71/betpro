@@ -13,7 +13,7 @@ import { AuthModule } from '../auth/auth.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { AgentsModule } from '../agents/agents.module';
 import { PromotionsModule } from '../promotions/promotions.module';
-import { PAYNOW_FETCH, PaymentsService } from './payments.service';
+import { PaymentsService } from './payments.service';
 
 @Controller({ path: 'payments', version: '1' })
 export class PaymentsController {
@@ -25,38 +25,12 @@ export class PaymentsController {
     return this.payments.options();
   }
 
-  /**
-   * Paynow posts status updates here (URL-encoded). It only triggers a check with Paynow;
-   * nothing is credited from this message alone.
-   */
-  @Post('paynow/result')
-  @HttpCode(200)
-  async result(@Req() req: RawBodyRequest<FastifyRequest>) {
-    const raw = req.rawBody?.toString('utf8') ?? '';
-    if (raw.length > 0 && raw.length < 4000) await this.payments.onResult(raw);
-    return 'OK';
-  }
 }
 
 @Controller({ path: 'payments', version: '1' })
 @UseGuards(PlayerGuard)
 export class PlayerPaymentsController {
   constructor(@Inject(PaymentsService) private readonly payments: PaymentsService) {}
-
-  @Post('deposits')
-  deposit(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
-    return this.payments.startDeposit(p.id, parse(depositRequestSchema, body));
-  }
-
-  @Get('deposits')
-  deposits(@CurrentPlayer() p: PlayerIdentity) {
-    return this.payments.myDeposits(p.id);
-  }
-
-  @Get('deposits/:id')
-  depositStatus(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
-    return this.payments.deposit(p.id, id);
-  }
 
   @Post('withdrawals')
   withdraw(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
@@ -90,20 +64,6 @@ export class AdminPaymentsController {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
-  @Get('deposits')
-  deposits(@Query() query: Record<string, unknown>) {
-    const q = parse(listQuery, query);
-    const status = (['pending', 'paid', 'failed', 'cancelled', 'expired'] as const).find((s) => s === q.status) ?? null;
-    return this.payments.adminDeposits(status, q.page, q.pageSize);
-  }
-
-  /** Ask Paynow now about a pending deposit. */
-  @Post('deposits/:id/check')
-  @Roles('owner', 'admin')
-  async check(@Param('id', ParseIntPipe) id: number) {
-    return { status: await this.payments.check(id) };
-  }
-
   @Get('withdrawals')
   withdrawals(@Query() query: Record<string, unknown>) {
     const q = parse(listQuery, query);
@@ -125,7 +85,7 @@ export class AdminPaymentsController {
 @Module({
   imports: [AdminModule, AuthModule, WalletModule, AgentsModule, PromotionsModule],
   controllers: [PaymentsController, PlayerPaymentsController, AdminPaymentsController],
-  providers: [PaymentsService, { provide: PAYNOW_FETCH, useValue: (...a: Parameters<typeof fetch>) => fetch(...a) }],
+  providers: [PaymentsService],
   exports: [PaymentsService],
 })
 export class PaymentsModule {}

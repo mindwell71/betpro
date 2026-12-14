@@ -11,33 +11,19 @@ import { CommissionService } from '../agents/commission.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FraudService, frozenError } from '../fraud/fraud.service';
-import { KEY_MISMATCH_PREFIX, PaynowClient, PaynowError, parsePairs, type StatusResult } from './paynow.client';
 
-export const PAYNOW_FETCH = Symbol('PAYNOW_FETCH');
-/** A pending deposit is checked with Paynow at most this often when the player's page asks. */
-const CHECK_EVERY_MS = 5_000;
-/** Pending deposits not paid after this long are closed (the prompt on the phone has long expired). */
-const EXPIRE_AFTER_MS = 24 * 3_600_000;
-const MAX_PENDING_DEPOSITS = 3;
 const MAX_PENDING_WITHDRAWALS = 3;
 
-type PaymentRow = typeof payments.$inferSelect;
 type WithdrawalRow = typeof withdrawals.$inferSelect;
 
 /**
  * Ledger references (unique, so a movement is never applied twice). They include the record's
  * creation time as well as its id, so ids reused after a database restore can't collide.
  */
-const depositRef = (p: Pick<PaymentRow, 'id' | 'createdAt'>) => `deposit:paynow:${p.id}-${p.createdAt.getTime()}`;
 const withdrawalRef = (step: 'hold' | 'paid' | 'rejected', w: Pick<WithdrawalRow, 'id' | 'createdAt'>) => `withdrawal:${step}:${w.id}-${w.createdAt.getTime()}`;
 
 /**
- * Deposits through Paynow and EcoCash withdrawal requests.
- *
- * Deposits are credited ONLY when BetProStar's server asks Paynow (at the poll URL Paynow gave us)
- * and gets a correctly signed "Paid" status for the same reference and the same amount. A status
- * posted to our result URL only triggers that check; it is never trusted on its own. Crediting
- * happens once: the payment row is locked and the ledger reference is unique.
+ * EcoCash withdrawal requests: the amount is held at once and staff send it, then approve.
  */
 @Injectable()
 export class PaymentsService {
@@ -52,7 +38,6 @@ export class PaymentsService {
     @Inject(CommissionService) private readonly commission: CommissionService,
     @Inject(PromotionsService) private readonly promotions: PromotionsService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
-    @Inject(PAYNOW_FETCH) private readonly fetchFn: typeof fetch,
     @Inject(BonusService) private readonly bonus: BonusService,
     @Inject(FraudService) private readonly fraud: FraudService,
   ) {}
@@ -68,234 +53,10 @@ export class PaymentsService {
     return r;
   }
 
-  /** The Paynow client, or null until the owner has entered the keys (and the site address is known). */
-  client(): PaynowClient | null {
-    const integrationId = this.secrets.get('PAYNOW_INTEGRATION_ID');
-    const integrationKey = this.secrets.get('PAYNOW_INTEGRATION_KEY');
-    const authEmail = this.secrets.get('PAYNOW_AUTH_EMAIL');
-    if (!integrationId || !integrationKey || !authEmail || !this.config.PUBLIC_SITE_URL) return null;
-    return new PaynowClient({ integrationId, integrationKey, authEmail }, this.fetchFn);
-  }
-
-  /** Which deposit methods players can use right now, and the limits. */
+  /** Limits for the withdraw screen. Deposits are manual EcoCash (see manual-deposits). */
   options() {
     const s = this.settings.betting;
-    const ready = this.client() !== null;
-    const enabled: Record<PaymentMethod, boolean> = { ecocash: s.depositEcocash, onemoney: s.depositOnemoney, innbucks: s.depositInnbucks, card: s.depositCard };
-    return {
-      depositsAvailable: ready && Object.values(enabled).some(Boolean),
-      methods: (Object.keys(enabled) as PaymentMethod[]).filter((m) => ready && enabled[m]),
-      minDepositCents: s.minDepositCents,
-      maxDepositCents: s.maxDepositCents,
-      withdrawalsEnabled: s.withdrawalsEnabled,
-      minWithdrawalCents: s.minWithdrawalCents,
-      maxWithdrawalCents: s.maxWithdrawalCents,
-    };
-  }
-
-  private view(p: PaymentRow) {
-    return {
-      id: p.id,
-      method: p.method,
-      amountCents: p.amountCents,
-      phone: p.phone,
-      status: p.status,
-      reference: p.reference,
-      redirectUrl: p.status === 'pending' ? p.redirectUrl : null,
-      instructions: p.instructions,
-      authCode: p.status === 'pending' ? p.authCode : null,
-      authExpires: p.authExpires,
-      // Settings problems are for staff only (they see the full text in admin → Payments).
-      error: p.error?.startsWith(KEY_MISMATCH_PREFIX) ? 'Online deposits are not available right now. Please try again later.' : p.error,
-      createdAt: p.createdAt.toISOString(),
-      paidAt: p.paidAt?.toISOString() ?? null,
-    };
-  }
-
-  /* ---------------- deposits ---------------- */
-
-  async startDeposit(userId: number, input: { method: PaymentMethod; amountUsd: number; phone?: string }) {
-    const client = this.client();
-    if (!client) throw new ServiceUnavailableException({ message: 'Online deposits are not available right now', reason: 'payments_not_ready' });
-    const opts = this.options();
-    if (!opts.methods.includes(input.method)) throw new BadRequestException({ message: `${PAYMENT_METHOD_INFO[input.method].name} is not available right now`, reason: 'method_unavailable' });
-    const amountCents = Math.round(input.amountUsd * 100);
-    if (amountCents < opts.minDepositCents) throw new BadRequestException({ message: `The minimum deposit is ${formatUsd(opts.minDepositCents)}`, reason: 'amount_too_low' });
-    if (amountCents > opts.maxDepositCents) throw new BadRequestException({ message: `The maximum deposit is ${formatUsd(opts.maxDepositCents)}`, reason: 'amount_too_high' });
-    let phone: { e164: string; local: string } | null = null;
-    if (PAYMENT_METHOD_INFO[input.method].mobile) {
-      phone = input.phone ? mobileMoneyNumber(input.phone, input.method) : null;
-      if (!phone) throw new BadRequestException({ message: `Enter a valid ${PAYMENT_METHOD_INFO[input.method].name} number, e.g. ${input.method === 'onemoney' ? '0712 345 678' : '0771 234 567'}`, reason: 'bad_phone' });
-    }
-    const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, userId));
-    if (u?.status !== 'active') throw new BadRequestException({ message: 'Your account must be verified before you can deposit', reason: 'not_active' });
-    const [pending] = await this.db
-      .select({ n: count() })
-      .from(payments)
-      .where(and(eq(payments.userId, userId), eq(payments.status, 'pending'), sql`${payments.createdAt} > now() - interval '30 minutes'`));
-    if (Number(pending!.n) >= MAX_PENDING_DEPOSITS) throw new ConflictException({ message: 'You already have deposits waiting. Approve or cancel them on your phone first.', reason: 'too_many_pending' });
-
-    const [row] = await this.db
-      .insert(payments)
-      .values({ userId, method: input.method, amountCents, phone: phone?.e164 ?? null, reference: `tmp-${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
-      .returning();
-    const reference = `BPSD${row!.id}`;
-    const site = this.config.PUBLIC_SITE_URL!.replace(/\/$/, '');
-    try {
-      const r = await client.initiate({
-        reference,
-        amountCents,
-        method: input.method,
-        phone: phone?.local,
-        resultUrl: `${site}/api/v1/payments/paynow/result`,
-        returnUrl: `${site}/deposit?payment=${row!.id}`,
-      });
-      const [saved] = await this.db
-        .update(payments)
-        .set({ reference, pollUrl: r.pollUrl, redirectUrl: r.redirectUrl, instructions: r.instructions?.slice(0, 500) ?? null, paynowReference: r.paynowReference, authCode: r.authCode, authExpires: r.authExpires, providerStatus: 'Sent', updatedAt: new Date() })
-        .where(eq(payments.id, row!.id))
-        .returning();
-      return this.view(saved!);
-    } catch (err) {
-      const detail = err instanceof PaynowError ? err.message : 'Paynow could not be reached. Please try again.';
-      // A settings problem is for staff (shown in admin → Payments); players get a plain message.
-      const configProblem = err instanceof PaynowError && err.config;
-      const message = configProblem ? 'Online deposits are not available right now. Please try again later or contact support.' : detail;
-      await this.db.update(payments).set({ reference, status: 'failed', error: detail.slice(0, 600), updatedAt: new Date() }).where(eq(payments.id, row!.id));
-      this.logger.warn(`Deposit ${reference} could not start: ${err instanceof Error ? err.message : err}`);
-      throw new BadRequestException({ message, reason: configProblem ? 'payments_misconfigured' : 'paynow_error' });
-    }
-  }
-
-  /** A player's deposit; while pending, Paynow is asked for news (at most every few seconds). */
-  async deposit(userId: number, id: number) {
-    const [p] = await this.db.select().from(payments).where(and(eq(payments.id, id), eq(payments.userId, userId)));
-    if (!p) throw new NotFoundException('Deposit not found');
-    if (p.status === 'pending' && (!p.lastCheckedAt || Date.now() - p.lastCheckedAt.getTime() > CHECK_EVERY_MS)) {
-      await this.check(p.id);
-      const [again] = await this.db.select().from(payments).where(eq(payments.id, id));
-      return this.view(again!);
-    }
-    return this.view(p);
-  }
-
-  async myDeposits(userId: number) {
-    const rows = await this.db.select().from(payments).where(eq(payments.userId, userId)).orderBy(desc(payments.id)).limit(20);
-    return rows.map((r) => this.view(r));
-  }
-
-  /** Paynow posted a status update to our result URL: if it is genuine, check that payment now. */
-  async onResult(rawBody: string): Promise<void> {
-    const client = this.client();
-    if (!client) return;
-    let status: StatusResult;
-    try {
-      status = client.readStatus(parsePairs(rawBody));
-    } catch {
-      this.logger.warn('Ignored a Paynow result with a wrong or missing hash');
-      return;
-    }
-    if (!status.reference) return;
-    const [p] = await this.db.select({ id: payments.id }).from(payments).where(eq(payments.reference, status.reference));
-    if (p) await this.check(p.id);
-  }
-
-  /** Asks Paynow for the payment's status and records it; credits the player when it is paid. */
-  async check(paymentId: number): Promise<PaymentRow['status'] | null> {
-    const client = this.client();
-    const [p] = await this.db.select().from(payments).where(eq(payments.id, paymentId));
-    if (!client || !p || p.status !== 'pending' || !p.pollUrl) return p?.status ?? null;
-    await this.db.update(payments).set({ lastCheckedAt: new Date() }).where(eq(payments.id, p.id));
-    let s: StatusResult;
-    try {
-      s = await client.poll(p.pollUrl);
-    } catch (err) {
-      this.logger.warn(`Could not check ${p.reference}: ${err instanceof Error ? err.message : err}`);
-      return 'pending';
-    }
-    if (s.reference && s.reference !== p.reference) {
-      this.logger.error(`Paynow status for ${p.reference} names another reference (${s.reference}); not credited`);
-      return 'pending';
-    }
-    if (s.paid) {
-      if (s.amountCents !== p.amountCents) {
-        // Never credit a different amount than the player asked for: staff must look at it.
-        await this.db.update(payments).set({ providerStatus: s.status.slice(0, 40), error: `Paynow reports ${s.amountCents === null ? 'no amount' : formatUsd(s.amountCents)} paid; check before crediting`, updatedAt: new Date() }).where(eq(payments.id, p.id));
-        this.logger.error(`Amount mismatch on ${p.reference}: expected ${p.amountCents}c, Paynow says ${s.amountCents}c`);
-        return 'pending';
-      }
-      await this.credit(p.id, s);
-      return 'paid';
-    }
-    if (s.failed) {
-      await this.db
-        .update(payments)
-        .set({ status: s.status.toLowerCase() === 'cancelled' ? 'cancelled' : 'failed', providerStatus: s.status.slice(0, 40), updatedAt: new Date() })
-        .where(and(eq(payments.id, p.id), eq(payments.status, 'pending')));
-      return 'failed';
-    }
-    await this.db.update(payments).set({ providerStatus: s.status.slice(0, 40), paynowReference: s.paynowReference ?? p.paynowReference, updatedAt: new Date() }).where(eq(payments.id, p.id));
-    return 'pending';
-  }
-
-  private async credit(paymentId: number, s: StatusResult) {
-    const done = await this.db.transaction(async (tx) => {
-      const [p] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
-      if (!p || p.status !== 'pending') return null;
-      const firstDeposit = (await this.wallet.depositCount(p.userId, tx)) === 0;
-      const posted = await this.wallet.post(tx, {
-        kind: 'deposit',
-        reference: depositRef(p),
-        description: `${PAYMENT_METHOD_INFO[p.method].name} deposit via Paynow (${p.reference})`,
-        legs: [
-          { accountId: await this.wallet.systemAccountId('paynow', tx), amountCents: -p.amountCents },
-          { accountId: await this.wallet.playerAccountId(p.userId, tx), amountCents: p.amountCents },
-        ],
-      });
-      await tx
-        .update(payments)
-        .set({ status: 'paid', paidAt: new Date(), providerStatus: s.status.slice(0, 40), paynowReference: s.paynowReference ?? p.paynowReference, error: null, updatedAt: new Date() })
-        .where(eq(payments.id, p.id));
-      return posted.duplicate ? null : { p, firstDeposit };
-    });
-    if (!done) return;
-    const { p, firstDeposit } = done;
-    this.logger.log(`Deposit ${p.reference} paid: ${p.amountCents}c`);
-    const ref = depositRef(p);
-    await this.commission.onDeposit({ customerId: p.userId, depositId: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Commission on ${ref}: ${e}`));
-    await this.promotions.onDeposit({ userId: p.userId, depositRef: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Promotions on ${ref}: ${e}`));
-    await this.notifications.notifyUser(p.userId, 'deposit', 'Deposit received', `${formatUsd(p.amountCents)} has been added to your balance.`, '/wallet');
-  }
-
-  /** Worker job: check pending deposits with Paynow; close ones that were never paid. */
-  async checkPending(): Promise<{ checked: number; paid: number; expired: number }> {
-    const expired = await this.db
-      .update(payments)
-      .set({ status: 'expired', updatedAt: new Date() })
-      .where(and(eq(payments.status, 'pending'), lt(payments.createdAt, new Date(Date.now() - EXPIRE_AFTER_MS))))
-      .returning({ id: payments.id });
-    const due = await this.db
-      .select({ id: payments.id })
-      .from(payments)
-      .where(and(eq(payments.status, 'pending'), or(isNull(payments.lastCheckedAt), lt(payments.lastCheckedAt, new Date(Date.now() - 30_000)))))
-      .orderBy(payments.id)
-      .limit(100);
-    let paid = 0;
-    for (const d of due) if ((await this.check(d.id)) === 'paid') paid++;
-    return { checked: due.length, paid, expired: expired.length };
-  }
-
-  /** Admin "Test connection": starts an unpaid $1 card checkout to prove the keys work. */
-  async testConnection(): Promise<{ ok: boolean; message: string }> {
-    const client = this.client();
-    if (!client) return { ok: false, message: this.config.PUBLIC_SITE_URL ? 'Enter the Integration ID, Integration Key and merchant email first.' : 'PUBLIC_SITE_URL is not set on the server.' };
-    const site = this.config.PUBLIC_SITE_URL!.replace(/\/$/, '');
-    try {
-      await client.initiate({ reference: `BPSTEST${Date.now()}`, amountCents: 100, method: 'card', resultUrl: `${site}/api/v1/payments/paynow/result`, returnUrl: `${site}/deposit` });
-      return { ok: true, message: 'Paynow accepted your keys. (A $1 test payment link was created and will simply expire unpaid.)' };
-    } catch (err) {
-      return { ok: false, message: err instanceof PaynowError && err.config ? err.message : err instanceof Error ? `Paynow: ${err.message}` : 'Paynow could not be reached' };
-    }
+    return { withdrawalsEnabled: s.withdrawalsEnabled, minWithdrawalCents: s.minWithdrawalCents, maxWithdrawalCents: s.maxWithdrawalCents };
   }
 
   /* ---------------- withdrawals ---------------- */
@@ -571,27 +332,6 @@ export class PaymentsService {
   }
 
   /* ---------------- staff lists ---------------- */
-
-  async adminDeposits(status: PaymentRow['status'] | null, page: number, pageSize: number) {
-    const where = status ? eq(payments.status, status) : undefined;
-    const [rows, [total]] = await Promise.all([
-      this.db
-        .select({ p: payments, playerName: users.fullName, playerPhone: users.phone })
-        .from(payments)
-        .innerJoin(users, eq(users.id, payments.userId))
-        .where(where)
-        .orderBy(desc(payments.id))
-        .limit(pageSize)
-        .offset((page - 1) * pageSize),
-      this.db.select({ n: count() }).from(payments).where(where),
-    ]);
-    return {
-      data: rows.map((r) => ({ ...this.view(r.p), error: r.p.error, userId: r.p.userId, playerName: r.playerName, playerPhone: r.playerPhone, providerStatus: r.p.providerStatus, paynowReference: r.p.paynowReference })),
-      total: Number(total!.n),
-      page,
-      pageSize,
-    };
-  }
 
   async adminWithdrawals(status: (typeof withdrawals.$inferSelect)['status'] | null, page: number, pageSize: number) {
     const where = status ? eq(withdrawals.status, status) : undefined;

@@ -3,7 +3,7 @@ export const SITE_URL = (process.env.PUBLIC_SITE_URL || 'https://betprostar.com'
 export const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME ?? 'BetProStar';
 export const SITE_TAGLINE = 'Online Sports Betting & Live Odds';
 export const SITE_DESCRIPTION =
-  'Bet on football, basketball, tennis and more at BetProStar: live betting, the best odds, COMBINED bets, cash out, bonuses and fast EcoCash, OneMoney and InnBucks deposits.';
+  'Bet on football, basketball, tennis and more at BetProStar: live betting, the best odds, COMBINED bets, cash out, bonuses and easy EcoCash deposits.';
 
 /** Pages that belong to a signed-in player: never shown in search results. */
 export const PRIVATE_PAGE = { index: false, follow: false } as const;

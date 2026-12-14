@@ -599,12 +599,6 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     liveMinOdds: Math.round(num('liveMinOdds') * 100) / 100,
     combinedEnabled: form.get('combinedEnabled') === 'on',
     combinedMarginPercent: Math.round(num('combinedMarginPercent') * 100) / 100,
-    depositEcocash: form.get('depositEcocash') === 'on',
-    depositOnemoney: form.get('depositOnemoney') === 'on',
-    depositInnbucks: form.get('depositInnbucks') === 'on',
-    depositCard: form.get('depositCard') === 'on',
-    minDepositUsd: Math.round(num('minDepositUsd') * 100) / 100,
-    maxDepositUsd: Math.round(num('maxDepositUsd') * 100) / 100,
     withdrawalsEnabled: form.get('withdrawalsEnabled') === 'on',
     minWithdrawalUsd: Math.round(num('minWithdrawalUsd') * 100) / 100,
     maxWithdrawalUsd: Math.round(num('maxWithdrawalUsd') * 100) / 100,
@@ -784,11 +778,10 @@ export async function generatePushKeysAction(subject: string, replace: boolean):
 
 export type TestResult = { ok: boolean; message: string };
 
-export async function testIntegrationAction(kind: 'sports' | 'push' | 'payments' | 'ai', phone?: string): Promise<TestResult> {
-  if (!['sports', 'push', 'payments', 'ai'].includes(kind)) return { ok: false, message: 'Unknown test' };
+export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai', phone?: string): Promise<TestResult> {
+  if (!['sports', 'push', 'ai'].includes(kind)) return { ok: false, message: 'Unknown test' };
   try {
     const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind !== 'push' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
-    if (kind === 'payments') return { ok: Boolean(r.ok), message: String(r.message ?? (r.ok ? 'Paynow accepted your keys.' : 'The test failed')) };
     if (!r.ok) return { ok: false, message: String(r.message ?? 'The test failed') };
     if (kind === 'ai') return { ok: true, message: `Connected to ${String(r.model)}. Gemini said: “${String(r.reply).slice(0, 120)}”` };
     if (kind === 'sports') {
@@ -818,16 +811,6 @@ export async function decideWithdrawalAction(withdrawalId: number, decision: 'ap
   return { ok: decision === 'approve' ? 'Marked as sent.' : 'Rejected: the money is back in the player’s balance.' };
 }
 
-export async function checkDepositAction(depositId: number): Promise<SimpleState> {
-  try {
-    const r = await apiRequest<{ status: string | null }>(`/payments/deposits/${id(depositId)}/check`, { method: 'POST', body: {} });
-    revalidatePath('/payments');
-    return { ok: `Paynow status checked: ${r.status ?? 'unknown'}` };
-  } catch (err) {
-    unstable_rethrow(err);
-    return { error: errorMessage(err, 'Could not check with Paynow') };
-  }
-}
 
 /* ---------------- bonus account and free spins ---------------- */
 

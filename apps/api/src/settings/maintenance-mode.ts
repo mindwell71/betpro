@@ -58,7 +58,7 @@ export class MaintenanceModeService {
 }
 
 /** Player API paths that keep working during maintenance. */
-const OPEN_PATHS = [/^\/api\/v1\/site(\/|\?|$)/, /^\/api\/v1\/payments\/paynow\//, /^\/api\/v1\/health/];
+const OPEN_PATHS = [/^\/api\/v1\/site(\/|\?|$)/, /^\/api\/v1\/health/];
 
 /** Global guard: blocks the player API (/api/v1/…) while maintenance mode is on. Staff routes are never blocked. */
 @Injectable()

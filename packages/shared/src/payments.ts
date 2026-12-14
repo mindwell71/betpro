@@ -16,7 +16,7 @@ const PREFIXES: Partial<Record<PaymentMethod, string[]>> = { ecocash: ['77', '78
 
 /**
  * A Zimbabwe mobile money number from what the player typed ("0771 234 567" or "+263 77 123 4567"),
- * checked against the network of the method. `local` is the 07… form Paynow expects.
+ * checked against the network of the method. `local` is the 07… form.
  */
 export function mobileMoneyNumber(input: string, method: PaymentMethod): { e164: string; local: string } | null {
   const p = normalizePhone(input, 'ZW');

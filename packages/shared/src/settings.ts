@@ -55,7 +55,7 @@ export const bettingSettingsSchema = z
     oneLossMinStakeCents: z.number().int().min(0).max(10_000_000),
     /** Largest single refund (0 = no limit). */
     oneLossMaxRefundCents: z.number().int().min(0).max(100_000_000),
-    /** Paynow deposit methods offered to players. */
+    /** Old online deposit switches (no longer used: deposits are manual EcoCash). */
     depositEcocash: z.boolean(),
     depositOnemoney: z.boolean(),
     depositInnbucks: z.boolean(),

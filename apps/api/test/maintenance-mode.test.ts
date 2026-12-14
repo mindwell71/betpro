@@ -53,8 +53,6 @@ describe('maintenance mode', () => {
     expect(blocked.json()).toMatchObject({ reason: 'maintenance', message: 'Upgrading servers', endsAt });
     expect((await req('GET', '/api/v1/sports')).statusCode).toBe(503);
     expect((await req('POST', '/api/v1/auth/login', { body: { phone: '+263771955001', password: 'goodpass123' } })).statusCode).toBe(503);
-    // Paynow can still report payments (a bad callback is refused for its own reason, not maintenance).
-    expect((await req('POST', '/api/v1/payments/paynow/result', { body: {} })).statusCode).not.toBe(503);
     // Staff keep working.
     expect((await req('GET', '/api/admin/maintenance', { token: support })).json().enabled).toBe(true);
     expect((await req('GET', '/api/admin/me', { token: owner })).statusCode).toBe(200);

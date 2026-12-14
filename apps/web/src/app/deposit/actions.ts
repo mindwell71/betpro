@@ -32,25 +32,6 @@ export interface WithdrawalView {
 type Result<T> = { ok: true; data: T } | { ok: false; message: string; needsLogin?: boolean };
 const fail = (r: { status: number; message: string }) => ({ ok: false as const, message: r.status === 401 ? 'Your session has ended. Please log in again.' : r.message, needsLogin: r.status === 401 });
 
-export async function startDepositAction(input: { method: PaymentMethod; amountUsd: number; phone?: string }): Promise<Result<DepositView>> {
-  const token = await getToken();
-  if (!token) return { ok: false, message: 'Log in to deposit.', needsLogin: true };
-  const r = await apiCall<DepositView>('/payments/deposits', {
-    method: 'POST',
-    token,
-    body: { method: input.method, amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, ...(input.phone ? { phone: String(input.phone).slice(0, 40) } : {}) },
-  });
-  return r.ok ? { ok: true, data: r.data } : fail(r);
-}
-
-export async function depositStatusAction(id: number): Promise<Result<DepositView>> {
-  const token = await getToken();
-  if (!token) return { ok: false, message: 'Log in again.', needsLogin: true };
-  const r = await apiCall<DepositView>(`/payments/deposits/${Math.trunc(id)}`, { token });
-  if (r.ok && r.data.status === 'paid') revalidatePath('/', 'layout'); // new balance in the header
-  return r.ok ? { ok: true, data: r.data } : fail(r);
-}
-
 export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean; acceptTerms?: boolean }): Promise<Result<WithdrawalView>> {
   const token = await getToken();
   if (!token) return { ok: false, message: 'Log in to withdraw.', needsLogin: true };

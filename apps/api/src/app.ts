@@ -18,7 +18,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
 
   const app = await NestFactory.create<NestFastifyApplication>(AppModule.forRoot(config), adapter, {
     logger: config.NODE_ENV === 'test' ? false : ['error', 'warn', 'log'],
-    // Keep each request's original text too: Paynow's URL-encoded updates are verified on it (field order matters for the hash).
+    // Keep each request's original text too (raw body available to handlers that need it).
     rawBody: true,
   });
 

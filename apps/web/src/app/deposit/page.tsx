@@ -6,7 +6,7 @@ import { PRIVATE_PAGE } from '@/lib/site';
 
 export const metadata = { title: 'Deposit', robots: PRIVATE_PAGE };
 
-export default async function DepositPage({ searchParams }: { searchParams: Promise<{ tab?: string; payment?: string }> }) {
+export default async function DepositPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const player = await getPlayer();
   if (!player) redirect('/login?next=/deposit');
   const token = await getToken();
@@ -26,7 +26,6 @@ export default async function DepositPage({ searchParams }: { searchParams: Prom
       phone={player.phone}
       fullName={player.fullName}
       initialTab={sp.tab === 'withdraw' ? 'withdraw' : 'deposit'}
-      returnedPayment={sp.payment && /^\d{1,9}$/.test(sp.payment) ? Number(sp.payment) : null}
       withdrawals={withdrawals.ok ? withdrawals.data : []}
       activeBonuses={bonuses.ok ? bonuses.data.wagering : []}
       withdrawalCheck={check.ok ? check.data : null}
