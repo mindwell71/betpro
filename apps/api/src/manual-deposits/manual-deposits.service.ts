@@ -18,6 +18,8 @@ export interface ManualDepositSettings {
   number: string;
   /** The registered name on that number, so players can check before sending. */
   accountName: string;
+  /** All EcoCash numbers staff have saved; `number` is the one in use now (picked by staff). */
+  numbers: { number: string; accountName: string }[];
   minCents: number;
   maxCents: number;
   /** Credit the amount at once (locked until checked) instead of after approval. */
@@ -36,6 +38,7 @@ export const DEFAULT_MANUAL_SETTINGS: ManualDepositSettings = {
   enabled: false,
   number: '',
   accountName: '',
+  numbers: [],
   minCents: 100,
   maxCents: 50_000,
   instantCredit: true,
@@ -58,12 +61,14 @@ const smsHash = (sms: string) => createHash('sha256').update(sms.toLowerCase().r
 const digits = (v: string) => v.replace(/\D/g, '');
 
 /** Reads the player's EcoCash SMS against what they typed. Nothing is decided on it alone: staff see the results. */
-export function checkSms(sms: string, d: { reference: string; amountCents: number; receivingNumber: string; accountName: string }): Check[] {
+export function checkSms(sms: string, d: { reference: string; amountCents: number; receivingNumber: string; accountName: string; otherReceivers?: { number: string; accountName: string }[] }): Check[] {
   const flat = normaliseReference(sms);
   const amounts = [...sms.matchAll(/(?:USD|US\$|\$)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)/gi)].map((m) => Math.round(Number(m[1]!.replace(/,/g, '')) * 100));
   const smsDigits = digits(sms);
   const last9 = (n: string) => digits(n).slice(-9);
-  const receiverOk = (d.receivingNumber && smsDigits.includes(last9(d.receivingNumber))) || (d.accountName.length >= 3 && sms.toLowerCase().includes(d.accountName.toLowerCase()));
+  // Any of our saved numbers counts: a player may have paid the previous number just before staff switched.
+  const receivers = [{ number: d.receivingNumber, accountName: d.accountName }, ...(d.otherReceivers ?? [])];
+  const receiverOk = receivers.some((r) => (r.number && smsDigits.includes(last9(r.number))) || (r.accountName.length >= 3 && sms.toLowerCase().includes(r.accountName.toLowerCase())));
   return [
     { key: 'reference', ok: flat.includes(d.reference), label: 'The SMS contains the reference' },
     { key: 'amount', ok: amounts.includes(d.amountCents), label: `The SMS shows ${formatUsd(d.amountCents)}` },
@@ -129,6 +134,8 @@ export class ManualDepositsService implements OnModuleInit {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.value;
     const [row] = await this.db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, KEY));
     const value = { ...DEFAULT_MANUAL_SETTINGS, ...(row?.value as Partial<ManualDepositSettings> | undefined) };
+    // Settings saved before the list existed: the single number becomes the first saved one.
+    if (value.number && !value.numbers.some((n) => n.number === value.number)) value.numbers = [{ number: value.number, accountName: value.accountName }, ...value.numbers];
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -136,7 +143,16 @@ export class ManualDepositsService implements OnModuleInit {
   async saveSettings(value: ManualDepositSettings, adminId: number) {
     if (value.enabled && !mobileMoneyNumber(value.number, 'ecocash')) throw new BadRequestException({ message: 'Enter the EcoCash number players pay to (077… or 078…)', reason: 'bad_number' });
     if (value.minCents > value.maxCents) throw new BadRequestException({ message: 'The minimum cannot be above the maximum', reason: 'bad_limits' });
-    const clean = { ...value, number: value.number ? (mobileMoneyNumber(value.number, 'ecocash')?.local ?? value.number) : '' };
+    // Saved numbers: each must be a real EcoCash number; no duplicates. The number in use is always one of them.
+    const saved: { number: string; accountName: string }[] = [];
+    for (const n of [...(value.numbers ?? []), ...(value.number ? [{ number: value.number, accountName: value.accountName }] : [])]) {
+      const local = mobileMoneyNumber(n.number, 'ecocash')?.local;
+      if (!local) throw new BadRequestException({ message: `${n.number} is not an EcoCash number (077… or 078…)`, reason: 'bad_number' });
+      if (!saved.some((x) => x.number === local)) saved.push({ number: local, accountName: n.accountName.trim() });
+    }
+    if (saved.length > 20) throw new BadRequestException({ message: 'Save at most 20 EcoCash numbers', reason: 'too_many_numbers' });
+    const active = value.number ? mobileMoneyNumber(value.number, 'ecocash')!.local : '';
+    const clean = { ...value, number: active, accountName: active ? saved.find((x) => x.number === active)!.accountName : '', numbers: saved };
     await this.db
       .insert(appSettings)
       .values({ key: KEY, value: clean, updatedByAdminId: adminId })
@@ -256,7 +272,7 @@ export class ManualDepositsService implements OnModuleInit {
     await this.fraud.assertNotFrozen(userId);
 
     const hash = smsHash(sms);
-    const checks = checkSms(sms, { reference, amountCents, receivingNumber: s.number, accountName: s.accountName });
+    const checks = checkSms(sms, { reference, amountCents, receivingNumber: s.number, accountName: s.accountName, otherReceivers: s.numbers });
 
     const row = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${7_330_000_000 + userId})`);

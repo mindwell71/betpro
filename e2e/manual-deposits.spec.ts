@@ -45,8 +45,17 @@ test('a player pastes an EcoCash SMS, is credited at once (locked), and staff re
   await page.goto(`${ADMIN}/ecocash-deposits`);
   const form = page.getByRole('form', { name: 'EcoCash deposit settings' });
   await form.getByLabel('Players can deposit by sending EcoCash and pasting the SMS').check();
-  await form.getByLabel('EcoCash number players pay to').fill('0771999888');
-  await form.getByLabel('Registered name on it').fill('BetProStar Payments');
+  const numbers = form.getByRole('group', { name: 'EcoCash numbers' });
+  for (const [n, name] of [['0771999888', 'BetProStar Payments'], ['0782223333', 'BetProStar Two']]) {
+    await numbers.getByLabel('New EcoCash number').fill(n!);
+    await numbers.getByLabel('Registered name on it').fill(name!);
+    await numbers.getByRole('button', { name: 'Add number' }).click();
+  }
+  // The first number added is in use; pick the second, then back to the first.
+  await expect(numbers.getByTestId('number-0771999888')).toContainText('In use');
+  await numbers.getByLabel('Use 0782223333').check();
+  await expect(numbers.getByTestId('number-0782223333')).toContainText('In use');
+  await numbers.getByLabel('Use 0771999888').check();
   await form.getByRole('button', { name: 'Save settings' }).click();
   await expect(form.getByText('Saved.')).toBeVisible();
 

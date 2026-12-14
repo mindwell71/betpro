@@ -43,6 +43,7 @@ const settingsSchema = z.object({
   enabled: z.boolean(),
   number: z.string().trim().max(20),
   accountName: z.string().trim().max(80),
+  numbers: z.array(z.object({ number: z.string().trim().min(9).max(20), accountName: z.string().trim().max(80) })).max(20).default([]),
   minCents: cents.min(1),
   maxCents: cents.min(1),
   instantCredit: z.boolean(),

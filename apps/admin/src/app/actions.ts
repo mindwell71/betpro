@@ -1227,7 +1227,15 @@ export async function saveManualDepositSettingsAction(_prev: SimpleState, form: 
   const body = {
     enabled: form.get('enabled') === 'on',
     number: String(form.get('number') ?? '').trim().slice(0, 20),
-    accountName: String(form.get('accountName') ?? '').trim().slice(0, 80),
+    accountName: '',
+    numbers: (() => {
+      try {
+        const v = JSON.parse(String(form.get('numbersJson') ?? '[]')) as { number?: unknown; accountName?: unknown }[];
+        return v.slice(0, 20).map((n) => ({ number: String(n.number ?? '').trim().slice(0, 20), accountName: String(n.accountName ?? '').trim().slice(0, 80) })).filter((n) => n.number);
+      } catch {
+        return [];
+      }
+    })(),
     minCents: c('minUsd'),
     maxCents: c('maxUsd'),
     instantCredit: form.get('instantCredit') === 'on',

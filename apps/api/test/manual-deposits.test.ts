@@ -173,6 +173,29 @@ describe('manual EcoCash deposits', () => {
     expect(await ledgerSum()).toBe(0);
   });
 
+  it('staff save several EcoCash numbers and pick the one players pay to', async () => {
+    const put = (body: object) => req('PUT', '/api/admin/manual-deposits/settings', { token: owner, body: { ...SETTINGS, ...body } });
+    const numbers = [
+      { number: '0771234567', accountName: 'BetPro Star' },
+      { number: '078 222 3333', accountName: 'BetPro Two' },
+    ];
+    expect((await put({ number: '0782223333', numbers })).statusCode).toBe(200);
+    const p = await player();
+    expect((await req('GET', '/api/v1/manual-deposits', { token: p.token })).json()).toMatchObject({ number: '0782223333', accountName: 'BetPro Two' });
+    const saved = (await req('GET', '/api/admin/manual-deposits/settings', { token: owner })).json();
+    expect(saved.numbers).toEqual([{ number: '0771234567', accountName: 'BetPro Star' }, { number: '0782223333', accountName: 'BetPro Two' }]);
+    // An SMS to the previous number still passes the receiver check.
+    const d = (await submit(p.token, 'MP2412.1530.NUMB01', 10)).json();
+    expect(d.creditedEarly).toBe(true);
+    const [row] = await handle.sql`select receiving_number, checks from manual_deposits where id = ${d.id}`;
+    expect(row!.receiving_number).toBe('0782223333');
+    expect((row!.checks as { key: string; ok: boolean }[]).find((c) => c.key === 'receiver')!.ok).toBe(true);
+    // Switch back.
+    expect((await put({ number: '0771234567', numbers })).statusCode).toBe(200);
+    expect((await req('GET', '/api/v1/manual-deposits', { token: p.token })).json().number).toBe('0771234567');
+    expect((await put({ number: '0771234567', numbers: [{ number: '0711234567', accountName: 'x' }] })).json().reason).toBe('bad_number');
+  });
+
   it('casino games cannot be played with unchecked deposit money until staff approve it', async () => {
     await enable();
     const p = await player();
