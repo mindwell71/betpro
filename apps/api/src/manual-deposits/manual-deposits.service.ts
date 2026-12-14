@@ -450,6 +450,9 @@ export class ManualDepositsService implements OnModuleInit {
         .set({ status: 'rejected', lockedCents: 0, reversedCents: row.reversedCents + reversed, adminId, adminNote: reason, decidedAt: new Date(), updatedAt: new Date() })
         .where(eq(manualDeposits.id, id))
         .returning();
+      // The money never arrived: it no longer counts as a deposit anywhere (reports, first deposits,
+      // agent figures, promotions). The movement stays in the ledger, marked as rejected.
+      await tx.execute(sql`update ledger_transactions set kind = 'correction', description = coalesce(description, '') || ' - REJECTED, not a deposit' where reference = ${`manual:${row.id}`} and kind = 'deposit'`);
       const allocs = await tx.select({ betKey: manualDepositAllocations.betKey }).from(manualDepositAllocations).where(eq(manualDepositAllocations.depositId, id));
       return { d: done!, betKeys: allocs.map((a) => a.betKey) };
     });

@@ -124,6 +124,12 @@ describe('manual EcoCash deposits', () => {
     expect(await balance(p.id)).toBe(0);
     expect(await dep(d.id)).toMatchObject({ status: 'rejected', locked_cents: '0', reversed_cents: '1400' });
     expect(await ledgerSum()).toBe(0);
+    // A rejected deposit is not counted as a deposit in the reports.
+    const report = (await req('GET', '/api/admin/analytics?period=today', { token: owner })).json();
+    expect(report.money).toMatchObject({ depositsCents: 0, depositCount: 0, depositors: 0 });
+    const [tx] = await handle.sql`select kind, description from ledger_transactions where reference = ${`manual:${d.id}`}`;
+    expect(tx).toMatchObject({ kind: 'correction' });
+    expect(tx!.description).toContain('REJECTED');
     // A second decision is refused; the player was told.
     expect((await approve(d.id)).statusCode).toBe(409);
     expect((await handle.sql`select title from notifications where user_id = ${p.id} order by id`).map((r) => r.title)).toContain('EcoCash deposit not confirmed');
