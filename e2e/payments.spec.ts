@@ -184,6 +184,14 @@ test('EcoCash through Dischub: approve on the phone, then the balance goes up; s
   await expect(page.getByRole('img', { name: 'InnBucks QR code' })).toBeVisible();
   await expect(page.getByText('987654321')).toBeVisible();
 
+  // Card: Dischub's card form is shown inside our page; the player is not sent to another site.
+  await page.goto('/deposit');
+  await methods.getByRole('radio', { name: /Visa/ }).click();
+  await page.getByLabel('Deposit amount in USD').fill('3');
+  await page.getByRole('button', { name: 'Deposit $3.00' }).click();
+  await expect(page.getByTitle('Card payment')).toHaveAttribute('src', /\/api\/zimswitch\/non\/redirect\/payment\/to\/BPSD\d+T/);
+  await expect(page).toHaveURL(/\/deposit/);
+
   const admin = await page.context().browser()!.newPage();
   await adminLogin(admin);
   await admin.goto(`${ADMIN}/payments?view=deposits`);
@@ -191,6 +199,7 @@ test('EcoCash through Dischub: approve on the phone, then the balance goes up; s
   const rows = admin.getByRole('row');
   await expect(rows.filter({ hasText: '$7.00' }).first()).toContainText('paid');
   await expect(rows.filter({ hasText: '$2.00' }).first()).toContainText('pending');
+  await expect(rows.filter({ hasText: '$3.00' }).first()).toContainText('Card (ZimSwitch)');
   await expect(rows.filter({ hasText: '$2.00' }).first().getByRole('button', { name: 'Check with Dischub' })).toBeVisible();
   await admin.close();
   await dischubKeys(request, false);

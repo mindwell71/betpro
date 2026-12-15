@@ -312,8 +312,8 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
             ) : (
               <>
                 <li>Pick the amount, then tap <b>Deposit</b>.</li>
-                <li>Tap <b>Pay with card</b> and enter your card details on the secure payment page.</li>
-                <li>Come back to this page: your balance updates by itself.</li>
+                <li>Enter your card details in the secure card form that opens on this page.</li>
+                <li>Your balance updates by itself as soon as the payment goes through.</li>
               </>
             )}
           </ol>
@@ -368,8 +368,17 @@ function PaymentStatus({ payment, onAgain }: { payment: DepositView; onAgain: ()
       ) : payment.redirectUrl ? (
         <>
           <p className="mt-3 text-2xl font-black">Pay with your card</p>
-          <p className="mt-1 text-muted">Open the secure payment page and pay {formatUsd(payment.amountCents)}. This page updates by itself when the payment goes through.</p>
-          <a href={payment.redirectUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block rounded-full bg-navy-900 px-6 py-3 font-bold text-white">Pay with card</a>
+          <p className="mt-1 text-muted">Enter your card details below to pay {formatUsd(payment.amountCents)}. You stay on BetProStar; this page updates by itself when the payment goes through.</p>
+          {/* Dischub's card form shown inside our page (its "non-redirect" payment), so the player is not sent away. */}
+          <iframe
+            src={payment.redirectUrl}
+            title="Card payment"
+            className="mt-4 h-[560px] w-full rounded-2xl border border-black/10 bg-white"
+            sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-top-navigation-by-user-activation"
+            allow="payment"
+            referrerPolicy="no-referrer"
+          />
+          <a href={payment.redirectUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-xs font-semibold text-brand-600">The card form does not load? Open it here</a>
         </>
       ) : (
         <>
