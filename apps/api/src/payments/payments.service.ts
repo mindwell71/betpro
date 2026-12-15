@@ -281,6 +281,8 @@ export class PaymentsService {
       if (err instanceof DischubError && err.config) return { ok: false, message: err.message };
       if (err instanceof DischubError && /missing or invalid required keys/i.test(err.message))
         return { ok: false, message: `Dischub did not accept the request (${err.message}). Check that the merchant email is exactly the email of your Dischub account.` };
+      // The test asks about an order that doesn't exist: "no order found" means the key and the email were both accepted.
+      if (err instanceof DischubError && /no order found/i.test(err.message)) return { ok: true, message: 'Connected: Dischub accepted the API key and the merchant email. Deposits are ready.' };
       // Dischub answers an unknown order with an error, but that still means the key was accepted.
       if (err instanceof DischubError && !/could not be reached/.test(err.message)) return { ok: true, message: `Dischub answered (the key was not refused): ${err.message}` };
       return { ok: false, message: err instanceof Error ? err.message : 'Dischub could not be reached' };

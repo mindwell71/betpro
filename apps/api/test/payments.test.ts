@@ -120,6 +120,7 @@ class FakeDischub {
         ...(m === 'zimswitch' ? { zimswitch_status: 'Pending' } : {}),
       });
     }
+    if (String(body.order_id).startsWith('BPSTEST') && body.recipient === 'merchant@bet.example') return json(404, { message: 'no order found matching the provided order_id and recipient' });
     // Like Dischub: the status check needs the order id and the merchant email.
     if (!body.order_id || body.recipient !== 'merchant@bet.example') return json(400, { message: 'missing or invalid required keys in request data' });
     const created = this.calls.find((c) => c.url.endsWith('/api/orders/create/') && c.body.order_id === body.order_id);
@@ -235,6 +236,8 @@ describe('Dischub deposits', () => {
     expect(list.data[0]).toMatchObject({ status: 'failed', provider: 'Dischub' });
     expect(list.data[0].error).toContain('Dischub refused the API key (401)');
     expect((await req('POST', '/api/admin/payments/test', { token: adminToken })).json()).toMatchObject({ ok: false });
+    fake.createStatus = 201;
+    expect((await req('POST', '/api/admin/payments/test', { token: adminToken })).json()).toEqual({ ok: true, message: 'Connected: Dischub accepted the API key and the merchant email. Deposits are ready.' });
   });
 
   it('checks numbers, limits and settings; unpaid deposits expire; staff can check one by hand', async () => {
