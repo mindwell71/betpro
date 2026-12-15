@@ -65,7 +65,8 @@ test.beforeAll(async ({}, info) => {
         return res.end(JSON.stringify({ status: 'success', response_code: 201, ecocash_status: 'PENDING SUBSCRIBER VALIDATION', ...(body.payment_method === 'innbucks' ? { qrcode: 'iVBORw0KGgo=', code: '987654321' } : {}) }));
       }
       const order = dischub.orders.find((o) => o.order_id === body.order_id);
-      res.end(JSON.stringify({ order_id: body.order_id, recipient: 'merchant@betpro.test', status: dischub.status, currency: 'USD', amount: String(order?.amount ?? 0), status_reason: null }));
+      if (body.recipient !== 'merchant@betpro.test') { res.statusCode = 400; return res.end(JSON.stringify({ message: 'missing or invalid required keys in request data' })); }
+      res.end(JSON.stringify({ order_id: body.order_id, recipient: 'betprostar', status: dischub.status, currency: 'USD', amount: String(order?.amount ?? 0), status_reason: null }));
     });
   });
   await new Promise<void>((ok) => dischubServer!.listen(4199, ok));

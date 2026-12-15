@@ -120,7 +120,8 @@ export class DischubClient {
 
   /** Asks Dischub for the payment's status. */
   async status(orderId: string): Promise<StatusResult> {
-    const r = await this.call('/api/payment/status/3/step/', { order_id: orderId });
+    // Dischub needs the merchant email with the order id (without it: "missing or invalid required keys").
+    const r = await this.call('/api/payment/status/3/step/', { order_id: orderId, recipient: this.cfg.recipient });
     const s = String(r.status ?? '').toLowerCase();
     const amount = Number(r.amount);
     return {

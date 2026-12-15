@@ -104,7 +104,6 @@ class FakeDischub {
   status: 'pending' | 'success' | 'failed' = 'pending';
   amount: string | null = null;
   currency = 'USD';
-  recipient = 'merchant@bet.example';
   createStatus = 201;
   fetch = async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -121,10 +120,12 @@ class FakeDischub {
         ...(m === 'zimswitch' ? { zimswitch_status: 'Pending' } : {}),
       });
     }
+    // Like Dischub: the status check needs the order id and the merchant email.
+    if (!body.order_id || body.recipient !== 'merchant@bet.example') return json(400, { message: 'missing or invalid required keys in request data' });
     const created = this.calls.find((c) => c.url.endsWith('/api/orders/create/') && c.body.order_id === body.order_id);
     return json(200, {
       order_id: body.order_id,
-      recipient: this.recipient,
+      recipient: 'betprostar',
       sender: created?.body.sender ?? null,
       status: this.status,
       status_reason: this.status === 'failed' ? 'Cancelled by subscriber' : null,
@@ -176,6 +177,7 @@ describe('Dischub deposits', () => {
     // Still waiting on the phone: nothing credited.
     expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
     expect(fake.calls.at(-1)!.url).toBe('https://dischub.co.zw/api/payment/status/3/step/');
+    expect(fake.calls.at(-1)!.body).toEqual({ order_id: d.reference, recipient: 'merchant@bet.example' });
     expect(await wallet.balanceCents(p.id)).toBe(0);
 
     fake.status = 'success';
@@ -190,7 +192,7 @@ describe('Dischub deposits', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
-  it('never credits a different amount, another currency, another merchant, or a failed payment', async () => {
+  it('never credits a different amount, another currency or a failed payment', async () => {
     const p = await player('+263771400002');
     const d = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
     fake.status = 'success';
@@ -200,11 +202,9 @@ describe('Dischub deposits', () => {
     fake.currency = 'ZWG';
     expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
     fake.currency = 'USD';
-    fake.recipient = 'someone@else.example';
-    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
     expect(await wallet.balanceCents(p.id)).toBe(0);
     const [row] = await handle.sql`select error from payments where id = ${d.id}`;
-    expect(row!.error).toContain('another account');
+    expect(row!.error).toContain('ZWG');
 
     const d2 = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
     fake.status = 'failed';

@@ -198,15 +198,13 @@ export class PaymentsService {
       return 'pending';
     }
     if (s.status === 'success') {
-      const merchant = this.secrets.get('DISCHUB_MERCHANT_EMAIL')?.toLowerCase();
+      // Dischub's "recipient" in the answer is the business name, so the order id, amount and currency are what is checked.
       const problem =
         s.amountCents !== p.amountCents
           ? `Dischub reports ${s.amountCents === null ? 'no amount' : formatUsd(s.amountCents)} paid`
           : s.currency && s.currency.toUpperCase() !== 'USD'
             ? `Dischub reports the payment in ${s.currency}`
-            : s.recipient && merchant && s.recipient.toLowerCase() !== merchant
-              ? `Dischub reports the payment went to another account (${s.recipient})`
-              : null;
+            : null;
       if (problem) {
         // Never credit something different from what the player asked for: staff must look at it.
         await this.db.update(payments).set({ providerStatus: 'success', error: `${problem}; check before crediting`.slice(0, 600), updatedAt: new Date() }).where(eq(payments.id, p.id));
@@ -281,6 +279,8 @@ export class PaymentsService {
       return { ok: true, message: 'Dischub accepted the API key.' };
     } catch (err) {
       if (err instanceof DischubError && err.config) return { ok: false, message: err.message };
+      if (err instanceof DischubError && /missing or invalid required keys/i.test(err.message))
+        return { ok: false, message: `Dischub did not accept the request (${err.message}). Check that the merchant email is exactly the email of your Dischub account.` };
       // Dischub answers an unknown order with an error, but that still means the key was accepted.
       if (err instanceof DischubError && !/could not be reached/.test(err.message)) return { ok: true, message: `Dischub answered (the key was not refused): ${err.message}` };
       return { ok: false, message: err instanceof Error ? err.message : 'Dischub could not be reached' };
