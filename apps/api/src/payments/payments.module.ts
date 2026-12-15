@@ -1,5 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Post, Query, Req, UseGuards, type RawBodyRequest } from '@nestjs/common';
-import type { FastifyRequest } from 'fastify';
+import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { depositRequestSchema, withdrawalRequestSchema } from '@betpro/shared';
 import { parse } from '../common/validation';
@@ -13,7 +12,7 @@ import { AuthModule } from '../auth/auth.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { AgentsModule } from '../agents/agents.module';
 import { PromotionsModule } from '../promotions/promotions.module';
-import { PaymentsService } from './payments.service';
+import { DISCHUB_FETCH, PaymentsService } from './payments.service';
 
 @Controller({ path: 'payments', version: '1' })
 export class PaymentsController {
@@ -31,6 +30,21 @@ export class PaymentsController {
 @UseGuards(PlayerGuard)
 export class PlayerPaymentsController {
   constructor(@Inject(PaymentsService) private readonly payments: PaymentsService) {}
+
+  @Post('deposits')
+  deposit(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
+    return this.payments.startDeposit(p.id, parse(depositRequestSchema, body));
+  }
+
+  @Get('deposits')
+  deposits(@CurrentPlayer() p: PlayerIdentity) {
+    return this.payments.myDeposits(p.id);
+  }
+
+  @Get('deposits/:id')
+  depositStatus(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
+    return this.payments.deposit(p.id, id);
+  }
 
   @Post('withdrawals')
   withdraw(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
@@ -64,6 +78,31 @@ export class AdminPaymentsController {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
+  @Get('deposits')
+  deposits(@Query() query: Record<string, unknown>) {
+    const q = parse(listQuery, query);
+    const status = (['pending', 'paid', 'failed', 'cancelled', 'expired'] as const).find((s) => s === q.status) ?? null;
+    return this.payments.adminDeposits(status, q.page, q.pageSize);
+  }
+
+  /** Ask Dischub now about a pending deposit (credits it if Dischub confirms it was paid). */
+  @Post('deposits/:id/check')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async check(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const status = await this.payments.check(id);
+    await this.audit.record({ adminId: admin.id, action: 'deposit.check', entity: 'payment', entityId: id, details: { status }, ip });
+    return { status };
+  }
+
+  /** Keys & integrations → Test connection for Dischub. */
+  @Post('test')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  test() {
+    return this.payments.testConnection();
+  }
+
   @Get('withdrawals')
   withdrawals(@Query() query: Record<string, unknown>) {
     const q = parse(listQuery, query);
@@ -85,7 +124,7 @@ export class AdminPaymentsController {
 @Module({
   imports: [AdminModule, AuthModule, WalletModule, AgentsModule, PromotionsModule],
   controllers: [PaymentsController, PlayerPaymentsController, AdminPaymentsController],
-  providers: [PaymentsService],
+  providers: [PaymentsService, { provide: DISCHUB_FETCH, useValue: (...a: Parameters<typeof fetch>) => fetch(...a) }],
   exports: [PaymentsService],
 })
 export class PaymentsModule {}

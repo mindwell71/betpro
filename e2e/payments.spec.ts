@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
 import { withDb } from './db';
@@ -15,6 +16,7 @@ test.beforeAll(async ({ request }, info) => {
   let id = 0;
   await withDb(async (h) => {
     await h.sql`delete from withdrawals`;
+    await h.sql`delete from payments where user_id in (select id from users where phone = ${PHONE})`;
     await h.sql`delete from free_bets where user_id in (select id from users where phone = ${PHONE})`;
     await h.sql`delete from admin_users where email = 'pay@betpro.test'`;
     await h.db.insert(adminUsers).values({ email: 'pay@betpro.test', passwordHash: await hashPassword('pay-pass-12345'), role: 'owner' });
@@ -38,29 +40,57 @@ async function adminLogin(page: Page) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
-async function playerLogin(page: Page) {
+async function playerLogin(page: Page, balance: string | RegExp = 'Balance $20.00') {
   await page.goto('/login');
   await page.getByLabel('Phone number').fill('0771239980');
   await page.getByLabel('Password', { exact: true }).fill('paypass123');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('link', { name: 'Balance $20.00' })).toBeVisible();
+  await expect(page.getByRole('link', { name: balance }).first()).toBeVisible();
 }
 
-test('deposit sheet: cash and EcoCash (send and paste the SMS); other methods are coming soon', async ({ page }) => {
-  await withDb((h) => h.sql`delete from app_settings where key = 'manualDeposits'`);
+/** A stand-in Dischub on port 4199 (the API is pointed at it in playwright.config.ts). */
+const dischub = { status: 'pending' as 'pending' | 'success' | 'failed', orders: [] as Record<string, unknown>[] };
+let dischubServer: Server | null = null;
+test.beforeAll(async ({}, info) => {
+  if (info.project.name !== 'desktop') return;
+  dischubServer = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}') as Record<string, unknown>;
+      res.setHeader('content-type', 'application/json');
+      if (req.url === '/api/orders/create/') {
+        dischub.orders.push(body);
+        res.statusCode = 201;
+        return res.end(JSON.stringify({ status: 'success', response_code: 201, ecocash_status: 'PENDING SUBSCRIBER VALIDATION', ...(body.payment_method === 'innbucks' ? { qrcode: 'iVBORw0KGgo=', code: '987654321' } : {}) }));
+      }
+      const order = dischub.orders.find((o) => o.order_id === body.order_id);
+      res.end(JSON.stringify({ order_id: body.order_id, recipient: 'merchant@betpro.test', status: dischub.status, currency: 'USD', amount: String(order?.amount ?? 0), status_reason: null }));
+    });
+  });
+  await new Promise<void>((ok) => dischubServer!.listen(4199, ok));
+});
+test.afterAll(async () => {
+  await new Promise((ok) => (dischubServer ? dischubServer.close(ok) : ok(null)));
+});
+async function dischubKeys(request: APIRequestContext, on: boolean) {
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'pay@betpro.test', password: 'pay-pass-12345' } })).json()).token;
+  const values = on ? { DISCHUB_API_KEY: 'dk_e2e_0123456789abcdef', DISCHUB_MERCHANT_EMAIL: 'merchant@betpro.test' } : { DISCHUB_API_KEY: null, DISCHUB_MERCHANT_EMAIL: null };
+  expect((await request.put(`${API}/admin/integrations`, { headers: { authorization: `Bearer ${token}` }, data: { values } })).ok()).toBe(true);
+  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { reset: ['depositEcocash', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents'] } });
+}
+
+test('deposit sheet without Dischub keys: cash only, online methods coming soon', async ({ page, request }) => {
+  await dischubKeys(request, false);
   await playerLogin(page);
   await page.getByRole('link', { name: 'Deposit' }).first().click();
   await expect(page).toHaveURL(/\/deposit/);
   const methods = page.getByRole('radiogroup', { name: 'Payment method' });
-  await expect(methods.getByRole('radio')).toHaveCount(2);
-  for (const name of ['Cash deposit, Via agent', 'EcoCash, Send & paste SMS']) await expect(methods.getByRole('radio', { name })).toHaveCount(1);
-  for (const name of ['OneMoney', 'InnBucks', 'Visa / Mastercard', "O'mari", 'USDT (crypto)']) await expect(methods.getByText(`${name}: coming soon`)).toBeAttached();
-  await expect(methods.getByRole('radio', { name: /EcoCash/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByText('EcoCash deposits are not available right now')).toBeVisible();
-  await expect(page.getByText(/Paynow/)).toHaveCount(0);
-
-  // Cash: how to pay an agent.
-  await methods.getByRole('radio', { name: /Cash deposit/ }).click();
+  await expect(methods.getByRole('radio')).toHaveCount(1);
+  await expect(methods.getByRole('radio', { name: 'Cash deposit, Via agent' })).toHaveAttribute('aria-checked', 'true');
+  for (const name of ['EcoCash', 'InnBucks', 'Visa / Mastercard', 'OneMoney', "O'mari", 'USDT (crypto)']) await expect(methods.getByText(`${name}: coming soon`)).toBeAttached();
+  await expect(page.getByText('Online deposits are not available right now. You can still pay with cash.')).toBeVisible();
+  await expect(page.getByText(/Paynow|paste/i)).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Cash deposit' })).toContainText('+263771239980');
   await expect(page.getByRole('link', { name: 'Message support' })).toBeVisible();
 });
@@ -122,4 +152,46 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(mine).toContainText('Not approved');
   await expect(mine).toContainText('Name does not match EcoCash');
 
+});
+
+test('EcoCash through Dischub: approve on the phone, then the balance goes up; staff see it in Payments', async ({ page, request }) => {
+  await dischubKeys(request, true);
+  dischub.status = 'pending';
+  await playerLogin(page, /^Balance \$/);
+  const before = Number((await page.getByRole('link', { name: /^Balance \$/ }).first().getAttribute('aria-label') ?? (await page.getByRole('link', { name: /^Balance \$/ }).first().innerText())).replace(/[^\d.]/g, ''));
+  await page.goto('/deposit');
+  const methods = page.getByRole('radiogroup', { name: 'Payment method' });
+  for (const name of ['Cash deposit, Via agent', 'EcoCash, Instant', 'InnBucks, Instant', 'Visa / Mastercard, 1–2 min']) await expect(methods.getByRole('radio', { name })).toHaveCount(1);
+  await expect(methods.getByRole('radio', { name: /EcoCash/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
+  await page.getByLabel('Deposit amount in USD').fill('7');
+  await page.getByRole('button', { name: 'Deposit $7.00' }).click();
+  await expect(page.getByText('Check your phone')).toBeVisible();
+  await expect(page.getByText('Approve the $7.00 EcoCash payment on your phone with your PIN.')).toBeVisible();
+  expect(dischub.orders.at(-1)).toMatchObject({ payment_method: 'ecocash', amount: 7, sender: '0771239980', recipient: 'merchant@betpro.test' });
+
+  dischub.status = 'success';
+  await expect(page.getByText('Deposit received')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('$7.00 has been added to your balance.')).toBeVisible();
+  await expect(page.getByRole('link', { name: `Balance $${(before + 7).toFixed(2)}` })).toBeVisible();
+
+  // InnBucks shows the QR code and the code.
+  dischub.status = 'pending';
+  await page.goto('/deposit');
+  await methods.getByRole('radio', { name: /InnBucks/ }).click();
+  await page.getByLabel('Deposit amount in USD').fill('2');
+  await page.getByRole('button', { name: 'Deposit $2.00' }).click();
+  await expect(page.getByRole('img', { name: 'InnBucks QR code' })).toBeVisible();
+  await expect(page.getByText('987654321')).toBeVisible();
+
+  const admin = await page.context().browser()!.newPage();
+  await adminLogin(admin);
+  await admin.goto(`${ADMIN}/payments?view=deposits`);
+  await expect(admin.getByRole('heading', { name: 'Payments' })).toBeVisible();
+  const rows = admin.getByRole('row');
+  await expect(rows.filter({ hasText: '$7.00' }).first()).toContainText('paid');
+  await expect(rows.filter({ hasText: '$2.00' }).first()).toContainText('pending');
+  await expect(rows.filter({ hasText: '$2.00' }).first().getByRole('button', { name: 'Check with Dischub' })).toBeVisible();
+  await admin.close();
+  await dischubKeys(request, false);
 });

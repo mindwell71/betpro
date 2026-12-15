@@ -69,6 +69,25 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         The one losing match refund has its own page: <Link href="/refunds" className="font-semibold text-brand-700 underline">Loss refunds</Link>.
       </p>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Deposits (Dischub)</legend>
+        <div className="col-span-full flex flex-wrap gap-5">
+          {(
+            [
+              ['depositEcocash', 'EcoCash deposits', s.depositEcocash],
+              ['depositInnbucks', 'InnBucks deposits', s.depositInnbucks],
+              ['depositCard', 'Card deposits (Visa / Mastercard / ZimSwitch)', s.depositCard],
+            ] as const
+          ).map(([name, label, on]) => (
+            <label key={name} className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" name={name} defaultChecked={on} disabled={disabled} className="size-4" /> {label}
+            </label>
+          ))}
+        </div>
+        {num('minDepositUsd', 'Minimum deposit ($)', usd(s.minDepositCents), usd(d.minDepositCents), { min: 0.01, step: 0.01 })}
+        {num('maxDepositUsd', 'Maximum deposit ($)', usd(s.maxDepositCents), usd(d.maxDepositCents), { min: 0.01, step: 0.01 })}
+        <p className="col-span-full text-xs text-muted">Deposits work once the Dischub API key and merchant email are saved in Keys &amp; integrations. Money is added only after Dischub confirms the payment.</p>
+      </fieldset>
+      <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Withdrawals (EcoCash)</legend>
         <div className="col-span-full flex flex-wrap gap-5">
           {(

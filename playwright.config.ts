@@ -36,6 +36,8 @@ export default defineConfig({
         ALLOWED_PHONE_COUNTRIES: '',
         DEFAULT_PHONE_COUNTRY: 'ZW',
         PUBLIC_SITE_URL: `http://localhost:${WEB_PORT}`,
+        // A stand-in Dischub that e2e/payments.spec.ts runs.
+        DISCHUB_BASE_URL: 'http://localhost:4199',
       },
       reuseExistingServer: false,
     },

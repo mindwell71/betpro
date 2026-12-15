@@ -14,7 +14,7 @@ export const metadata = {
 
 const FAQ: { q: string; a: string }[] = [
   { q: 'What is BetProStar?', a: 'BetProStar is an online sports betting website. You can bet before matches and live during matches on football and other sports, and play Zoom Football and Virtual Soccer around the clock.' },
-  { q: 'How do I deposit and withdraw?', a: 'Deposit with EcoCash: send the money to our number and paste the confirmation SMS on the Deposit page, or pay cash through an agent. Withdrawals are requested from your wallet, checked by our team and paid with no fee.' },
+  { q: 'How do I deposit and withdraw?', a: 'Deposit with EcoCash (approve the prompt on your phone), InnBucks or card on the Deposit page, or pay cash through an agent. Online payments are processed by Dischub and added to your balance as soon as they are confirmed. Withdrawals are requested from your wallet, checked by our team and paid with no fee.' },
   { q: 'Who can bet on BetProStar?', a: 'Only adults aged 18 or over. Please bet responsibly and only with money you can afford to lose.' },
   { q: 'How are bets settled?', a: 'Tickets are settled automatically from official match results, usually a few minutes after the final whistle. Winnings go straight to your balance.' },
   { q: 'How do I get help?', a: 'Use Support in the menu: our assistant answers straight away, and our team takes over whenever you need a person.' },
@@ -25,7 +25,7 @@ const FEATURES: { icon: string; title: string; text: string }[] = [
   { icon: '🔴', title: 'Live betting & match tracker', text: 'Bet while the match is on, follow the score, events and statistics on the live match tracker, and cash out open tickets when an offer is shown.' },
   { icon: '⚡', title: 'Zoom Football & Virtual Soccer', text: 'Five virtual leagues of 20 teams each play non-stop, 24 hours a day, with full league tables, live match view and instant settlement.' },
   { icon: '🎁', title: 'Promotions & free bets', text: 'Deposit rewards, free bets you choose on your bet slip, and offers shown on the Promotions page.' },
-  { icon: '📱', title: 'Fast mobile payments', text: 'Deposit with EcoCash or cash through an agent. Withdrawals go to your EcoCash.' },
+  { icon: '📱', title: 'Fast mobile payments', text: 'Deposit with EcoCash, InnBucks, card or cash through an agent. Withdrawals go to your EcoCash.' },
   { icon: '🤝', title: 'Agent programme', text: 'Any player can become an agent, share a personal link and earn commission on the customers they bring.' },
 ];
 

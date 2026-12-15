@@ -9,6 +9,11 @@ const inputCls = 'mt-1 w-full rounded-lg border border-line px-3 py-2 text-sm ou
 
 const GROUPS: { id: IntegrationKey['group']; title: string; intro: string }[] = [
   { id: 'sports', title: 'Sports data: API-Football', intro: 'Matches, odds, live scores and results. Without a key no matches are imported (tickets still settle).' },
+  {
+    id: 'payments',
+    title: 'Payments: Dischub',
+    intro: 'Deposits with EcoCash, InnBucks and card (Visa / Mastercard / ZimSwitch). In your Dischub dashboard open API, copy the API key, and enter the email of your Dischub business account. Money is added to a player’s balance only after BetProStar asks Dischub and Dischub confirms the payment for the same amount. Switch each method on in Betting settings → Deposits.',
+  },
   { id: 'push', title: 'Push notifications', intro: 'Lets players get notifications on their phone or computer (wins, messages, your announcements).' },
   {
     id: 'ai',
@@ -77,7 +82,7 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
   };
 
   const statusFor = (g: IntegrationKey['group']) =>
-    g === 'sports' ? data.status.sports.ready : g === 'ai' ? Boolean(data.status.ai?.ready) : data.status.push.ready;
+    g === 'sports' ? data.status.sports.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : g === 'ai' ? Boolean(data.status.ai?.ready) : data.status.push.ready;
 
   return (
     <div className="space-y-4">

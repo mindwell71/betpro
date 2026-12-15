@@ -3,9 +3,9 @@ import { apiRequest, canWrite, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { Decide, SettingsForm, type ManualSettings } from './forms';
+import { Decide } from './forms';
 
-export const metadata = { title: 'EcoCash deposits' };
+export const metadata = { title: 'Old EcoCash deposits' };
 
 interface Row {
   id: number;
@@ -41,13 +41,13 @@ const TABS = [
 export default async function EcocashDepositsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const sp = await searchParams;
   const status = TABS.some((t) => t.id === sp.status) ? sp.status! : 'pending';
-  const [me, list, settings] = await Promise.all([apiRequest<Me>('/me'), apiRequest<{ data: Row[]; pending: number }>(`/manual-deposits?status=${status}`), apiRequest<ManualSettings>('/manual-deposits/settings')]);
+  const [me, list] = await Promise.all([apiRequest<Me>('/me'), apiRequest<{ data: Row[]; pending: number }>(`/manual-deposits?status=${status}`)]);
   const writable = canWrite(me.role);
   return (
     <>
       <PageHeader
-        title="EcoCash deposits"
-        subtitle="Players send EcoCash to your number and paste the SMS. The money is added at once but locked: it can be bet, not withdrawn. Check each one on your EcoCash statement. Approve: it becomes withdrawable. Reject: what is left of it, and anything won with it, is taken back; money already lost stays lost."
+        title="Old EcoCash deposits"
+        subtitle="EcoCash deposits by SMS are no longer offered: players now deposit through Dischub (Payments, Deposits tab). Decide the ones still waiting here. Approve: it becomes withdrawable. Reject: what is left of it, and anything won with it, is taken back; money already lost stays lost."
       />
       <div className="mb-3 flex flex-wrap gap-2">
         {TABS.map((t) => (
@@ -56,7 +56,7 @@ export default async function EcocashDepositsPage({ searchParams }: { searchPara
           </Link>
         ))}
       </div>
-      <Card className="mb-6">
+      <Card>
         {list.data.length === 0 ? (
           <Empty>{status === 'pending' ? 'Nothing waiting to be checked.' : 'No deposits here.'}</Empty>
         ) : (
@@ -97,10 +97,6 @@ export default async function EcocashDepositsPage({ searchParams }: { searchPara
             ))}
           </ul>
         )}
-      </Card>
-      <Card className="p-4">
-        <h2 className="mb-3 font-bold">Settings</h2>
-        <SettingsForm s={settings} disabled={!writable} />
       </Card>
     </>
   );

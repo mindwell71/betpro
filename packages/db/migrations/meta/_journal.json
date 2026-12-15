@@ -351,6 +351,13 @@
       "when": 1797266344624,
       "tag": "0049_rejected_manual_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797311988951,
+      "tag": "0050_dischub_qr",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@ import { appSecrets, inArray, sql, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 
-export type SecretGroup = 'sports' | 'push' | 'ai';
+export type SecretGroup = 'sports' | 'push' | 'ai' | 'payments';
 
 export interface SecretDef {
   name: string;
@@ -34,6 +34,9 @@ export const SECRETS: SecretDef[] = [
   { name: 'VAPID_SUBJECT', group: 'push', label: 'Contact for push services', secret: false, help: 'mailto:you@yourdomain.com or https://yourdomain.com', pattern: /^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/\S+)$/, patternMessage: 'Use mailto:you@domain.com or https://...' },
   { name: 'VAPID_PUBLIC_KEY', group: 'push', label: 'Public key', secret: false, pattern: /^[A-Za-z0-9_-]{80,100}$/, patternMessage: 'Use the Generate button' },
   { name: 'VAPID_PRIVATE_KEY', group: 'push', label: 'Private key', secret: true, pattern: /^[A-Za-z0-9_-]{40,50}$/, patternMessage: 'Use the Generate button' },
+  { name: 'DISCHUB_API_KEY', group: 'payments', label: 'Dischub API key', secret: true, help: 'dischub.co.zw → Dashboard → API (sent as X-Api-Key)', pattern: /^[A-Za-z0-9._:+/=-]{16,200}$/, patternMessage: 'This does not look like a Dischub API key' },
+  { name: 'DISCHUB_MERCHANT_EMAIL', group: 'payments', label: 'Dischub merchant email', secret: false, help: 'The email of your Dischub business account: payments go to this account', pattern: /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/, patternMessage: 'Enter an email address' },
+  { name: 'DISCHUB_MERCHANT_NAME', group: 'payments', label: 'Name on the EcoCash prompt', secret: false, help: 'Shown to players when they approve on their phone (default: BetProStar)', pattern: /^[A-Za-z0-9 .,&'-]{2,100}$/, patternMessage: 'Use 2 to 100 letters, numbers and spaces' },
   {
     name: 'GEMINI_SUPPORT',
     group: 'ai',

@@ -954,7 +954,7 @@ export const payments = pgTable(
     /** Mobile money number (E.164) for EcoCash / OneMoney / InnBucks. */
     phone: varchar('phone', { length: 20 }),
     status: paymentStatus('status').notNull().default('pending'),
-    /** Our reference sent to Paynow (e.g. BPSD42). */
+    /** Our reference sent to the payment provider (Dischub order id, e.g. BPSD42). */
     reference: varchar('reference', { length: 40 }).notNull(),
     paynowReference: varchar('paynow_reference', { length: 40 }),
     pollUrl: varchar('poll_url', { length: 500 }),
@@ -964,6 +964,8 @@ export const payments = pgTable(
     /** InnBucks: the code the player enters in the InnBucks app. */
     authCode: varchar('auth_code', { length: 40 }),
     authExpires: varchar('auth_expires', { length: 40 }),
+    /** InnBucks via Dischub: the QR code to scan (base64 PNG). */
+    qrCode: text('qr_code'),
     /** Last status text from Paynow (e.g. Sent, Paid, Cancelled). */
     providerStatus: varchar('provider_status', { length: 40 }),
     error: varchar('error', { length: 600 }),

@@ -11,9 +11,9 @@ export interface DepositView {
   status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'expired';
   reference: string;
   redirectUrl: string | null;
-  instructions: string | null;
   authCode: string | null;
-  authExpires: string | null;
+  /** InnBucks QR code (base64 PNG). */
+  qrCode: string | null;
   error: string | null;
 }
 export interface WithdrawalView {
@@ -31,6 +31,25 @@ export interface WithdrawalView {
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string; needsLogin?: boolean };
 const fail = (r: { status: number; message: string }) => ({ ok: false as const, message: r.status === 401 ? 'Your session has ended. Please log in again.' : r.message, needsLogin: r.status === 401 });
+
+export async function startDepositAction(input: { method: PaymentMethod; amountUsd: number; phone?: string }): Promise<Result<DepositView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in to deposit.', needsLogin: true };
+  const r = await apiCall<DepositView>('/payments/deposits', {
+    method: 'POST',
+    token,
+    body: { method: input.method, amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, ...(input.phone ? { phone: String(input.phone).slice(0, 40) } : {}) },
+  });
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}
+
+export async function depositStatusAction(id: number): Promise<Result<DepositView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in again.', needsLogin: true };
+  const r = await apiCall<DepositView>(`/payments/deposits/${Math.trunc(id)}`, { token });
+  if (r.ok && r.data.status === 'paid') revalidatePath('/', 'layout'); // new balance in the header
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}
 
 export async function withdrawAction(input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean; acceptTerms?: boolean }): Promise<Result<WithdrawalView>> {
   const token = await getToken();
@@ -71,43 +90,3 @@ export async function myWithdrawalsAction(): Promise<WithdrawalView[]> {
   return r.ok ? r.data : [];
 }
 
-export interface ManualDepositView {
-  id: number;
-  amountCents: number;
-  reference: string;
-  senderPhone: string;
-  status: 'pending' | 'approved' | 'rejected';
-  creditedEarly: boolean;
-  lockedCents: number;
-  reversedCents: number;
-  note: string | null;
-  createdAt: string;
-  decidedAt: string | null;
-}
-export interface ManualDepositInfo {
-  enabled: boolean;
-  number: string | null;
-  accountName: string | null;
-  minCents: number;
-  maxCents: number;
-  lockedCents: number;
-  deposits: ManualDepositView[];
-}
-
-export async function submitManualDepositAction(input: { amountUsd: number; senderPhone: string; reference: string; smsText: string; clientRequestId: string }): Promise<Result<ManualDepositView>> {
-  const token = await getToken();
-  if (!token) return { ok: false, message: 'Log in to deposit.', needsLogin: true };
-  const r = await apiCall<ManualDepositView>('/manual-deposits', {
-    method: 'POST',
-    token,
-    body: {
-      amountUsd: Math.round(Number(input.amountUsd) * 100) / 100,
-      senderPhone: String(input.senderPhone).slice(0, 20),
-      reference: String(input.reference).slice(0, 60),
-      smsText: String(input.smsText).slice(0, 1000),
-      clientRequestId: String(input.clientRequestId).slice(0, 64),
-    },
-  });
-  if (r.ok) revalidatePath('/', 'layout'); // new balance in the header
-  return r.ok ? { ok: true, data: r.data } : fail(r);
-}

@@ -3,7 +3,7 @@ import { apiRequest, canWrite, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { DecideWithdrawal } from './decide';
+import { CheckDeposit, DecideWithdrawal } from './decide';
 
 export const metadata = { title: 'Payments' };
 
@@ -11,16 +11,23 @@ interface Withdrawal {
   id: number; userId: number; playerName: string | null; playerPhone: string; fullName: string; ecocashNumber: string;
   amountCents: number; feeCents: number; forfeitedCents: number; status: 'pending' | 'paid' | 'rejected'; adminNote: string | null; createdAt: string; decidedAt: string | null;
 }
+interface Deposit {
+  id: number; userId: number; playerName: string | null; playerPhone: string; method: string; amountCents: number; phone: string | null; provider: string;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'expired'; reference: string; providerStatus: string | null; error: string | null; createdAt: string;
+}
 type Page<T> = { data: T[]; total: number; page: number; pageSize: number };
 
 const W_CLS = { pending: 'bg-amber-100 text-amber-800', paid: 'bg-green-100 text-green-800', rejected: 'bg-red-100 text-red-700' } as const;
+const D_CLS = { pending: 'bg-blue-100 text-blue-700', paid: 'bg-green-100 text-green-800', failed: 'bg-red-100 text-red-700', cancelled: 'bg-gray-100 text-gray-700', expired: 'bg-gray-100 text-gray-700' } as const;
+const METHOD: Record<string, string> = { ecocash: 'EcoCash', onemoney: 'OneMoney', innbucks: 'InnBucks', card: 'Card (ZimSwitch)' };
 const local = (e164: string) => e164.replace(/^\+263/, '0');
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const view = 'withdrawals';
-  const statuses = ['pending', 'paid', 'rejected', ''];
-  const status = statuses.includes(sp.status ?? 'pending') ? (sp.status ?? 'pending') : '';
+  const view = sp.view === 'deposits' ? 'deposits' : 'withdrawals';
+  const statuses = view === 'withdrawals' ? ['pending', 'paid', 'rejected', ''] : ['', 'pending', 'paid', 'failed', 'expired'];
+  const fallback = view === 'withdrawals' ? 'pending' : '';
+  const status = statuses.includes(sp.status ?? fallback) ? (sp.status ?? fallback) : '';
   const page = Math.max(1, Number(sp.page) || 1);
   const qs = new URLSearchParams({ page: String(page), pageSize: '50', ...(status && { status }) });
   const me = await apiRequest<Me>('/me');
@@ -29,15 +36,22 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Withdrawals" subtitle="EcoCash withdrawals wait here for your approval. EcoCash deposits are checked on the EcoCash deposits page." />
-      <nav className="mb-4 flex flex-wrap gap-1.5" aria-label="Status">
-        {statuses.map((s) => (
-          <Link key={s || 'all'} href={href({ status: s })} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${s === status ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-line'}`}>
-            {s ? (s === 'pending' ? 'Waiting for approval' : s === 'paid' ? 'Sent' : s) : 'All'}
+      <PageHeader title="Payments" subtitle="Dischub deposits are added to balances automatically once Dischub confirms them. EcoCash withdrawals wait here for your approval." />
+      <nav className="mb-3 flex gap-2" aria-label="Deposits or withdrawals">
+        {(['withdrawals', 'deposits'] as const).map((v) => (
+          <Link key={v} href={`/payments?view=${v}`} className={`rounded-lg px-4 py-2 text-sm font-bold capitalize ${v === view ? 'bg-navy-900 text-white' : 'bg-white ring-1 ring-line'}`}>
+            {v}
           </Link>
         ))}
       </nav>
-      <Withdrawals qs={qs} writable={writable} pageHref={(p) => href({ status, page: String(p) })} />
+      <nav className="mb-4 flex flex-wrap gap-1.5" aria-label="Status">
+        {statuses.map((s) => (
+          <Link key={s || 'all'} href={href({ status: s })} className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${s === status ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-line'}`}>
+            {s ? (view === 'withdrawals' && s === 'pending' ? 'Waiting for approval' : view === 'withdrawals' && s === 'paid' ? 'Sent' : s) : 'All'}
+          </Link>
+        ))}
+      </nav>
+      {view === 'withdrawals' ? <Withdrawals qs={qs} writable={writable} pageHref={(p) => href({ status, page: String(p) })} /> : <Deposits qs={qs} writable={writable} pageHref={(p) => href({ status, page: String(p) })} />}
     </>
   );
 }
@@ -74,6 +88,43 @@ async function Withdrawals({ qs, writable, pageHref }: { qs: URLSearchParams; wr
                     {w.adminNote && <span className="mt-1 block max-w-48 text-xs text-muted">{w.adminNote}</span>}
                   </td>
                   <td className="px-4 py-2.5">{w.status === 'pending' && writable && <DecideWithdrawal id={w.id} amount={formatUsd(w.amountCents)} number={local(w.ecocashNumber)} />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <Pagination page={list.page} pageSize={list.pageSize} total={list.total} href={pageHref} />
+    </>
+  );
+}
+
+async function Deposits({ qs, writable, pageHref }: { qs: URLSearchParams; writable: boolean; pageHref: (p: number) => string }) {
+  const list = await apiRequest<Page<Deposit>>(`/payments/deposits?${qs}`);
+  return (
+    <>
+      <Card className="overflow-x-auto">
+        {list.data.length === 0 ? (
+          <Empty>No deposits here.</Empty>
+        ) : (
+          <table className="w-full text-sm">
+            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
+              <tr><th className="px-4 py-2.5">Started</th><th className="px-4 py-2.5">Player</th><th className="px-4 py-2.5">Method</th><th className="px-4 py-2.5">Amount</th><th className="px-4 py-2.5">Status</th><th className="px-4 py-2.5">Order</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {list.data.map((d) => (
+                <tr key={d.id} className="align-top">
+                  <td className="px-4 py-2.5 text-xs"><LocalTime iso={d.createdAt} /></td>
+                  <td className="px-4 py-2.5"><Link href={`/users/${d.userId}`} className="font-semibold text-brand-600 hover:underline">{d.playerName ?? 'Player'}</Link><span className="block text-xs text-muted">{d.playerPhone}</span></td>
+                  <td className="px-4 py-2.5">{METHOD[d.method] ?? d.method}{d.phone && <span className="block font-mono text-xs text-muted">{local(d.phone)}</span>}</td>
+                  <td className="px-4 py-2.5 font-bold tabular-nums">{formatUsd(d.amountCents)}</td>
+                  <td className="px-4 py-2.5">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${D_CLS[d.status]}`}>{d.status}</span>
+                    {d.providerStatus && <span className="block text-xs text-muted">{d.provider}: {d.providerStatus}</span>}
+                    {d.error && <span className="block max-w-56 text-xs text-red-600">{d.error}</span>}
+                    {d.status === 'pending' && writable && d.provider === 'Dischub' && <CheckDeposit id={d.id} />}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-xs">{d.reference}<span className="block text-muted">{d.provider}</span></td>
                 </tr>
               ))}
             </tbody>

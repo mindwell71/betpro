@@ -17,6 +17,8 @@ const envSchema = z
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
   /** The public website address (https://yourdomain.com). Used for links and the sitemap. */
   PUBLIC_SITE_URL: z.string().url().optional(),
+  /** Tests only: a stand-in Dischub server (ignored outside NODE_ENV=test). */
+  DISCHUB_BASE_URL: z.string().url().optional(),
   /** Set to "true" when running behind Nginx/Docker so client IPs come from X-Forwarded-For. */
   ADMIN_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(12),
   ADMIN_MAX_FAILED_LOGINS_PER_IP: z.coerce.number().int().min(1).default(20),

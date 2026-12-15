@@ -83,9 +83,11 @@ Temporary password:  Kq7…
      Matches appear on your site within a few minutes.
    - **Push notifications**: type `mailto:` followed by your email (e.g. `mailto:you@example.com`) →
      **Generate keys**.
-   - **Deposits** are manual EcoCash: in the admin panel open **EcoCash deposits → Settings**, switch it on and
-     enter the EcoCash number players pay to. Players paste their confirmation SMS; you approve or reject each one.
-4. Open **Withdrawals** in the admin menu whenever players ask to withdraw: send the money to their EcoCash
+   - **Payments: Dischub**: paste the API key from your Dischub dashboard and the email of your Dischub
+     business account → **Save** → **Test connection**. Players can then deposit with EcoCash, InnBucks and
+     card; money is added only after Dischub confirms the payment. Switch each method on or off in
+     **Betting settings → Deposits (Dischub)**.
+4. Open **Payments** in the admin menu whenever players ask to withdraw whenever players ask to withdraw: send the money to their EcoCash
    number, then tap **Approve** (or **Reject** with a reason: the money goes back to their balance).
    Players are told withdrawals take 2 to 5 minutes, so check this page often.
 5. Open **https://yourdomain.com** and register a player account with your own phone number to check

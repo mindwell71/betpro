@@ -252,6 +252,7 @@ export class ManualDepositsService implements OnModuleInit {
 
   /* ---------------- player ---------------- */
 
+  /** Records an EcoCash SMS deposit. No longer offered to players (deposits go through Dischub); kept for the records made before and their tests. */
   async submit(userId: number, input: { amountUsd: number; senderPhone: string; reference: string; smsText: string; clientRequestId: string }) {
     const s = await this.settings();
     if (!s.enabled || !s.number) throw new ServiceUnavailableException({ message: 'EcoCash deposits by SMS are not available right now.', reason: 'manual_disabled' });
@@ -317,19 +318,7 @@ export class ManualDepositsService implements OnModuleInit {
     });
   }
 
-  async forPlayer(userId: number) {
-    const s = await this.settings();
-    const rows = await this.db.select().from(manualDeposits).where(eq(manualDeposits.userId, userId)).orderBy(desc(manualDeposits.id)).limit(20);
-    return {
-      enabled: s.enabled && Boolean(s.number),
-      number: s.enabled ? s.number : null,
-      accountName: s.enabled ? s.accountName : null,
-      minCents: s.minCents,
-      maxCents: s.maxCents,
-      lockedCents: await this.lockedCents(userId),
-      deposits: rows.map((r) => this.view(r)),
-    };
-  }
+
 
   private view(r: Row) {
     return {

@@ -21,8 +21,9 @@ const MAIN = [
   { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/promotions', label: 'Promotions', icon: Gift },
-  { href: '/payments', label: 'Withdrawals', icon: CreditCard },
-  { href: '/ecocash-deposits', label: 'EcoCash deposits', icon: Smartphone },
+  { href: '/payments', label: 'Payments', icon: CreditCard },
+  // Old EcoCash SMS deposits: shown only while some still wait for a decision.
+  { href: '/ecocash-deposits', label: 'Old EcoCash deposits', icon: Smartphone },
   { href: '/bonuses', label: 'Bonuses', icon: Coins },
   { href: '/bulk-bonus', label: 'Bulk bonus', icon: Gift },
   { href: '/free-bets', label: 'Free bets', icon: Ticket },
@@ -43,6 +44,7 @@ export type NavBadges = Partial<Record<string, number>>;
 
 function Links({ pathname, badges = {}, owner = false }: { pathname: string; badges?: NavBadges; owner?: boolean }) {
   const item = (l: (typeof MAIN)[number], soon = false) => {
+    if (l.href === '/ecocash-deposits' && !(badges[l.href] ?? 0) && !pathname.startsWith(l.href)) return null;
     const active = l.href === '/' ? pathname === '/' : pathname.startsWith(l.href);
     const Icon = l.icon;
     return (

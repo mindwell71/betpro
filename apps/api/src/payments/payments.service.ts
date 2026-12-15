@@ -11,19 +11,36 @@ import { CommissionService } from '../agents/commission.service';
 import { PromotionsService } from '../promotions/promotions.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { FraudService, frozenError } from '../fraud/fraud.service';
+import { DISCHUB_METHODS, DischubClient, DischubError, type StatusResult } from './dischub.client';
+
+export const DISCHUB_FETCH = Symbol('DISCHUB_FETCH');
+/** A pending deposit is checked with Dischub at most this often when the player's page asks. */
+const CHECK_EVERY_MS = 5_000;
+/** Pending deposits not paid after this long are closed (the prompt on the phone has long expired). */
+const EXPIRE_AFTER_MS = 2 * 3_600_000;
+const MAX_PENDING_DEPOSITS = 3;
 
 const MAX_PENDING_WITHDRAWALS = 3;
 
 type WithdrawalRow = typeof withdrawals.$inferSelect;
+type PaymentRow = typeof payments.$inferSelect;
 
 /**
  * Ledger references (unique, so a movement is never applied twice). They include the record's
  * creation time as well as its id, so ids reused after a database restore can't collide.
  */
+const depositRef = (p: Pick<PaymentRow, 'id' | 'createdAt'>) => `deposit:dischub:${p.id}-${p.createdAt.getTime()}`;
 const withdrawalRef = (step: 'hold' | 'paid' | 'rejected', w: Pick<WithdrawalRow, 'id' | 'createdAt'>) => `withdrawal:${step}:${w.id}-${w.createdAt.getTime()}`;
 
 /**
- * EcoCash withdrawal requests: the amount is held at once and staff send it, then approve.
+ * Deposits through Dischub (EcoCash, InnBucks, card) and EcoCash withdrawal requests.
+ *
+ * A deposit is credited ONLY when BetProStar's server asks Dischub for the order's status and gets
+ * "success" for the same order id, the same amount in USD and our merchant account. Nothing the
+ * player's browser sends can credit money. Crediting happens once: the payment row is locked and
+ * the ledger reference is unique.
+ *
+ * Withdrawals: the amount is held at once and staff send it, then approve.
  */
 @Injectable()
 export class PaymentsService {
@@ -40,6 +57,7 @@ export class PaymentsService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(BonusService) private readonly bonus: BonusService,
     @Inject(FraudService) private readonly fraud: FraudService,
+    @Inject(DISCHUB_FETCH) private readonly fetchFn: typeof fetch,
   ) {}
 
   private get db() {
@@ -53,10 +71,242 @@ export class PaymentsService {
     return r;
   }
 
-  /** Limits for the withdraw screen. Deposits are manual EcoCash (see manual-deposits). */
+  /** The Dischub client, or null until the owner has entered the API key and merchant email. */
+  client(): DischubClient | null {
+    const apiKey = this.secrets.get('DISCHUB_API_KEY');
+    const recipient = this.secrets.get('DISCHUB_MERCHANT_EMAIL');
+    if (!apiKey || !recipient) return null;
+    const baseUrl = this.config.NODE_ENV === 'test' ? this.config.DISCHUB_BASE_URL : undefined;
+    return new DischubClient({ apiKey, recipient, recipientName: this.secrets.get('DISCHUB_MERCHANT_NAME') || 'BetProStar', baseUrl }, this.fetchFn);
+  }
+
+  /** Which deposit methods players can use right now, and the limits. */
   options() {
     const s = this.settings.betting;
-    return { withdrawalsEnabled: s.withdrawalsEnabled, minWithdrawalCents: s.minWithdrawalCents, maxWithdrawalCents: s.maxWithdrawalCents };
+    const ready = this.client() !== null;
+    const enabled: Partial<Record<PaymentMethod, boolean>> = { ecocash: s.depositEcocash, innbucks: s.depositInnbucks, card: s.depositCard };
+    const methods = (Object.keys(enabled) as PaymentMethod[]).filter((m) => ready && enabled[m] && DISCHUB_METHODS[m]);
+    return {
+      depositsAvailable: methods.length > 0,
+      methods,
+      minDepositCents: s.minDepositCents,
+      maxDepositCents: s.maxDepositCents,
+      withdrawalsEnabled: s.withdrawalsEnabled,
+      minWithdrawalCents: s.minWithdrawalCents,
+      maxWithdrawalCents: s.maxWithdrawalCents,
+    };
+  }
+
+  private view(p: PaymentRow) {
+    const open = p.status === 'pending';
+    return {
+      id: p.id,
+      method: p.method,
+      amountCents: p.amountCents,
+      phone: p.phone,
+      status: p.status,
+      reference: p.reference,
+      redirectUrl: open ? p.redirectUrl : null,
+      authCode: open ? p.authCode : null,
+      qrCode: open ? p.qrCode : null,
+      // Problems with our settings are for staff only (they see the full text in admin → Deposits).
+      error: p.error?.startsWith('Dischub refused') ? 'Online deposits are not available right now. Please try again later.' : p.error,
+      createdAt: p.createdAt.toISOString(),
+      paidAt: p.paidAt?.toISOString() ?? null,
+    };
+  }
+
+  /* ---------------- deposits ---------------- */
+
+  async startDeposit(userId: number, input: { method: PaymentMethod; amountUsd: number; phone?: string }) {
+    const client = this.client();
+    if (!client) throw new ServiceUnavailableException({ message: 'Online deposits are not available right now', reason: 'payments_not_ready' });
+    const opts = this.options();
+    if (!opts.methods.includes(input.method)) throw new BadRequestException({ message: `${PAYMENT_METHOD_INFO[input.method].name} is not available right now`, reason: 'method_unavailable' });
+    const amountCents = Math.round(input.amountUsd * 100);
+    if (amountCents < opts.minDepositCents) throw new BadRequestException({ message: `The minimum deposit is ${formatUsd(opts.minDepositCents)}`, reason: 'amount_too_low' });
+    if (amountCents > opts.maxDepositCents) throw new BadRequestException({ message: `The maximum deposit is ${formatUsd(opts.maxDepositCents)}`, reason: 'amount_too_high' });
+    const [u] = await this.db.select({ status: users.status, phone: users.phone }).from(users).where(eq(users.id, userId));
+    if (u?.status !== 'active') throw new BadRequestException({ message: 'Your account must be verified before you can deposit', reason: 'not_active' });
+    // EcoCash: the prompt goes to the number the player types. Other methods: the account's phone identifies the payer.
+    const phone = input.method === 'ecocash' ? (input.phone ? mobileMoneyNumber(input.phone, 'ecocash') : null) : mobileMoneyNumber(input.phone || u.phone || '', 'innbucks');
+    if (!phone) throw new BadRequestException({ message: input.method === 'ecocash' ? 'Enter a valid EcoCash number, e.g. 0771 234 567' : 'Enter a valid phone number, e.g. 0771 234 567', reason: 'bad_phone' });
+    const [pending] = await this.db
+      .select({ n: count() })
+      .from(payments)
+      .where(and(eq(payments.userId, userId), eq(payments.status, 'pending'), sql`${payments.createdAt} > now() - interval '30 minutes'`));
+    if (Number(pending!.n) >= MAX_PENDING_DEPOSITS) throw new ConflictException({ message: 'You already have deposits waiting. Approve or cancel them on your phone first.', reason: 'too_many_pending' });
+
+    const [row] = await this.db
+      .insert(payments)
+      .values({ userId, method: input.method, amountCents, phone: phone.e164, reference: `tmp-${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
+      .returning();
+    // Dischub order ids are at most 30 characters; the creation time keeps them unique after a database restore.
+    const reference = `BPSD${row!.id}T${row!.createdAt.getTime().toString(36)}`.slice(0, 30);
+    try {
+      const r = await client.create({ orderId: reference, amountCents, method: input.method, phone: phone.local });
+      const [saved] = await this.db
+        .update(payments)
+        .set({ reference, redirectUrl: r.redirectUrl, authCode: r.code, qrCode: r.qrCode, providerStatus: r.providerStatus ?? 'Sent', updatedAt: new Date() })
+        .where(eq(payments.id, row!.id))
+        .returning();
+      return this.view(saved!);
+    } catch (err) {
+      const detail = err instanceof DischubError ? err.message : 'The payment service could not be reached. Please try again.';
+      const configProblem = err instanceof DischubError && err.config;
+      const message = configProblem ? 'Online deposits are not available right now. Please try again later or contact support.' : detail;
+      await this.db.update(payments).set({ reference, status: 'failed', error: detail.slice(0, 600), updatedAt: new Date() }).where(eq(payments.id, row!.id));
+      this.logger.warn(`Deposit ${reference} could not start: ${err instanceof Error ? err.message : err}`);
+      throw new BadRequestException({ message, reason: configProblem ? 'payments_misconfigured' : 'payment_error' });
+    }
+  }
+
+  /** A player's deposit; while pending, Dischub is asked for news (at most every few seconds). */
+  async deposit(userId: number, id: number) {
+    const [p] = await this.db.select().from(payments).where(and(eq(payments.id, id), eq(payments.userId, userId)));
+    if (!p) throw new NotFoundException('Deposit not found');
+    if (p.status === 'pending' && (!p.lastCheckedAt || Date.now() - p.lastCheckedAt.getTime() > CHECK_EVERY_MS)) {
+      await this.check(p.id);
+      const [again] = await this.db.select().from(payments).where(eq(payments.id, id));
+      return this.view(again!);
+    }
+    return this.view(p);
+  }
+
+  async myDeposits(userId: number) {
+    const rows = await this.db.select().from(payments).where(eq(payments.userId, userId)).orderBy(desc(payments.id)).limit(20);
+    return rows.map((r) => this.view(r));
+  }
+
+  /** Asks Dischub for the payment's status and records it; credits the player when it is paid. */
+  async check(paymentId: number): Promise<PaymentRow['status'] | null> {
+    const client = this.client();
+    const [p] = await this.db.select().from(payments).where(eq(payments.id, paymentId));
+    // Only Dischub orders (BPSD…T…) are checked here; old Paynow payments are history.
+    if (!client || !p || p.status !== 'pending' || !/^BPSD\d+T/.test(p.reference)) return p?.status ?? null;
+    await this.db.update(payments).set({ lastCheckedAt: new Date() }).where(eq(payments.id, p.id));
+    let s: StatusResult;
+    try {
+      s = await client.status(p.reference);
+    } catch (err) {
+      this.logger.warn(`Could not check ${p.reference}: ${err instanceof Error ? err.message : err}`);
+      if (err instanceof DischubError && err.config) await this.db.update(payments).set({ error: err.message.slice(0, 600) }).where(eq(payments.id, p.id));
+      return 'pending';
+    }
+    if (s.orderId && s.orderId !== p.reference) {
+      this.logger.error(`Dischub status for ${p.reference} names another order (${s.orderId}); not credited`);
+      return 'pending';
+    }
+    if (s.status === 'success') {
+      const merchant = this.secrets.get('DISCHUB_MERCHANT_EMAIL')?.toLowerCase();
+      const problem =
+        s.amountCents !== p.amountCents
+          ? `Dischub reports ${s.amountCents === null ? 'no amount' : formatUsd(s.amountCents)} paid`
+          : s.currency && s.currency.toUpperCase() !== 'USD'
+            ? `Dischub reports the payment in ${s.currency}`
+            : s.recipient && merchant && s.recipient.toLowerCase() !== merchant
+              ? `Dischub reports the payment went to another account (${s.recipient})`
+              : null;
+      if (problem) {
+        // Never credit something different from what the player asked for: staff must look at it.
+        await this.db.update(payments).set({ providerStatus: 'success', error: `${problem}; check before crediting`.slice(0, 600), updatedAt: new Date() }).where(eq(payments.id, p.id));
+        this.logger.error(`Deposit ${p.reference} not credited: ${problem}`);
+        return 'pending';
+      }
+      await this.credit(p.id);
+      return 'paid';
+    }
+    if (s.status === 'failed') {
+      await this.db
+        .update(payments)
+        .set({ status: 'failed', providerStatus: 'failed', error: s.reason ? `Not paid: ${s.reason}`.slice(0, 600) : null, updatedAt: new Date() })
+        .where(and(eq(payments.id, p.id), eq(payments.status, 'pending')));
+      return 'failed';
+    }
+    await this.db.update(payments).set({ providerStatus: (s.reason ?? s.status).slice(0, 40), updatedAt: new Date() }).where(eq(payments.id, p.id));
+    return 'pending';
+  }
+
+  private async credit(paymentId: number) {
+    const done = await this.db.transaction(async (tx) => {
+      const [p] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
+      if (!p || p.status !== 'pending') return null;
+      const firstDeposit = (await this.wallet.depositCount(p.userId, tx)) === 0;
+      const posted = await this.wallet.post(tx, {
+        kind: 'deposit',
+        reference: depositRef(p),
+        description: `${PAYMENT_METHOD_INFO[p.method].name} deposit via Dischub (${p.reference})`,
+        legs: [
+          // The "paynow" system account is the online payments account (Paynow before, Dischub now).
+          { accountId: await this.wallet.systemAccountId('paynow', tx), amountCents: -p.amountCents },
+          { accountId: await this.wallet.playerAccountId(p.userId, tx), amountCents: p.amountCents },
+        ],
+      });
+      await tx.update(payments).set({ status: 'paid', paidAt: new Date(), providerStatus: 'success', error: null, updatedAt: new Date() }).where(eq(payments.id, p.id));
+      return posted.duplicate ? null : { p, firstDeposit };
+    });
+    if (!done) return;
+    const { p, firstDeposit } = done;
+    this.logger.log(`Deposit ${p.reference} paid: ${p.amountCents}c`);
+    const ref = depositRef(p);
+    await this.commission.onDeposit({ customerId: p.userId, depositId: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Commission on ${ref}: ${e}`));
+    await this.promotions.onDeposit({ userId: p.userId, depositRef: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Promotions on ${ref}: ${e}`));
+    await this.notifications.notifyUser(p.userId, 'deposit', 'Deposit received', `${formatUsd(p.amountCents)} has been added to your balance.`, '/wallet');
+  }
+
+  /** Worker job: check pending deposits with Dischub; close ones that were never paid. */
+  async checkPending(): Promise<{ checked: number; paid: number; expired: number }> {
+    const expired = await this.db
+      .update(payments)
+      .set({ status: 'expired', updatedAt: new Date() })
+      .where(and(eq(payments.status, 'pending'), lt(payments.createdAt, new Date(Date.now() - EXPIRE_AFTER_MS))))
+      .returning({ id: payments.id });
+    const due = await this.db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.status, 'pending'), or(isNull(payments.lastCheckedAt), lt(payments.lastCheckedAt, new Date(Date.now() - 30_000)))))
+      .orderBy(payments.id)
+      .limit(100);
+    let paid = 0;
+    for (const d of due) if ((await this.check(d.id)) === 'paid') paid++;
+    return { checked: due.length, paid, expired: expired.length };
+  }
+
+  /** Admin "Test connection": asks Dischub about an order that doesn't exist, to see whether the key is accepted. */
+  async testConnection(): Promise<{ ok: boolean; message: string }> {
+    const client = this.client();
+    if (!client) return { ok: false, message: 'Enter the Dischub API key and merchant email first.' };
+    try {
+      await client.status(`BPSTEST${Date.now().toString(36)}`);
+      return { ok: true, message: 'Dischub accepted the API key.' };
+    } catch (err) {
+      if (err instanceof DischubError && err.config) return { ok: false, message: err.message };
+      // Dischub answers an unknown order with an error, but that still means the key was accepted.
+      if (err instanceof DischubError && !/could not be reached/.test(err.message)) return { ok: true, message: `Dischub answered (the key was not refused): ${err.message}` };
+      return { ok: false, message: err instanceof Error ? err.message : 'Dischub could not be reached' };
+    }
+  }
+
+  /** Admin list of deposits. */
+  async adminDeposits(status: PaymentRow['status'] | null, page: number, pageSize: number) {
+    const where = status ? eq(payments.status, status) : undefined;
+    const [rows, [total]] = await Promise.all([
+      this.db
+        .select({ p: payments, phone: users.phone, name: users.fullName })
+        .from(payments)
+        .innerJoin(users, eq(users.id, payments.userId))
+        .where(where)
+        .orderBy(desc(payments.id))
+        .limit(pageSize)
+        .offset((page - 1) * pageSize),
+      this.db.select({ n: count() }).from(payments).where(where),
+    ]);
+    return {
+      data: rows.map((r) => ({ ...this.view(r.p), qrCode: null, error: r.p.error, userId: r.p.userId, playerPhone: r.phone, playerName: r.name, providerStatus: r.p.providerStatus, provider: /^BPSD\d+T/.test(r.p.reference) ? 'Dischub' : 'Paynow' })),
+      total: Number(total!.n),
+      page,
+      pageSize,
+    };
   }
 
   /* ---------------- withdrawals ---------------- */

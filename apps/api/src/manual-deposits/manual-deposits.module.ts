@@ -1,9 +1,7 @@
-import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { parse } from '../common/validation';
 import { AuthModule } from '../auth/auth.module';
-import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
-import type { PlayerIdentity } from '../auth/players.service';
 import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
@@ -13,46 +11,10 @@ import { AgentsModule } from '../agents/agents.module';
 import { PromotionsModule } from '../promotions/promotions.module';
 import { ManualDepositsService } from './manual-deposits.service';
 
-const submitSchema = z.object({
-  amountUsd: z.number().positive().max(1_000_000).multipleOf(0.01),
-  senderPhone: z.string().trim().min(9).max(20),
-  reference: z.string().trim().min(6).max(60),
-  smsText: z.string().trim().min(20).max(1000),
-  clientRequestId: z.string().trim().min(8).max(64),
-});
-
-@Controller({ path: 'manual-deposits', version: '1' })
-@UseGuards(PlayerGuard)
-export class PlayerManualDepositsController {
-  constructor(@Inject(ManualDepositsService) private readonly deposits: ManualDepositsService) {}
-
-  @Get()
-  mine(@CurrentPlayer() p: PlayerIdentity) {
-    return this.deposits.forPlayer(p.id);
-  }
-
-  @Post()
-  @HttpCode(201)
-  submit(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
-    return this.deposits.submit(p.id, parse(submitSchema, body));
-  }
-}
-
-const cents = z.number().int().min(0).max(100_000_000);
-const settingsSchema = z.object({
-  enabled: z.boolean(),
-  number: z.string().trim().max(20),
-  accountName: z.string().trim().max(80),
-  numbers: z.array(z.object({ number: z.string().trim().min(9).max(20), accountName: z.string().trim().max(80) })).max(20).default([]),
-  minCents: cents.min(1),
-  maxCents: cents.min(1),
-  instantCredit: z.boolean(),
-  instantMaxCents: cents,
-  maxPendingCents: cents,
-  maxPendingCount: z.number().int().min(1).max(20),
-  noInstantAfterRejections: z.number().int().min(0).max(100),
-});
-
+/**
+ * EcoCash deposits by SMS are no longer offered (deposits go through Dischub). Staff can still
+ * approve or reject the ones players made before, so their locked money is settled.
+ */
 @Controller('admin/manual-deposits')
 @UseGuards(AdminGuard)
 export class AdminManualDepositsController {
@@ -65,19 +27,6 @@ export class AdminManualDepositsController {
   async list(@Query('status') status?: string) {
     const st = status === 'approved' || status === 'rejected' || status === 'all' ? status : 'pending';
     return { data: await this.deposits.list(st), pending: await this.deposits.pendingCount() };
-  }
-
-  @Get('settings')
-  settings() {
-    return this.deposits.settings();
-  }
-
-  @Put('settings')
-  @Roles('owner', 'admin')
-  async saveSettings(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const saved = await this.deposits.saveSettings(parse(settingsSchema, body), admin.id);
-    await this.audit.record({ adminId: admin.id, action: 'manual_deposits.settings', entity: 'settings', entityId: 'manualDeposits', details: { ...saved }, ip });
-    return saved;
   }
 
   @Post(':id/approve')
@@ -103,7 +52,7 @@ export class AdminManualDepositsController {
 
 @Module({
   imports: [AuthModule, AdminModule, WalletModule, AgentsModule, PromotionsModule],
-  controllers: [PlayerManualDepositsController, AdminManualDepositsController],
+  controllers: [AdminManualDepositsController],
   providers: [ManualDepositsService],
   exports: [ManualDepositsService],
 })

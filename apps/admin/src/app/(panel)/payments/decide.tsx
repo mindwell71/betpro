@@ -1,7 +1,7 @@
 'use client';
 
-import { useActionState, useState } from 'react';
-import { decideWithdrawalAction, type SimpleState } from '../../actions';
+import { useActionState, useState, useTransition } from 'react';
+import { checkDepositAction, decideWithdrawalAction, type SimpleState } from '../../actions';
 
 /** Approve (after sending the money on EcoCash) or reject (money returned to the player). */
 export function DecideWithdrawal({ id, amount, number }: { id: number; amount: string; number: string }) {
@@ -34,5 +34,18 @@ export function DecideWithdrawal({ id, amount, number }: { id: number; amount: s
       </div>
       {state.error && <span className="text-xs text-red-600">{state.error}</span>}
     </form>
+  );
+}
+
+export function CheckDeposit({ id }: { id: number }) {
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <span>
+      <button disabled={pending} onClick={() => start(async () => { const r = await checkDepositAction(id); setMsg(r.ok ?? r.error ?? 'Could not check'); })} className="text-xs font-semibold text-brand-600 hover:underline disabled:opacity-50">
+        {pending ? 'Checking…' : 'Check with Dischub'}
+      </button>
+      {msg && <span className="block text-xs text-muted">{msg}</span>}
+    </span>
   );
 }

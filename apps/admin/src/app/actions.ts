@@ -599,6 +599,11 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     liveMinOdds: Math.round(num('liveMinOdds') * 100) / 100,
     combinedEnabled: form.get('combinedEnabled') === 'on',
     combinedMarginPercent: Math.round(num('combinedMarginPercent') * 100) / 100,
+    depositEcocash: form.get('depositEcocash') === 'on',
+    depositInnbucks: form.get('depositInnbucks') === 'on',
+    depositCard: form.get('depositCard') === 'on',
+    minDepositUsd: Math.round(num('minDepositUsd') * 100) / 100,
+    maxDepositUsd: Math.round(num('maxDepositUsd') * 100) / 100,
     withdrawalsEnabled: form.get('withdrawalsEnabled') === 'on',
     minWithdrawalUsd: Math.round(num('minWithdrawalUsd') * 100) / 100,
     maxWithdrawalUsd: Math.round(num('maxWithdrawalUsd') * 100) / 100,
@@ -778,9 +783,13 @@ export async function generatePushKeysAction(subject: string, replace: boolean):
 
 export type TestResult = { ok: boolean; message: string };
 
-export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai', phone?: string): Promise<TestResult> {
-  if (!['sports', 'push', 'ai'].includes(kind)) return { ok: false, message: 'Unknown test' };
+export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai' | 'payments', phone?: string): Promise<TestResult> {
+  if (!['sports', 'push', 'ai', 'payments'].includes(kind)) return { ok: false, message: 'Unknown test' };
   try {
+    if (kind === 'payments') {
+      const t = await apiRequest<{ ok: boolean; message: string }>('/payments/test', { method: 'POST', body: {} });
+      return { ok: t.ok, message: t.message };
+    }
     const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind !== 'push' ? {} : { phone: String(phone ?? '').slice(0, 40) } });
     if (!r.ok) return { ok: false, message: String(r.message ?? 'The test failed') };
     if (kind === 'ai') return { ok: true, message: `Connected to ${String(r.model)}. Gemini said: “${String(r.reply).slice(0, 120)}”` };
@@ -796,6 +805,17 @@ export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai', phon
 }
 
 /* ---------------- payments ---------------- */
+
+export async function checkDepositAction(depositId: number): Promise<SimpleState> {
+  try {
+    const r = await apiRequest<{ status: string | null }>(`/payments/deposits/${id(depositId)}/check`, { method: 'POST', body: {} });
+    revalidatePath('/payments');
+    return { ok: r.status === 'paid' ? 'Dischub confirmed it: the money was added to the balance.' : `Checked with Dischub: ${r.status ?? 'unknown'}` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not check with Dischub') };
+  }
+}
 
 export async function decideWithdrawalAction(withdrawalId: number, decision: 'approve' | 'reject', _prev: SimpleState, form: FormData): Promise<SimpleState> {
   if (decision !== 'approve' && decision !== 'reject') return { error: 'Unknown action' };
@@ -1222,34 +1242,3 @@ export async function decideManualDepositAction(depositId: number, decision: 'ap
   return { ok: decision === 'approve' ? 'Approved: the money can now be withdrawn.' : `Rejected${reversed ? `: ${formatUsd(reversed)} taken back from the player` : ''}.` };
 }
 
-export async function saveManualDepositSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
-  const c = (k: string) => Math.round(Number(form.get(k) ?? 0) * 100);
-  const body = {
-    enabled: form.get('enabled') === 'on',
-    number: String(form.get('number') ?? '').trim().slice(0, 20),
-    accountName: '',
-    numbers: (() => {
-      try {
-        const v = JSON.parse(String(form.get('numbersJson') ?? '[]')) as { number?: unknown; accountName?: unknown }[];
-        return v.slice(0, 20).map((n) => ({ number: String(n.number ?? '').trim().slice(0, 20), accountName: String(n.accountName ?? '').trim().slice(0, 80) })).filter((n) => n.number);
-      } catch {
-        return [];
-      }
-    })(),
-    minCents: c('minUsd'),
-    maxCents: c('maxUsd'),
-    instantCredit: form.get('instantCredit') === 'on',
-    instantMaxCents: c('instantMaxUsd'),
-    maxPendingCents: c('maxPendingUsd'),
-    maxPendingCount: Math.round(Number(form.get('maxPendingCount') ?? 3)),
-    noInstantAfterRejections: Math.round(Number(form.get('noInstantAfterRejections') ?? 1)),
-  };
-  try {
-    await apiRequest('/manual-deposits/settings', { method: 'PUT', body });
-  } catch (err) {
-    unstable_rethrow(err);
-    return { error: errorMessage(err, 'Could not save the settings') };
-  }
-  revalidatePath('/ecocash-deposits');
-  return { ok: 'Saved.' };
-}

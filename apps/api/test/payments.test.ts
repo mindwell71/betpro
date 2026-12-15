@@ -8,6 +8,7 @@ import { SettingsService } from '../src/settings/settings.module';
 import { BettingService } from '../src/betting/betting.service';
 import { PaymentsService } from '../src/payments/payments.service';
 import { WalletService } from '../src/wallet/wallet.service';
+import { SecretsService } from '../src/secrets/secrets.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
@@ -96,6 +97,166 @@ beforeEach(async () => {
 
 
 
+
+/** A stand-in for Dischub's API: records what BetProStar sends and answers like the documentation says. */
+class FakeDischub {
+  calls: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+  status: 'pending' | 'success' | 'failed' = 'pending';
+  amount: string | null = null;
+  currency = 'USD';
+  recipient = 'merchant@bet.example';
+  createStatus = 201;
+  fetch = async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    this.calls.push({ url, headers: init.headers as Record<string, string>, body });
+    const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+    if (this.createStatus === 401) return json(401, { message: 'Invalid API key' });
+    if (url.endsWith('/api/orders/create/')) {
+      const m = body.payment_method;
+      return json(201, {
+        status: 'success',
+        response_code: 201,
+        ...(m === 'ecocash' ? { ecocash_status: 'PENDING SUBSCRIBER VALIDATION' } : {}),
+        ...(m === 'innbucks' ? { qrcode: 'iVBORw0KGgo=', code: '123456789', innbucks_status: 'Pending' } : {}),
+        ...(m === 'zimswitch' ? { zimswitch_status: 'Pending' } : {}),
+      });
+    }
+    const created = this.calls.find((c) => c.url.endsWith('/api/orders/create/') && c.body.order_id === body.order_id);
+    return json(200, {
+      order_id: body.order_id,
+      recipient: this.recipient,
+      sender: created?.body.sender ?? null,
+      status: this.status,
+      status_reason: this.status === 'failed' ? 'Cancelled by subscriber' : null,
+      currency: this.currency,
+      amount: this.amount ?? (created ? String(created.body.amount) : '0'),
+      timestamp: new Date().toISOString(),
+    });
+  };
+  lastCreate() {
+    return [...this.calls].reverse().find((c) => c.url.endsWith('/api/orders/create/'))!;
+  }
+}
+
+let fake: FakeDischub;
+let pay: PaymentsService;
+async function dischubKeys(values: Record<string, string | null> = { DISCHUB_API_KEY: 'dk_test_0123456789abcdef', DISCHUB_MERCHANT_EMAIL: 'merchant@bet.example' }) {
+  const [a] = await handle.sql`select id from admin_users limit 1`;
+  await app.get(SecretsService).setMany(values, Number(a!.id));
+}
+const startDeposit = (token: string, body: Record<string, unknown>) => req('POST', '/api/v1/payments/deposits', { token, body });
+const depositStatus = async (token: string, id: number) => {
+  await handle.sql`update payments set last_checked_at = null where id = ${id}`; // skip the 5-second wait between checks
+  return (await req('GET', `/api/v1/payments/deposits/${id}`, { token })).json();
+};
+
+describe('Dischub deposits', () => {
+  beforeEach(async () => {
+    fake = new FakeDischub();
+    pay = app.get(PaymentsService);
+    (pay as unknown as { fetchFn: typeof fetch }).fetchFn = fake.fetch as unknown as typeof fetch;
+    await dischubKeys();
+  });
+
+  it('EcoCash: the player approves on the phone; credited once, only after Dischub confirms it', async () => {
+    const p = await player('+263771400001');
+    expect((await req('GET', '/api/v1/payments/options')).json()).toMatchObject({ depositsAvailable: true, methods: ['ecocash', 'innbucks', 'card'] });
+    const r = await startDeposit(p.token, { method: 'ecocash', amountUsd: 10, phone: '0771 234 567' });
+    expect(r.statusCode).toBe(201);
+    const d = r.json();
+    expect(d).toMatchObject({ status: 'pending', method: 'ecocash', amountCents: 1000 });
+    expect(d.reference).toMatch(/^BPSD\d+T[a-z0-9]+$/);
+    expect(d.reference.length).toBeLessThanOrEqual(30);
+    // What Dischub received: the documented fields, with the key in X-Api-Key.
+    const sent = fake.lastCreate();
+    expect(sent.url).toBe('https://dischub.co.zw/api/orders/create/');
+    expect(sent.headers['X-Api-Key']).toBe('dk_test_0123456789abcdef');
+    expect(sent.body).toEqual({ order_id: d.reference, sender: '0771234567', recipient: 'merchant@bet.example', amount: 10, currency: 'USD', payment_method: 'ecocash', recipient_name: 'BetProStar', payment_details: { ecocash_number: '0771234567' } });
+
+    // Still waiting on the phone: nothing credited.
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
+    expect(fake.calls.at(-1)!.url).toBe('https://dischub.co.zw/api/payment/status/3/step/');
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+
+    fake.status = 'success';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'paid' });
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    const [n] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'deposit'`;
+    expect(n!.body).toContain('$10.00 has been added');
+    // Checked again (page refresh, worker): never credited twice.
+    await pay.check(d.id);
+    await pay.checkPending();
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('never credits a different amount, another currency, another merchant, or a failed payment', async () => {
+    const p = await player('+263771400002');
+    const d = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
+    fake.status = 'success';
+    fake.amount = '50.00';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
+    fake.amount = null;
+    fake.currency = 'ZWG';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
+    fake.currency = 'USD';
+    fake.recipient = 'someone@else.example';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+    const [row] = await handle.sql`select error from payments where id = ${d.id}`;
+    expect(row!.error).toContain('another account');
+
+    const d2 = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
+    fake.status = 'failed';
+    expect(await depositStatus(p.token, d2.id)).toMatchObject({ status: 'failed', error: 'Not paid: Cancelled by subscriber' });
+    expect(await wallet.balanceCents(p.id)).toBe(0);
+  });
+
+  it('InnBucks shows a QR code and a code; card opens the Dischub payment page', async () => {
+    const p = await player('+263771400003');
+    const ib = (await startDeposit(p.token, { method: 'innbucks', amountUsd: 3 })).json();
+    expect(ib).toMatchObject({ status: 'pending', authCode: '123456789', qrCode: 'iVBORw0KGgo=' });
+    expect(fake.lastCreate().body).toMatchObject({ payment_method: 'innbucks', sender: '0771400003', amount: 3 });
+    const card = (await startDeposit(p.token, { method: 'card', amountUsd: 4 })).json();
+    expect(card.redirectUrl).toBe(`https://dischub.co.zw/api/zimswitch/non/redirect/payment/to/${card.reference}`);
+    expect(fake.lastCreate().body).toMatchObject({ payment_method: 'zimswitch' });
+    fake.status = 'success';
+    await pay.checkPending();
+    expect(await wallet.balanceCents(p.id)).toBe(700);
+  });
+
+  it('a refused API key: players get a plain message, staff see what to fix; nothing is pending', async () => {
+    const p = await player('+263771400004');
+    fake.createStatus = 401;
+    const r = await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toMatchObject({ reason: 'payments_misconfigured', message: 'Online deposits are not available right now. Please try again later or contact support.' });
+    const list = (await req('GET', '/api/admin/payments/deposits', { token: adminToken })).json();
+    expect(list.data[0]).toMatchObject({ status: 'failed', provider: 'Dischub' });
+    expect(list.data[0].error).toContain('Dischub refused the API key (401)');
+    expect((await req('POST', '/api/admin/payments/test', { token: adminToken })).json()).toMatchObject({ ok: false });
+  });
+
+  it('checks numbers, limits and settings; unpaid deposits expire; staff can check one by hand', async () => {
+    const p = await player('+263771400005');
+    expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0712345678' })).json().reason).toBe('bad_phone');
+    expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 0.5, phone: '0771234567' })).json().reason).toBe('amount_too_low');
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { depositInnbucks: false } });
+    expect((await startDeposit(p.token, { method: 'innbucks', amountUsd: 5 })).json().reason).toBe('method_unavailable');
+    const d = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
+    fake.status = 'success';
+    expect((await req('POST', `/api/admin/payments/deposits/${d.id}/check`, { token: adminToken })).json()).toEqual({ status: 'paid' });
+    expect(await wallet.balanceCents(p.id)).toBe(500);
+    fake.status = 'pending';
+    const old = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
+    await handle.sql`update payments set created_at = now() - interval '3 hours' where id = ${old.id}`;
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${old.id}`)[0]!.status).toBe('expired');
+    await dischubKeys({ DISCHUB_API_KEY: null });
+    expect((await req('GET', '/api/v1/payments/options')).json()).toMatchObject({ depositsAvailable: false, methods: [] });
+    expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json().reason).toBe('payments_not_ready');
+  });
+});
 
 describe('EcoCash withdrawals', () => {
   const withdraw = (token: string, body: Record<string, unknown>) => req('POST', '/api/v1/payments/withdrawals', { token, body: { clientRequestId: rid(), ...body } });
