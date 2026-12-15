@@ -1460,3 +1460,27 @@ export const manualDepositAllocations = pgTable(
   },
   (t) => [uniqueIndex('manual_deposit_alloc_uq').on(t.depositId, t.betKey), index('manual_deposit_alloc_bet_idx').on(t.betKey)],
 );
+
+export const partnerEnquiryStatus = pgEnum('partner_enquiry_status', ['new', 'contacted', 'closed']);
+
+/**
+ * "Become a partner" requests from the website. Only contact details and a message: no money is
+ * taken and nothing is promised; the owner follows up outside the site.
+ */
+export const partnerEnquiries = pgTable(
+  'partner_enquiries',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    fullName: varchar('full_name', { length: 100 }).notNull(),
+    phone: varchar('phone', { length: 20 }).notNull(),
+    email: varchar('email', { length: 200 }),
+    kind: varchar('kind', { length: 20 }).notNull(),
+    message: varchar('message', { length: 2000 }).notNull(),
+    status: partnerEnquiryStatus('status').notNull().default('new'),
+    ip: varchar('ip', { length: 64 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('partner_enquiries_status_idx').on(t.status, t.id)],
+);

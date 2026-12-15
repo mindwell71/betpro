@@ -1242,3 +1242,10 @@ export async function decideManualDepositAction(depositId: number, decision: 'ap
   return { ok: decision === 'approve' ? 'Approved: the money can now be withdrawn.' : `Rejected${reversed ? `: ${formatUsd(reversed)} taken back from the player` : ''}.` };
 }
 
+
+/* ---------------- partner requests (owner) ---------------- */
+
+export async function setPartnerEnquiryStatusAction(enquiryId: number, status: 'new' | 'contacted' | 'closed') {
+  await apiRequest(`/partner-enquiries/${id(enquiryId)}/status`, { method: 'POST', body: { status } });
+  revalidatePath('/partner-requests');
+}

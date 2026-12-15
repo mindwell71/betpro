@@ -20,6 +20,7 @@ const PAGES: Entry[] = [
   { path: '/zoom-football', changefreq: 'hourly', priority: 0.7 },
   { path: '/virtual', changefreq: 'hourly', priority: 0.7 },
   { path: '/about', changefreq: 'monthly', priority: 0.6 },
+  { path: '/partners', changefreq: 'monthly', priority: 0.5 },
   { path: '/casino', changefreq: 'weekly', priority: 0.5 },
   { path: '/register', changefreq: 'monthly', priority: 0.6 },
   { path: '/rules', changefreq: 'monthly', priority: 0.4 },

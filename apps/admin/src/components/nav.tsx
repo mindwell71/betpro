@@ -64,7 +64,7 @@ function Links({ pathname, badges = {}, owner = false }: { pathname: string; bad
   return (
     <>
       <div className="space-y-0.5">
-        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark })] : [item(l)]))}
+        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark }), item({ href: '/partner-requests', label: 'Partner requests', icon: Handshake })] : [item(l)]))}
       </div>
       <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">You</p>
       {item({ href: '/account', label: 'My account', icon: UserCog })}

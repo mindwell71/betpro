@@ -22,6 +22,7 @@ const LINKS = [
   { href: '/rewards', label: 'VIP & daily rewards' },
   { href: '/chat', label: 'Group chat' },
   { href: '/chat/support', label: 'Support' },
+  { href: '/partners', label: 'Become a partner' },
   { href: '/rules', label: 'Betting rules' },
   { href: '/responsible-gambling', label: 'Responsible gambling' },
 ];
