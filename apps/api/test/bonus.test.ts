@@ -227,6 +227,32 @@ describe('bonus account', () => {
     expect((await placeBonus(p.token, [{ selectionId: ms[0]!.draw.id, odds: 3 }, { selectionId: ms[1]!.home.id, odds: 2 }, { selectionId: ms[2]!.home.id, odds: 2 }], 1)).json().reason).toBe('bonus_disabled');
   });
 
+  it('admin sets the most selections and the minimum total odds on a bonus ticket', async () => {
+    const ms = [await match('A'), await match('B'), await match('C'), await match('D')];
+    const p = await player('+263771600014');
+    await giveBonus('0771600014', 3);
+    const legs = (n: number) => ms.slice(0, n).map((m) => ({ selectionId: m.home.id, odds: 2 }));
+
+    const bad = await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { bonusMinSelections: 3, bonusMaxSelections: 2 } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().message).toBe('Bonus tickets: the minimum selections must not be above the maximum');
+
+    expect((await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { bonusMaxSelections: 3, bonusMinTotalOdds: 10 } })).statusCode).toBe(200);
+    await settingsSvc.refresh();
+    expect((await req('GET', '/api/v1/betting/limits', { token: p.token })).json().bonus).toMatchObject({ minSelections: 3, maxSelections: 3, minTotalOdds: 10 });
+    const four = await placeBonus(p.token, legs(4), 3);
+    expect(four.json()).toMatchObject({ reason: 'bonus_rules', message: 'A bonus ticket can have at most 3 selections' });
+    const lowTotal = await placeBonus(p.token, legs(3), 3); // 2 × 2 × 2 = 8 < 10
+    expect(lowTotal.json()).toMatchObject({ reason: 'bonus_rules', message: 'A bonus ticket needs total odds of at least 10.00' });
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(300);
+
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { bonusMinTotalOdds: 8 } });
+    await settingsSvc.refresh();
+    expect((await placeBonus(p.token, legs(3), 3)).statusCode).toBe(201);
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { reset: ['bonusMaxSelections', 'bonusMinTotalOddsMilli'] } });
+    await settingsSvc.refresh();
+  });
+
   it('a void bonus ticket gives the bonus back; no cash out on bonus tickets', async () => {
     const ms = [await match('A'), await match('B'), await match('C')];
     const p = await player('+263771600005');

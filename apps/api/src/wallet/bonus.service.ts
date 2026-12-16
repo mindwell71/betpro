@@ -237,7 +237,7 @@ export class BonusService {
     const s = this.settings.betting;
     const odds = t.unitOddsMilli;
     const total = odds.reduce((a, o) => (a * o) / 1000, 1000);
-    if (odds.length < s.bonusMinSelections || odds.some((o) => o < s.bonusMinSelectionOddsMilli) || total < s.bonusMinTotalOddsMilli) return null;
+    if (odds.length < s.bonusMinSelections || odds.length > s.bonusMaxSelections || odds.some((o) => o < s.bonusMinSelectionOddsMilli) || total < s.bonusMinTotalOddsMilli) return null;
     const [group] = await this.openWagering(tx, t.userId, { lock: true, placedBefore: t.placedAt });
     if (!group) return null;
     const wagered = group.wageredCents + t.stakeCents;
@@ -441,6 +441,7 @@ export class BonusService {
       rules: {
         enabled: s.bonusBettingEnabled,
         minSelections: s.bonusMinSelections,
+        maxSelections: s.bonusMaxSelections,
         minSelectionOdds: s.bonusMinSelectionOddsMilli / 1000,
         minTotalOdds: s.bonusMinTotalOddsMilli / 1000,
         maxWinCents: s.bonusMaxWinCents,

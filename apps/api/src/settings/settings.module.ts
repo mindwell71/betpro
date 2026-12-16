@@ -100,6 +100,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       withdrawalForfeitsFreeBets: true,
       bonusBettingEnabled: true,
       bonusMinSelections: 3,
+      bonusMaxSelections: 30,
       bonusMinSelectionOddsMilli: 1200,
       bonusMinTotalOddsMilli: 3000,
       bonusMaxWinCents: 10_000,
@@ -268,6 +269,7 @@ const bettingPatch = z
     withdrawalForfeitsFreeBets: z.boolean(),
     bonusBettingEnabled: z.boolean(),
     bonusMinSelections: z.number().int(),
+    bonusMaxSelections: z.number().int(),
     bonusMinSelectionOdds: z.number().min(1).max(1000).multipleOf(0.01),
     bonusMinTotalOdds: z.number().min(1).max(100_000).multipleOf(0.01),
     bonusMaxWinUsd: z.number().min(0).max(1_000_000).multipleOf(0.01),
@@ -361,7 +363,7 @@ export class AdminSettingsController {
     if (v.withdrawalTurnoverPercent !== undefined) changes.withdrawalTurnoverBp = Math.round(v.withdrawalTurnoverPercent * 100);
     if (v.withdrawalFeePercent !== undefined) changes.withdrawalFeeBp = Math.round(v.withdrawalFeePercent * 100);
     if (v.withdrawalForfeitsFreeBets !== undefined) changes.withdrawalForfeitsFreeBets = v.withdrawalForfeitsFreeBets;
-    for (const k of ['bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
+    for (const k of ['bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusMaxSelections', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
     if (v.bonusMinSelectionOdds !== undefined) changes.bonusMinSelectionOddsMilli = Math.round(v.bonusMinSelectionOdds * 1000);
     if (v.bonusMinTotalOdds !== undefined) changes.bonusMinTotalOddsMilli = Math.round(v.bonusMinTotalOdds * 1000);
     if (v.bonusMaxWinUsd !== undefined) changes.bonusMaxWinCents = cents(v.bonusMaxWinUsd);

@@ -101,6 +101,7 @@ export class BettingService {
       bonus: {
         enabled: s.bonusBettingEnabled,
         minSelections: s.bonusMinSelections,
+        maxSelections: s.bonusMaxSelections,
         minSelectionOdds: s.bonusMinSelectionOddsMilli / 1000,
         minTotalOdds: s.bonusMinTotalOddsMilli / 1000,
         maxWinCents: s.bonusMaxWinCents,
@@ -312,6 +313,8 @@ export class BettingService {
       const problem =
         oddsList.length < b.bonusMinSelections
           ? `A bonus ticket needs at least ${b.bonusMinSelections} selections`
+          : oddsList.length > b.bonusMaxSelections
+            ? `A bonus ticket can have at most ${b.bonusMaxSelections} selections`
           : oddsList.some((o) => o < b.bonusMinSelectionOddsMilli)
             ? `Every selection on a bonus ticket needs odds of at least ${(b.bonusMinSelectionOddsMilli / 1000).toFixed(2)}`
             : combinedOddsMilli(oddsList) < b.bonusMinTotalOddsMilli

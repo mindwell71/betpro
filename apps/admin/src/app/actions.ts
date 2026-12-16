@@ -612,6 +612,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     withdrawalForfeitsFreeBets: form.get('withdrawalForfeitsFreeBets') === 'on',
     bonusBettingEnabled: form.get('bonusBettingEnabled') === 'on',
     bonusMinSelections: Math.round(num('bonusMinSelections')),
+    bonusMaxSelections: Math.round(num('bonusMaxSelections')),
     bonusMinSelectionOdds: Math.round(num('bonusMinSelectionOdds') * 100) / 100,
     bonusMinTotalOdds: Math.round(num('bonusMinTotalOdds') * 100) / 100,
     bonusMaxWinUsd: Math.round(num('bonusMaxWinUsd') * 100) / 100,

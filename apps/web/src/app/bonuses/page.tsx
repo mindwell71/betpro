@@ -10,7 +10,7 @@ export const metadata = { title: 'My bonuses', robots: PRIVATE_PAGE };
 interface Overview {
   balanceCents: number;
   bonuses: { id: number; amountCents: number; remainingCents: number; source: string; expiresAt: string }[];
-  rules: { enabled: boolean; minSelections: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number; expiryHours: number };
+  rules: { enabled: boolean; minSelections: number; maxSelections?: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number; expiryHours: number };
   wagering: { id: number; source: string; bonusCents: number; winningsCents: number; requiredCents: number; wageredCents: number; expiresAt: string }[];
   freeSpins: { id: number; game: string; spins: number; spinsLeft: number; spinValueCents: number; maxWinCents: number; status: 'available' | 'used' | 'expired' | 'cancelled'; source: string; expiresAt: string }[];
   casinoConnected: boolean;
@@ -79,7 +79,7 @@ export default async function BonusesPage() {
         <h2 className="flex items-center gap-2 font-bold"><Ticket className="size-4 text-violet-700" aria-hidden /> Bonus ticket rules</h2>
         {o.rules.enabled ? (
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
-            <li>At least {o.rules.minSelections} selections, each at odds of {o.rules.minSelectionOdds.toFixed(2)} or more.</li>
+            <li>At least {o.rules.minSelections}{o.rules.maxSelections ? ` and at most ${o.rules.maxSelections}` : ''} selections, each at odds of {o.rules.minSelectionOdds.toFixed(2)} or more.</li>
             <li>Total odds of at least {o.rules.minTotalOdds.toFixed(2)}.</li>
             <li>The bonus stake is not paid back; the winnings go to your main balance{o.rules.maxWinCents > 0 ? ` (up to ${formatUsd(o.rules.maxWinCents)} per ticket)` : ''}.</li>
             <li>Bonus money expires {expiryText(o.rules.expiryHours)} after you receive it if you don&apos;t use it. No cash out on bonus tickets.</li>

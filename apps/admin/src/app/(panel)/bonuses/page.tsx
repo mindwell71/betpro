@@ -27,7 +27,7 @@ export default async function BonusesPage({ searchParams }: { searchParams: Prom
         Staff cannot give a bonus to a chosen player. To reward customers, create a promotion: its rules apply to all customers. <Link href="/promotions" className="font-semibold text-brand-600 hover:underline">Promotions</Link>
       </p>
       <p className="mb-3 text-sm">
-        Bonus ticket rules: at least <b>{s.bonusMinSelections}</b> selections, each <b>{(s.bonusMinSelectionOddsMilli / 1000).toFixed(2)}</b>+, total odds <b>{(s.bonusMinTotalOddsMilli / 1000).toFixed(2)}</b>+, max win <b>{s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit'}</b>{s.bonusBettingEnabled ? '' : ' (bonus tickets are switched off)'}. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Change rules</Link>
+        Bonus ticket rules: <b>{s.bonusMinSelections}–{s.bonusMaxSelections}</b> selections, each <b>{(s.bonusMinSelectionOddsMilli / 1000).toFixed(2)}</b>+, total odds <b>{(s.bonusMinTotalOddsMilli / 1000).toFixed(2)}</b>+, max win <b>{s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit'}</b>{s.bonusBettingEnabled ? '' : ' (bonus tickets are switched off)'}. <Link href="/settings" className="font-semibold text-brand-600 hover:underline">Change rules</Link>
         <span className="block text-muted">Unused bonus money in players' bonus accounts: <b className="text-ink">{formatUsd(list.outstandingCents)}</b></span>
       </p>
       <Card className="overflow-x-auto">

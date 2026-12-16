@@ -75,6 +75,8 @@ export const bettingSettingsSchema = z
     /** Bonus tickets: bets paid from the bonus account. */
     bonusBettingEnabled: z.boolean(),
     bonusMinSelections: z.number().int().min(1).max(50),
+    /** The most selections (teams) a bonus ticket may have. */
+    bonusMaxSelections: z.number().int().min(1).max(50),
     /** Every selection on a bonus ticket must have at least these odds (milli: 1200 = 1.20). */
     bonusMinSelectionOddsMilli: z.number().int().min(1000).max(1_000_000),
     /** The whole bonus ticket must have at least these total odds (milli). */
@@ -96,7 +98,8 @@ export const bettingSettingsSchema = z
   .refine((s) => s.minStakeCents <= s.maxStakeCents, { message: 'The minimum stake must not be above the maximum stake', path: ['minStakeCents'] })
   .refine((s) => s.maxStakeCents <= s.maxPayoutCents, { message: 'The maximum win must be at least the maximum stake', path: ['maxPayoutCents'] })
   .refine((s) => s.minDepositCents <= s.maxDepositCents, { message: 'The minimum deposit must not be above the maximum', path: ['minDepositCents'] })
-  .refine((s) => s.minWithdrawalCents <= s.maxWithdrawalCents, { message: 'The minimum withdrawal must not be above the maximum', path: ['minWithdrawalCents'] });
+  .refine((s) => s.minWithdrawalCents <= s.maxWithdrawalCents, { message: 'The minimum withdrawal must not be above the maximum', path: ['minWithdrawalCents'] })
+  .refine((s) => s.bonusMinSelections <= s.bonusMaxSelections, { message: 'Bonus tickets: the minimum selections must not be above the maximum', path: ['bonusMaxSelections'] });
 
 export type BettingSettings = z.infer<typeof bettingSettingsSchema>;
 export const BETTING_SETTING_KEYS = [
@@ -140,6 +143,7 @@ export const BETTING_SETTING_KEYS = [
   'withdrawalForfeitsFreeBets',
   'bonusBettingEnabled',
   'bonusMinSelections',
+  'bonusMaxSelections',
   'bonusMinSelectionOddsMilli',
   'bonusMinTotalOddsMilli',
   'bonusMaxWinCents',
@@ -177,6 +181,7 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     refundMinStake: formatUsd(s.oneLossMinStakeCents),
     refundMax: s.oneLossMaxRefundCents > 0 ? formatUsd(s.oneLossMaxRefundCents) : 'no limit',
     bonusMinSelections: String(s.bonusMinSelections),
+    bonusMaxSelections: String(s.bonusMaxSelections),
     bonusMinOdds: (s.bonusMinSelectionOddsMilli / 1000).toFixed(2),
     bonusMinTotalOdds: (s.bonusMinTotalOddsMilli / 1000).toFixed(2),
     bonusMaxWin: s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit',
@@ -278,7 +283,7 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 11. Bonus account and bonus tickets
 - Bonuses go to your bonus account, not your main balance. Bonus money can only be used to place bonus tickets, and expires {bonusExpiry} after you receive it if it is not used.
-- A bonus ticket needs at least {bonusMinSelections} selections, each at odds of {bonusMinOdds} or more, and total odds of at least {bonusMinTotalOdds}.
+- A bonus ticket needs at least {bonusMinSelections} and at most {bonusMaxSelections} selections, each at odds of {bonusMinOdds} or more, and total odds of at least {bonusMinTotalOdds}.
 - If a bonus ticket wins, the winnings (without the bonus stake) go to your main balance and can be withdrawn. The most a bonus ticket can pay is {bonusMaxWin}.
 - Bonus tickets can't be cashed out and don't count for the one losing match refund. If a bonus ticket is void, the bonus money goes back to your bonus account.
 

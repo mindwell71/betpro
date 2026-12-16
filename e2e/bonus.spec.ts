@@ -40,7 +40,7 @@ test('staff cannot give a bonus, free bet or free spins to a chosen player: rewa
   await adminLogin(page);
   await page.getByRole('link', { name: 'Bonuses' }).first().click();
   await expect(page.getByRole('heading', { name: 'Bonuses' })).toBeVisible();
-  await expect(page.getByText('at least 2 selections')).toBeVisible();
+  await expect(page.getByText('2–30')).toBeVisible();
   await expect(page.getByText('Staff cannot give a bonus to a chosen player')).toBeVisible();
   await expect(page.getByLabel('Player phone')).toHaveCount(0);
   await page.getByRole('link', { name: 'Free bets' }).first().click();
@@ -81,7 +81,7 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await page.goto('/bonuses');
   await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$6.00');
   await expect(page.getByRole('region', { name: 'Bonuses' })).toContainText('Loyalty reward (offer)');
-  await expect(page.getByRole('region', { name: 'Bonus ticket rules' })).toContainText('At least 2 selections');
+  await expect(page.getByRole('region', { name: 'Bonus ticket rules' })).toContainText('At least 2 and at most 30 selections');
   const spins = page.getByRole('region', { name: 'Free spins' });
   await expect(spins).toContainText('20 of 20 free spins · $0.10 each');
   await expect(spins).toContainText('Aviator is coming soon');

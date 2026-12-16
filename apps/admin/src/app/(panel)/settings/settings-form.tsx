@@ -114,6 +114,7 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
           <input type="checkbox" name="bonusBettingEnabled" defaultChecked={s.bonusBettingEnabled} disabled={disabled} className="size-4" /> Allow bonus tickets
         </label>
         {num('bonusMinSelections', 'Minimum selections', s.bonusMinSelections, d.bonusMinSelections, { min: 1, max: 50, step: 1 })}
+        {num('bonusMaxSelections', 'Maximum selections (teams)', s.bonusMaxSelections, d.bonusMaxSelections, { min: 1, max: 50, step: 1 })}
         {num('bonusMinSelectionOdds', 'Minimum odds per selection', s.bonusMinSelectionOddsMilli / 1000, d.bonusMinSelectionOddsMilli / 1000, { min: 1, step: 0.01 })}
         {num('bonusMinTotalOdds', 'Minimum total odds', s.bonusMinTotalOddsMilli / 1000, d.bonusMinTotalOddsMilli / 1000, { min: 1, step: 0.01 })}
         {num('bonusMaxWinUsd', 'Maximum win per bonus ticket ($)', usd(s.bonusMaxWinCents), usd(d.bonusMaxWinCents), { min: 0, step: 0.01 }, '0 = no limit')}

@@ -76,6 +76,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
   else if (freeBet && totalOdds < freeBet.minOdds) problem = `This free bet needs total odds of at least ${formatOdds(freeBet.minOdds)}`;
   else if (useBonus && bonusRules && count < bonusRules.minSelections) problem = `A bonus ticket needs at least ${bonusRules.minSelections} selections`;
+  else if (useBonus && bonusRules?.maxSelections && count > bonusRules.maxSelections) problem = `A bonus ticket can have at most ${bonusRules.maxSelections} selections`;
   else if (useBonus && bonusRules && unitOdds.some((o) => o < bonusRules.minSelectionOdds)) problem = `Every selection on a bonus ticket needs odds of at least ${formatOdds(bonusRules.minSelectionOdds)}`;
   else if (useBonus && bonusRules && totalOdds < bonusRules.minTotalOdds) problem = `A bonus ticket needs total odds of at least ${formatOdds(bonusRules.minTotalOdds)}`;
   else if (useBonus && validStake && stakeCents > bonusBalanceCents) problem = 'Your bonus balance is too low for this stake';
@@ -245,7 +246,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
             )}
             {useBonus && bonusRules && (
               <p className="-mt-1 text-[11px] text-violet-900">
-                Bonus ticket: at least {bonusRules.minSelections} selections, each {formatOdds(bonusRules.minSelectionOdds)}+, total odds {formatOdds(bonusRules.minTotalOdds)}+
+                Bonus ticket: {bonusRules.minSelections}{bonusRules.maxSelections ? `–${bonusRules.maxSelections}` : '+'} selections, each {formatOdds(bonusRules.minSelectionOdds)}+, total odds {formatOdds(bonusRules.minTotalOdds)}+
                 {bonusRules.maxWinCents > 0 ? `, max win ${formatUsd(bonusRules.maxWinCents)}` : ''}. Winnings go to your main balance.
               </p>
             )}
