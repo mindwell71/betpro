@@ -2,143 +2,83 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarClock, ChevronUp, House, Tv, UserRound } from 'lucide-react';
+import { ChevronUp, CircleCheck, House, Radio, Trophy } from 'lucide-react';
 import { accumulatorOdds, formatOdds } from '@betpro/shared/odds';
 import { useBetSlip } from './bet-slip/context';
 import { useNavTarget } from '@/lib/nav-target';
 
-/** Poker-chip style bet slip button face. */
-function ChipIcon() {
-  const segments = Array.from({ length: 8 }, (_, i) => i * 45);
+/** Casino: a slot-machine window with three reels. */
+function SlotsIcon({ className = '' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 60 60" className="size-full" aria-hidden>
-      <circle cx="30" cy="30" r="30" fill="#0b1437" />
-      <circle cx="30" cy="30" r="25.5" fill="#fff" />
-      {segments.map((deg) => (
-        <rect key={deg} x="27" y="4.5" width="6" height="8" rx="1" fill="#0b1437" transform={`rotate(${deg} 30 30)`} />
-      ))}
-      <circle cx="30" cy="30" r="15.5" fill="#0b1437" />
-      <circle cx="30" cy="30" r="12.5" fill="none" stroke="#fff" strokeWidth="2" />
-      <text x="30" y="36.5" textAnchor="middle" fontSize="18" fontWeight="800" fill="#fff" fontFamily="system-ui, sans-serif">
-        $
-      </text>
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" aria-hidden>
+      <rect x="2.5" y="5" width="19" height="14" rx="1.5" />
+      <path d="M8.8 5v14M15.2 5v14M2.5 3h19" />
+      <path d="M4.4 10h2.6l-1.6 4M10.7 10h2.6l-1.6 4M17 10h2.6L18 14" strokeLinecap="round" />
     </svg>
   );
 }
 
-/** Live: a TV screen with a red "on air" dot that pulses. */
-function LiveIcon({ active }: { active: boolean }) {
+/** In-Play: a broadcast signal with a red "on air" dot. */
+function InPlayIcon({ className = '' }: { className?: string }) {
   return (
-    <span className="relative grid size-6 place-items-center">
-      <Tv className={`size-[22px] ${active ? 'text-green-600 dark:text-green-400' : 'text-gray-500 dark:text-white/80'}`} strokeWidth={2} />
-      <span className="absolute -right-0.5 -top-0.5 flex size-2" aria-hidden>
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-75" />
-        <span className="relative inline-flex size-2 rounded-full bg-red-500 ring-2 ring-[#fff] dark:ring-[#0f1729]" />
-      </span>
+    <span className="relative grid place-items-center">
+      <Radio className={className} />
+      <span className="absolute -right-0.5 -top-0.5 size-2 animate-pulse rounded-full bg-red-500 ring-2 ring-white dark:ring-[#0f1729]" aria-hidden />
     </span>
   );
 }
 
 const ITEMS = [
-  { href: '/', label: 'Home', icon: (_: { active: boolean }) => <House className="size-[22px]" />, match: (p: string) => p === '/' },
-  { href: '/live', label: 'Live', icon: LiveIcon, match: (p: string) => p === '/live' },
-  null,
-  { href: '/upcoming', label: 'Upcoming', icon: (_: { active: boolean }) => <CalendarClock className="size-[22px]" />, match: (p: string) => p.startsWith('/upcoming') },
-  { href: '/my-bets', label: 'My Bets', icon: (_: { active: boolean }) => <UserRound className="size-[22px]" />, match: (p: string) => p.startsWith('/my-bets') },
+  { href: '/', label: 'Home', Icon: House, match: (p: string) => p === '/' },
+  { href: '/sports', label: 'All Sports', Icon: Trophy, match: (p: string) => p.startsWith('/sports') },
+  { href: '/live', label: 'In-Play', Icon: InPlayIcon, match: (p: string) => p === '/live' },
+  { href: '/my-bets', label: 'My Bets', Icon: CircleCheck, match: (p: string) => p.startsWith('/my-bets') },
+  { href: '/casino', label: 'Casino', Icon: SlotsIcon, match: (p: string) => p.startsWith('/casino') },
 ] as const;
 
 /**
- * Mobile footer: a blue strip that flows down into a bell-shaped curve around the chip button, over
- * the navigation bar (white in light mode, dark navy in dark mode).
+ * Phone bottom bar: five icons with labels (Home, All Sports, In-Play, My Bets, Casino), the open page
+ * in green. With picks on the slip, a blue bar above it shows their count and total odds and opens the slip.
  */
 export function BottomNav() {
   // The tapped button lights up at once, before its page has loaded.
   const target = useNavTarget();
   const current = usePathname();
   const pathname = target?.pathname ?? current;
-  const { selections, combos, count, setOpen } = useBetSlip();
-  const n = count;
+  const { selections, combos, count: n, setOpen } = useBetSlip();
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 bg-[#1550e0] lg:hidden">
-      {/* With picks, their count and total odds show on the blue strip. */}
-      {n === 0 ? (
-        // Empty slip: just a slim blue band, no message.
-        <div className="h-3" aria-hidden />
-      ) : (
-        <button onClick={() => setOpen(true)} className="flex w-full justify-center py-1">
-          <span className="flex items-center gap-1.5 py-0.5 text-[13px] font-bold text-white">
-            {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds([...selections.map((s) => s.odds), ...combos.map((c) => c.odds)]))}
-            <ChevronUp className="size-4" aria-hidden />
-          </span>
+    <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
+      {n > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={`Open bet slip, ${n} selections`}
+          className="flex w-full items-center justify-center gap-2 bg-brand-600 py-2 text-[13px] font-bold text-white shadow-[0_-4px_12px_rgba(0,0,0,0.15)]"
+        >
+          {n} selection{n > 1 ? 's' : ''} · Total odds {formatOdds(accumulatorOdds([...selections.map((s) => s.odds), ...combos.map((c) => c.odds)]))}
+          <ChevronUp className="size-4" aria-hidden />
         </button>
       )}
-
-      <nav className="pb-safe relative" aria-label="Primary">
-        <NavBackground />
-        <ul className="relative mx-auto grid h-[56px] max-w-lg grid-cols-[1fr_1fr_64px_1fr_1fr] grid-rows-[56px] items-end">
-          {ITEMS.map((item) => {
-            if (!item) {
-              return (
-                <li key="slip" className="flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setOpen(true)}
-                    className="relative flex flex-col items-center gap-0 pb-1"
-                    aria-label={`Open bet slip, ${n} selections`}
-                  >
-                    <span className="block size-10 rounded-full shadow-md shadow-black/20 dark:shadow-black/30">
-                      <ChipIcon />
-                    </span>
-                    {n > 0 && (
-                      <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 text-xs font-bold text-white ring-2 ring-white">
-                        {n}
-                      </span>
-                    )}
-                    <span className="whitespace-nowrap text-[10px] font-medium text-gray-600 dark:text-white/70">Bet Slip</span>
-                  </button>
-                </li>
-              );
-            }
-            const active = item.match(pathname);
-            const Icon = item.icon;
+      <nav className="pb-safe border-t border-line bg-white dark:bg-[#0f1729]" aria-label="Primary">
+        <ul className="mx-auto grid h-[62px] max-w-lg grid-cols-5">
+          {ITEMS.map(({ href, label, Icon, match }) => {
+            const active = match(pathname);
             return (
-              <li key={item.href}>
+              <li key={href}>
                 <Link
-                  href={item.href}
-                  className={`flex flex-col items-center gap-0.5 whitespace-nowrap pb-1 text-[11px] ${active ? 'font-semibold text-green-600 dark:text-green-400' : 'font-medium text-gray-600 dark:text-white/70'}`}
+                  href={href}
                   aria-current={active ? 'page' : undefined}
+                  className={`flex h-full flex-col items-center justify-center gap-1 whitespace-nowrap text-[11.5px] font-bold ${active ? 'text-go-600 dark:text-[#4ade80]' : 'text-gray-700 dark:text-white/85'}`}
                 >
-                  <span className="grid h-6 place-items-center">
-                    <Icon active={active} />
-                  </span>
-                  {item.label}
+                  <Icon className="size-6" />
+                  {label}
                 </Link>
               </li>
             );
           })}
         </ul>
       </nav>
-    </div>
-  );
-}
-
-/**
- * Navigation bar (white in light mode, dark navy in dark mode) whose top edge dips in a smooth bell around the chip button, letting the green
- * strip above flow down around it. The middle is a fixed-width SVG so the curve never stretches.
- */
-function NavBackground() {
-  return (
-    <div className="pointer-events-none absolute inset-0 flex" aria-hidden>
-      <div className="flex-1 bg-[#fff] dark:bg-[#0f1729]" />
-      <div className="-mx-px flex w-[96px] shrink-0 flex-col">
-        <svg width="96" height="56" viewBox="0 0 160 76" className="block shrink-0 fill-[#fff] dark:fill-[#0f1729]">
-          {/* Notch: circle centred at (80, 28), r = 33, joined to the edges by S-curves. */}
-          <path d="M0 0 C25 0 39.4 19.7 51.4 40.5 A33 33 0 0 0 108.6 40.5 C120.6 19.7 135 0 160 0 V88 H0 Z" />
-        </svg>
-        <div className="-mt-px flex-1 bg-[#fff] dark:bg-[#0f1729]" />
-      </div>
-      <div className="flex-1 bg-[#fff] dark:bg-[#0f1729]" />
     </div>
   );
 }

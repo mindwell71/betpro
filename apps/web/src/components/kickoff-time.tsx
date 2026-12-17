@@ -32,3 +32,23 @@ export function KickoffStack({ iso }: { iso: string }) {
     </time>
   );
 }
+
+/** Just the kick-off time ("22:00") in the viewer's time zone. */
+export function KickoffClock({ iso, className }: { iso: string; className?: string }) {
+  const fmt = (tz?: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+  const [v, setV] = useState(() => fmt('UTC'));
+  useEffect(() => setV(fmt()), [iso]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <time dateTime={iso} className={className} suppressHydrationWarning>
+      {v}
+    </time>
+  );
+}
+
+/** Day heading for the phone match list ("Thu 17 Dec"), or "Live now" for live matches. */
+export function DayHeading({ iso, live }: { iso: string; live?: boolean }) {
+  const fmt = (tz?: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz }).replace(',', '');
+  const [v, setV] = useState(() => fmt('UTC'));
+  useEffect(() => setV(fmt()), [iso]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <span suppressHydrationWarning>{live ? 'Live now' : v}</span>;
+}

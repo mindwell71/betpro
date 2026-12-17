@@ -53,16 +53,17 @@ export function Header({ sports, phone, isAgent = false, balanceCents = 0, unrea
             </Link>
           </div>
         ) : (
-        <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle />
-          <Link href="/login" className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-ink hover:bg-surface">
-            Log in
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <ThemeToggle className="hidden lg:grid" />
+          {/* Pill buttons: Rewards, Join (highlighted) and Log In. */}
+          <Link href="/promotions" className="hidden rounded-full border-2 border-brand-600 px-3 py-1 text-sm font-bold text-brand-700 hover:bg-brand-50 min-[400px]:block dark:text-white">
+            Rewards
           </Link>
-          <Link
-            href="/register"
-            className="rounded-lg bg-go-600 px-3.5 py-2 text-sm font-bold text-white shadow-sm shadow-go-600/30 hover:bg-go-700"
-          >
-            Register
+          <Link href="/register" className="rounded-full border-2 border-go-600 bg-go-600 px-3 py-1 text-sm font-bold text-white shadow-sm shadow-go-600/30 hover:bg-go-700">
+            Join
+          </Link>
+          <Link href="/login" className="rounded-full border-2 border-brand-600 px-3 py-1 text-sm font-bold text-brand-700 hover:bg-brand-50 dark:text-white">
+            Log In
           </Link>
         </div>
         )}

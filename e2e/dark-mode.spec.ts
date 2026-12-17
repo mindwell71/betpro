@@ -76,7 +76,7 @@ test('light mode is the default, with a white bottom bar', async ({ page, isMobi
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(243, 245, 251)');
   if (isMobile) {
     const bar = page.getByRole('navigation', { name: 'Primary' });
-    expect(await bar.evaluate((n) => getComputedStyle(n.firstElementChild!.firstElementChild!).backgroundColor)).toBe('rgb(255, 255, 255)');
+    expect(await bar.evaluate((n) => getComputedStyle(n).backgroundColor)).toBe('rgb(255, 255, 255)');
   }
   expect(await faintText(page)).toEqual([]);
 });

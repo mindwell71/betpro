@@ -28,7 +28,7 @@ test.describe('page-change loader', () => {
 
   const sportsLink = (page: import('@playwright/test').Page, isMobile: boolean) =>
     isMobile
-      ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Live' })
+      ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'In-Play' })
       : page.getByRole('navigation', { name: 'Sports' }).getByRole('link', { name: 'Live now' });
 
   test('a slow page: the button lights up at once and a small spinner shows until the page opens', async ({ page, isMobile }) => {
@@ -114,15 +114,16 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
     await route.continue().catch(() => undefined);
   });
   // …yet the pages open at once, from what was loaded ahead.
-  const live = isMobile ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Live' }) : page.getByRole('navigation', { name: 'Sports' }).getByRole('link', { name: 'Live now' });
+  const live = isMobile ? page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'In-Play' }) : page.getByRole('navigation', { name: 'Sports' }).getByRole('link', { name: 'Live now' });
   let t0 = Date.now();
   await live.click();
   await expect(page.getByRole('heading', { name: 'Live now' })).toBeVisible({ timeout: 2000 });
   expect(Date.now() - t0).toBeLessThan(1500);
   if (isMobile) {
     t0 = Date.now();
-    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Upcoming' }).click();
-    await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible({ timeout: 2000 });
+    // Home (loaded ahead too) opens at once from the bottom bar.
+    await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Home' }).click();
+    await expect(page.getByRole('navigation', { name: 'Match filters' })).toBeVisible({ timeout: 2000 });
     expect(Date.now() - t0).toBeLessThan(1500);
   }
 });

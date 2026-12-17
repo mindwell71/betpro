@@ -10,7 +10,7 @@ test.describe('with no fixtures from the data feed', () => {
     await page.goto('/');
     await expect(page.getByRole('link', { name: 'BetProStar home' }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Register' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Join', exact: true }).first()).toBeVisible();
     await expect(page.getByText('No upcoming matches yet')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Top matches' })).toHaveCount(0);
     if (isMobile) await expect(page.getByRole('navigation', { name: 'Choose a sport' }).getByRole('link', { name: 'Aviator' })).toBeVisible(); // Aviator is still there
@@ -163,7 +163,7 @@ test.describe('with fixtures', () => {
     await page.getByRole('button', { name: 'Demo City at 2.90' }).first().click();
     await expect(page.getByRole('button', { name: 'Sample United at 2.30' }).first()).toHaveAttribute('aria-pressed', 'false');
 
-    // The 1 / X / 2 labels stay fully visible next to the circled odds.
+    // The 1 / X / 2 labels stay fully visible next to the odds.
     const draw = page.getByRole('button', { name: 'Draw at 4.10' }).first();
     await expect(draw.getByText('X', { exact: true })).toBeVisible();
     expect(await draw.getByText('X', { exact: true }).evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth > 0)).toBe(true);
@@ -253,7 +253,7 @@ test.describe('with fixtures', () => {
     await expect(page).toHaveURL(/\/casino$/);
   });
 
-  test('sports row has a small Aviator icon then sports; Live and Upcoming are in the bottom bar', async ({ page, isMobile }) => {
+  test('sports row has a small Aviator icon then sports; the bottom bar has Home, All Sports, In-Play, My Bets and Casino', async ({ page, isMobile }) => {
     await page.goto('/');
     // Phones: the swipe row of sports. Desktop: the sports list in the left menu.
     const chips = page.getByRole('navigation', { name: isMobile ? 'Choose a sport' : 'Sports' });
@@ -270,15 +270,16 @@ test.describe('with fixtures', () => {
       await first.click();
       await expect(page.getByRole('heading', { name: 'AVIATOR' })).toBeVisible();
       const bar = page.getByRole('navigation', { name: 'Primary' });
-      // The bottom bar: Home, Live, bet slip, Upcoming, My Bets. No menu or Aviator.
+      // The bottom bar: Home, All Sports, In-Play, My Bets, Casino. No menu or Aviator.
       await expect(bar.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
       await expect(bar.getByRole('link', { name: 'Aviator' })).toHaveCount(0);
-      await bar.getByRole('link', { name: 'Live' }).click();
+      await bar.getByRole('link', { name: 'In-Play' }).click();
       await expect(page).toHaveURL(/\/live$/);
-      await expect(bar.getByRole('link', { name: 'Live' })).toHaveAttribute('aria-current', 'page');
+      await expect(bar.getByRole('link', { name: 'In-Play' })).toHaveAttribute('aria-current', 'page');
+      await bar.getByRole('link', { name: 'All Sports' }).click();
+      await expect(page).toHaveURL(/\/sports$/);
       // Upcoming has its own page with the pickers; Home goes back.
-      await bar.getByRole('link', { name: 'Upcoming' }).click();
-      await expect(page).toHaveURL(/\/upcoming$/);
+      await page.goto('/upcoming');
       await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible();
       const up = page.getByRole('region', { name: 'Upcoming matches' });
       await expect(up).toContainText('Sample United');
@@ -290,7 +291,7 @@ test.describe('with fixtures', () => {
       await expect(page).toHaveURL(/\/$/);
       await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
       // Every label in the bar is shown whole.
-      for (const name of ['Home', 'Live', 'Upcoming', 'My Bets']) {
+      for (const name of ['Home', 'All Sports', 'In-Play', 'My Bets', 'Casino']) {
         const link = bar.getByRole('link', { name });
         expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
