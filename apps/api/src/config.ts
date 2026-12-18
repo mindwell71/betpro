@@ -19,6 +19,8 @@ const envSchema = z
   PUBLIC_SITE_URL: z.string().url().optional(),
   /** Tests only: a stand-in Dischub server (ignored outside NODE_ENV=test). */
   DISCHUB_BASE_URL: z.string().url().optional(),
+  /** Tests only: a stand-in for api.hzura.com. */
+  HZURA_BASE_URL: z.string().url().optional(),
   /** Set to "true" when running behind Nginx/Docker so client IPs come from X-Forwarded-For. */
   ADMIN_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(12),
   ADMIN_MAX_FAILED_LOGINS_PER_IP: z.coerce.number().int().min(1).default(20),

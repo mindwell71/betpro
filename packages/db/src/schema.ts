@@ -447,7 +447,7 @@ export const agentCommissions = pgTable(
  * cash_out: money paid out to players (approved withdrawals).
  * player_bonus: a player's bonus account (bonus money, used only on bonus tickets; can expire).
  */
-export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions', 'paynow', 'withdrawals_pending', 'cash_out', 'player_bonus']);
+export const walletAccountKind = pgEnum('wallet_account_kind', ['player', 'house', 'cash_in', 'adjustments', 'promotions', 'paynow', 'withdrawals_pending', 'cash_out', 'player_bonus', 'casino']);
 
 export const walletAccounts = pgTable(
   'wallet_accounts',
@@ -472,7 +472,7 @@ export const walletAccounts = pgTable(
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction', 'agent_payout']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction', 'agent_payout', 'casino_bet', 'casino_win', 'casino_refund']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -1483,4 +1483,45 @@ export const partnerEnquiries = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('partner_enquiries_status_idx').on(t.status, t.id)],
+);
+
+export const casinoTxnOperation = pgEnum('casino_txn_operation', ['debit', 'credit', 'rollback']);
+export const casinoTxnStatus = pgEnum('casino_txn_status', ['applied', 'refused', 'noop']);
+
+/**
+ * Every money call from a casino game provider (HZURA seamless wallet): bets (debit), wins
+ * (credit) and refunds (rollback). The provider's transaction id is unique, so a retried call is
+ * never applied twice. A rollback that arrives before its bet is kept ("noop") so the late bet is
+ * refused.
+ */
+export const casinoTransactions = pgTable(
+  'casino_transactions',
+  {
+    id: serial('id').primaryKey(),
+    provider: varchar('provider', { length: 20 }).notNull().default('hzura'),
+    txnId: varchar('txn_id', { length: 128 }).notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id),
+    operation: casinoTxnOperation('operation').notNull(),
+    reason: varchar('reason', { length: 20 }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    currency: varchar('currency', { length: 8 }).notNull(),
+    /** Rollbacks: the bet (debit) they refund. */
+    refTxnId: varchar('ref_txn_id', { length: 128 }),
+    roundId: varchar('round_id', { length: 128 }),
+    gameId: varchar('game_id', { length: 128 }),
+    status: casinoTxnStatus('status').notNull(),
+    /** Refused bets: why (insufficient_balance, player_blocked, invalid_request). */
+    error: varchar('error', { length: 40 }),
+    /** A bet refunded by a rollback. */
+    rolledBack: boolean('rolled_back').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('casino_txn_provider_txn_uq').on(t.provider, t.txnId),
+    index('casino_txn_user_idx').on(t.userId, t.id),
+    index('casino_txn_ref_idx').on(t.provider, t.refTxnId),
+    index('casino_txn_created_idx').on(t.createdAt),
+  ],
 );

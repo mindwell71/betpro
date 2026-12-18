@@ -1,4 +1,6 @@
 import { BadRequestException, Controller, Get, Inject, Injectable, Module, Query, UseGuards } from '@nestjs/common';
+import { CasinoModule } from '../casino/casino.module';
+import { CasinoService } from '../casino/casino.service';
 import { z } from 'zod';
 import { sql, type DbHandle } from '@betpro/db';
 import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
@@ -25,6 +27,7 @@ export class AnalyticsService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CasinoService) private readonly casino: CasinoService,
   ) {}
 
   async report(from: Date | null, to: Date | null) {
@@ -48,7 +51,8 @@ export class AnalyticsService {
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'commission'), 0) as house_commission,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'refund'), 0) as refunds,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'bonus'), 0) as bonuses,
-        coalesce(sum(e.amount_cents) filter (where t.kind = 'adjustment'), 0) as adjustments
+        coalesce(sum(e.amount_cents) filter (where t.kind = 'adjustment'), 0) as adjustments,
+        coalesce(-sum(e.amount_cents) filter (where t.kind::text in ('casino_bet', 'casino_win', 'casino_refund')), 0) as casino
       from ledger_entries e
       join ledger_transactions t on t.id = e.transaction_id
       join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
@@ -129,7 +133,8 @@ export class AnalyticsService {
     const cashouts = n(money!.cashouts);
     // Cash outs are money paid back to players, like winnings.
     const sportsbookProfit = stakes - refunds - (payouts - houseCommission) - cashouts;
-    const casinoProfit = 0;
+    // Casino: bets taken minus wins and refunds paid (each from the player's main balance).
+    const casinoProfit = n(money!.casino);
     const bonuses = n(money!.bonuses);
     const agentCommission = n(agentsRow!.total);
     const adjustments = n(money!.adjustments);
@@ -151,7 +156,7 @@ export class AnalyticsService {
         siteProfitCents: sportsbookProfit + casinoProfit - bonuses - agentCommission - adjustments,
         sportsbookProfitCents: sportsbookProfit,
         casinoProfitCents: casinoProfit,
-        casinoAvailable: false,
+        casinoAvailable: this.casino.status().available,
         bonusesCents: bonuses,
         agentCommissionCents: agentCommission,
         adjustmentsCents: adjustments,
@@ -323,7 +328,7 @@ export class AdminAnalyticsController {
 }
 
 @Module({
-  imports: [AdminModule],
+  imports: [AdminModule, CasinoModule],
   controllers: [AdminAnalyticsController],
   providers: [AnalyticsService, DashboardService],
   exports: [AnalyticsService],

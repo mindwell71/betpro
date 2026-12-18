@@ -784,11 +784,11 @@ export async function generatePushKeysAction(subject: string, replace: boolean):
 
 export type TestResult = { ok: boolean; message: string };
 
-export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai' | 'payments', phone?: string): Promise<TestResult> {
-  if (!['sports', 'push', 'ai', 'payments'].includes(kind)) return { ok: false, message: 'Unknown test' };
+export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai' | 'payments' | 'casino', phone?: string): Promise<TestResult> {
+  if (!['sports', 'push', 'ai', 'payments', 'casino'].includes(kind)) return { ok: false, message: 'Unknown test' };
   try {
-    if (kind === 'payments') {
-      const t = await apiRequest<{ ok: boolean; message: string }>('/payments/test', { method: 'POST', body: {} });
+    if (kind === 'payments' || kind === 'casino') {
+      const t = await apiRequest<{ ok: boolean; message: string }>(kind === 'payments' ? '/payments/test' : '/casino/test', { method: 'POST', body: {} });
       return { ok: t.ok, message: t.message };
     }
     const r = await apiRequest<Record<string, unknown>>(`/integrations/test/${kind}`, { method: 'POST', body: kind !== 'push' ? {} : { phone: String(phone ?? '').slice(0, 40) } });

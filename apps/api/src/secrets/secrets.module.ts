@@ -39,6 +39,7 @@ export class AdminIntegrationsController {
       push: { ready: Boolean(this.secrets.get('VAPID_PUBLIC_KEY') && this.secrets.get('VAPID_PRIVATE_KEY') && this.secrets.get('VAPID_SUBJECT')) },
       ai: { ready: Boolean(this.secrets.get('GEMINI_API_KEY')) && this.secrets.get('GEMINI_SUPPORT') === 'on' },
       payments: { ready: Boolean(this.secrets.get('DISCHUB_API_KEY') && this.secrets.get('DISCHUB_MERCHANT_EMAIL')) },
+      casino: { ready: Boolean(this.secrets.get('HZURA_API_KEY')) },
     };
   }
 

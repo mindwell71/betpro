@@ -14,6 +14,11 @@ const GROUPS: { id: IntegrationKey['group']; title: string; intro: string }[] = 
     title: 'Payments: Dischub',
     intro: 'Deposits with EcoCash, InnBucks and card (Visa / Mastercard / ZimSwitch). In your Dischub dashboard open API, copy the API key, and enter the email of your Dischub business account. Money is added to a player’s balance only after BetProStar asks Dischub and Dischub confirms the payment for the same amount. Switch each method on in Betting settings → Deposits.',
   },
+  {
+    id: 'casino',
+    title: 'Casino games: HZURA',
+    intro: 'Slots, live casino and crash games from HZURA’s providers. Ask HZURA (sales@hzura.com) for an API key, give them this server’s public IP address for their allow-list, and choose the seamless wallet: players’ money stays in their BetProStar balance. Give HZURA this wallet address: https://YOUR-DOMAIN/api/casino/hzura/wallet, and enter the signing secret they use for it below. With only the API key, players can try games in demo mode.',
+  },
   { id: 'push', title: 'Push notifications', intro: 'Lets players get notifications on their phone or computer (wins, messages, your announcements).' },
   {
     id: 'ai',
@@ -82,7 +87,7 @@ export function IntegrationsForm({ initial, owner }: { initial: IntegrationsResp
   };
 
   const statusFor = (g: IntegrationKey['group']) =>
-    g === 'sports' ? data.status.sports.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : g === 'ai' ? Boolean(data.status.ai?.ready) : data.status.push.ready;
+    g === 'sports' ? data.status.sports.ready : g === 'payments' ? Boolean(data.status.payments?.ready) : g === 'ai' ? Boolean(data.status.ai?.ready) : g === 'casino' ? Boolean(data.status.casino?.ready) : data.status.push.ready;
 
   return (
     <div className="space-y-4">

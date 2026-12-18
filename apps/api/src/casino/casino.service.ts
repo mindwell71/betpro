@@ -1,0 +1,352 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { and, casinoTransactions, desc, eq, gte, sql, users, type DbHandle } from '@betpro/db';
+import { DB } from '../db/db.module';
+import { APP_CONFIG, type AppConfig } from '../config';
+import { SecretsService } from '../secrets/secrets.service';
+import { InsufficientFunds, WalletService } from '../wallet/wallet.service';
+import { FraudService } from '../fraud/fraud.service';
+import { HzuraClient, HzuraError, type GamePage, type HzuraProvider } from './hzura.client';
+
+export const HZURA_FETCH = Symbol('HZURA_FETCH');
+
+const PROVIDER = 'hzura';
+/** Signed callbacks older or newer than this are refused (HZURA: 300 seconds). */
+const SIGNATURE_WINDOW_S = 300;
+const CATALOGUE_TTL_MS = process.env.NODE_ENV === 'test' ? 0 : 10 * 60_000;
+
+/** Our id for a player at HZURA ("bps-123"); fixed forever, since HZURA registers it on first launch. */
+export const hzuraPlayerId = (userId: number) => `bps-${userId}`;
+const userIdOf = (playerId: unknown): number | null => {
+  const m = typeof playerId === 'string' ? /^bps-(\d{1,10})$/.exec(playerId) : null;
+  return m ? Number(m[1]) : null;
+};
+
+/** "12.50" → 1250. Amounts with more than 2 decimals keep only whole cents (fractions of a cent are dropped). */
+export function amountToCents(v: unknown): number | null {
+  const s = typeof v === 'number' ? (Number.isFinite(v) ? v.toFixed(8) : '') : typeof v === 'string' ? v.trim() : '';
+  const m = /^(\d{1,12})(?:\.(\d{1,8}))?$/.exec(s);
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number(((m[2] ?? '') + '00').slice(0, 2));
+}
+const centsToAmount = (c: number) => (c / 100).toFixed(2);
+
+export type WalletOp = 'BALANCE' | 'DEBIT' | 'CREDIT' | 'ROLLBACK';
+type Refusal = 'insufficient_balance' | 'player_blocked' | 'player_not_found' | 'invalid_request';
+export type WalletAnswer = { status: 200; body: { balance: string; transaction_id?: string } } | { status: 400 | 401 | 403 | 404; body: { error: Refusal; message: string } };
+
+const MESSAGES: Record<Refusal, string> = {
+  insufficient_balance: 'Not enough money in the player balance',
+  player_blocked: 'This player may not play right now',
+  player_not_found: 'Unknown player',
+  invalid_request: 'The request is not valid',
+};
+const refuse = (error: Refusal, status: 400 | 401 | 403 | 404 = 400): WalletAnswer => ({ status, body: { error, message: MESSAGES[error] } });
+
+@Injectable()
+export class CasinoService {
+  private readonly logger = new Logger(CasinoService.name);
+  private providersCache: { at: number; value: HzuraProvider[] } | null = null;
+  private readonly gamesCache = new Map<string, { at: number; value: GamePage }>();
+
+  constructor(
+    @Inject(DB) private readonly handle: DbHandle,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(SecretsService) private readonly secrets: SecretsService,
+    @Inject(WalletService) private readonly wallet: WalletService,
+    @Inject(FraudService) private readonly fraud: FraudService,
+    @Inject(HZURA_FETCH) private readonly fetchFn: typeof fetch,
+  ) {}
+
+  private get db() {
+    return this.handle.db;
+  }
+
+  /** The currency players play in (HZURA fixes it per player on the first launch). */
+  get currency(): string {
+    return this.secrets.get('HZURA_CURRENCY') || 'USD';
+  }
+
+  client(): HzuraClient | null {
+    const key = this.secrets.get('HZURA_API_KEY');
+    if (!key) return null;
+    const base = this.config.NODE_ENV === 'test' && this.config.HZURA_BASE_URL ? this.config.HZURA_BASE_URL : undefined;
+    return new HzuraClient(key, this.fetchFn, base);
+  }
+
+  /** What the casino page needs to know: whether games can be listed, and real-money play is ready. */
+  status() {
+    return { available: this.client() !== null, realMoney: this.client() !== null && !!this.secrets.get('HZURA_SIGNING_SECRET'), currency: this.currency };
+  }
+
+  /* ---------------- catalogue ---------------- */
+
+  async providers(): Promise<HzuraProvider[]> {
+    const c = this.client();
+    if (!c) return [];
+    if (this.providersCache && Date.now() - this.providersCache.at < CATALOGUE_TTL_MS) return this.providersCache.value;
+    const value = (await c.providers()).sort((a, b) => a.name.localeCompare(b.name));
+    this.providersCache = { at: Date.now(), value };
+    return value;
+  }
+
+  async games(q: { provider?: string; category?: string; search?: string; page?: number; device?: 'desktop' | 'mobile' }): Promise<GamePage> {
+    const c = this.client();
+    if (!c) return { games: [], page: 1, totalPages: 1, total: 0 };
+    const query = { provider: q.provider, category: q.category, search: q.search, page: q.page ?? 1, limit: 48, currency: this.currency, device: q.device };
+    const key = JSON.stringify(query);
+    const hit = this.gamesCache.get(key);
+    if (hit && Date.now() - hit.at < CATALOGUE_TTL_MS) return hit.value;
+    const value = await c.games(query);
+    if (this.gamesCache.size > 500) this.gamesCache.clear();
+    this.gamesCache.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  /** Opens a game: demo for anyone (no money), real money for a logged-in, active player. */
+  async launch(gameId: string, input: { mode: 'real' | 'demo'; device: 'desktop' | 'mobile'; userId: number | null; returnUrl: string }): Promise<{ url: string }> {
+    const c = this.client();
+    if (!c) throw new HzuraError('Casino games are not available yet.', 503, 'not_configured');
+    if (input.mode === 'real') {
+      if (!input.userId) throw new HzuraError('Log in to play for real money.', 401, 'login');
+      if (!this.secrets.get('HZURA_SIGNING_SECRET')) throw new HzuraError('Real-money casino games are not available yet. Try the demo.', 503, 'not_configured');
+      const [u] = await this.db.select({ status: users.status, fullName: users.fullName }).from(users).where(eq(users.id, input.userId));
+      if (u?.status !== 'active') throw new HzuraError('Your account must be verified before you can play.', 403, 'not_active');
+      if (await this.fraud.isFrozen(input.userId)) throw new HzuraError('Your account is on hold. Please contact support.', 403, 'frozen');
+      const url = await c.launch(gameId, {
+        player_id: hzuraPlayerId(input.userId),
+        currency: this.currency,
+        device: input.device,
+        mode: 'real',
+        display_name: `Player ${input.userId}`,
+        return_url: input.returnUrl,
+      });
+      return { url };
+    }
+    // Demo: HZURA still needs a player id; one shared id never touches anyone's money.
+    const url = await c.launch(gameId, { player_id: 'bps-demo', device: input.device, mode: 'demo', return_url: input.returnUrl });
+    return { url };
+  }
+
+  /* ---------------- seamless wallet (HZURA calls us) ---------------- */
+
+  /** Checks HZURA's signature: HMAC-SHA256 of "{timestamp}.{raw body}" with our signing secret, lowercase hex. */
+  verifySignature(raw: Buffer | string | undefined, timestamp: unknown, signature: unknown): boolean {
+    const secret = this.secrets.get('HZURA_SIGNING_SECRET');
+    if (!secret || !raw || typeof timestamp !== 'string' || typeof signature !== 'string') return false;
+    if (!/^\d{9,11}$/.test(timestamp) || Math.abs(Date.now() / 1000 - Number(timestamp)) > SIGNATURE_WINDOW_S) return false;
+    const expected = createHmac('sha256', secret).update(`${timestamp}.`).update(raw).digest('hex');
+    const given = signature.trim().toLowerCase();
+    return given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  }
+
+  async walletCall(body: unknown): Promise<WalletAnswer> {
+    const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+    const op = typeof b.operation === 'string' ? (b.operation.toUpperCase() as WalletOp) : null;
+    const userId = userIdOf(b.player_id);
+    if (!op || !['BALANCE', 'DEBIT', 'CREDIT', 'ROLLBACK'].includes(op)) return refuse('invalid_request');
+    if (userId === null) return refuse('player_not_found', 404);
+    const [u] = await this.db.select({ id: users.id, status: users.status }).from(users).where(eq(users.id, userId));
+    if (!u) return refuse('player_not_found', 404);
+    if (op === 'BALANCE') return this.ok(userId);
+
+    const txnId = typeof b.transaction_id === 'string' && b.transaction_id.length <= 128 ? b.transaction_id : typeof b.transaction_id === 'number' ? String(b.transaction_id) : null;
+    const cents = amountToCents(b.amount);
+    if (!txnId || cents === null) {
+      // CREDIT and ROLLBACK must never be refused (HZURA retries them); a malformed one is logged for staff.
+      if (op !== 'DEBIT') this.logger.error(`HZURA ${op} without a valid transaction id or amount: ${JSON.stringify(b).slice(0, 500)}`);
+      return refuse('invalid_request');
+    }
+    const currency = typeof b.currency === 'string' ? b.currency.toUpperCase().slice(0, 8) : this.currency;
+    if (currency !== this.currency) {
+      if (op === 'DEBIT') return refuse('invalid_request');
+      this.logger.error(`HZURA ${op} ${txnId} in ${currency}, but players play in ${this.currency}; applied as ${this.currency}`);
+    }
+    const common = {
+      provider: PROVIDER,
+      txnId,
+      userId,
+      amountCents: cents,
+      currency,
+      reason: typeof b.reason === 'string' ? b.reason.slice(0, 20) : null,
+      roundId: typeof b.round_id === 'string' || typeof b.round_id === 'number' ? String(b.round_id).slice(0, 128) : null,
+      gameId: typeof b.game_id === 'string' ? b.game_id.slice(0, 128) : null,
+    };
+
+    // A repeat of a call we already answered: same answer, no money moved.
+    const [seen] = await this.db.select().from(casinoTransactions).where(and(eq(casinoTransactions.provider, PROVIDER), eq(casinoTransactions.txnId, txnId)));
+    if (seen) {
+      if (seen.status === 'refused') return refuse((seen.error as Refusal) ?? 'invalid_request');
+      return this.ok(userId, seen.id);
+    }
+
+    if (op === 'DEBIT') return this.debit(common, u.status);
+    if (op === 'CREDIT') return this.credit(common);
+    const ref = typeof b.reference_transaction_id === 'string' || typeof b.reference_transaction_id === 'number' ? String(b.reference_transaction_id).slice(0, 128) : null;
+    return this.rollback(common, ref);
+  }
+
+  private async ok(userId: number, ourId?: number): Promise<WalletAnswer> {
+    const balance = centsToAmount(Math.max(0, await this.wallet.balanceCents(userId)));
+    return { status: 200, body: ourId === undefined ? { balance } : { balance, transaction_id: `bps-${ourId}` } };
+  }
+
+  /** Records a call we refused, so a repeat gets the same refusal. */
+  private async recordRefusal(c: CallRow, operation: 'debit', error: Refusal): Promise<WalletAnswer> {
+    await this.db
+      .insert(casinoTransactions)
+      .values({ ...c, operation, status: 'refused', error })
+      .onConflictDoNothing();
+    return refuse(error);
+  }
+
+  private async debit(c: CallRow, userStatus: string): Promise<WalletAnswer> {
+    // A refund (rollback) for this bet already came in: the bet must not be taken late.
+    const [refunded] = await this.db.select({ id: casinoTransactions.id }).from(casinoTransactions).where(and(eq(casinoTransactions.provider, PROVIDER), eq(casinoTransactions.refTxnId, c.txnId)));
+    if (refunded) return this.recordRefusal(c, 'debit', 'invalid_request');
+    if (userStatus !== 'active' || (await this.fraud.isFrozen(c.userId))) return this.recordRefusal(c, 'debit', 'player_blocked');
+    try {
+      const id = await this.db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(casinoTransactions)
+          .values({ ...c, operation: 'debit', status: c.amountCents > 0 ? 'applied' : 'noop' })
+          .onConflictDoNothing()
+          .returning({ id: casinoTransactions.id });
+        if (!row) return null; // answered by a parallel copy of this call
+        if (c.amountCents > 0)
+          await this.wallet.post(tx, {
+            kind: 'casino_bet',
+            reference: `casino:hzura:${c.txnId}`,
+            description: `Casino bet${c.gameId ? ` (${c.gameId})` : ''}`,
+            legs: [
+              { accountId: await this.wallet.playerAccountId(c.userId, tx), amountCents: -c.amountCents },
+              { accountId: await this.wallet.systemAccountId('casino', tx), amountCents: c.amountCents },
+            ],
+          });
+        return row.id;
+      });
+      if (id === null) return this.walletCall({ operation: 'DEBIT', player_id: hzuraPlayerId(c.userId), transaction_id: c.txnId, amount: centsToAmount(c.amountCents), currency: c.currency });
+      return this.ok(c.userId, id);
+    } catch (err) {
+      // Not enough money, or money from deposits still being checked (the ledger hook refuses those for casino games).
+      if (err instanceof InsufficientFunds || (err as { response?: { reason?: string } })?.response?.reason === 'unverified_funds') return this.recordRefusal(c, 'debit', 'insufficient_balance');
+      throw err;
+    }
+  }
+
+  private async credit(c: CallRow): Promise<WalletAnswer> {
+    const id = await this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(casinoTransactions)
+        .values({ ...c, operation: 'credit', status: c.amountCents > 0 ? 'applied' : 'noop' })
+        .onConflictDoNothing()
+        .returning({ id: casinoTransactions.id });
+      if (!row) return null;
+      if (c.amountCents > 0)
+        await this.wallet.post(tx, {
+          kind: 'casino_win',
+          reference: `casino:hzura:${c.txnId}`,
+          description: `Casino win${c.gameId ? ` (${c.gameId})` : ''}`,
+          legs: [
+            { accountId: await this.wallet.systemAccountId('casino', tx), amountCents: -c.amountCents },
+            { accountId: await this.wallet.playerAccountId(c.userId, tx), amountCents: c.amountCents },
+          ],
+        });
+      return row.id;
+    });
+    if (id === null) {
+      const [seen] = await this.db.select({ id: casinoTransactions.id }).from(casinoTransactions).where(and(eq(casinoTransactions.provider, PROVIDER), eq(casinoTransactions.txnId, c.txnId)));
+      return this.ok(c.userId, seen?.id);
+    }
+    return this.ok(c.userId, id);
+  }
+
+  /** Refunds the bet named in reference_transaction_id, once. Unknown or already refunded: no money moves. */
+  private async rollback(c: CallRow, refTxnId: string | null): Promise<WalletAnswer> {
+    const id = await this.db.transaction(async (tx) => {
+      const bet = refTxnId
+        ? (await tx.select().from(casinoTransactions).where(and(eq(casinoTransactions.provider, PROVIDER), eq(casinoTransactions.txnId, refTxnId), eq(casinoTransactions.operation, 'debit'))).for('update'))[0]
+        : undefined;
+      const refundable = bet && bet.status === 'applied' && !bet.rolledBack && bet.userId === c.userId && bet.amountCents > 0;
+      const [row] = await tx
+        .insert(casinoTransactions)
+        .values({ ...c, operation: 'rollback', refTxnId, amountCents: refundable ? bet.amountCents : c.amountCents, status: refundable ? 'applied' : 'noop' })
+        .onConflictDoNothing()
+        .returning({ id: casinoTransactions.id });
+      if (!row) return null;
+      if (refundable) {
+        await tx.update(casinoTransactions).set({ rolledBack: true }).where(eq(casinoTransactions.id, bet.id));
+        await this.wallet.post(tx, {
+          kind: 'casino_refund',
+          reference: `casino:hzura:${c.txnId}`,
+          description: `Casino bet refunded${c.gameId ? ` (${c.gameId})` : ''}`,
+          legs: [
+            { accountId: await this.wallet.systemAccountId('casino', tx), amountCents: -bet.amountCents },
+            { accountId: await this.wallet.playerAccountId(c.userId, tx), amountCents: bet.amountCents },
+          ],
+        });
+      }
+      return row.id;
+    });
+    if (id === null) {
+      const [seen] = await this.db.select({ id: casinoTransactions.id }).from(casinoTransactions).where(and(eq(casinoTransactions.provider, PROVIDER), eq(casinoTransactions.txnId, c.txnId)));
+      return this.ok(c.userId, seen?.id);
+    }
+    return this.ok(c.userId, id);
+  }
+
+  /* ---------------- staff ---------------- */
+
+  async test(): Promise<{ ok: boolean; message: string }> {
+    const c = this.client();
+    if (!c) return { ok: false, message: 'Enter the HZURA API key first.' };
+    try {
+      const list = await c.providers();
+      const secret = this.secrets.get('HZURA_SIGNING_SECRET');
+      return { ok: true, message: `Connected: ${list.length} game providers available.${secret ? '' : ' Add the wallet signing secret to allow real-money play.'}` };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : 'HZURA could not be reached' };
+    }
+  }
+
+  /** Admin report: bets, wins, refunds and profit, today / 7 days / 30 days, plus the latest movements. */
+  async report() {
+    const totals = async (days: number) => {
+      const [r] = await this.db.execute<{ bets: string; wins: string; refunds: string; players: string; n: string }>(sql`
+        select
+          coalesce(sum(amount_cents) filter (where operation = 'debit' and status = 'applied'), 0) as bets,
+          coalesce(sum(amount_cents) filter (where operation = 'credit' and status = 'applied'), 0) as wins,
+          coalesce(sum(amount_cents) filter (where operation = 'rollback' and status = 'applied'), 0) as refunds,
+          count(distinct user_id) filter (where operation = 'debit' and status = 'applied') as players,
+          count(*) filter (where operation = 'debit' and status = 'applied') as n
+        from casino_transactions
+        where created_at >= ${days === 0 ? sql`date_trunc('day', now())` : sql`now() - make_interval(days => ${days})`}`);
+      const bets = Number(r?.bets ?? 0);
+      const wins = Number(r?.wins ?? 0);
+      const refunds = Number(r?.refunds ?? 0);
+      return { betsCents: bets, winsCents: wins, refundsCents: refunds, profitCents: bets - refunds - wins, players: Number(r?.players ?? 0), bets: Number(r?.n ?? 0) };
+    };
+    const latest = await this.db
+      .select({
+        id: casinoTransactions.id,
+        userId: casinoTransactions.userId,
+        phone: users.phone,
+        operation: casinoTransactions.operation,
+        reason: casinoTransactions.reason,
+        amountCents: casinoTransactions.amountCents,
+        status: casinoTransactions.status,
+        error: casinoTransactions.error,
+        gameId: casinoTransactions.gameId,
+        roundId: casinoTransactions.roundId,
+        createdAt: casinoTransactions.createdAt,
+      })
+      .from(casinoTransactions)
+      .innerJoin(users, eq(users.id, casinoTransactions.userId))
+      .where(gte(casinoTransactions.createdAt, sql`now() - interval '30 days'`))
+      .orderBy(desc(casinoTransactions.id))
+      .limit(100);
+    return { status: this.status(), today: await totals(0), week: await totals(7), month: await totals(30), latest: latest.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })) };
+  }
+}
+
+type CallRow = { provider: string; txnId: string; userId: number; amountCents: number; currency: string; reason: string | null; roundId: string | null; gameId: string | null };

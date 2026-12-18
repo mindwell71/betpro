@@ -1,0 +1,19 @@
+'use server';
+
+import { apiCall, getToken } from '@/lib/auth';
+
+export type LaunchResult = { ok: true; url: string } | { ok: false; message: string; needsLogin?: boolean };
+
+/** Opens a casino game: demo for anyone, real money for the signed-in player (bets use their balance). */
+export async function launchGameAction(gameId: string, mode: 'real' | 'demo', device: 'desktop' | 'mobile'): Promise<LaunchResult> {
+  const id = String(gameId).slice(0, 128);
+  if (mode === 'demo') {
+    const r = await apiCall<{ url: string }>(`/casino/games/${encodeURIComponent(id)}/demo`, { method: 'POST', body: { device } });
+    return r.ok ? { ok: true, url: r.data.url } : { ok: false, message: r.message };
+  }
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in to play for real money.', needsLogin: true };
+  const r = await apiCall<{ url: string }>(`/casino/games/${encodeURIComponent(id)}/play`, { method: 'POST', token, body: { device } });
+  if (!r.ok && r.status === 401) return { ok: false, message: 'Log in to play for real money.', needsLogin: true };
+  return r.ok ? { ok: true, url: r.data.url } : { ok: false, message: r.message };
+}

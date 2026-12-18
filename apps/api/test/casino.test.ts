@@ -1,0 +1,219 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createHmac } from 'node:crypto';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { adminUsers, createDb, runMigrations, type DbHandle } from '@betpro/db';
+import { createApp } from '../src/app';
+import { loadConfig } from '../src/config';
+import { hashPassword } from '../src/common/password';
+import { WalletService } from '../src/wallet/wallet.service';
+import { SecretsService } from '../src/secrets/secrets.service';
+import { CasinoService, amountToCents } from '../src/casino/casino.service';
+
+const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
+const SECRET = 'whsec_test_0123456789abcdef';
+let app: NestFastifyApplication;
+let handle: DbHandle;
+let adminToken: string;
+let wallet: WalletService;
+let seq = 0;
+
+const req = (method: 'GET' | 'POST', url: string, opts: { token?: string; body?: unknown } = {}) =>
+  app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
+
+async function player(phone: string) {
+  const res = await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player' } });
+  const token = res.json().token as string;
+  const me = (await req('GET', '/api/v1/me', { token })).json();
+  return { token, id: me.id as number };
+}
+async function fund(userId: number, usd: number) {
+  const r = await req('POST', `/api/admin/players/${userId}/wallet`, { token: adminToken, body: { type: 'deposit', amountUsd: usd, note: 'cash', requestId: `req-${Date.now()}-${++seq}` } });
+  expect(r.statusCode, r.body).toBe(201);
+}
+async function keys(values: Record<string, string | null>) {
+  const [a] = await handle.sql`select id from admin_users limit 1`;
+  await app.get(SecretsService).setMany(values, Number(a!.id));
+}
+
+/** A stand-in for api.hzura.com that records what it is sent. */
+class FakeHzura {
+  calls: { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> | null }[] = [];
+  launchStatus = 200;
+  fetch = async (url: string, init: RequestInit = {}) => {
+    const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+    this.calls.push({ url, method: init.method ?? 'GET', headers: init.headers as Record<string, string>, body });
+    const json = (status: number, b: unknown) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+    if ((init.headers as Record<string, string>).Authorization !== 'Bearer hz_test_0123456789abcdef') return json(403, { error: 'ip_not_allowed', message: 'Forbidden' });
+    if (url.endsWith('/api/v1/casino/providers')) return json(200, { data: [{ id: 'pragmatic', name: 'Pragmatic Play', image: 'https://cdn.hzura.test/p.png' }, { id: 'spribe', name: 'Spribe', image: '' }] });
+    if (url.includes('/api/v1/casino/games?'))
+      return json(200, {
+        data: [
+          { id: 'PP-sweetbonanza', name: 'Sweet Bonanza', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/SLOT', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/sb.png' }], demo_support: true, supported_devices: ['desktop', 'mobile'], rtp: 96.5, popularity_rank: 0 },
+          { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [], demo_support: false, supported_devices: ['mobile'], rtp: '97', popularity_rank: null },
+        ],
+        pagination: { page: 1, limit: 48, total: 2, total_pages: 1 },
+      });
+    if (/\/api\/v1\/casino\/games\/[^/]+\/launch$/.test(url)) return this.launchStatus === 200 ? json(200, { url: `https://games.hzura.test/play?mode=${body?.mode}` }) : json(this.launchStatus, { error: 'launch_unavailable', message: 'x' });
+    return json(404, { error: 'not_found' });
+  };
+}
+
+let fake: FakeHzura;
+let casino: CasinoService;
+
+/** HZURA calling our wallet, signed like HZURA signs. */
+async function hz(body: Record<string, unknown>, opts: { secret?: string; ts?: number } = {}) {
+  const raw = JSON.stringify(body);
+  const ts = String(opts.ts ?? Math.floor(Date.now() / 1000));
+  const sig = createHmac('sha256', opts.secret ?? SECRET).update(`${ts}.${raw}`).digest('hex');
+  return app.inject({ method: 'POST', url: '/api/casino/hzura/wallet', payload: raw, headers: { 'content-type': 'application/json', 'x-hzura-timestamp': ts, 'x-hzura-signature': sig } });
+}
+
+beforeAll(async () => {
+  handle = createDb(TEST_DB, { max: 3 });
+  await runMigrations(handle.db);
+  app = await createApp(loadConfig({ NODE_ENV: 'test', DATABASE_URL: TEST_DB, RATE_LIMIT_PER_MINUTE: '100000', PUBLIC_SITE_URL: 'https://bet.example' }));
+  await app.init();
+  await app.getHttpAdapter().getInstance().ready();
+  wallet = app.get(WalletService);
+  casino = app.get(CasinoService);
+});
+afterAll(async () => {
+  // Leave no casino keys behind for the next test file (other apps load keys when they start).
+  if (handle) await handle.sql`truncate app_secrets`;
+  await app?.close();
+  await handle?.close();
+});
+
+beforeEach(async () => {
+  await handle.sql`truncate casino_transactions, app_secrets, app_settings, ledger_entries, ledger_transactions, wallet_accounts, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
+  await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'owner' });
+  adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
+  fake = new FakeHzura();
+  (casino as unknown as { fetchFn: typeof fetch }).fetchFn = fake.fetch as unknown as typeof fetch;
+  await keys({ HZURA_API_KEY: 'hz_test_0123456789abcdef', HZURA_SIGNING_SECRET: SECRET });
+});
+
+describe('HZURA casino', () => {
+  it('amounts are read exactly as cents', () => {
+    expect(amountToCents('12.50')).toBe(1250);
+    expect(amountToCents('0.00')).toBe(0);
+    expect(amountToCents(3)).toBe(300);
+    expect(amountToCents('1.239')).toBe(123);
+    expect(amountToCents('-1')).toBeNull();
+    expect(amountToCents('1e3')).toBeNull();
+  });
+
+  it('lists providers and games, and launches demo for anyone and real money for players only', async () => {
+    expect((await req('GET', '/api/v1/casino/status')).json()).toEqual({ available: true, realMoney: true, currency: 'USD' });
+    expect((await req('GET', '/api/v1/casino/providers')).json()).toEqual([
+      { id: 'pragmatic', name: 'Pragmatic Play', image: 'https://cdn.hzura.test/p.png' },
+      { id: 'spribe', name: 'Spribe', image: null },
+    ]);
+    const games = (await req('GET', '/api/v1/casino/games?provider=pragmatic&search=sweet&device=mobile')).json();
+    expect(games.games[0]).toMatchObject({ id: 'PP-sweetbonanza', name: 'Sweet Bonanza', providerName: 'Pragmatic Play', image: 'https://cdn.hzura.test/sb.png', demo: true, mobile: true, rtp: 96.5 });
+    expect(games.games[1]).toMatchObject({ id: 'SP-aviator', image: null, demo: false, rtp: 97 });
+    const sent = fake.calls.find((c) => c.url.includes('/games?'))!;
+    expect(sent.url).toContain('provider=pragmatic');
+    expect(sent.url).toContain('currency=USD');
+    expect(sent.url).toContain('device=mobile');
+
+    // Demo: no login needed.
+    expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/demo', { body: { device: 'mobile' } })).json()).toEqual({ url: 'https://games.hzura.test/play?mode=demo' });
+    // Real money needs a login and a verified (active) account.
+    expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/play', { body: {} })).statusCode).toBe(401);
+    const p = await player('+263771500001');
+    await handle.sql`update users set status = 'active' where id = ${p.id}`;
+    expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/play', { token: p.token, body: { device: 'desktop' } })).json()).toEqual({ url: 'https://games.hzura.test/play?mode=real' });
+    expect(fake.calls.at(-1)!.body).toEqual({ player_id: `bps-${p.id}`, currency: 'USD', device: 'desktop', mode: 'real', display_name: `Player ${p.id}`, return_url: 'https://bet.example/casino' });
+    // A suspended player can't open a real-money game.
+    await handle.sql`update users set status = 'suspended' where id = ${p.id}`;
+    expect([401, 403]).toContain((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/play', { token: p.token, body: {} })).statusCode);
+    // Provider down: players get a plain message.
+    fake.launchStatus = 504;
+    const r = await req('POST', '/api/v1/casino/games/PP-sweetbonanza/demo', { body: {} });
+    expect(r.statusCode).toBe(502);
+    expect(r.json().message).toBe('The game provider did not answer in time. Please try again.');
+    // No signing secret yet: demo only.
+    await keys({ HZURA_SIGNING_SECRET: null });
+    expect((await req('GET', '/api/v1/casino/status')).json()).toMatchObject({ available: true, realMoney: false });
+    // No key: casino not available.
+    await keys({ HZURA_API_KEY: null });
+    expect((await req('GET', '/api/v1/casino/status')).json()).toMatchObject({ available: false });
+    expect((await req('GET', '/api/v1/casino/games')).json()).toEqual({ games: [], page: 1, totalPages: 1, total: 0 });
+  });
+
+  it('seamless wallet: signed calls only; bets, wins and refunds move the main balance exactly once', async () => {
+    const p = await player('+263771500002');
+    await handle.sql`update users set status = 'active' where id = ${p.id}`;
+    await fund(p.id, 20);
+    const pid = `bps-${p.id}`;
+
+    // Unsigned, wrongly signed or stale calls are refused.
+    expect((await app.inject({ method: 'POST', url: '/api/casino/hzura/wallet', payload: { operation: 'BALANCE', player_id: pid } })).statusCode).toBe(401);
+    expect((await hz({ operation: 'BALANCE', player_id: pid }, { secret: 'wrong-secret-0123456789' })).statusCode).toBe(401);
+    expect((await hz({ operation: 'BALANCE', player_id: pid }, { ts: Math.floor(Date.now() / 1000) - 400 })).statusCode).toBe(401);
+
+    const bal = await hz({ operation: 'BALANCE', player_id: pid, currency: 'USD' });
+    expect(bal.statusCode).toBe(200);
+    expect(bal.json()).toEqual({ balance: '20.00' });
+
+    // Bet $5: taken from the main balance; a retry answers the same and moves nothing.
+    const bet = { operation: 'DEBIT', player_id: pid, currency: 'USD', transaction_id: 'T1', amount: '5.00', reason: 'BET', round_id: 'R1', game_id: 'PP-sweetbonanza', round_completed: false };
+    const b1 = await hz(bet);
+    expect(b1.statusCode).toBe(200);
+    expect(b1.json()).toMatchObject({ balance: '15.00' });
+    expect(b1.json().transaction_id).toMatch(/^bps-\d+$/);
+    expect((await hz(bet)).json()).toEqual(b1.json());
+    expect(await wallet.balanceCents(p.id)).toBe(1500);
+
+    // Win $12.50.
+    const win = { operation: 'CREDIT', player_id: pid, currency: 'USD', transaction_id: 'T2', amount: '12.50', reason: 'WIN', round_id: 'R1', game_id: 'PP-sweetbonanza', round_completed: true };
+    expect((await hz(win)).json()).toMatchObject({ balance: '27.50' });
+    await hz(win);
+    expect(await wallet.balanceCents(p.id)).toBe(2750);
+
+    // Not enough money: refused, nothing moves, and a retry gets the same refusal.
+    const big = { ...bet, transaction_id: 'T3', amount: '100.00' };
+    const r = await hz(big);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toMatchObject({ error: 'insufficient_balance' });
+    expect((await hz(big)).json()).toMatchObject({ error: 'insufficient_balance' });
+    expect(await wallet.balanceCents(p.id)).toBe(2750);
+
+    // Refund of bet T4: once only; a refund for an unknown bet moves nothing.
+    await hz({ ...bet, transaction_id: 'T4', amount: '2.00' });
+    expect(await wallet.balanceCents(p.id)).toBe(2550);
+    const rb = { operation: 'ROLLBACK', player_id: pid, currency: 'USD', transaction_id: 'T5', reference_transaction_id: 'T4', amount: '2.00', reason: 'REFUND', round_id: 'R2' };
+    expect((await hz(rb)).json()).toMatchObject({ balance: '27.50' });
+    expect((await hz({ ...rb, transaction_id: 'T6' })).json()).toMatchObject({ balance: '27.50' }); // same bet refunded again: nothing
+    expect((await hz({ ...rb, transaction_id: 'T7', reference_transaction_id: 'NOPE' })).statusCode).toBe(200);
+    expect(await wallet.balanceCents(p.id)).toBe(2750);
+
+    // A refund that arrives before its bet: the late bet is refused and never taken.
+    expect((await hz({ ...rb, transaction_id: 'T8', reference_transaction_id: 'T9' })).statusCode).toBe(200);
+    const late = await hz({ ...bet, transaction_id: 'T9', amount: '1.00' });
+    expect(late.statusCode).toBe(400);
+    expect(late.json()).toMatchObject({ error: 'invalid_request' });
+    expect(await wallet.balanceCents(p.id)).toBe(2750);
+
+    // Blocked player: bets refused, but wins and refunds are still paid.
+    await handle.sql`update users set status = 'suspended' where id = ${p.id}`;
+    expect((await hz({ ...bet, transaction_id: 'T10', amount: '1.00' })).json()).toMatchObject({ error: 'player_blocked' });
+    expect((await hz({ ...win, transaction_id: 'T11', amount: '1.00' })).statusCode).toBe(200);
+    expect(await wallet.balanceCents(p.id)).toBe(2850);
+
+    // Unknown player; wrong currency on a bet.
+    expect((await hz({ operation: 'BALANCE', player_id: 'bps-999999' })).json()).toMatchObject({ error: 'player_not_found' });
+    await handle.sql`update users set status = 'active' where id = ${p.id}`;
+    expect((await hz({ ...bet, transaction_id: 'T12', currency: 'EUR' })).json()).toMatchObject({ error: 'invalid_request' });
+
+    // The ledger shows casino bets, wins and refunds; the admin report adds up.
+    const kinds = await handle.sql<{ kind: string; n: string }[]>`select kind::text as kind, count(*)::text as n from ledger_transactions where kind::text like 'casino%' group by kind order by kind::text`;
+    expect(kinds).toEqual([{ kind: 'casino_bet', n: '2' }, { kind: 'casino_refund', n: '1' }, { kind: 'casino_win', n: '2' }]);
+    const report = (await req('GET', '/api/admin/casino', { token: adminToken })).json();
+    expect(report.today).toMatchObject({ betsCents: 700, winsCents: 1350, refundsCents: 200, profitCents: 700 - 200 - 1350, players: 1, bets: 2 });
+    expect(report.latest.length).toBeGreaterThan(5);
+    expect((await req('POST', '/api/admin/casino/test', { token: adminToken })).json()).toEqual({ ok: true, message: 'Connected: 2 game providers available.' });
+  });
+});

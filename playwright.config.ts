@@ -38,6 +38,8 @@ export default defineConfig({
         PUBLIC_SITE_URL: `http://localhost:${WEB_PORT}`,
         // A stand-in Dischub that e2e/payments.spec.ts runs.
         DISCHUB_BASE_URL: 'http://localhost:4199',
+        // A stand-in HZURA that e2e/casino.spec.ts runs.
+        HZURA_BASE_URL: 'http://localhost:4198',
       },
       reuseExistingServer: false,
     },

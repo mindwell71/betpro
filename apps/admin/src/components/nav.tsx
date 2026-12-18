@@ -28,6 +28,7 @@ const MAIN = [
   { href: '/bulk-bonus', label: 'Bulk bonus', icon: Gift },
   { href: '/free-bets', label: 'Free bets', icon: Ticket },
   { href: '/free-spins', label: 'Free spins', icon: Plane },
+  { href: '/casino', label: 'Casino', icon: Coins },
   { href: '/zoom', label: 'Zoom Football', icon: Zap },
   { href: '/virtual-soccer', label: 'Virtual Soccer', icon: MonitorPlay },
   { href: '/refunds', label: 'Loss refunds', icon: Undo2 },

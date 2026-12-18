@@ -4,7 +4,7 @@ import { appSecrets, inArray, sql, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 
-export type SecretGroup = 'sports' | 'push' | 'ai' | 'payments';
+export type SecretGroup = 'sports' | 'push' | 'ai' | 'payments' | 'casino';
 
 export interface SecretDef {
   name: string;
@@ -37,6 +37,9 @@ export const SECRETS: SecretDef[] = [
   { name: 'DISCHUB_API_KEY', group: 'payments', label: 'Dischub API key', secret: true, help: 'dischub.co.zw → Dashboard → API (sent as X-Api-Key)', pattern: /^[A-Za-z0-9._:+/=-]{16,200}$/, patternMessage: 'This does not look like a Dischub API key' },
   { name: 'DISCHUB_MERCHANT_EMAIL', group: 'payments', label: 'Dischub merchant email', secret: false, help: 'The email of your Dischub business account: payments go to this account', pattern: /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,}$/, patternMessage: 'Enter an email address' },
   { name: 'DISCHUB_MERCHANT_NAME', group: 'payments', label: 'Name on the EcoCash prompt', secret: false, help: 'Shown to players when they approve on their phone (default: BetProStar)', pattern: /^[A-Za-z0-9 .,&'-]{2,100}$/, patternMessage: 'Use 2 to 100 letters, numbers and spaces' },
+  { name: 'HZURA_API_KEY', group: 'casino', label: 'HZURA API key', secret: true, help: 'From HZURA (shown once). Also give HZURA this server\'s IP address for their allow-list.', pattern: /^[A-Za-z0-9._:+/=-]{16,300}$/, patternMessage: 'This does not look like a HZURA API key' },
+  { name: 'HZURA_SIGNING_SECRET', group: 'casino', label: 'Wallet signing secret', secret: true, help: 'The secret HZURA signs wallet calls with. Needed for real-money play (demo works without it).', pattern: /^\S{16,300}$/, patternMessage: 'Use the secret exactly as HZURA gave it (16 characters or more, no spaces)' },
+  { name: 'HZURA_CURRENCY', group: 'casino', label: 'Player currency', secret: false, help: 'The currency players play casino games in (default USD). It must be enabled on your HZURA account.', pattern: /^[A-Z]{3}$/, patternMessage: 'Three capital letters, e.g. USD' },
   {
     name: 'GEMINI_SUPPORT',
     group: 'ai',

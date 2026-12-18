@@ -16,6 +16,7 @@ import { PromotionsModule } from './promotions/promotions.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { FinanceModule } from './finance/finance.module';
 import { PartnersModule } from './partners/partners.module';
+import { CasinoModule } from './casino/casino.module';
 import { ZoomModule } from './zoom/zoom.module';
 import { SettingsModule } from './settings/settings.module';
 import { SecretsModule } from './secrets/secrets.module';
@@ -51,6 +52,7 @@ export class AppModule {
         AnalyticsModule,
         FinanceModule,
         PartnersModule,
+        CasinoModule,
         ZoomModule,
         ChatModule,
         PaymentsModule,
