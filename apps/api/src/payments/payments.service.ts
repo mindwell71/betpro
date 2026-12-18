@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { and, count, desc, eq, freeBets, inArray, lt, or, isNull, payments, sql, users, withdrawals, type DbHandle } from '@betpro/db';
+import { and, count, desc, eq, freeBets, gt, inArray, lt, or, isNull, payments, sql, users, withdrawals, type DbHandle } from '@betpro/db';
 import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, type PaymentMethod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -16,9 +16,21 @@ import { DISCHUB_METHODS, DischubClient, DischubError, type StatusResult } from 
 export const DISCHUB_FETCH = Symbol('DISCHUB_FETCH');
 /** A pending deposit is checked with Dischub at most this often when the player's page asks. */
 const CHECK_EVERY_MS = 5_000;
-/** Pending deposits not paid after this long are closed (the prompt on the phone has long expired). */
-const EXPIRE_AFTER_MS = 2 * 3_600_000;
-const MAX_PENDING_DEPOSITS = 3;
+/**
+ * Unpaid deposits are closed ("expired") after this long: 60 s for an EcoCash PIN prompt, longer
+ * for InnBucks (scan or type a code) and card (type the card details). The player's page closes
+ * them on time; the worker (every 15 s) closes them when nobody is watching.
+ */
+const ECOCASH_EXPIRE_MS = 60_000;
+const OTHER_EXPIRE_MS = 10 * 60_000;
+const expireAfterMs = (method: PaymentRow['method']) => (method === 'ecocash' ? ECOCASH_EXPIRE_MS : OTHER_EXPIRE_MS);
+const CLOSED_NOTE = 'If you already entered your PIN, the money will still be added.';
+/**
+ * A closed deposit is still checked with Dischub this long (every LATE_CHECK_EVERY_MS), so a player
+ * who types the PIN late is still credited and never loses money.
+ */
+const LATE_CHECK_FOR_MS = 2 * 3_600_000;
+const LATE_CHECK_EVERY_MS = 120_000;
 
 const MAX_PENDING_WITHDRAWALS = 3;
 
@@ -131,11 +143,6 @@ export class PaymentsService {
     // EcoCash: the prompt goes to the number the player types. Other methods: the account's phone identifies the payer.
     const phone = input.method === 'ecocash' ? (input.phone ? mobileMoneyNumber(input.phone, 'ecocash') : null) : mobileMoneyNumber(input.phone || u.phone || '', 'innbucks');
     if (!phone) throw new BadRequestException({ message: input.method === 'ecocash' ? 'Enter a valid EcoCash number, e.g. 0771 234 567' : 'Enter a valid phone number, e.g. 0771 234 567', reason: 'bad_phone' });
-    const [pending] = await this.db
-      .select({ n: count() })
-      .from(payments)
-      .where(and(eq(payments.userId, userId), eq(payments.status, 'pending'), sql`${payments.createdAt} > now() - interval '30 minutes'`));
-    if (Number(pending!.n) >= MAX_PENDING_DEPOSITS) throw new ConflictException({ message: 'You already have deposits waiting. Approve or cancel them on your phone first.', reason: 'too_many_pending' });
 
     const [row] = await this.db
       .insert(payments)
@@ -167,10 +174,42 @@ export class PaymentsService {
     if (!p) throw new NotFoundException('Deposit not found');
     if (p.status === 'pending' && (!p.lastCheckedAt || Date.now() - p.lastCheckedAt.getTime() > CHECK_EVERY_MS)) {
       await this.check(p.id);
+      await this.expireIfDue(p.id);
+      const [again] = await this.db.select().from(payments).where(eq(payments.id, id));
+      return this.view(again!);
+    }
+    if (p.status === 'pending' && (await this.expireIfDue(p.id))) {
       const [again] = await this.db.select().from(payments).where(eq(payments.id, id));
       return this.view(again!);
     }
     return this.view(p);
+  }
+
+  /** Closes a still-unpaid deposit once its time is up (60 s for EcoCash). True when it was closed. */
+  private async expireIfDue(id: number): Promise<boolean> {
+    const [p] = await this.db.select({ method: payments.method, createdAt: payments.createdAt, status: payments.status }).from(payments).where(eq(payments.id, id));
+    if (!p || p.status !== 'pending' || Date.now() - p.createdAt.getTime() < expireAfterMs(p.method)) return false;
+    const done = await this.db
+      .update(payments)
+      .set({ status: 'expired', error: `Not paid within ${p.method === 'ecocash' ? '60 seconds' : '10 minutes'}, so it was closed. ${CLOSED_NOTE}`, updatedAt: new Date() })
+      .where(and(eq(payments.id, id), eq(payments.status, 'pending')))
+      .returning({ id: payments.id });
+    return done.length > 0;
+  }
+
+  /** The player cancels a deposit (e.g. no PIN prompt arrived). A late payment is still credited. */
+  async cancelDeposit(userId: number, id: number) {
+    const [p] = await this.db.select().from(payments).where(and(eq(payments.id, id), eq(payments.userId, userId)));
+    if (!p) throw new NotFoundException('Deposit not found');
+    if (p.status === 'pending') {
+      await this.check(p.id); // paid in the meantime? Then it is credited, not cancelled.
+      await this.db
+        .update(payments)
+        .set({ status: 'cancelled', error: `You cancelled this deposit. ${CLOSED_NOTE}`, updatedAt: new Date() })
+        .where(and(eq(payments.id, id), eq(payments.status, 'pending')));
+    }
+    const [again] = await this.db.select().from(payments).where(eq(payments.id, id));
+    return this.view(again!);
   }
 
   async myDeposits(userId: number) {
@@ -183,7 +222,8 @@ export class PaymentsService {
     const client = this.client();
     const [p] = await this.db.select().from(payments).where(eq(payments.id, paymentId));
     // Only Dischub orders (BPSD…T…) are checked here; old Paynow payments are history.
-    if (!client || !p || p.status !== 'pending' || !/^BPSD\d+T/.test(p.reference)) return p?.status ?? null;
+    const open = p?.status === 'pending' || p?.status === 'expired' || p?.status === 'cancelled';
+    if (!client || !p || !open || !/^BPSD\d+T/.test(p.reference)) return p?.status ?? null;
     await this.db.update(payments).set({ lastCheckedAt: new Date() }).where(eq(payments.id, p.id));
     let s: StatusResult;
     try {
@@ -218,17 +258,18 @@ export class PaymentsService {
       await this.db
         .update(payments)
         .set({ status: 'failed', providerStatus: 'failed', error: s.reason ? `Not paid: ${s.reason}`.slice(0, 600) : null, updatedAt: new Date() })
-        .where(and(eq(payments.id, p.id), eq(payments.status, 'pending')));
+        .where(and(eq(payments.id, p.id), inArray(payments.status, ['pending', 'expired', 'cancelled'])));
       return 'failed';
     }
     await this.db.update(payments).set({ providerStatus: (s.reason ?? s.status).slice(0, 40), updatedAt: new Date() }).where(eq(payments.id, p.id));
-    return 'pending';
+    return p.status;
   }
 
   private async credit(paymentId: number) {
     const done = await this.db.transaction(async (tx) => {
       const [p] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
-      if (!p || p.status !== 'pending') return null;
+      // A deposit closed for taking too long is still credited if Dischub later reports it paid.
+      if (!p || (p.status !== 'pending' && p.status !== 'expired' && p.status !== 'cancelled')) return null;
       const firstDeposit = (await this.wallet.depositCount(p.userId, tx)) === 0;
       const posted = await this.wallet.post(tx, {
         kind: 'deposit',
@@ -252,22 +293,37 @@ export class PaymentsService {
     await this.notifications.notifyUser(p.userId, 'deposit', 'Deposit received', `${formatUsd(p.amountCents)} has been added to your balance.`, '/wallet');
   }
 
-  /** Worker job: check pending deposits with Dischub; close ones that were never paid. */
+  /**
+   * Worker job (every 15 s): check deposits with Dischub, then close the ones still unpaid (60 s
+   * for EcoCash). Closed or cancelled deposits are checked again every 2 minutes for 2 hours, so a
+   * late payment is still credited.
+   */
   async checkPending(): Promise<{ checked: number; paid: number; expired: number }> {
-    const expired = await this.db
-      .update(payments)
-      .set({ status: 'expired', updatedAt: new Date() })
-      .where(and(eq(payments.status, 'pending'), lt(payments.createdAt, new Date(Date.now() - EXPIRE_AFTER_MS))))
-      .returning({ id: payments.id });
+    const now = Date.now();
     const due = await this.db
       .select({ id: payments.id })
       .from(payments)
-      .where(and(eq(payments.status, 'pending'), or(isNull(payments.lastCheckedAt), lt(payments.lastCheckedAt, new Date(Date.now() - 30_000)))))
+      .where(
+        or(
+          and(eq(payments.status, 'pending'), or(isNull(payments.lastCheckedAt), lt(payments.lastCheckedAt, new Date(now - 12_000)))),
+          and(
+            inArray(payments.status, ['expired', 'cancelled']),
+            gt(payments.createdAt, new Date(now - LATE_CHECK_FOR_MS)),
+            or(isNull(payments.lastCheckedAt), lt(payments.lastCheckedAt, new Date(now - LATE_CHECK_EVERY_MS))),
+          ),
+        ),
+      )
       .orderBy(payments.id)
-      .limit(100);
+      .limit(200);
     let paid = 0;
     for (const d of due) if ((await this.check(d.id)) === 'paid') paid++;
-    return { checked: due.length, paid, expired: expired.length };
+    const old = await this.db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.status, 'pending'), or(and(eq(payments.method, 'ecocash'), lt(payments.createdAt, new Date(Date.now() - ECOCASH_EXPIRE_MS))), lt(payments.createdAt, new Date(Date.now() - OTHER_EXPIRE_MS)))));
+    let expired = 0;
+    for (const o of old) if (await this.expireIfDue(o.id)) expired++;
+    return { checked: due.length, paid, expired };
   }
 
   /** Admin "Test connection": asks Dischub about an order that doesn't exist, to see whether the key is accepted. */

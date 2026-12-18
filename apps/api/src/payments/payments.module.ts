@@ -46,6 +46,12 @@ export class PlayerPaymentsController {
     return this.payments.deposit(p.id, id);
   }
 
+  @Post('deposits/:id/cancel')
+  @HttpCode(200)
+  cancelDeposit(@CurrentPlayer() p: PlayerIdentity, @Param('id', ParseIntPipe) id: number) {
+    return this.payments.cancelDeposit(p.id, id);
+  }
+
   @Post('withdrawals')
   withdraw(@CurrentPlayer() p: PlayerIdentity, @Body() body: unknown) {
     return this.payments.requestWithdrawal(p.id, parse(withdrawalRequestSchema, body));

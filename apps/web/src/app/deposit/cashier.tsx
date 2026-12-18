@@ -7,7 +7,7 @@ import { Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2, ShieldC
 import { formatUsd } from '@betpro/shared/commission';
 import { mobileMoneyNumber, PAYMENT_METHOD_INFO } from '@betpro/shared/payments';
 import { BrandBadge } from './pay-brand';
-import { depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, withdrawalCheckAction, type DepositView, type WithdrawalCheck, type WithdrawalView } from './actions';
+import { cancelDepositAction, depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, withdrawalCheckAction, type DepositView, type WithdrawalCheck, type WithdrawalView } from './actions';
 import type { PaymentMethod } from '@betpro/shared/payments';
 
 /** An unfinished wagering bonus (100% deposit bonus rules). */
@@ -178,7 +178,7 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
   };
   const scroll = (dir: 1 | -1) => rail.current?.scrollBy({ left: dir * rail.current.clientWidth * 0.7, behavior: 'smooth' });
 
-  if (payment) return <PaymentStatus payment={payment} onAgain={restart} />;
+  if (payment) return <PaymentStatus payment={payment} onAgain={restart} onUpdate={setPayment} />;
 
   return (
     <div className="mt-5">
@@ -332,7 +332,30 @@ function SecureNote() {
   );
 }
 
-function PaymentStatus({ payment, onAgain }: { payment: DepositView; onAgain: () => void }) {
+/** EcoCash: seconds left before an unpaid deposit closes by itself (the server closes it after 60 s). */
+function useSecondsLeft(active: boolean, total: number) {
+  const [left, setLeft] = useState(total);
+  useEffect(() => {
+    if (!active) return;
+    const start = Date.now();
+    const t = setInterval(() => setLeft(Math.max(0, total - Math.floor((Date.now() - start) / 1000))), 1000);
+    return () => clearInterval(t);
+  }, [active, total]);
+  return left;
+}
+
+function PaymentStatus({ payment, onAgain, onUpdate }: { payment: DepositView; onAgain: () => void; onUpdate: (p: DepositView) => void }) {
+  const ecocashWaiting = payment.status === 'pending' && payment.method === 'ecocash';
+  const left = useSecondsLeft(ecocashWaiting, 60);
+  const [cancelling, startCancel] = useTransition();
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const cancel = () =>
+    startCancel(async () => {
+      setCancelError(null);
+      const r = await cancelDepositAction(payment.id);
+      if (r.ok) onUpdate(r.data);
+      else setCancelError(r.message);
+    });
   const info = PAYMENT_METHOD_INFO[payment.method];
   if (payment.status === 'paid')
     return (
@@ -384,10 +407,19 @@ function PaymentStatus({ payment, onAgain }: { payment: DepositView; onAgain: ()
         <>
           <p className="mt-3 text-2xl font-black">Check your phone</p>
           <p className="mt-1 text-muted">Approve the {formatUsd(payment.amountCents)} {info.name} payment on your phone with your PIN.</p>
+          {ecocashWaiting && (
+            <p className="mt-3 text-sm font-semibold text-ink" data-testid="deposit-countdown">
+              {left > 0 ? `Closes automatically in ${left} s if no PIN is entered` : 'Closing…'}
+            </p>
+          )}
         </>
       )}
       <p className="mt-4 text-xs text-muted">Reference {payment.reference}. Your balance updates as soon as the payment is confirmed.</p>
-      <button type="button" onClick={onAgain} className="mt-4 text-sm font-semibold text-brand-600">Start a new deposit</button>
+      {cancelError && <p className="mt-3 text-sm font-semibold text-red-600" role="alert">{cancelError}</p>}
+      <button type="button" onClick={cancel} disabled={cancelling} className="mt-4 h-12 w-full rounded-full border-2 border-red-500 text-base font-bold text-red-600 disabled:opacity-60">
+        {cancelling ? 'Cancelling…' : payment.method === 'ecocash' ? 'No PIN prompt? Cancel deposit' : 'Cancel deposit'}
+      </button>
+      <button type="button" onClick={onAgain} className="mt-3 text-sm font-semibold text-brand-600">Start a new deposit</button>
     </div>
   );
 }

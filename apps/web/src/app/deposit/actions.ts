@@ -43,6 +43,15 @@ export async function startDepositAction(input: { method: PaymentMethod; amountU
   return r.ok ? { ok: true, data: r.data } : fail(r);
 }
 
+/** The player cancels a waiting deposit (no PIN prompt arrived). A late payment is still added. */
+export async function cancelDepositAction(id: number): Promise<Result<DepositView>> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in again.', needsLogin: true };
+  const r = await apiCall<DepositView>(`/payments/deposits/${Math.trunc(id)}/cancel`, { method: 'POST', token });
+  if (r.ok && r.data.status === 'paid') revalidatePath('/', 'layout');
+  return r.ok ? { ok: true, data: r.data } : fail(r);
+}
+
 export async function depositStatusAction(id: number): Promise<Result<DepositView>> {
   const token = await getToken();
   if (!token) return { ok: false, message: 'Log in again.', needsLogin: true };

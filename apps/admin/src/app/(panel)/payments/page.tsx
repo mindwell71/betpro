@@ -122,7 +122,7 @@ async function Deposits({ qs, writable, pageHref }: { qs: URLSearchParams; writa
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${D_CLS[d.status]}`}>{d.status}</span>
                     {d.providerStatus && <span className="block text-xs text-muted">{d.provider}: {d.providerStatus}</span>}
                     {d.error && <span className="block max-w-56 text-xs text-red-600">{d.error}</span>}
-                    {d.status === 'pending' && writable && d.provider === 'Dischub' && <CheckDeposit id={d.id} />}
+                    {(d.status === 'pending' || d.status === 'expired' || d.status === 'cancelled') && writable && d.provider === 'Dischub' && <CheckDeposit id={d.id} />}
                   </td>
                   <td className="px-4 py-2.5 font-mono text-xs">{d.reference}<span className="block text-muted">{d.provider}</span></td>
                 </tr>

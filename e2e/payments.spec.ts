@@ -169,12 +169,23 @@ test('EcoCash through Dischub: approve on the phone, then the balance goes up; s
   await page.getByRole('button', { name: 'Deposit $7.00' }).click();
   await expect(page.getByText('Check your phone')).toBeVisible();
   await expect(page.getByText('Approve the $7.00 EcoCash payment on your phone with your PIN.')).toBeVisible();
+  await expect(page.getByTestId('deposit-countdown')).toContainText(/Closes automatically in \d+ s if no PIN is entered/);
+  await expect(page.getByRole('button', { name: 'No PIN prompt? Cancel deposit' })).toBeVisible();
   expect(dischub.orders.at(-1)).toMatchObject({ payment_method: 'ecocash', amount: 7, sender: '0771239980', recipient: 'merchant@betpro.test' });
 
   dischub.status = 'success';
   await expect(page.getByText('Deposit received')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('$7.00 has been added to your balance.')).toBeVisible();
   await expect(page.getByRole('link', { name: `Balance $${(before + 7).toFixed(2)}` })).toBeVisible();
+
+  // No PIN prompt arrived: the player cancels the deposit.
+  dischub.status = 'pending';
+  await page.goto('/deposit');
+  await page.getByLabel('Deposit amount in USD').fill('3');
+  await page.getByRole('button', { name: 'Deposit $3.00' }).click();
+  await page.getByRole('button', { name: 'No PIN prompt? Cancel deposit' }).click();
+  await expect(page.getByText('Payment cancelled')).toBeVisible();
+  await expect(page.getByText('You cancelled this deposit. If you already entered your PIN, the money will still be added.')).toBeVisible();
 
   // InnBucks shows the QR code and the code.
   dischub.status = 'pending';

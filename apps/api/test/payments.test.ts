@@ -252,9 +252,63 @@ describe('Dischub deposits', () => {
     expect(await wallet.balanceCents(p.id)).toBe(500);
     fake.status = 'pending';
     const old = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
-    await handle.sql`update payments set created_at = now() - interval '3 hours' where id = ${old.id}`;
+    // EcoCash unpaid after 60 seconds: closed automatically (worker every 15 s, and the player's page on time).
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${old.id}`)[0]!.status).toBe('pending');
+    await handle.sql`update payments set created_at = now() - interval '61 seconds' where id = ${old.id}`;
     await pay.checkPending();
     expect((await handle.sql`select status from payments where id = ${old.id}`)[0]!.status).toBe('expired');
+    expect(await wallet.balanceCents(p.id)).toBe(500);
+    // The player typed the PIN late: the closed deposit is checked again and still credited, once.
+    fake.status = 'success';
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${old.id}`)[0]!.status).toBe('expired'); // checked at most every 2 minutes
+    await handle.sql`update payments set last_checked_at = now() - interval '3 minutes' where id = ${old.id}`;
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${old.id}`)[0]!.status).toBe('paid');
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    await handle.sql`update payments set last_checked_at = null where id = ${old.id}`;
+    await pay.checkPending();
+    expect(await wallet.balanceCents(p.id)).toBe(1000);
+    // A closed deposit Dischub reports as failed becomes failed; after 2 hours it is no longer checked.
+    fake.status = 'pending';
+    const gone = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
+    const late = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json();
+    await handle.sql`update payments set created_at = now() - interval '2 minutes' where id in (${gone.id}, ${late.id})`;
+    await pay.checkPending();
+    await handle.sql`update payments set created_at = now() - interval '3 hours', last_checked_at = null where id = ${late.id}`;
+    await handle.sql`update payments set last_checked_at = null where id = ${gone.id}`;
+    fake.status = 'failed';
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${gone.id}`)[0]!.status).toBe('failed');
+    expect((await handle.sql`select status from payments where id = ${late.id}`)[0]!.status).toBe('expired');
+    // The player's own page closes an EcoCash deposit at 60 s, even before the worker runs.
+    fake.status = 'pending';
+    const watched = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 2, phone: '0771234567' })).json();
+    await handle.sql`update payments set created_at = now() - interval '61 seconds' where id = ${watched.id}`;
+    expect((await req('GET', `/api/v1/payments/deposits/${watched.id}`, { token: p.token })).json()).toMatchObject({ status: 'expired' });
+    // InnBucks and card get 10 minutes (scan a code / type card details).
+    const inn = (await startDeposit(p.token, { method: 'card', amountUsd: 2 })).json();
+    await handle.sql`update payments set created_at = now() - interval '5 minutes' where id = ${inn.id}`;
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${inn.id}`)[0]!.status).toBe('pending');
+    await handle.sql`update payments set created_at = now() - interval '11 minutes' where id = ${inn.id}`;
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${inn.id}`)[0]!.status).toBe('expired');
+    // No PIN prompt: the player cancels. Someone else can't cancel it; a late payment is still added once.
+    const before = await wallet.balanceCents(p.id);
+    const mine = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 3, phone: '0771234567' })).json();
+    const other = await player('+263771400006');
+    expect((await req('POST', `/api/v1/payments/deposits/${mine.id}/cancel`, { token: other.token })).statusCode).toBe(404);
+    expect((await req('POST', `/api/v1/payments/deposits/${mine.id}/cancel`, { token: p.token })).json()).toMatchObject({ status: 'cancelled' });
+    fake.status = 'success';
+    await handle.sql`update payments set last_checked_at = now() - interval '3 minutes' where id = ${mine.id}`;
+    await pay.checkPending();
+    expect((await handle.sql`select status from payments where id = ${mine.id}`)[0]!.status).toBe('paid');
+    expect(await wallet.balanceCents(p.id)).toBe(before + 300);
+    // No limit on deposits waiting at once.
+    fake.status = 'pending';
+    for (let i = 0; i < 5; i++) expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 1, phone: '0771234567' })).statusCode).toBeLessThan(300);
     await dischubKeys({ DISCHUB_API_KEY: null });
     expect((await req('GET', '/api/v1/payments/options')).json()).toMatchObject({ depositsAvailable: false, methods: [] });
     expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 5, phone: '0771234567' })).json().reason).toBe('payments_not_ready');

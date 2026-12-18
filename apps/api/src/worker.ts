@@ -77,7 +77,7 @@ async function main() {
     // Bonuses expire after a few hours: removed within a minute of their expiry time.
     { name: 'bonuses', seconds: 60, firstAfter: 75, run: () => bonusSvc.expire() },
     // Dischub deposits: ask about pending payments and credit the ones Dischub confirms as paid.
-    { name: 'payments', seconds: 30, firstAfter: 20, run: () => paymentsSvc.checkPending() },
+    { name: 'payments', seconds: 15, firstAfter: 20, run: () => paymentsSvc.checkPending() },
     { name: 'cleanup', seconds: 900, firstAfter: 150, timeoutSec: 300, run: () => maintenance.run() },
     // Cashback, Big Friday, free-bet expiry, and agent competition levels.
     { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },
