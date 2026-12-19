@@ -1,5 +1,7 @@
 /** HZURA casino API (api.hzura.com): game catalogue and game launch. Money moves through our seamless wallet endpoint. */
 export const HZURA_BASE = 'https://api.hzura.com';
+/** HZURA's sandbox (test) API, for trying games before going live. */
+export const HZURA_SANDBOX_BASE = 'https://api-int.hzura.com';
 
 export class HzuraError extends Error {
   constructor(

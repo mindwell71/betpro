@@ -117,6 +117,12 @@ describe('HZURA casino', () => {
     expect(sent.url).toContain('provider=pragmatic');
     expect(sent.url).toContain('currency=USD');
     expect(sent.url).toContain('device=mobile');
+    expect(sent.url.startsWith('https://api.hzura.com/')).toBe(true); // live by default
+    // Sandbox: the same calls go to HZURA's test API, and the catalogue is fetched again.
+    await keys({ HZURA_MODE: 'sandbox' });
+    await req('GET', '/api/v1/casino/providers');
+    expect(fake.calls.at(-1)!.url.startsWith('https://api-int.hzura.com/api/v1/casino/providers')).toBe(true);
+    await keys({ HZURA_MODE: 'live' });
 
     // Demo: no login needed.
     expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/demo', { body: { device: 'mobile' } })).json()).toEqual({ url: 'https://games.hzura.test/play?mode=demo' });

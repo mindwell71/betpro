@@ -6,7 +6,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { SecretsService } from '../secrets/secrets.service';
 import { InsufficientFunds, WalletService } from '../wallet/wallet.service';
 import { FraudService } from '../fraud/fraud.service';
-import { HzuraClient, HzuraError, type GamePage, type HzuraProvider } from './hzura.client';
+import { HZURA_BASE, HZURA_SANDBOX_BASE, HzuraClient, HzuraError, type GamePage, type HzuraProvider } from './hzura.client';
 
 export const HZURA_FETCH = Symbol('HZURA_FETCH');
 
@@ -48,6 +48,8 @@ export class CasinoService {
   private readonly logger = new Logger(CasinoService.name);
   private providersCache: { at: number; value: HzuraProvider[] } | null = null;
   private readonly gamesCache = new Map<string, { at: number; value: GamePage }>();
+  /** The account the cached catalogue came from; switching key or Sandbox/Live empties the cache. */
+  private cacheAccount = '';
 
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
@@ -70,7 +72,13 @@ export class CasinoService {
   client(): HzuraClient | null {
     const key = this.secrets.get('HZURA_API_KEY');
     if (!key) return null;
-    const base = this.config.NODE_ENV === 'test' && this.config.HZURA_BASE_URL ? this.config.HZURA_BASE_URL : undefined;
+    const base = this.config.NODE_ENV === 'test' && this.config.HZURA_BASE_URL ? this.config.HZURA_BASE_URL : this.secrets.get('HZURA_MODE') === 'sandbox' ? HZURA_SANDBOX_BASE : HZURA_BASE;
+    const account = `${base}|${key}`;
+    if (account !== this.cacheAccount) {
+      this.cacheAccount = account;
+      this.providersCache = null;
+      this.gamesCache.clear();
+    }
     return new HzuraClient(key, this.fetchFn, base);
   }
 
