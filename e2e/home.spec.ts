@@ -404,7 +404,7 @@ test.describe('over/under and top matches everywhere', () => {
     await expect(table).toBeVisible();
     // No separate box per line any more.
     await expect(page.getByRole('region', { name: 'Total goals 2.5' })).toHaveCount(0);
-    const cells = await table.getByRole('button').allInnerTexts();
+    const cells = await table.getByRole('button', { name: / at / }).allInnerTexts(); // odds only, not the ⓘ
     expect(cells.map((c) => c.replace(/\s+/g, ' ').trim())).toEqual([
       'under 1.5 3.40', 'over 1.5 1.30',
       'under 2.5 1.90', 'over 2.5 1.90',

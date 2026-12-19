@@ -63,10 +63,9 @@ describe('mapping', () => {
     expect(mapStatus('PST')).toBe('postponed');
     expect(['CANC', 'ABD', 'AWD', 'WO'].map(mapStatus)).toEqual(Array(4).fill('cancelled'));
   });
-  it('automatic markets need complete outcomes; a lone leftover line is still offered (settled by staff)', () => {
+  it('automatic markets need complete outcomes; a lone leftover goal line is not offered', () => {
     const parsed = parseMarkets(oddsItem().bookmakers[0]!.bets);
-    expect(parsed.map((m) => m.key)).toEqual(['1x2', 'over_under_2_5', 'af_5', 'btts']);
-    expect(parsed[2]).toMatchObject({ name: 'Goals Over/Under (more lines)', selections: [{ name: 'Over 1.5', odds: 1.3 }] });
+    expect(parsed.map((m) => m.key)).toEqual(['1x2', 'over_under_2_5', 'btts']);
     expect(parsed[0]!.selections.map((s) => [s.label, s.odds])).toEqual([['1', 2.1], ['X', 3.3], ['2', 3.6]]);
     expect(parsed[1]!.selections.map((s) => s.label)).toEqual(['Over', 'Under']);
     expect(parseMarkets([{ id: 1, name: 'Match Winner', values: [{ value: 'Home', odd: '0.5' }, { value: 'Draw', odd: '3' }, { value: 'Away', odd: '3' }] }])).toEqual([]);
@@ -107,7 +106,7 @@ describe('mapping', () => {
     ] };
     const merged = mergeBookmakers([other, bet365], 8);
     expect(merged.find((m) => m.key === '1x2')!.selections[0]!.odds).toBe(2.1); // the preferred bookmaker's price
-    expect(merged.map((m) => m.key).sort()).toEqual(['1x2', 'af_5', 'btts', 'over_under_2_5', 'over_under_3_5']);
+    expect(merged.map((m) => m.key).sort()).toEqual(['1x2', 'btts', 'over_under_2_5', 'over_under_3_5']);
     // A small league the preferred bookmaker does not cover still gets odds.
     expect(mergeBookmakers([other], 8).map((m) => m.key)).toEqual(['1x2', 'over_under_3_5']);
   });
@@ -116,9 +115,9 @@ describe('mapping', () => {
       { id: 5, name: 'Goals Over/Under', values: ['0.5', '1.5', '2.5', '3.5', '4.5', '5.5'].flatMap((l) => [{ value: `Over ${l}`, odd: '1.80' }, { value: `Under ${l}`, odd: '2.00' }]) },
       { id: 12, name: 'Double Chance', values: [{ value: 'Home/Draw', odd: '1.30' }, { value: 'Home/Away', odd: '1.25' }, { value: 'Draw/Away', odd: '2.10' }] },
     ]);
-    expect(parsed.map((m) => m.key)).toEqual(['over_under_0_5', 'over_under_1_5', 'over_under_2_5', 'over_under_3_5', 'over_under_4_5', 'over_under_5_5', 'double_chance']);
+    expect(parsed.map((m) => m.key)).toEqual(['over_under_0_5', 'over_under_1_5', 'over_under_2_5', 'over_under_3_5', 'over_under_4_5', 'double_chance']); // 5.5 and up are not offered
     expect(parsed[3]).toMatchObject({ name: 'Total goals 3.5', selections: [{ label: 'Over', name: 'Over 3.5', odds: 1.8 }, { label: 'Under', name: 'Under 3.5', odds: 2 }] });
-    expect(parsed[6]!.selections.map((s) => [s.label, s.name, s.odds])).toEqual([['1X', 'Home or draw', 1.3], ['12', 'Home or away', 1.25], ['X2', 'Draw or away', 2.1]]);
+    expect(parsed[5]!.selections.map((s) => [s.label, s.name, s.odds])).toEqual([['1X', 'Home or draw', 1.3], ['12', 'Home or away', 1.25], ['X2', 'Draw or away', 2.1]]);
   });
   it('takes the other markets that can be settled from the score; corners become a staff market', () => {
     const v = (pairs: [string, string][]) => pairs.map(([value, odd]) => ({ value, odd }));
@@ -133,7 +132,7 @@ describe('mapping', () => {
       { id: 26, name: 'Results/Both Teams Score', values: v([['Home/Yes', '4.50'], ['Draw/No', '9.00']]) },
     ]);
     // Lines the automatic rule can't take (quarter and lone lines, unreadable scores) come along as "(more lines)" staff markets.
-    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'af_10', 'ah_m1_5', 'af_4', 'over_under_1h_0_5', 'af_6', 'af_45', 'result_btts']);
+    expect(parsed.map((m) => m.key)).toEqual(['dnb', '1h_1x2', 'htft', 'correct_score', 'af_10', 'ah_m1_5', 'af_4', 'over_under_1h_0_5', 'af_45', 'result_btts']);
     expect(parsed.find((m) => m.key === 'af_4')!.selections.map((s) => s.name)).toEqual(['Home -0.25', 'Away +0.25', 'Home +1']);
     expect(parsed.find((m) => m.key === 'ah_m1_5')!.selections.map((s) => [s.label, s.odds])).toEqual([['1', 2.4], ['2', 1.55]]);
     expect(parsed.find((m) => m.key === 'htft')!.selections.map((s) => s.label)).toEqual(['1/1', 'X/2']);
@@ -176,14 +175,14 @@ describe('sync into the database', () => {
 
     const [ev] = await handle.db.select().from(events);
     expect(ev).toMatchObject({ status: 'scheduled', provider: 'api-football', externalId: '1001' });
-    expect((await handle.db.select().from(markets)).map((m) => m.key).sort()).toEqual(['1x2', 'af_5', 'btts', 'over_under_2_5']); // af_5: the lone "Over 1.5" line, settled by staff
+    expect((await handle.db.select().from(markets)).map((m) => m.key).sort()).toEqual(['1x2', 'btts', 'over_under_2_5']); // the lone "Over 1.5" line is not offered
 
     fetchMock.mockResolvedValueOnce(json(page([oddsItem(1001, '2.25')])));
     await sync.syncOddsNear();
     const home = (await handle.db.select().from(selections)).find((s) => s.label === '1');
     expect(home!.odds).toBe('2.250');
     // Upserts, not duplicates (3 + 2 + 2 + the lone Over 1.5).
-    expect(await handle.db.select().from(selections)).toHaveLength(8);
+    expect(await handle.db.select().from(selections)).toHaveLength(7);
 
     const pub = (await app.inject({ method: 'GET', url: '/api/v1/matches' })).json().data[0];
     expect(pub).toMatchObject({ home: { name: 'Northside FC' }, mainMarket: { key: '1x2' } });
@@ -307,7 +306,7 @@ describe('sync into the database', () => {
       { id: 22, name: 'Total Corners', values: [{ value: 'Over', odd: '1.9', handicap: '10.5' }, { value: 'Under', odd: '1.8', handicap: '10.5', suspended: true }, { value: 'Exactly', odd: '0.5', handicap: '10' }] },
       { id: 23, name: 'One option', values: [{ value: 'Yes', odd: '1.5' }] },
     ]);
-    expect(parsed.map((m) => m.key)).toEqual(['over_under_3_5', 'over_under_5_5', 'double_chance', 'af_l22']); // quarter lines are skipped
+    expect(parsed.map((m) => m.key)).toEqual(['over_under_3_5', 'double_chance', 'af_l22']); // 5.5 and quarter lines are skipped
     expect(parsed[0]!.suspended).toEqual(['Under']);
     const corners = parsed.find((m) => m.key === 'af_l22')!;
     expect(corners.selections.map((s) => [s.name, s.odds])).toEqual([['Over 10.5', 1.9], ['Under 10.5', 1.8]]);
@@ -439,7 +438,7 @@ describe('sync into the database', () => {
     expect(text).toContain('The site has stored 1 of them');
     expect(text).toContain('odds for about 30 matches today');
     expect(text).toContain('API-Football has none for it either'); // 1001 has no prices on the site and none at the API
-    expect(r.samples[0]).toMatchObject({ bookmakers: 1, marketsWeMake: 4 });
+    expect(r.samples[0]).toMatchObject({ bookmakers: 1, marketsWeMake: 3 });
     expect(r.requests).toBe(4);
   });
 

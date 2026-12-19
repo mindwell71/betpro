@@ -14,7 +14,7 @@ import { CombinedTables } from '@/components/combined-builder';
 import { MarketBrowser } from '@/components/market-browser';
 import { MatchTracker } from '@/components/match-tracker';
 import { MatchInfo } from '@/components/match-info';
-import { isStaffMarket, MARKET_GROUPS, marketGroup, marketSortKey, withTeams } from '@betpro/shared';
+import { MARKET_GROUPS, marketGroup, marketSortKey, withTeams } from '@betpro/shared';
 
 type MatchProps = { params: Promise<{ id: string }> };
 
@@ -128,7 +128,7 @@ export default async function MatchPage({ params }: MatchProps) {
           groups={MARKET_GROUPS}
           markets={[...m.markets]
             .sort((a, b) => (marketSortKey(a.key, a.name) < marketSortKey(b.key, b.name) ? -1 : marketSortKey(a.key, a.name) > marketSortKey(b.key, b.name) ? 1 : 0))
-            .map((market) => ({ id: market.id, key: market.key, name: withTeams(market.name, m.home.name, m.away.name), group: marketGroup(market.key, market.name), staff: isStaffMarket(market.key), items: toSlip(m, market) }))}
+            .map((market) => ({ id: market.id, key: market.key, name: withTeams(market.name, m.home.name, m.away.name), group: marketGroup(market.key, market.name), items: toSlip(m, market) }))}
           combined={m.combinedTables && m.combinedTables.length > 0 ? <CombinedTables matchId={m.id} eventName={`${m.home.name} vs ${m.away.name}`} startsAt={m.startsAt} tables={m.combinedTables} /> : undefined}
         />
       )}

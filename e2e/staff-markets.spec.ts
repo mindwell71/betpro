@@ -46,7 +46,7 @@ test('a corners bet from More markets is settled by staff in Settle markets, and
   await page.getByRole('button', { name: 'Log in' }).click();
   await expect(page.getByRole('link', { name: 'Balance $10.00' })).toBeVisible();
 
-  // The match page: a tab row to swipe sideways; corners go in the Corners tab, marked as settled by our team.
+  // The match page: a tab row to swipe sideways; corners go in the Corners tab.
   await page.goto(`/match/${eventId}`);
   const tabs = page.getByRole('navigation', { name: 'Market sections' });
   await expect(tabs.getByRole('button')).toHaveText([/^All/, 'Main', 'COMBINED', 'Goals', 'Corners', 'Specials']);
@@ -54,7 +54,15 @@ test('a corners bet from More markets is settled by staff in Settle markets, and
   expect(regions.indexOf('Corners Over Under')).toBeGreaterThan(regions.indexOf('Match result'));
   expect(regions.indexOf('Result + Goals')).toBeGreaterThan(regions.indexOf('Corners Over Under')); // COMBINED tables last
   const corners = page.getByRole('region', { name: 'Corners Over Under' });
-  await expect(corners).toContainText('Settled by our team');
+  await expect(corners).not.toContainText('Settled by our team');
+  // The ⓘ next to a market's name explains how it works.
+  await corners.getByRole('button', { name: 'How Corners Over Under works' }).click();
+  await expect(corners.getByRole('note')).toContainText('corner kicks');
+  await corners.getByRole('button', { name: 'How Corners Over Under works' }).click();
+  await expect(corners.getByRole('note')).toHaveCount(0);
+  const result = page.getByRole('region', { name: 'Match result' });
+  await result.getByRole('button', { name: 'How Match result works' }).click();
+  await expect(result.getByRole('note')).toContainText('1 = home team wins, X = draw, 2 = away team wins');
   // COMBINED tab: only the COMBINED tables.
   await tabs.getByRole('button', { name: 'COMBINED' }).click();
   await expect(page.getByRole('region', { name: 'Result + Goals' })).toBeVisible();

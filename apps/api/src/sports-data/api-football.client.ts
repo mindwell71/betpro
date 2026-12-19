@@ -423,17 +423,17 @@ const BETS: Record<string, (values: Value[], out: Out, used: Set<Value>) => void
   homeaway: (v, o) => twoTeams('dnb', 'Draw no bet', v, o),
   doublechance: (v, o) => doubleChance('double_chance', 'Double chance', v, o),
   bothteamsscore: (v, o) => yesNo('btts', 'Both teams to score', v, o),
-  goalsoverunder: (v, o, u) => overUnderLines('over_under', (l) => `Total goals ${l}`, v, o, 9.5, u),
-  goalsoverunderfirsthalf: (v, o, u) => overUnderLines('over_under_1h', (l) => `1st half total goals ${l}`, v, o, 5.5, u),
-  goalsoverundersecondhalf: (v, o, u) => overUnderLines('over_under_2h', (l) => `2nd half total goals ${l}`, v, o, 5.5, u),
+  goalsoverunder: (v, o, u) => overUnderLines('over_under', (l) => `Total goals ${l}`, v, o, MAX_GOAL_LINE, u),
+  goalsoverunderfirsthalf: (v, o, u) => overUnderLines('over_under_1h', (l) => `1st half total goals ${l}`, v, o, MAX_GOAL_LINE, u),
+  goalsoverundersecondhalf: (v, o, u) => overUnderLines('over_under_2h', (l) => `2nd half total goals ${l}`, v, o, MAX_GOAL_LINE, u),
   firsthalfwinner: (v, o) => threeWay('1h_1x2', '1st half result', v, o),
   secondhalfwinner: (v, o) => threeWay('2h_1x2', '2nd half result', v, o),
   doublechancefirsthalf: (v, o) => doubleChance('1h_double_chance', '1st half double chance', v, o),
   htftdouble: (v, o) => htft(v, o),
   exactscore: (v, o, u) => exactScores('correct_score', 'Correct score', v, o, u),
   correctscorefirsthalf: (v, o, u) => exactScores('1h_correct_score', '1st half correct score', v, o, u),
-  totalhome: (v, o, u) => overUnderLines('home_total', (l) => `Home team total goals ${l}`, v, o, 6.5, u),
-  totalaway: (v, o, u) => overUnderLines('away_total', (l) => `Away team total goals ${l}`, v, o, 6.5, u),
+  totalhome: (v, o, u) => overUnderLines('home_total', (l) => `Home team total goals ${l}`, v, o, MAX_GOAL_LINE, u),
+  totalaway: (v, o, u) => overUnderLines('away_total', (l) => `Away team total goals ${l}`, v, o, MAX_GOAL_LINE, u),
   oddeven: (v, o) => oddEven('odd_even', 'Odd / even goals', v, o),
   oddevenfirsthalf: (v, o) => oddEven('1h_odd_even', '1st half odd / even goals', v, o),
   resultsbothteamsscore: (v, o) => resultBtts(v, o),
@@ -451,6 +451,12 @@ const BETS: Record<string, (values: Value[], out: Out, used: Set<Value>) => void
   asianhandicap: (v, o, u) => asianHandicap(v, o, u),
   exactgoalsnumber: (v, o, u) => exactGoals(v, o, u),
 };
+/** Goal over/under lines offered: 0.5 up to 4.5 (higher lines are not offered). */
+export const MAX_GOAL_LINE = 4.5;
+/** Over/under goal markets: lines the rule does not take (5.5+, whole and quarter lines) are dropped, not offered. */
+const GOAL_LINE_READERS = new Set(['goalsoverunder', 'goalsoverunderfirsthalf', 'goalsoverundersecondhalf', 'totalhome', 'totalaway']);
+/** "Goal Line" markets (Asian totals on whole and quarter lines) are not offered. */
+const isGoalLineMarket = (name: string) => norm(name).includes('goalline');
 const BY_ID: Record<number, string> = { [MATCH_WINNER]: 'matchwinner', [GOALS_OVER_UNDER]: 'goalsoverunder', [BOTH_TEAMS_SCORE]: 'bothteamsscore', [DOUBLE_CHANCE]: 'doublechance' };
 
 /** Text from the feed, made safe to show: no control characters, single spaces, limited length. */
@@ -513,13 +519,17 @@ export function parseMarkets(rawBets: AfOddsItem['bookmakers'][number]['bets']):
     values: (Array.isArray(b?.values) ? b.values : []).map((v) => ({ value: asText(v?.value), odd: asText(v?.odd) })),
   }));
   for (const bet of bets) {
-    const reader = BETS[norm(bet.name ?? '')] ?? BETS[BY_ID[bet.id] ?? ''];
+    if (isGoalLineMarket(bet.name)) continue;
+    const readerName = BETS[norm(bet.name ?? '')] ? norm(bet.name ?? '') : (BY_ID[bet.id] ?? '');
+    const reader = BETS[readerName];
     const found: ParsedMarket[] = [];
     const used = new Set<Value>();
     if (reader) reader(bet.values, found, used);
     // No automatic rule, or the rule could not read this bet's options: still offered, settled by staff after the match.
     // (Not for the main markets — 1X2, double chance, goals, both teams to score — whose missing prices mean they are not ready.)
-    if (found.length === 0 && !(bet.id in BY_ID)) staffMarket(bet, found);
+    if (GOAL_LINE_READERS.has(readerName)) {
+      // Only the 0.5–4.5 lines; nothing else from this bet is offered.
+    } else if (found.length === 0 && !(bet.id in BY_ID)) staffMarket(bet, found);
     // Lines the automatic rule does not take (whole and quarter lines, very high lines, other scores) are
     // not thrown away: they are offered too, settled by staff.
     else if (used.size > 0) {
@@ -584,7 +594,7 @@ export function parseLiveMarkets(rawOdds: AfLiveOddsItem['odds']): ParsedLiveMar
       if (sel.length === 3) out.push({ key: '1x2', name: 'Match result', isMain: true, selections: sel, suspended });
     } else if (LIVE_OU.has(name)) {
       const lines = [...new Set(bet.values.map((v) => Number(v.handicap ?? /\d+(\.\d+)?/.exec(v.value)?.[0] ?? NaN)))]
-        .filter((n) => Number.isFinite(n) && n * 2 === Math.round(n * 2) && n % 1 !== 0 && n <= 9.5)
+        .filter((n) => Number.isFinite(n) && n * 2 === Math.round(n * 2) && n % 1 !== 0 && n <= MAX_GOAL_LINE)
         .sort((a, b) => a - b);
       for (const want of lines) {
         const suspended: string[] = [];
@@ -618,7 +628,7 @@ export function parseLiveMarkets(rawOdds: AfLiveOddsItem['odds']): ParsedLiveMar
         return [{ label, name: label, odds: o, sortOrder: label === 'Yes' ? 0 : 1 }];
       });
       if (sel.length === 2) out.push({ key: 'btts', name: 'Both teams to score', isMain: false, selections: sel, suspended });
-    } else {
+    } else if (!isGoalLineMarket(bet.name)) {
       liveStaffMarket(bet, out);
     }
   }

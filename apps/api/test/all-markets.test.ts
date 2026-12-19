@@ -28,31 +28,35 @@ const FEED = [
   { id: 38, name: 'Exact Goals Number', values: [...['0', '1', '2', '3', '4', '5'].map((v) => ({ value: v, odd: '5.00' })), { value: 'more 6', odd: '21.00' }] },
   { id: 45, name: 'Corners Over Under', values: ou(7.5, 12.5, 1) },
   { id: 80, name: 'Cards Over/Under', values: ou(2.5, 6.5, 1) },
+  { id: 15, name: 'Goal Line', values: ou(2, 3, 0.25) },
   { id: 92, name: 'Anytime Goal Scorer', values: ['A. Striker', 'B. Winger', 'C. Midfielder', 'D. Defender'].map((v) => ({ value: v, odd: '3.50' })) },
 ];
 
 describe('every option in the feed reaches players', () => {
   const parsed = parseMarkets(FEED);
   const offered = parsed.reduce((n, m) => n + m.selections.length, 0);
-  const sent = FEED.reduce((n, b) => n + new Set(b.values.map((v) => v.value)).size, 0);
+  // Goal over/under bets keep only their 0.5–4.5 lines; "Goal Line" is not offered at all.
+  const GOAL_OU = new Set([5, 6, 16, 17]);
+  const kept = (b: (typeof FEED)[number]) =>
+    b.id === 15 ? 0 : new Set(b.values.map((v) => v.value).filter((v) => !GOAL_OU.has(b.id) || /^(Over|Under) [0-4]\.5$/.test(v))).size;
+  const sent = FEED.reduce((n, b) => n + kept(b), 0);
 
-  it('no option is lost: lines without an automatic rule are offered too, settled by staff', () => {
+  it('no other option is lost: lines without an automatic rule are offered too, settled by staff', () => {
     expect(offered).toBe(sent);
   });
 
-  it('half-goal lines get their own automatic markets; whole and quarter lines stay in a "more lines" market', () => {
+  it('total goals go up to 4.5 only; higher, whole and quarter lines and "Goal Line" are not offered', () => {
     const keys = parsed.map((m) => m.key);
-    for (const l of [0, 1, 2, 3, 4, 5, 6]) expect(keys).toContain(`over_under_${l}_5`);
-    const more = parsed.find((m) => m.name === 'Goals Over/Under (more lines)')!;
-    expect(more.selections.map((s) => s.name)).toContain('Over 2.25');
-    expect(more.selections.map((s) => s.name)).toContain('Under 3');
-    expect(more.selections.map((s) => s.name)).not.toContain('Over 2.5'); // already its own market
+    for (const l of [0, 1, 2, 3, 4]) expect(keys).toContain(`over_under_${l}_5`);
+    for (const l of [5, 6]) expect(keys).not.toContain(`over_under_${l}_5`);
+    expect(parsed.some((m) => /goal line|over\/under.*more lines|total - (home|away).*more lines/i.test(m.name))).toBe(false);
+    expect(parsed.some((m) => m.key === 'af_15')).toBe(false);
     expect(parsed.find((m) => m.name === 'Asian Handicap (more lines)')!.selections.map((s) => s.name)).toContain('Home -0.75');
     expect(parsed.find((m) => m.name === 'Exact Score (more lines)')!.selections.map((s) => s.name)).toEqual(['Any Other Home Win', 'Any Other Away Win']);
   });
 
-  it('14 bets from the feed become 46 markets to pick from (each half-goal line on its own)', () => {
-    expect(parsed.length).toBe(46);
+  it('15 bets from the feed become 40 markets to pick from (each half-goal line on its own)', () => {
+    expect(parsed.length).toBe(40);
   });
 
   it('options sent as numbers (API-Football does this for exact goals) are read, never crash the import', () => {

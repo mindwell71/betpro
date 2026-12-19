@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Search, X } from 'lucide-react';
+import { Info, Search, X } from 'lucide-react';
+import { marketInfo } from '@betpro/shared';
 import type { SlipSelection } from './bet-slip/context';
 import { OddsButton } from './odds-button';
 
@@ -10,8 +11,6 @@ export interface BrowserMarket {
   key: string;
   name: string;
   group: string;
-  /** Settled by staff after the match (no automatic rule). */
-  staff?: boolean;
   items: { selection: SlipSelection; locked: boolean }[];
   /** Over/under lines shown together as one table (see groupLines). */
   lines?: { line: number; under?: Item; over?: Item }[];
@@ -55,6 +54,34 @@ export function groupLines(markets: BrowserMarket[]): BrowserMarket[] {
   return out;
 }
 
+/** A market's name with an ⓘ button; tapping it shows how the market works. */
+function MarketHeading({ market, className = '' }: { market: BrowserMarket; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const id = `market-info-${market.id}`;
+  return (
+    <div className={className}>
+      <h2 className="flex items-start justify-between gap-2 text-sm font-bold">
+        <span>{market.name}</span>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={id}
+          aria-label={`How ${market.name} works`}
+          className={`-m-1 shrink-0 rounded-full p-1 transition-colors ${open ? 'text-brand-600' : 'text-muted hover:text-ink'}`}
+        >
+          <Info className="size-4" aria-hidden />
+        </button>
+      </h2>
+      {open && (
+        <p id={id} role="note" className="mt-1.5 rounded-lg bg-surface px-2.5 py-2 text-xs font-normal leading-relaxed text-ink">
+          {marketInfo(market.key, market.name)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The match page's markets: section tabs (Main, Goals, Halves…) and a search box. */
 export function MarketBrowser({ markets: all, groups, combined }: { markets: BrowserMarket[]; groups: { id: string; name: string }[]; combined?: ReactNode }) {
   const markets = useMemo(() => groupLines(all), [all]);
@@ -86,7 +113,7 @@ export function MarketBrowser({ markets: all, groups, combined }: { markets: Bro
   /** Over/under lines of one kind in one table: a row per line, under on the left, over on the right. */
   const linesTable = (market: BrowserMarket) => (
     <section key={market.id} className="overflow-hidden rounded-2xl bg-white ring-1 ring-line" aria-label={market.name}>
-      <h2 className="px-3 pb-2 pt-3 text-sm font-bold">{market.name}</h2>
+      <MarketHeading market={market} className="px-3 pb-2 pt-3" />
       <div className="divide-y divide-line border-t border-line">
         {market.lines!.map((row) => (
           <div key={row.line} className="grid grid-cols-2 divide-x divide-line">
@@ -101,14 +128,7 @@ export function MarketBrowser({ markets: all, groups, combined }: { markets: Bro
 
   const marketCard = (market: BrowserMarket) => (
     <section key={market.id} className="rounded-2xl bg-white p-3 ring-1 ring-line" aria-label={market.name}>
-      <h2 className="mb-2 flex items-start justify-between gap-2 text-sm font-bold">
-        {market.name}
-        {market.staff && (
-          <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted" title="Settled by our team after the match. Before kick-off only; no cash out.">
-            Settled by our team
-          </span>
-        )}
-      </h2>
+      <MarketHeading market={market} className="mb-2" />
       <div className={`grid gap-1.5 ${cols(market)}`}>
         {market.items.map((s) => (
           <OddsButton key={s.selection.selectionId} selection={s.selection} locked={s.locked} />
