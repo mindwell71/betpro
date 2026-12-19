@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { Compass, Crown, Gift, Headphones, LayoutDashboard, MonitorPlay, Plane, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
+import { Compass, Crown, Gift, Headphones, LayoutDashboard, MonitorPlay, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { Logo } from './logo';
+import { AviatorIcon } from './aviator-icon';
 import { ThemeSwitch } from './theme-toggle';
 
 const row = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium text-ink/85 transition hover:bg-surface hover:text-ink';
@@ -42,9 +43,7 @@ export function DesktopSidebar({ sports, signedIn, isAgent }: { sports: Sport[];
         <nav aria-label="Games">
           <p className={heading}>Games</p>
           <Link href="/aviator" className={row}>
-            <span className="grid size-6 place-items-center rounded-full bg-red-600 text-white" aria-hidden>
-              <Plane className="size-3.5 -rotate-45" />
-            </span>
+            <AviatorIcon className="grid size-6 place-items-center rounded-full" planeClassName="size-3.5" />
             <span className="font-semibold">Aviator</span>
           </Link>
           <Link href="/casino" className={row}>

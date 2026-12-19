@@ -2,6 +2,14 @@
 
 import { apiCall, getToken } from '@/lib/auth';
 
+export interface AviatorGame { id: string; name: string; image: string | null; demo: boolean }
+
+/** Spribe's Aviator from the casino catalogue, or null while it is not available. */
+export async function aviatorGameAction(): Promise<AviatorGame | null> {
+  const r = await apiCall<{ game: AviatorGame | null }>('/casino/aviator');
+  return r.ok ? r.data.game : null;
+}
+
 export type LaunchResult = { ok: true; url: string } | { ok: false; message: string; needsLogin?: boolean };
 
 /** Opens a casino game: demo for anyone, real money for the signed-in player (bets use their balance). */

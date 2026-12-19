@@ -39,7 +39,7 @@ test.beforeAll(async ({ request }, info) => {
         const q = new URL(req.url, 'http://x').searchParams;
         const all = [
           { id: 'PP-sweetbonanza', name: 'Sweet Bonanza', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/SLOT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
-          { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [], demo_support: false, supported_devices: ['desktop', 'mobile'] },
+          { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/aviator.png' }], demo_support: false, supported_devices: ['desktop', 'mobile'] },
         ];
         const games = all.filter((g) => (!q.get('provider') || g.provider_id === q.get('provider')) && (!q.get('search') || g.name.toLowerCase().includes(q.get('search')!.toLowerCase())));
         return json(200, { data: games, pagination: { page: 1, limit: 48, total: games.length, total_pages: 1 } });
@@ -110,6 +110,15 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await expect(page).toHaveURL(/provider=spribe/);
   await expect(grid.getByTestId('casino-game')).toHaveCount(1);
   await expect(grid).toContainText('Aviator');
+
+  // The Aviator button shows Spribe's Aviator picture and opens the game.
+  // 1×1 red pixel: stands in for the Aviator picture HZURA's CDN serves.
+  await page.route('https://cdn.hzura.test/**', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') }));
+  await page.goto('/aviator');
+  await expect(page.getByRole('img', { name: 'Aviator by Spribe' })).toHaveAttribute('src', 'https://cdn.hzura.test/aviator.png');
+  await expect(page.getByRole('link', { name: 'Play Aviator' })).toHaveAttribute('href', '/casino/play/SP-aviator?name=Aviator');
+  await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveCount(0);
+  await expect(page.getByTestId('aviator-game-image').first()).toHaveAttribute('src', 'https://cdn.hzura.test/aviator.png');
   await page.goto('/casino');
   await page.getByPlaceholder('Search games').fill('sweet');
   await page.getByPlaceholder('Search games').press('Enter');

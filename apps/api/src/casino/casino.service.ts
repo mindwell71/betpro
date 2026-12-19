@@ -6,7 +6,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { SecretsService } from '../secrets/secrets.service';
 import { InsufficientFunds, WalletService } from '../wallet/wallet.service';
 import { FraudService } from '../fraud/fraud.service';
-import { HZURA_BASE, HZURA_SANDBOX_BASE, HzuraClient, HzuraError, type GamePage, type HzuraProvider } from './hzura.client';
+import { HZURA_BASE, HZURA_SANDBOX_BASE, HzuraClient, HzuraError, type GamePage, type HzuraProvider, type HzuraGame } from './hzura.client';
 
 export const HZURA_FETCH = Symbol('HZURA_FETCH');
 
@@ -109,6 +109,21 @@ export class CasinoService {
     if (this.gamesCache.size > 500) this.gamesCache.clear();
     this.gamesCache.set(key, { at: Date.now(), value });
     return value;
+  }
+
+  /**
+   * Spribe's Aviator from the HZURA catalogue (for the Aviator button), with the picture HZURA
+   * supplies for it. Null until HZURA is connected or if the game is not on the account.
+   */
+  async aviator(): Promise<HzuraGame | null> {
+    if (!this.client()) return null;
+    try {
+      const { games } = await this.games({ search: 'Aviator' });
+      const spribe = games.filter((g) => /spribe/i.test(`${g.providerId} ${g.providerName}`));
+      return spribe.find((g) => /^aviator$/i.test(g.name.trim())) ?? spribe.find((g) => /aviator/i.test(g.name)) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Opens a game: demo for anyone (no money), real money for a logged-in, active player. */

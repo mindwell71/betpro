@@ -55,6 +55,12 @@ export class CasinoController {
     return this.casino.providers().catch(playerError);
   }
 
+  /** Spribe's Aviator, for the Aviator button (null when it is not available). */
+  @Get('aviator')
+  async aviator() {
+    return { game: await this.casino.aviator() };
+  }
+
   @Get('games')
   async games(@Query() q: unknown) {
     return this.casino.games(parse(gamesQuery, q)).catch(playerError);
