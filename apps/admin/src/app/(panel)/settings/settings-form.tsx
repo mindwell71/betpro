@@ -85,6 +85,10 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         </div>
         {num('minDepositUsd', 'Minimum deposit ($)', usd(s.minDepositCents), usd(d.minDepositCents), { min: 0.01, step: 0.01 })}
         {num('maxDepositUsd', 'Maximum deposit ($)', usd(s.maxDepositCents), usd(d.maxDepositCents), { min: 0.01, step: 0.01 })}
+        <label className="col-span-full flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" name="zigDepositsEnabled" defaultChecked={s.zigDepositsEnabled} disabled={disabled} className="size-4" /> ZiG deposits (changed to US dollars when they arrive)
+        </label>
+        {num('zigPerUsd', 'ZiG per $1 (exchange rate)', s.zigPerUsdMilli / 1000, d.zigPerUsdMilli / 1000, { min: 0.001, step: 0.001 }, 'A ZiG deposit adds ZiG ÷ this rate in US dollars. Players see the rate before they pay; each deposit keeps the rate it started with.')}
         <p className="col-span-full text-xs text-muted">Deposits work once the Dischub API key and merchant email are saved in Keys &amp; integrations. Money is added only after Dischub confirms the payment.</p>
       </fieldset>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">

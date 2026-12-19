@@ -8,7 +8,7 @@ const S: BettingSettings = {
   liveLateMarkets: [],
   liveLateCutoffMinute: 88, withdrawalTurnoverBp: 5000, withdrawalFeeBp: 2500, withdrawalForfeitsFreeBets: true, liveBigLeadGoals: 2, liveMinOddsMilli: 1150, cashoutEnabled: true, cashoutMarginBp: 1000, combinedEnabled: true, combinedMarginBp: 500,
   oneLossRefundEnabled: true, oneLossMinOddsMilli: 25_000, oneLossDivisorMilli: 25_000, oneLossMinStakeCents: 100, oneLossMaxRefundCents: 0,
-  depositEcocash: true, depositOnemoney: true, depositInnbucks: true, depositCard: true, minDepositCents: 100, maxDepositCents: 100_000,
+  depositEcocash: true, depositOnemoney: true, depositInnbucks: true, depositCard: true, minDepositCents: 100, maxDepositCents: 100_000, zigDepositsEnabled: false, zigPerUsdMilli: 32_000,
   withdrawalsEnabled: true, minWithdrawalCents: 100, maxWithdrawalCents: 50_000,
   bonusBettingEnabled: true, bonusMinSelections: 3, bonusMaxSelections: 30, bonusMinSelectionOddsMilli: 1200, bonusMinTotalOddsMilli: 3000, bonusMaxWinCents: 10_000, bonusExpiryHours: 6, depositBonusWagering: 3,
   freeSpinsEnabled: true, freeSpinValueCents: 10, freeSpinMaxSpins: 100, freeSpinMaxWinCents: 5000, freeSpinExpiryDays: 3,

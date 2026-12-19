@@ -950,7 +950,14 @@ export const payments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     method: paymentMethod('method').notNull(),
+    /** US dollars added to the player's balance. */
     amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** What the player paid in: USD, or ZWG (ZiG, turned into US dollars at `zigPerUsdMilli`). */
+    currency: varchar('currency', { length: 3 }).notNull().default('USD'),
+    /** ZiG deposits: the ZiG amount charged by Dischub. */
+    chargedCents: bigint('charged_cents', { mode: 'number' }),
+    /** ZiG deposits: the rate used (ZiG per $1, thousandths). */
+    zigPerUsdMilli: integer('zig_per_usd_milli'),
     /** Mobile money number (E.164) for EcoCash / OneMoney / InnBucks. */
     phone: varchar('phone', { length: 20 }),
     status: paymentStatus('status').notNull().default('pending'),

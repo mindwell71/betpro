@@ -7,7 +7,12 @@ import type { PaymentMethod } from '@betpro/shared';
 export interface DepositView {
   id: number;
   method: PaymentMethod;
+  /** US dollars added to the balance. */
   amountCents: number;
+  currency: 'USD' | 'ZWG';
+  /** What the player pays: ZiG for ZiG deposits, else the same as amountCents. */
+  chargedCents: number;
+  zigPerUsd: number | null;
   status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'expired';
   reference: string;
   redirectUrl: string | null;
@@ -32,13 +37,13 @@ export interface WithdrawalView {
 type Result<T> = { ok: true; data: T } | { ok: false; message: string; needsLogin?: boolean };
 const fail = (r: { status: number; message: string }) => ({ ok: false as const, message: r.status === 401 ? 'Your session has ended. Please log in again.' : r.message, needsLogin: r.status === 401 });
 
-export async function startDepositAction(input: { method: PaymentMethod; amountUsd: number; phone?: string }): Promise<Result<DepositView>> {
+export async function startDepositAction(input: { method: PaymentMethod; amountUsd: number; phone?: string; currency?: 'USD' | 'ZWG' }): Promise<Result<DepositView>> {
   const token = await getToken();
   if (!token) return { ok: false, message: 'Log in to deposit.', needsLogin: true };
   const r = await apiCall<DepositView>('/payments/deposits', {
     method: 'POST',
     token,
-    body: { method: input.method, amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, ...(input.phone ? { phone: String(input.phone).slice(0, 40) } : {}) },
+    body: { method: input.method, amountUsd: Math.round(Number(input.amountUsd) * 100) / 100, ...(input.phone ? { phone: String(input.phone).slice(0, 40) } : {}), ...(input.currency === 'ZWG' ? { currency: 'ZWG' } : {}) },
   });
   return r.ok ? { ok: true, data: r.data } : fail(r);
 }

@@ -34,7 +34,25 @@ export const depositRequestSchema = z.object({
   method: z.enum(PAYMENT_METHODS),
   amountUsd: usd,
   phone: z.string().trim().max(40).optional(),
+  /** 'ZWG': the amount is in ZiG and is turned into US dollars at the admin's rate when paid. */
+  currency: z.enum(['USD', 'ZWG']).optional(),
 });
+
+/** ZiG cents → US cents at `zigPerUsdMilli` (32 000 = ZiG 32 per $1), rounded down so the company never pays more. */
+export function zigToUsdCents(zigCents: number, zigPerUsdMilli: number): number {
+  if (zigPerUsdMilli <= 0) return 0;
+  return Math.floor((zigCents * 1000) / zigPerUsdMilli);
+}
+
+/** US cents → ZiG cents at the rate, rounded up (the ZiG a player must pay to get at least that many dollars). */
+export function usdToZigCents(usdCents: number, zigPerUsdMilli: number): number {
+  return Math.ceil((usdCents * zigPerUsdMilli) / 1000);
+}
+
+/** "ZiG 320.00" */
+export function formatZig(cents: number): string {
+  return `ZiG ${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 export const withdrawalRequestSchema = z.object({
   fullName: z
     .string()

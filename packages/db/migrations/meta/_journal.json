@@ -379,6 +379,13 @@
       "when": 1797648928785,
       "tag": "0053_hide_high_goal_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797702390803,
+      "tag": "0054_zig_deposits",
+      "breakpoints": true
     }
   ]
 }

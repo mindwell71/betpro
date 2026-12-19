@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { and, count, desc, eq, freeBets, gt, inArray, lt, or, isNull, payments, sql, users, withdrawals, type DbHandle } from '@betpro/db';
-import { formatUsd, mobileMoneyNumber, PAYMENT_METHOD_INFO, type PaymentMethod } from '@betpro/shared';
+import { formatUsd, formatZig, mobileMoneyNumber, PAYMENT_METHOD_INFO, usdToZigCents, zigToUsdCents, type PaymentMethod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -106,6 +106,13 @@ export class PaymentsService {
       withdrawalsEnabled: s.withdrawalsEnabled,
       minWithdrawalCents: s.minWithdrawalCents,
       maxWithdrawalCents: s.maxWithdrawalCents,
+      // ZiG deposits: paid in ZiG, added to the balance in US dollars at this rate.
+      zig: {
+        enabled: s.zigDepositsEnabled && methods.length > 0,
+        zigPerUsd: s.zigPerUsdMilli / 1000,
+        minDepositCents: usdToZigCents(s.minDepositCents, s.zigPerUsdMilli),
+        maxDepositCents: Math.floor((s.maxDepositCents * s.zigPerUsdMilli) / 1000),
+      },
     };
   }
 
@@ -115,6 +122,10 @@ export class PaymentsService {
       id: p.id,
       method: p.method,
       amountCents: p.amountCents,
+      currency: p.currency === 'ZWG' ? ('ZWG' as const) : ('USD' as const),
+      /** What Dischub charges: ZiG for ZiG deposits, else the same as amountCents. */
+      chargedCents: p.chargedCents ?? p.amountCents,
+      zigPerUsd: p.zigPerUsdMilli ? p.zigPerUsdMilli / 1000 : null,
       phone: p.phone,
       status: p.status,
       reference: p.reference,
@@ -130,14 +141,20 @@ export class PaymentsService {
 
   /* ---------------- deposits ---------------- */
 
-  async startDeposit(userId: number, input: { method: PaymentMethod; amountUsd: number; phone?: string }) {
+  async startDeposit(userId: number, input: { method: PaymentMethod; amountUsd: number; phone?: string; currency?: 'USD' | 'ZWG' }) {
     const client = this.client();
     if (!client) throw new ServiceUnavailableException({ message: 'Online deposits are not available right now', reason: 'payments_not_ready' });
     const opts = this.options();
     if (!opts.methods.includes(input.method)) throw new BadRequestException({ message: `${PAYMENT_METHOD_INFO[input.method].name} is not available right now`, reason: 'method_unavailable' });
-    const amountCents = Math.round(input.amountUsd * 100);
-    if (amountCents < opts.minDepositCents) throw new BadRequestException({ message: `The minimum deposit is ${formatUsd(opts.minDepositCents)}`, reason: 'amount_too_low' });
-    if (amountCents > opts.maxDepositCents) throw new BadRequestException({ message: `The maximum deposit is ${formatUsd(opts.maxDepositCents)}`, reason: 'amount_too_high' });
+    const zig = input.currency === 'ZWG';
+    if (zig && !opts.zig.enabled) throw new BadRequestException({ message: 'ZiG deposits are not available right now', reason: 'zig_disabled' });
+    // For ZiG the player types ZiG; the rate is fixed now, so they get exactly what the screen showed.
+    const rate = this.settings.betting.zigPerUsdMilli;
+    const chargedCents = Math.round(input.amountUsd * 100);
+    const amountCents = zig ? zigToUsdCents(chargedCents, rate) : chargedCents;
+    const show = (usd: number, z: number) => (zig ? formatZig(z) : formatUsd(usd));
+    if (amountCents < opts.minDepositCents) throw new BadRequestException({ message: `The minimum deposit is ${show(opts.minDepositCents, opts.zig.minDepositCents)}`, reason: 'amount_too_low' });
+    if (amountCents > opts.maxDepositCents) throw new BadRequestException({ message: `The maximum deposit is ${show(opts.maxDepositCents, opts.zig.maxDepositCents)}`, reason: 'amount_too_high' });
     const [u] = await this.db.select({ status: users.status, phone: users.phone }).from(users).where(eq(users.id, userId));
     if (u?.status !== 'active') throw new BadRequestException({ message: 'Your account must be verified before you can deposit', reason: 'not_active' });
     // EcoCash: the prompt goes to the number the player types. Other methods: the account's phone identifies the payer.
@@ -146,12 +163,12 @@ export class PaymentsService {
 
     const [row] = await this.db
       .insert(payments)
-      .values({ userId, method: input.method, amountCents, phone: phone.e164, reference: `tmp-${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
+      .values({ userId, method: input.method, amountCents, ...(zig ? { currency: 'ZWG', chargedCents, zigPerUsdMilli: rate } : {}), phone: phone.e164, reference: `tmp-${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })
       .returning();
     // Dischub order ids are at most 30 characters; the creation time keeps them unique after a database restore.
     const reference = `BPSD${row!.id}T${row!.createdAt.getTime().toString(36)}`.slice(0, 30);
     try {
-      const r = await client.create({ orderId: reference, amountCents, method: input.method, phone: phone.local });
+      const r = await client.create({ orderId: reference, amountCents: zig ? chargedCents : amountCents, method: input.method, phone: phone.local, currency: zig ? 'ZWG' : 'USD' });
       const [saved] = await this.db
         .update(payments)
         .set({ reference, redirectUrl: r.redirectUrl, authCode: r.code, qrCode: r.qrCode, providerStatus: r.providerStatus ?? 'Sent', updatedAt: new Date() })
@@ -239,10 +256,11 @@ export class PaymentsService {
     }
     if (s.status === 'success') {
       // Dischub's "recipient" in the answer is the business name, so the order id, amount and currency are what is checked.
+      const charged = p.chargedCents ?? p.amountCents;
       const problem =
-        s.amountCents !== p.amountCents
-          ? `Dischub reports ${s.amountCents === null ? 'no amount' : formatUsd(s.amountCents)} paid`
-          : s.currency && s.currency.toUpperCase() !== 'USD'
+        s.amountCents !== charged
+          ? `Dischub reports ${s.amountCents === null ? 'no amount' : p.currency === 'ZWG' ? formatZig(s.amountCents) : formatUsd(s.amountCents)} paid`
+          : s.currency && s.currency.toUpperCase() !== p.currency
             ? `Dischub reports the payment in ${s.currency}`
             : null;
       if (problem) {
@@ -274,7 +292,10 @@ export class PaymentsService {
       const posted = await this.wallet.post(tx, {
         kind: 'deposit',
         reference: depositRef(p),
-        description: `${PAYMENT_METHOD_INFO[p.method].name} deposit via Dischub (${p.reference})`,
+        description:
+          p.currency === 'ZWG' && p.chargedCents && p.zigPerUsdMilli
+            ? `${PAYMENT_METHOD_INFO[p.method].name} deposit via Dischub: ${formatZig(p.chargedCents)} at ZiG ${p.zigPerUsdMilli / 1000} per $1 (${p.reference})`
+            : `${PAYMENT_METHOD_INFO[p.method].name} deposit via Dischub (${p.reference})`,
         legs: [
           // The "paynow" system account is the online payments account (Paynow before, Dischub now).
           { accountId: await this.wallet.systemAccountId('paynow', tx), amountCents: -p.amountCents },
@@ -290,7 +311,7 @@ export class PaymentsService {
     const ref = depositRef(p);
     await this.commission.onDeposit({ customerId: p.userId, depositId: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Commission on ${ref}: ${e}`));
     await this.promotions.onDeposit({ userId: p.userId, depositRef: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Promotions on ${ref}: ${e}`));
-    await this.notifications.notifyUser(p.userId, 'deposit', 'Deposit received', `${formatUsd(p.amountCents)} has been added to your balance.`, '/wallet');
+    await this.notifications.notifyUser(p.userId, 'deposit', 'Deposit received', p.currency === 'ZWG' && p.chargedCents ? `Your ${formatZig(p.chargedCents)} deposit was changed to ${formatUsd(p.amountCents)} and added to your balance.` : `${formatUsd(p.amountCents)} has been added to your balance.`, '/wallet');
   }
 
   /**

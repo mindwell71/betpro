@@ -62,6 +62,10 @@ export const bettingSettingsSchema = z
     depositCard: z.boolean(),
     minDepositCents: z.number().int().min(1).max(10_000_000),
     maxDepositCents: z.number().int().min(1).max(100_000_000),
+    /** ZiG (Zimbabwe Gold) deposits through Dischub, turned into US dollars when they arrive. */
+    zigDepositsEnabled: z.boolean(),
+    /** ZiG per $1, in thousandths (32 000 = ZiG 32 for $1). */
+    zigPerUsdMilli: z.number().int().min(1).max(100_000_000),
     /** EcoCash withdrawal requests. */
     withdrawalsEnabled: z.boolean(),
     minWithdrawalCents: z.number().int().min(1).max(10_000_000),
@@ -135,6 +139,8 @@ export const BETTING_SETTING_KEYS = [
   'depositCard',
   'minDepositCents',
   'maxDepositCents',
+  'zigDepositsEnabled',
+  'zigPerUsdMilli',
   'withdrawalsEnabled',
   'minWithdrawalCents',
   'maxWithdrawalCents',

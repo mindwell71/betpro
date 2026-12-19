@@ -92,6 +92,8 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       depositCard: true,
       minDepositCents: 100,
       maxDepositCents: 100_000,
+      zigDepositsEnabled: false,
+      zigPerUsdMilli: 32_000,
       withdrawalsEnabled: true,
       minWithdrawalCents: 100,
       maxWithdrawalCents: 50_000,
@@ -261,6 +263,8 @@ const bettingPatch = z
     depositCard: z.boolean(),
     minDepositUsd: usd,
     maxDepositUsd: usd,
+    zigDepositsEnabled: z.boolean(),
+    zigPerUsd: z.number().min(0.001).max(100_000).multipleOf(0.001),
     withdrawalsEnabled: z.boolean(),
     minWithdrawalUsd: usd,
     maxWithdrawalUsd: usd,
@@ -355,9 +359,10 @@ export class AdminSettingsController {
     if (v.oneLossDivisor !== undefined) changes.oneLossDivisorMilli = Math.round(v.oneLossDivisor * 1000);
     if (v.oneLossMinStakeUsd !== undefined) changes.oneLossMinStakeCents = cents(v.oneLossMinStakeUsd);
     if (v.oneLossMaxRefundUsd !== undefined) changes.oneLossMaxRefundCents = cents(v.oneLossMaxRefundUsd);
-    for (const k of ['depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'withdrawalsEnabled'] as const) if (v[k] !== undefined) changes[k] = v[k];
+    for (const k of ['depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'withdrawalsEnabled', 'zigDepositsEnabled'] as const) if (v[k] !== undefined) changes[k] = v[k];
     if (v.minDepositUsd !== undefined) changes.minDepositCents = cents(v.minDepositUsd);
     if (v.maxDepositUsd !== undefined) changes.maxDepositCents = cents(v.maxDepositUsd);
+    if (v.zigPerUsd !== undefined) changes.zigPerUsdMilli = Math.round(v.zigPerUsd * 1000);
     if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
     if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
     if (v.withdrawalTurnoverPercent !== undefined) changes.withdrawalTurnoverBp = Math.round(v.withdrawalTurnoverPercent * 100);

@@ -93,7 +93,7 @@ export class DischubClient {
   }
 
   /** Starts a payment. `phone` is the 07… number; for EcoCash the prompt goes to it. */
-  async create(input: { orderId: string; amountCents: number; method: PaymentMethod; phone: string }): Promise<CreateResult> {
+  async create(input: { orderId: string; amountCents: number; method: PaymentMethod; phone: string; currency?: 'USD' | 'ZWG' }): Promise<CreateResult> {
     const method = DISCHUB_METHODS[input.method];
     if (!method) throw new DischubError('This payment method is not available');
     const body: Record<string, unknown> = {
@@ -101,7 +101,7 @@ export class DischubClient {
       sender: input.phone,
       recipient: this.cfg.recipient,
       amount: input.amountCents / 100,
-      currency: 'USD',
+      currency: input.currency ?? 'USD',
       payment_method: method,
     };
     if (method === 'ecocash') {

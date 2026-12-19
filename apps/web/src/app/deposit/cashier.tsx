@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Loader2, ShieldCheck, Store, X, XCircle } from 'lucide-react';
 import { formatUsd } from '@betpro/shared/commission';
-import { mobileMoneyNumber, PAYMENT_METHOD_INFO } from '@betpro/shared/payments';
+import { formatZig, mobileMoneyNumber, PAYMENT_METHOD_INFO, zigToUsdCents } from '@betpro/shared/payments';
 import { BrandBadge } from './pay-brand';
 import { cancelDepositAction, depositStatusAction, myWithdrawalsAction, startDepositAction, withdrawAction, withdrawalCheckAction, type DepositView, type WithdrawalCheck, type WithdrawalView } from './actions';
 import type { PaymentMethod } from '@betpro/shared/payments';
@@ -21,6 +21,8 @@ export interface CashierOptions {
   withdrawalsEnabled: boolean;
   minWithdrawalCents: number;
   maxWithdrawalCents: number;
+  /** ZiG deposits: paid in ZiG, added in US dollars at the rate. */
+  zig?: { enabled: boolean; zigPerUsd: number; minDepositCents: number; maxDepositCents: number };
 }
 
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -127,6 +129,9 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
   });
   const [payment, setPayment] = useState<DepositView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const zigOn = options?.zig?.enabled === true;
+  const [currency, setCurrency] = useState<'USD' | 'ZWG'>('USD');
+  const isZig = zigOn && currency === 'ZWG';
   const [pending, start] = useTransition();
   const router = useRouter();
   const rail = useRef<HTMLDivElement>(null);
@@ -153,21 +158,25 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
     return () => clearInterval(t);
   }, [payment, router]);
 
-  const min = options?.minDepositCents ?? 100;
-  const max = options?.maxDepositCents ?? 100_000;
+  const min = isZig ? options!.zig!.minDepositCents : (options?.minDepositCents ?? 100);
+  const max = isZig ? options!.zig!.maxDepositCents : (options?.maxDepositCents ?? 100_000);
+  const money = (c: number) => (isZig ? formatZig(c) : formatUsd(c));
   const cents = Math.round(Number(amount || 0) * 100);
-  const amountProblem = !amount || !Number.isFinite(cents) || cents <= 0 ? 'Enter an amount' : cents < min ? `Minimum ${formatUsd(min)}` : cents > max ? `Maximum ${formatUsd(max)}` : null;
+  const rateMilli = Math.round((options?.zig?.zigPerUsd ?? 0) * 1000);
+  /** What reaches the balance (US dollars). */
+  const receiveCents = isZig ? zigToUsdCents(cents, rateMilli) : cents;
+  const amountProblem = !amount || !Number.isFinite(cents) || cents <= 0 ? 'Enter an amount' : cents < min ? `Minimum ${money(min)}` : cents > max ? `Maximum ${money(max)}` : null;
   const online = method !== 'cash';
   const isEcocash = method === 'ecocash';
   const own = isEcocash ? mobileMoneyNumber(number, 'ecocash') : null;
   const numberOk = !isEcocash || own !== null;
-  const whole = (c: number) => formatUsd(c).replace(/\.00$/, '');
+  const whole = (c: number) => money(c).replace(/\.00$/, '');
 
   const pay = () => {
     if (!online) return;
     setError(null);
     start(async () => {
-      const r = await startDepositAction({ method, amountUsd: cents / 100, phone: isEcocash ? number : undefined });
+      const r = await startDepositAction({ method, amountUsd: cents / 100, phone: isEcocash ? number : undefined, currency: isZig ? 'ZWG' : 'USD' });
       if (!r.ok) return setError(r.message);
       setPayment(r.data);
     });
@@ -236,6 +245,40 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
         </>
       ) : (
         <>
+          {zigOn && (
+            <div className="mt-6">
+              <p className="text-sm font-semibold text-navy-900/80">Pay in</p>
+              <div role="radiogroup" aria-label="Pay in" className="mt-1.5 grid grid-cols-2 gap-2 rounded-xl bg-white p-1 ring-1 ring-black/5">
+                {(
+                  [
+                    ['USD', 'US dollars (USD)'],
+                    ['ZWG', 'Zimbabwe Gold (ZiG)'],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={currency === c}
+                    onClick={() => {
+                      if (c === currency) return;
+                      setCurrency(c);
+                      setError(null);
+                      setAmount('');
+                    }}
+                    className={`h-11 rounded-lg text-sm font-bold ${currency === c ? 'bg-navy-900 text-white' : 'text-navy-900/80 hover:bg-brand-50'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {isZig && (
+                <p className="mt-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-navy-900">
+                  Your balance is in US dollars: ZiG is changed at <b className="tabular-nums">ZiG {options!.zig!.zigPerUsd.toLocaleString('en-US', { maximumFractionDigits: 3 })} = $1</b> when the payment arrives.
+                </p>
+              )}
+            </div>
+          )}
           <label htmlFor="amount" className="mt-6 block text-xl font-bold text-navy-900">
             Amount <span className="text-base font-medium text-navy-900/70">(lowest {whole(min)}, highest {whole(max)})</span>
           </label>
@@ -244,19 +287,19 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
               <button
                 key={a}
                 type="button"
-                aria-label={`Add $${a}`}
-                onClick={() => setAmount((v) => String(Math.round((Number(v || 0) + a) * 100) / 100))}
+                aria-label={`Add ${isZig ? 'ZiG ' : '$'}${a * (isZig ? 10 : 1)}`}
+                onClick={() => setAmount((v) => String(Math.round((Number(v || 0) + a * (isZig ? 10 : 1)) * 100) / 100))}
                 className="h-12 rounded-xl bg-white text-lg font-semibold text-navy-900/80 ring-1 ring-black/5 hover:bg-brand-50 active:scale-95"
               >
-                +{a}
+                +{a * (isZig ? 10 : 1)}
               </button>
             ))}
           </div>
           <div className="mt-3 flex items-center rounded-xl border border-black/15 bg-white px-4 focus-within:border-brand-600">
-            <span className="text-lg font-semibold text-navy-900/40" aria-hidden>USD</span>
+            <span className="text-lg font-semibold text-navy-900/40" aria-hidden>{isZig ? 'ZiG' : 'USD'}</span>
             <input
               id="amount"
-              aria-label="Deposit amount in USD"
+              aria-label={isZig ? 'Deposit amount in ZiG' : 'Deposit amount in USD'}
               value={amount}
               onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))}
               inputMode="decimal"
@@ -269,6 +312,11 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
             )}
           </div>
           {amountProblem && amount !== '' && <p className="mt-1.5 text-sm font-semibold text-red-700">{amountProblem}</p>}
+          {isZig && amountProblem === null && (
+            <p data-testid="zig-receive" className="mt-1.5 text-sm font-semibold text-go-700">
+              You receive {formatUsd(receiveCents)}
+            </p>
+          )}
 
           {isEcocash && (
             <label className="mt-4 block text-sm font-semibold text-navy-900/80">
@@ -293,13 +341,13 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
             className="mt-5 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-go-600 text-xl font-bold uppercase tracking-[0.15em] text-white shadow-sm hover:bg-go-700 disabled:opacity-50"
           >
             {pending && <Loader2 className="size-5 animate-spin" aria-hidden />}
-            Deposit{amountProblem === null ? ` ${formatUsd(cents)}` : ''}
+            Deposit{amountProblem === null ? ` ${money(cents)}` : ''}
           </button>
 
           <ol className="mt-5 list-decimal space-y-1.5 pl-6 text-[15px] text-navy-900/85" aria-label="How it works">
             {isEcocash ? (
               <>
-                <li>Make sure <b className="tabular-nums">{own ? own.e164 : 'your EcoCash number'}</b> has at least {amountProblem === null ? formatUsd(cents) : 'the amount'} in it.</li>
+                <li>Make sure <b className="tabular-nums">{own ? own.e164 : 'your EcoCash number'}</b> has at least {amountProblem === null ? money(cents) : 'the amount'} in it.</li>
                 <li>Pick the amount, then tap <b>Deposit</b>.</li>
                 <li>A prompt pops up on your phone: type your EcoCash <b>PIN</b> to approve.</li>
               </>
@@ -345,6 +393,7 @@ function useSecondsLeft(active: boolean, total: number) {
 }
 
 function PaymentStatus({ payment, onAgain, onUpdate }: { payment: DepositView; onAgain: () => void; onUpdate: (p: DepositView) => void }) {
+  const charged = payment.currency === 'ZWG' ? formatZig(payment.chargedCents) : formatUsd(payment.amountCents);
   const ecocashWaiting = payment.status === 'pending' && payment.method === 'ecocash';
   const left = useSecondsLeft(ecocashWaiting, 60);
   const [cancelling, startCancel] = useTransition();
@@ -362,7 +411,7 @@ function PaymentStatus({ payment, onAgain, onUpdate }: { payment: DepositView; o
       <div className="mt-8 rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100" role="status">
         <CheckCircle2 className="mx-auto size-16 text-green-600" aria-hidden />
         <p className="mt-3 text-2xl font-black">Deposit received</p>
-        <p className="mt-1 text-muted">{formatUsd(payment.amountCents)} has been added to your balance.</p>
+        <p className="mt-1 text-muted">{payment.currency === 'ZWG' ? `Your ${formatZig(payment.chargedCents)} was changed to ${formatUsd(payment.amountCents)} and` : formatUsd(payment.amountCents)} {payment.currency === 'ZWG' ? 'added' : 'has been added'} to your balance.</p>
         <Link href="/" className="mt-6 block h-14 rounded-full bg-brand-600 pt-3.5 text-lg font-bold text-white">Start betting</Link>
       </div>
     );
@@ -381,7 +430,7 @@ function PaymentStatus({ payment, onAgain, onUpdate }: { payment: DepositView; o
       {payment.method === 'innbucks' ? (
         <>
           <p className="mt-3 text-2xl font-black">Pay with InnBucks</p>
-          <p className="mt-1 text-muted">Scan this QR code in the InnBucks app, or enter the code, to pay {formatUsd(payment.amountCents)}.</p>
+          <p className="mt-1 text-muted">Scan this QR code in the InnBucks app, or enter the code, to pay {charged}.</p>
           {payment.qrCode && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={`data:image/png;base64,${payment.qrCode}`} alt="InnBucks QR code" className="mx-auto mt-4 size-48 rounded-xl bg-white p-2 ring-1 ring-black/10" />
@@ -391,7 +440,7 @@ function PaymentStatus({ payment, onAgain, onUpdate }: { payment: DepositView; o
       ) : payment.redirectUrl ? (
         <>
           <p className="mt-3 text-2xl font-black">Pay with your card</p>
-          <p className="mt-1 text-muted">Enter your card details below to pay {formatUsd(payment.amountCents)}. You stay on BetProStar; this page updates by itself when the payment goes through.</p>
+          <p className="mt-1 text-muted">Enter your card details below to pay {charged}. You stay on BetProStar; this page updates by itself when the payment goes through.</p>
           {/* Dischub's card form shown inside our page (its "non-redirect" payment), so the player is not sent away. */}
           <iframe
             src={payment.redirectUrl}
@@ -406,7 +455,8 @@ function PaymentStatus({ payment, onAgain, onUpdate }: { payment: DepositView; o
       ) : (
         <>
           <p className="mt-3 text-2xl font-black">Check your phone</p>
-          <p className="mt-1 text-muted">Approve the {formatUsd(payment.amountCents)} {info.name} payment on your phone with your PIN.</p>
+          <p className="mt-1 text-muted">Approve the {charged} {info.name} payment on your phone with your PIN.</p>
+          {payment.currency === 'ZWG' && <p className="mt-1 text-sm font-semibold text-go-700">{formatUsd(payment.amountCents)} will be added to your balance.</p>}
           {ecocashWaiting && (
             <p className="mt-3 text-sm font-semibold text-ink" data-testid="deposit-countdown">
               {left > 0 ? `Closes automatically in ${left} s if no PIN is entered` : 'Closing…'}

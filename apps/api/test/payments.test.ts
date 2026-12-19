@@ -213,6 +213,38 @@ describe('Dischub deposits', () => {
     expect(await wallet.balanceCents(p.id)).toBe(0);
   });
 
+  it('ZiG: paid in ZiG through Dischub, added to the USD balance at the admin rate', async () => {
+    const p = await player('+263771400009');
+    // Off by default.
+    expect((await req('GET', '/api/v1/payments/options')).json().zig).toMatchObject({ enabled: false, zigPerUsd: 32 });
+    expect((await startDeposit(p.token, { method: 'ecocash', amountUsd: 320, phone: '0771234567', currency: 'ZWG' })).json().reason).toBe('zig_disabled');
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { zigDepositsEnabled: true, zigPerUsd: 32 } });
+    // Limits in ZiG: $1 minimum = ZiG 32.
+    expect((await req('GET', '/api/v1/payments/options')).json().zig).toMatchObject({ enabled: true, zigPerUsd: 32, minDepositCents: 3200 });
+    const low = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 20, phone: '0771234567', currency: 'ZWG' })).json();
+    expect(low).toMatchObject({ reason: 'amount_too_low', message: 'The minimum deposit is ZiG 32.00' });
+
+    const d = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 330, phone: '0771234567', currency: 'ZWG' })).json();
+    expect(d).toMatchObject({ status: 'pending', currency: 'ZWG', chargedCents: 33000, amountCents: 1031, zigPerUsd: 32 });
+    // Dischub is asked for ZiG.
+    expect(fake.lastCreate().body).toMatchObject({ amount: 330, currency: 'ZWG' });
+    // The admin changing the rate later does not change a deposit already started.
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { zigPerUsd: 40 } });
+    // Dischub must report the ZiG amount in ZWG; a USD answer is not credited.
+    fake.status = 'success';
+    fake.currency = 'USD';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'pending' });
+    fake.currency = 'ZWG';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'paid', amountCents: 1031 });
+    expect(await wallet.balanceCents(p.id)).toBe(1031); // ZiG 330 / 32 = $10.31 (rounded down)
+    const [n] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'deposit'`;
+    expect(n!.body).toBe('Your ZiG 330.00 deposit was changed to $10.31 and added to your balance.');
+    const [tx] = await handle.sql`select description from ledger_transactions where kind = 'deposit' and reference like ${`%${d.id}%`}`;
+    expect(tx!.description).toContain('ZiG 330.00 at ZiG 32 per $1');
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { zigDepositsEnabled: false, zigPerUsd: 32 } });
+  });
+
   it('InnBucks shows a QR code and a code; card opens the Dischub payment page', async () => {
     const p = await player('+263771400003');
     const ib = (await startDeposit(p.token, { method: 'innbucks', amountUsd: 3 })).json();

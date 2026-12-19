@@ -66,7 +66,7 @@ test.beforeAll(async ({}, info) => {
       }
       const order = dischub.orders.find((o) => o.order_id === body.order_id);
       if (body.recipient !== 'merchant@betpro.test') { res.statusCode = 400; return res.end(JSON.stringify({ message: 'missing or invalid required keys in request data' })); }
-      res.end(JSON.stringify({ order_id: body.order_id, recipient: 'betprostar', status: dischub.status, currency: 'USD', amount: String(order?.amount ?? 0), status_reason: null }));
+      res.end(JSON.stringify({ order_id: body.order_id, recipient: 'betprostar', status: dischub.status, currency: String(order?.currency ?? 'USD'), amount: String(order?.amount ?? 0), status_reason: null }));
     });
   });
   await new Promise<void>((ok) => dischubServer!.listen(4199, ok));
@@ -153,6 +153,36 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(mine).toContainText('Not approved');
   await expect(mine).toContainText('Name does not match EcoCash');
 
+});
+
+test('ZiG deposit: pay in ZiG, the USD equivalent at the admin rate is added to the balance', async ({ page, request }) => {
+  await dischubKeys(request, true);
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'pay@betpro.test', password: 'pay-pass-12345' } })).json()).token;
+  const settings = (data: Record<string, unknown>) => request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data });
+  dischub.status = 'pending';
+  await playerLogin(page, /^Balance \$/);
+  // Off: no currency choice.
+  await page.goto('/deposit');
+  await expect(page.getByLabel('Deposit amount in USD')).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Pay in' })).toHaveCount(0);
+
+  expect((await settings({ zigDepositsEnabled: true, zigPerUsd: 32 })).ok()).toBe(true);
+  const before = Number((await page.getByRole('link', { name: /^Balance \$/ }).first().innerText()).replace(/[^\d.]/g, ''));
+  await page.goto('/deposit');
+  await page.getByRole('radiogroup', { name: 'Pay in' }).getByRole('radio', { name: 'Zimbabwe Gold (ZiG)' }).click();
+  await expect(page.getByText('ZiG is changed at ZiG 32 = $1 when the payment arrives.')).toBeVisible();
+  await page.getByLabel('Deposit amount in ZiG').fill('320');
+  await expect(page.getByTestId('zig-receive')).toHaveText('You receive $10.00');
+  await page.getByRole('button', { name: 'Deposit ZiG 320.00' }).click();
+  await expect(page.getByText('Approve the ZiG 320.00 EcoCash payment on your phone with your PIN.')).toBeVisible();
+  await expect(page.getByText('$10.00 will be added to your balance.')).toBeVisible();
+  expect(dischub.orders.at(-1)).toMatchObject({ payment_method: 'ecocash', amount: 320, currency: 'ZWG' });
+
+  dischub.status = 'success';
+  await expect(page.getByText('Deposit received')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Your ZiG 320.00 was changed to $10.00 and added to your balance.')).toBeVisible();
+  await expect(page.getByRole('link', { name: `Balance $${(before + 10).toFixed(2)}` })).toBeVisible();
+  await settings({ reset: ['zigDepositsEnabled', 'zigPerUsdMilli'] });
 });
 
 test('EcoCash through Dischub: approve on the phone, then the balance goes up; staff see it in Payments', async ({ page, request }) => {

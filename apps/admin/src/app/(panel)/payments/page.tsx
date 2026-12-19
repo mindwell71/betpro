@@ -12,7 +12,7 @@ interface Withdrawal {
   amountCents: number; feeCents: number; forfeitedCents: number; status: 'pending' | 'paid' | 'rejected'; adminNote: string | null; createdAt: string; decidedAt: string | null;
 }
 interface Deposit {
-  id: number; userId: number; playerName: string | null; playerPhone: string; method: string; amountCents: number; phone: string | null; provider: string;
+  id: number; userId: number; playerName: string | null; playerPhone: string; method: string; amountCents: number; currency?: 'USD' | 'ZWG'; chargedCents?: number; zigPerUsd?: number | null; phone: string | null; provider: string;
   status: 'pending' | 'paid' | 'failed' | 'cancelled' | 'expired'; reference: string; providerStatus: string | null; error: string | null; createdAt: string;
 }
 type Page<T> = { data: T[]; total: number; page: number; pageSize: number };
@@ -117,7 +117,7 @@ async function Deposits({ qs, writable, pageHref }: { qs: URLSearchParams; writa
                   <td className="px-4 py-2.5 text-xs"><LocalTime iso={d.createdAt} /></td>
                   <td className="px-4 py-2.5"><Link href={`/users/${d.userId}`} className="font-semibold text-brand-600 hover:underline">{d.playerName ?? 'Player'}</Link><span className="block text-xs text-muted">{d.playerPhone}</span></td>
                   <td className="px-4 py-2.5">{METHOD[d.method] ?? d.method}{d.phone && <span className="block font-mono text-xs text-muted">{local(d.phone)}</span>}</td>
-                  <td className="px-4 py-2.5 font-bold tabular-nums">{formatUsd(d.amountCents)}</td>
+                  <td className="px-4 py-2.5 font-bold tabular-nums">{formatUsd(d.amountCents)}{d.currency === 'ZWG' && d.chargedCents ? <span className="block text-xs font-normal text-muted">paid ZiG {(d.chargedCents / 100).toFixed(2)} at {d.zigPerUsd} per $1</span> : null}</td>
                   <td className="px-4 py-2.5">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${D_CLS[d.status]}`}>{d.status}</span>
                     {d.providerStatus && <span className="block text-xs text-muted">{d.provider}: {d.providerStatus}</span>}

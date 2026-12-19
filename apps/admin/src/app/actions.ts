@@ -604,6 +604,8 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     depositCard: form.get('depositCard') === 'on',
     minDepositUsd: Math.round(num('minDepositUsd') * 100) / 100,
     maxDepositUsd: Math.round(num('maxDepositUsd') * 100) / 100,
+    zigDepositsEnabled: form.get('zigDepositsEnabled') === 'on',
+    zigPerUsd: Math.round(num('zigPerUsd') * 1000) / 1000,
     withdrawalsEnabled: form.get('withdrawalsEnabled') === 'on',
     minWithdrawalUsd: Math.round(num('minWithdrawalUsd') * 100) / 100,
     maxWithdrawalUsd: Math.round(num('maxWithdrawalUsd') * 100) / 100,
