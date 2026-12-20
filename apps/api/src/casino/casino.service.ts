@@ -43,6 +43,120 @@ const MESSAGES: Record<Refusal, string> = {
 };
 const refuse = (error: Refusal, status: 400 | 401 | 403 | 404 = 400): WalletAnswer => ({ status, body: { error, message: MESSAGES[error] } });
 
+/**
+ * Collections shown first in the casino lobby. HZURA has a crash category but no "fast games" one,
+ * so both are also found by game name. `order` puts the best-known titles first (in that order).
+ */
+export const COLLECTIONS = {
+  crash: {
+    label: 'Crash & flying games',
+    category: 'CASINO/CRASH',
+    categoryMatch: /crash/i,
+    order: ['aviator', 'navigator', 'aviatrix', 'spaceman', 'jetx', 'rocketman', 'rocket', 'lucky jet', 'zeppelin', 'space xy', 'big bass crash', 'crash x', 'pilot', 'balloon', 'jetx3', 'f777 fighter', 'cash or crash'],
+    searches: ['Aviator', 'Navigator', 'Aviatrix', 'Spaceman', 'JetX', 'Rocket', 'Lucky Jet', 'Zeppelin', 'Space XY', 'Crash', 'Pilot', 'Balloon', 'Fighter'],
+    match: /aviat|navigator|spaceman|jet ?x|rocket|lucky jet|zeppelin|space ?xy|crash|pilot|balloon|fighter|fly|plane/i,
+  },
+  fast: {
+    label: 'Fast games',
+    category: null,
+    categoryMatch: /instant|fast|arcade|mini/i,
+    order: ['mines', 'plinko', 'dice', 'hilo', 'limbo', 'keno', 'goal', 'mini roulette', 'hotline', 'tower', 'coin flip', 'wheel'],
+    searches: ['Mines', 'Plinko', 'Dice', 'Hilo', 'Hi-Lo', 'Limbo', 'Keno', 'Goal', 'Mini Roulette', 'Hotline', 'Tower', 'Coin', 'Wheel', 'Scratch'],
+    match: /\bmines?\b|plinko|\bdice\b|hi-?lo|limbo|keno|\bgoal\b|mini roulette|hotline|tower|coin ?flip|\bwheel\b|scratch|instant|turbo games/i,
+  },
+  shows: {
+    label: 'Game shows',
+    category: null,
+    categoryMatch: /show/i,
+    order: ['crazy time', 'monopoly live', 'funky time', 'dream catcher', 'deal or no deal', 'lightning storm', 'crazy coin flip', 'sweet bonanza candyland', 'mega wheel', 'adventures beyond wonderland'],
+    searches: ['Crazy Time', 'Monopoly', 'Funky Time', 'Dream Catcher', 'Deal or No Deal', 'Lightning Storm', 'Candyland', 'Mega Wheel', 'Wonderland', 'Game Show'],
+    match: /crazy time|monopoly|funky time|dream catcher|deal or no deal|lightning storm|candyland|mega wheel|wonderland|game show|money wheel|wheel of fortune/i,
+  },
+  roulette: {
+    label: 'Roulette',
+    category: null,
+    categoryMatch: /roulette/i,
+    order: ['lightning roulette', 'immersive roulette', 'auto roulette', 'european roulette', 'american roulette', 'french roulette'],
+    searches: ['Roulette'],
+    match: /roulette/i,
+  },
+  blackjack: {
+    label: 'Blackjack',
+    category: null,
+    categoryMatch: /blackjack/i,
+    order: ['blackjack', 'infinite blackjack', 'lightning blackjack', 'speed blackjack'],
+    searches: ['Blackjack', 'Black Jack', '21'],
+    match: /black ?jack|\b21\b/i,
+  },
+  baccarat: {
+    label: 'Baccarat',
+    category: null,
+    categoryMatch: /baccarat/i,
+    order: ['baccarat', 'speed baccarat', 'lightning baccarat', 'golden wealth baccarat'],
+    searches: ['Baccarat', 'Dragon Tiger'],
+    match: /baccarat|dragon ?tiger/i,
+  },
+  poker: {
+    label: 'Poker & cards',
+    category: null,
+    categoryMatch: /poker|card/i,
+    order: ['casino hold\'em', 'three card poker', 'caribbean stud', 'texas hold\'em', 'teen patti', 'andar bahar', 'video poker'],
+    searches: ['Poker', "Hold'em", 'Holdem', 'Teen Patti', 'Andar Bahar', 'Stud'],
+    match: /poker|hold'?em|teen ?patti|andar ?bahar|\bstud\b|sic bo|casino war/i,
+  },
+  jackpots: {
+    label: 'Jackpots',
+    category: null,
+    categoryMatch: /jackpot/i,
+    order: [],
+    searches: ['Jackpot', 'Mega Moolah', 'Divine Fortune'],
+    match: /jackpot|mega moolah|divine fortune|hall of gods/i,
+  },
+  megaways: {
+    label: 'Megaways',
+    category: null,
+    categoryMatch: /megaways/i,
+    order: ['big bass bonanza megaways', 'bonanza megaways', 'gates of olympus megaways'],
+    searches: ['Megaways'],
+    match: /megaways/i,
+  },
+  fishing: {
+    label: 'Fishing games',
+    category: null,
+    categoryMatch: /fish/i,
+    order: ['big bass bonanza', 'fishing frenzy', 'fish hunter', 'ocean king'],
+    searches: ['Fishing', 'Fish', 'Big Bass', 'Ocean King'],
+    match: /fish|big bass|ocean king/i,
+  },
+  lottery: {
+    label: 'Bingo & lottery',
+    category: null,
+    categoryMatch: /bingo|lotter|lotto/i,
+    order: [],
+    searches: ['Bingo', 'Lotto', 'Lottery'],
+    match: /bingo|lott(o|ery)|lucky numbers?/i,
+  },
+} as const;
+export type CollectionKey = keyof typeof COLLECTIONS;
+
+/** Which collection a game belongs to (crash first), or null for everything else. */
+export function collectionOf(g: Pick<HzuraGame, 'name' | 'category'>): 'crash' | 'fast' | null {
+  if (inCollection(g, 'crash')) return 'crash';
+  if (inCollection(g, 'fast')) return 'fast';
+  return null;
+}
+
+/** Whether a game belongs in a collection, by HZURA's category or the game's name. */
+function inCollection(g: Pick<HzuraGame, 'name' | 'category'>, key: CollectionKey): boolean {
+  const spec = COLLECTIONS[key];
+  return spec.categoryMatch.test(g.category ?? '') || spec.match.test(g.name);
+}
+
+/** A game in a collection's tab. Crash and fast games each go in one of the two only (crash first). */
+export function belongsTo(g: Pick<HzuraGame, 'name' | 'category'>, key: CollectionKey): boolean {
+  return key === 'crash' || key === 'fast' ? collectionOf(g) === key : inCollection(g, key);
+}
+
 /** Games with their own button on the site. */
 export const FEATURED = {
   aviator: { search: 'Aviator', provider: /spribe/i, exact: /^aviator$/i, loose: /aviator/i },
@@ -122,6 +236,29 @@ export class CasinoService {
    * Spribe's Aviator from the HZURA catalogue (for the Aviator button), with the picture HZURA
    * supplies for it. Null until HZURA is connected or if the game is not on the account.
    */
+  /**
+   * A lobby collection (crash & flying games, fast games), best-known titles first. Built from
+   * HZURA's crash category and searches by name; cached with the rest of the catalogue.
+   */
+  async collection(key: CollectionKey, device?: 'desktop' | 'mobile'): Promise<HzuraGame[]> {
+    if (!this.client()) return [];
+    const spec = COLLECTIONS[key];
+    const pages: Promise<GamePage>[] = [];
+    if (spec.category) for (const page of [1, 2, 3]) pages.push(this.games({ category: spec.category, page, device }));
+    for (const search of spec.searches) pages.push(this.games({ search, device }));
+    const found = new Map<string, HzuraGame>();
+    for (const r of await Promise.allSettled(pages))
+      if (r.status === 'fulfilled') for (const g of r.value.games) if (!found.has(g.id) && belongsTo(g, key)) found.set(g.id, g);
+    const rank = (g: HzuraGame) => {
+      const n = g.name.toLowerCase().trim();
+      const exact = (spec.order as readonly string[]).indexOf(n);
+      if (exact >= 0) return exact;
+      const part = (spec.order as readonly string[]).findIndex((o) => n.includes(o));
+      return part >= 0 ? spec.order.length + part : 1000;
+    };
+    return [...found.values()].sort((a, b) => rank(a) - rank(b) || (a.popularity ?? 1e9) - (b.popularity ?? 1e9) || a.name.localeCompare(b.name));
+  }
+
   async aviator(): Promise<HzuraGame | null> {
     return this.featured('aviator');
   }

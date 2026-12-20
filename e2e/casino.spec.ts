@@ -41,6 +41,7 @@ test.beforeAll(async ({ request }, info) => {
           { id: 'PP-sweetbonanza', name: 'Sweet Bonanza', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/SLOT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'XX-navigator', name: 'Navigator', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/navigator.png' }], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/aviator.png' }], demo_support: false, supported_devices: ['desktop', 'mobile'] },
+          { id: 'SP-mines', name: 'Mines', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/INSTANT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
         ];
         const games = all.filter((g) => (!q.get('provider') || g.provider_id === q.get('provider')) && (!q.get('search') || g.name.toLowerCase().includes(q.get('search')!.toLowerCase())));
         return json(200, { data: games, pagination: { page: 1, limit: 48, total: games.length, total_pages: 1 } });
@@ -101,15 +102,33 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await keys(request, true);
   await page.goto('/casino');
   await expect(page.getByRole('heading', { name: 'Casino', exact: true })).toBeVisible();
+  // Crash & flying games first (Aviator before Navigator), then fast games, then all the rest.
+  const crash = page.getByRole('list', { name: 'Crash & flying games' });
+  await expect(crash.getByTestId('casino-game')).toHaveCount(2);
+  await expect(crash.getByTestId('casino-game').first()).toContainText('Aviator');
+  await expect(crash.getByTestId('casino-game').nth(1)).toContainText('Navigator');
+  const fast = page.getByRole('list', { name: 'Fast games' });
+  await expect(fast.getByTestId('casino-game')).toHaveCount(1);
+  await expect(fast).toContainText('Mines');
   const grid = page.getByRole('list', { name: 'Casino games' });
-  await expect(grid.getByTestId('casino-game')).toHaveCount(3);
+  await expect(grid.getByTestId('casino-game')).toHaveCount(1);
   await expect(grid).toContainText('Sweet Bonanza');
+  // The category tabs show one collection each.
+  await page.getByRole('navigation', { name: 'Game categories' }).getByRole('link', { name: 'Crash & flying' }).click();
+  await expect(grid.getByTestId('casino-game')).toHaveCount(2);
+  await expect(grid.getByTestId('casino-game').first()).toContainText('Aviator');
+  await page.getByRole('navigation', { name: 'Game categories' }).getByRole('link', { name: 'Fast games' }).click();
+  await expect(grid.getByTestId('casino-game')).toHaveCount(1);
+  await expect(grid).toContainText('Mines');
+  const tabs = page.getByRole('navigation', { name: 'Game categories' });
+  for (const name of ['Slots', 'Live casino', 'Game shows', 'Roulette', 'Blackjack', 'Baccarat', 'Poker & cards', 'Table games', 'Jackpots', 'Megaways', 'Fishing games', 'Bingo & lottery']) await expect(tabs.getByRole('link', { name })).toBeVisible();
+  await page.goto('/casino');
   await expect(grid).toContainText('Pragmatic Play · slot');
 
   // Provider filter and search.
   await page.getByLabel('Game provider').selectOption('spribe');
   await expect(page).toHaveURL(/provider=spribe/);
-  await expect(grid.getByTestId('casino-game')).toHaveCount(1);
+  await expect(grid.getByTestId('casino-game')).toHaveCount(2);
   await expect(grid).toContainText('Aviator');
 
   // The Aviator button shows Spribe's Aviator picture and opens the game.

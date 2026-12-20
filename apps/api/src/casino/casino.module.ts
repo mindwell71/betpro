@@ -11,7 +11,7 @@ import { AdminModule } from '../admin/admin.module';
 import { AuthModule } from '../auth/auth.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { APP_CONFIG, type AppConfig } from '../config';
-import { CasinoService, HZURA_FETCH } from './casino.service';
+import { CasinoService, HZURA_FETCH, COLLECTIONS } from './casino.service';
 import { HzuraError } from './hzura.client';
 
 const gamesQuery = z.object({
@@ -59,6 +59,15 @@ export class CasinoController {
   @Get('aviator')
   async aviator() {
     return { game: await this.casino.aviator() };
+  }
+
+  /** Lobby collections shown first: crash & flying games, fast games. */
+  @Get('collections/:key')
+  async collection(@Param('key') key: string, @Query('device') device?: string) {
+    if (!Object.hasOwn(COLLECTIONS, key)) throw new NotFoundException();
+    const k = key as keyof typeof COLLECTIONS;
+    const games = await this.casino.collection(k, device === 'mobile' || device === 'desktop' ? device : undefined).catch(playerError);
+    return { key, label: COLLECTIONS[k].label, games };
   }
 
   /** The game behind a site button: aviator or navigator (null when it is not available). */

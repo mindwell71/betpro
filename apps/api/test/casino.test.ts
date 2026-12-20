@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { WalletService } from '../src/wallet/wallet.service';
 import { SecretsService } from '../src/secrets/secrets.service';
-import { CasinoService, amountToCents } from '../src/casino/casino.service';
+import { CasinoService, amountToCents, belongsTo, collectionOf } from '../src/casino/casino.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 const SECRET = 'whsec_test_0123456789abcdef';
@@ -104,6 +104,26 @@ describe('HZURA casino', () => {
     expect(amountToCents('1e3')).toBeNull();
   });
 
+  it('puts crash/flying and fast games in their own groups', () => {
+    const g = (name: string, category: string | null = null) => ({ name, category }) as Parameters<typeof collectionOf>[0];
+    for (const n of ['Aviator', 'Navigator', 'Aviatrix', 'Spaceman', 'JetX', 'Rocketman', 'Lucky Jet', 'Zeppelin']) expect(collectionOf(g(n, 'CASINO/SLOT'))).toBe('crash');
+    expect(collectionOf(g('Anything', 'CASINO/CRASH'))).toBe('crash');
+    for (const n of ['Mines', 'Plinko', 'Dice', 'Hilo', 'Keno']) expect(collectionOf(g(n))).toBe('fast');
+    expect(collectionOf(g('Sweet Bonanza', 'CASINO/SLOT'))).toBeNull();
+    // Other groups: a game can be in more than one (Lightning Roulette is a roulette game and live).
+    expect(belongsTo(g('Lightning Roulette', 'CASINO/LIVE'), 'roulette')).toBe(true);
+    expect(belongsTo(g('Crazy Time', 'CASINO/LIVE'), 'shows')).toBe(true);
+    expect(belongsTo(g('Infinite Blackjack'), 'blackjack')).toBe(true);
+    expect(belongsTo(g('Speed Baccarat'), 'baccarat')).toBe(true);
+    expect(belongsTo(g('Casino Hold\'em'), 'poker')).toBe(true);
+    expect(belongsTo(g('Big Bass Bonanza Megaways', 'CASINO/SLOT'), 'megaways')).toBe(true);
+    expect(belongsTo(g('Mega Moolah'), 'jackpots')).toBe(true);
+    expect(belongsTo(g('Bingo Blast'), 'lottery')).toBe(true);
+    expect(belongsTo(g('Sweet Bonanza', 'CASINO/SLOT'), 'roulette')).toBe(false);
+    // Crash and fast games stay in their own group only.
+    expect(belongsTo(g('Aviator'), 'fast')).toBe(false);
+  });
+
   it('lists providers and games, and launches demo for anyone and real money for players only', async () => {
     expect((await req('GET', '/api/v1/casino/status')).json()).toEqual({ available: true, realMoney: true, currency: 'USD' });
     expect((await req('GET', '/api/v1/casino/providers')).json()).toEqual([
@@ -131,6 +151,13 @@ describe('HZURA casino', () => {
     // Navigator: from any provider; this catalogue has none, so the button keeps its own tile.
     expect((await req('GET', '/api/v1/casino/featured/navigator')).json()).toEqual({ game: null });
     expect((await req('GET', '/api/v1/casino/featured/other')).statusCode).toBe(404);
+    // Collections: crash & flying games (Aviator), fast games, nothing else.
+    const crash = (await req('GET', '/api/v1/casino/collections/crash')).json();
+    expect(crash.label).toBe('Crash & flying games');
+    expect(crash.games.map((g: { id: string }) => g.id)).toEqual(['SP-aviator']);
+    expect((await req('GET', '/api/v1/casino/collections/fast')).json().games).toEqual([]);
+    expect((await req('GET', '/api/v1/casino/collections/roulette')).json()).toMatchObject({ label: 'Roulette', games: [] });
+    expect((await req('GET', '/api/v1/casino/collections/other')).statusCode).toBe(404);
     expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/demo', { body: { device: 'mobile' } })).json()).toEqual({ url: 'https://games.hzura.test/play?mode=demo' });
     // Real money needs a login and a verified (active) account.
     expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/play', { body: {} })).statusCode).toBe(401);
