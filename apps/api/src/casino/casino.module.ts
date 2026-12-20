@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
 import { parse } from '../common/validation';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
@@ -135,17 +136,36 @@ export class HzuraWalletController {
   }
 }
 
+const periodQuery = z.object({ period: z.enum(PERIOD_PRESETS).default('today'), from: z.string().optional(), to: z.string().optional() });
+
 @Controller('admin/casino')
 @UseGuards(AdminGuard)
 export class AdminCasinoController {
   constructor(
     @Inject(CasinoService) private readonly casino: CasinoService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Get()
   report() {
     return this.casino.report();
+  }
+
+  /** The casino dashboard for a period (today, yesterday, this month, this year, all time, custom). */
+  @Get('dashboard')
+  dashboard(@Query() q: Record<string, unknown>) {
+    const v = parse(periodQuery, q);
+    let p;
+    try {
+      p = resolvePeriod({ preset: v.period, from: v.from, to: v.to }, this.config.REPORTS_TIMEZONE);
+    } catch (err) {
+      if (err instanceof PeriodError) throw new BadRequestException({ message: err.message, reason: 'invalid_period' });
+      throw err;
+    }
+    return this.casino
+      .dashboard(p.from, p.to, this.config.REPORTS_TIMEZONE)
+      .then((d) => ({ ...d, period: { preset: p.preset, fromDate: p.fromDate, toDate: p.toDate, timeZone: this.config.REPORTS_TIMEZONE } }));
   }
 
   @Post('test')

@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { WalletService } from '../src/wallet/wallet.service';
 import { SecretsService } from '../src/secrets/secrets.service';
-import { CasinoService, amountToCents, belongsTo, collectionOf, maskWinner } from '../src/casino/casino.service';
+import { CasinoService, amountToCents, belongsTo, collectionOf, gameName, maskWinner } from '../src/casino/casino.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 const SECRET = 'whsec_test_0123456789abcdef';
@@ -258,6 +258,20 @@ describe('HZURA casino', () => {
     expect(kinds).toEqual([{ kind: 'casino_bet', n: '2' }, { kind: 'casino_refund', n: '1' }, { kind: 'casino_win', n: '2' }]);
     const report = (await req('GET', '/api/admin/casino', { token: adminToken })).json();
     expect(report.today).toMatchObject({ betsCents: 700, winsCents: 1350, refundsCents: 200, profitCents: 700 - 200 - 1350, players: 1, bets: 2 });
+    // The dashboard: same totals for today, with games, players and the biggest win.
+    const dash = (await req('GET', '/api/admin/casino/dashboard?period=today', { token: adminToken })).json();
+    expect(dash.totals).toMatchObject({ betsCents: 700, winsCents: 1350, refundsCents: 200, profitCents: -850, marginPct: -170, players: 1, bets: 2, newPlayers: 1, playingNow: 1, biggestWinCents: 1250, refusedBets: 3, rollbacks: 1, averageBetCents: 350 });
+    expect(dash.byGame[0]).toMatchObject({ id: 'PP-sweetbonanza', name: 'Sweetbonanza', provider: 'PP', profitCents: -650 });
+    expect(dash.topPlayers[0]).toMatchObject({ userId: p.id, profitCents: -850 });
+    expect(dash.biggestWinners[0]).toMatchObject({ userId: p.id });
+    expect(dash.biggestWins[0]).toMatchObject({ amountCents: 1250, game: 'Sweetbonanza' });
+    expect(dash.chart.unit).toBe('day');
+    expect(dash.period).toMatchObject({ preset: 'today' });
+    expect((await req('GET', '/api/admin/casino/dashboard?period=all_time', { token: adminToken })).json().chart.unit).toBe('month');
+    expect((await req('GET', '/api/admin/casino/dashboard?period=custom', { token: adminToken })).statusCode).toBe(400);
+    expect((await req('GET', '/api/admin/casino/dashboard', {})).statusCode).toBe(401);
+    expect(gameName('SPB-aviator')).toBe('Aviator');
+    expect(gameName('PP-sweet_bonanza-1000')).toBe('Sweet Bonanza 1000');
     expect(report.latest.length).toBeGreaterThan(5);
     expect((await req('POST', '/api/admin/casino/test', { token: adminToken })).json()).toEqual({ ok: true, message: 'Connected: 2 game providers available.' });
   });

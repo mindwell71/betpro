@@ -544,6 +544,115 @@ export class CasinoService {
       .limit(100);
     return { status: this.status(), today: await totals(0), week: await totals(7), month: await totals(30), latest: latest.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() })) };
   }
+
+  /**
+   * The casino dashboard for one period (null = all time): profit and margin, activity, a profit
+   * chart, results by provider and by game, top players and biggest winners, who is playing now.
+   * Profit = bets − wins − refunds, counted only on movements that really changed a balance.
+   */
+  async dashboard(from: Date | null, to: Date | null, timeZone: string) {
+    const when = sql`${from ? sql`t.created_at >= ${from.toISOString()}` : sql`true`} and ${to ? sql`t.created_at < ${to.toISOString()}` : sql`true`}`;
+    const n = (v: unknown) => Number(v ?? 0);
+    const money = sql`
+      coalesce(sum(t.amount_cents) filter (where t.operation = 'debit' and t.status = 'applied'), 0) as bets,
+      coalesce(sum(t.amount_cents) filter (where t.operation = 'credit' and t.status = 'applied'), 0) as wins,
+      coalesce(sum(t.amount_cents) filter (where t.operation = 'rollback' and t.status = 'applied'), 0) as refunds,
+      count(*) filter (where t.operation = 'debit' and t.status = 'applied') as n_bets,
+      count(distinct t.user_id) filter (where t.operation = 'debit' and t.status = 'applied') as players`;
+    const result = (r: Record<string, unknown>) => {
+      const bets = n(r.bets);
+      const wins = n(r.wins);
+      const refunds = n(r.refunds);
+      const profit = bets - refunds - wins;
+      const staked = bets - refunds;
+      return { betsCents: bets, winsCents: wins, refundsCents: refunds, profitCents: profit, marginPct: staked > 0 ? Math.round((profit / staked) * 1000) / 10 : null, bets: n(r.n_bets), players: n(r.players) };
+    };
+
+    const [totals] = await this.db.execute<Record<string, unknown>>(sql`
+      select ${money},
+        count(distinct coalesce(t.round_id, t.txn_id)) filter (where t.operation = 'debit' and t.status = 'applied') as rounds,
+        coalesce(max(t.amount_cents) filter (where t.operation = 'credit' and t.status = 'applied'), 0) as biggest_win,
+        count(*) filter (where t.operation = 'debit' and t.status = 'refused') as refused,
+        count(*) filter (where t.operation = 'debit' and t.status = 'refused' and t.error = 'insufficient_balance') as refused_balance,
+        count(*) filter (where t.operation = 'rollback' and t.status = 'applied') as rollbacks
+      from casino_transactions t where ${when}`);
+    const [fresh] = await this.db.execute<{ c: string }>(sql`
+      select count(*) as c from (
+        select user_id, min(created_at) as first_at from casino_transactions
+        where operation = 'debit' and status = 'applied' group by user_id
+      ) f where ${from ? sql`f.first_at >= ${from.toISOString()}` : sql`true`} and ${to ? sql`f.first_at < ${to.toISOString()}` : sql`true`}`);
+    const [now] = await this.db.execute<{ c: string }>(sql`
+      select count(distinct user_id) as c from casino_transactions where created_at >= now() - interval '15 minutes' and status = 'applied'`);
+
+    // Chart: by day for up to two months, by month for longer periods and all time.
+    const days = from && to ? (to.getTime() - from.getTime()) / 86_400_000 : Infinity;
+    const unit = days <= 62 ? 'day' : 'month';
+    const bucket = unit === 'day' ? sql`to_char(t.created_at at time zone ${timeZone}, 'YYYY-MM-DD')` : sql`to_char(t.created_at at time zone ${timeZone}, 'YYYY-MM')`;
+    const chart = await this.db.execute<Record<string, unknown>>(sql`
+      select ${bucket} as bucket, ${money} from casino_transactions t where ${when} group by 1 order by 1`);
+
+    const byProvider = await this.db.execute<Record<string, unknown>>(sql`
+      select split_part(coalesce(t.game_id, '?'), '-', 1) as provider, ${money}
+      from casino_transactions t where ${when} group by 1 order by bets desc limit 30`);
+    const byGame = await this.db.execute<Record<string, unknown>>(sql`
+      select coalesce(t.game_id, '?') as game, ${money}
+      from casino_transactions t where ${when} group by 1 order by bets desc limit 20`);
+    const players = await this.db.execute<Record<string, unknown>>(sql`
+      select t.user_id, u.phone, u.full_name, ${money}, max(t.created_at) as last_at
+      from casino_transactions t join users u on u.id = t.user_id where ${when}
+      group by t.user_id, u.phone, u.full_name`);
+    const winsTop = await this.db.execute<Record<string, unknown>>(sql`
+      select t.id, t.user_id, u.phone, u.full_name, t.amount_cents, t.game_id, t.created_at
+      from casino_transactions t join users u on u.id = t.user_id
+      where ${when} and t.operation = 'credit' and t.status = 'applied' and t.amount_cents > 0
+      order by t.amount_cents desc limit 10`);
+
+    // Provider names from the catalogue (cached); the id when HZURA cannot be reached.
+    const names = new Map<string, string>();
+    try {
+      for (const p of await this.providers()) names.set(p.id.toLowerCase(), p.name);
+    } catch {
+      /* names are a nicety */
+    }
+    const player = (r: Record<string, unknown>) => ({
+      userId: n(r.user_id),
+      phone: String(r.phone),
+      name: r.full_name ? String(r.full_name) : null,
+    });
+    const playerRows = players.map((r) => ({ ...player(r), ...result(r), lastAt: new Date(String(r.last_at)).toISOString() }));
+    return {
+      status: this.status(),
+      totals: {
+        ...result(totals ?? {}),
+        rounds: n(totals?.rounds),
+        averageBetCents: n(totals?.n_bets) > 0 ? Math.round(n(totals?.bets) / n(totals?.n_bets)) : 0,
+        biggestWinCents: n(totals?.biggest_win),
+        refusedBets: n(totals?.refused),
+        refusedForBalance: n(totals?.refused_balance),
+        rollbacks: n(totals?.rollbacks),
+        newPlayers: n(fresh?.c),
+        playingNow: n(now?.c),
+      },
+      chart: { unit, rows: chart.map((r) => ({ bucket: String(r.bucket), ...result(r) })) },
+      byProvider: byProvider.map((r) => ({ id: String(r.provider), name: names.get(String(r.provider).toLowerCase()) ?? String(r.provider), ...result(r) })),
+      byGame: byGame.map((r) => ({ id: String(r.game), name: gameName(String(r.game)), provider: names.get(String(r.game).split('-')[0]!.toLowerCase()) ?? String(r.game).split('-')[0], ...result(r) })),
+      topPlayers: [...playerRows].sort((a, b) => b.betsCents - a.betsCents).slice(0, 10),
+      biggestWinners: playerRows.filter((p) => p.profitCents < 0).sort((a, b) => a.profitCents - b.profitCents).slice(0, 10),
+      biggestLosers: playerRows.filter((p) => p.profitCents > 0).sort((a, b) => b.profitCents - a.profitCents).slice(0, 10),
+      biggestWins: winsTop.map((r) => ({ id: n(r.id), ...player(r), amountCents: n(r.amount_cents), game: gameName(String(r.game_id ?? '?')), at: new Date(String(r.created_at)).toISOString() })),
+    };
+  }
+}
+
+/** "SPB-aviator" → "Aviator", "PP-sweet_bonanza-1000" → "Sweet Bonanza 1000": a readable name from HZURA's game id. */
+export function gameName(id: string): string {
+  const rest = id.includes('-') ? id.slice(id.indexOf('-') + 1) : id;
+  return (
+    rest
+      .replace(/[-_.]+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase()) || id
+  );
 }
 
 type CallRow = { provider: string; txnId: string; userId: number; amountCents: number; currency: string; reason: string | null; roundId: string | null; gameId: string | null };

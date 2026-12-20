@@ -188,9 +188,14 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await page.goto(`${ADMIN}/casino`);
   await expect(page.getByText('Connected: real money and demo (USD)')).toBeVisible();
-  await expect(page.getByTestId('casino-profit-Today')).toHaveText('−$3.00');
+  await expect(page.getByTestId('casino-profit')).toHaveText('−$3.00');
+  await expect(page.getByTestId('casino-tile-Playing now')).toHaveText('1');
+  await expect(page.getByRole('table', { name: 'Top games' })).toContainText('Sweetbonanza');
+  await expect(page.getByRole('table', { name: 'Biggest wins' })).toContainText('$5.00');
+  await page.getByRole('navigation', { name: 'Period' }).getByRole('link', { name: 'All time' }).click();
+  await expect(page.getByTestId('casino-profit')).toHaveText('−$3.00');
   await expect(page.getByTestId('casino-wallet-url')).toContainText('/api/casino/hzura/wallet');
-  await expect(page.getByRole('row').filter({ hasText: 'Win' }).first()).toContainText('$5.00');
+  await expect(page.getByRole('table', { name: 'Latest casino movements' }).getByRole('row').filter({ hasText: 'Win' }).first()).toContainText('$5.00');
   await page.goto(`${ADMIN}/integrations`);
   const box = page.getByRole('region', { name: 'Casino games: HZURA' });
   await expect(box.getByText('Working')).toBeVisible();
