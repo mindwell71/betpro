@@ -2,24 +2,23 @@
 
 import Link from 'next/link';
 import { useNavTarget } from '@/lib/nav-target';
-import { Compass, Dices, MonitorPlay, Zap } from 'lucide-react';
-import { AviatorIcon } from './aviator-icon';
+import { MonitorPlay, Zap } from 'lucide-react';
+import { AviatorIcon, NavigatorIcon } from './aviator-icon';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 
 /** Game tiles shown right after Football. */
 const GAMES = [
-  { href: '/casino', label: 'Casino', Icon: Dices, bg: 'bg-emerald-600', text: 'text-emerald-700' },
   { href: '/virtual', label: 'Virtual', Icon: MonitorPlay, bg: 'bg-violet-600', text: 'text-violet-700' },
   { href: '/zoom-football', label: 'Zoom Football', Icon: Zap, bg: 'bg-amber-500', text: 'text-amber-700' },
-  { href: '/navigator', label: 'Navigator', Icon: Compass, bg: 'bg-cyan-600', text: 'text-cyan-700' },
+  { href: '/navigator', label: 'Navigator', Icon: null, bg: 'bg-cyan-600', text: 'text-cyan-700' },
 ] as const;
 
 const PAGES = ['/aviator', '/live', ...GAMES.map((g) => g.href)];
 
 /**
- * Sports to swipe through: Aviator first (a small red tile), then the sports, with Casino, Virtual,
- * Zoom Football and Navigator right after Football. The open one is highlighted.
+ * Sports to swipe through: Aviator first (a small red tile), then the sports, with Virtual, Zoom
+ * Football and Navigator right after Football (Casino is in the menu). The open one is highlighted.
  */
 export function SportChips({ sports, active: current }: { sports: Sport[]; active?: string }) {
   // A tapped tile is highlighted at once, while its page loads.
@@ -70,9 +69,13 @@ function GameTile({ game: g, on }: { game: (typeof GAMES)[number]; on: boolean }
   return (
     <li className="shrink-0">
       <Link href={g.href} aria-current={on ? 'page' : undefined} className="group flex min-w-[4.5rem] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center">
-        <span className={`grid size-11 place-items-center rounded-2xl text-white shadow-sm transition group-hover:brightness-110 ${g.bg} ${on ? 'ring-2 ring-go-600 ring-offset-2' : ''}`} aria-hidden>
-          <g.Icon className="size-5" />
-        </span>
+        {g.Icon ? (
+          <span className={`grid size-11 place-items-center rounded-2xl text-white shadow-sm transition group-hover:brightness-110 ${g.bg} ${on ? 'ring-2 ring-go-600 ring-offset-2' : ''}`} aria-hidden>
+            <g.Icon className="size-5" />
+          </span>
+        ) : (
+          <NavigatorIcon className={`grid size-11 place-items-center rounded-2xl shadow-sm transition group-hover:brightness-110 ${on ? 'ring-2 ring-go-600 ring-offset-2' : ''}`} iconClassName="size-5" />
+        )}
         <span className={`whitespace-nowrap text-[11px] font-bold leading-tight ${g.text}`}>{g.label}</span>
       </Link>
     </li>

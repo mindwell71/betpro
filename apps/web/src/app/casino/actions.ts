@@ -6,7 +6,12 @@ export interface AviatorGame { id: string; name: string; image: string | null; d
 
 /** Spribe's Aviator from the casino catalogue, or null while it is not available. */
 export async function aviatorGameAction(): Promise<AviatorGame | null> {
-  const r = await apiCall<{ game: AviatorGame | null }>('/casino/aviator');
+  return featuredGameAction('aviator');
+}
+
+/** The game behind a site button (Aviator, Navigator), or null while it is not available. */
+export async function featuredGameAction(key: 'aviator' | 'navigator'): Promise<AviatorGame | null> {
+  const r = await apiCall<{ game: AviatorGame | null }>(`/casino/featured/${key === 'navigator' ? 'navigator' : 'aviator'}`);
   return r.ok ? r.data.game : null;
 }
 

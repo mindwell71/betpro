@@ -43,6 +43,13 @@ const MESSAGES: Record<Refusal, string> = {
 };
 const refuse = (error: Refusal, status: 400 | 401 | 403 | 404 = 400): WalletAnswer => ({ status, body: { error, message: MESSAGES[error] } });
 
+/** Games with their own button on the site. */
+export const FEATURED = {
+  aviator: { search: 'Aviator', provider: /spribe/i, exact: /^aviator$/i, loose: /aviator/i },
+  navigator: { search: 'Navigator', provider: null, exact: /^navigator$/i, loose: /navigator/i },
+} as const;
+export type FeaturedGame = keyof typeof FEATURED;
+
 @Injectable()
 export class CasinoService {
   private readonly logger = new Logger(CasinoService.name);
@@ -116,11 +123,20 @@ export class CasinoService {
    * supplies for it. Null until HZURA is connected or if the game is not on the account.
    */
   async aviator(): Promise<HzuraGame | null> {
+    return this.featured('aviator');
+  }
+
+  /**
+   * A game behind one of the site's game buttons: Aviator (Spribe's only) or Navigator (from
+   * whichever provider has it). An exact name wins over a longer one ("Navigator Deluxe").
+   */
+  async featured(key: FeaturedGame): Promise<HzuraGame | null> {
     if (!this.client()) return null;
+    const spec = FEATURED[key];
     try {
-      const { games } = await this.games({ search: 'Aviator' });
-      const spribe = games.filter((g) => /spribe/i.test(`${g.providerId} ${g.providerName}`));
-      return spribe.find((g) => /^aviator$/i.test(g.name.trim())) ?? spribe.find((g) => /aviator/i.test(g.name)) ?? null;
+      const { games } = await this.games({ search: spec.search });
+      const ok = games.filter((g) => !spec.provider || spec.provider.test(`${g.providerId} ${g.providerName}`));
+      return ok.find((g) => spec.exact.test(g.name.trim())) ?? ok.find((g) => spec.loose.test(g.name)) ?? null;
     } catch {
       return null;
     }

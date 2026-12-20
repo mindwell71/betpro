@@ -127,6 +127,10 @@ describe('HZURA casino', () => {
     // Demo: no login needed.
     // The Aviator button finds Spribe's Aviator in the catalogue.
     expect((await req('GET', '/api/v1/casino/aviator')).json().game).toMatchObject({ id: 'SP-aviator', name: 'Aviator', providerName: 'Spribe' });
+    expect((await req('GET', '/api/v1/casino/featured/aviator')).json().game).toMatchObject({ id: 'SP-aviator' });
+    // Navigator: from any provider; this catalogue has none, so the button keeps its own tile.
+    expect((await req('GET', '/api/v1/casino/featured/navigator')).json()).toEqual({ game: null });
+    expect((await req('GET', '/api/v1/casino/featured/other')).statusCode).toBe(404);
     expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/demo', { body: { device: 'mobile' } })).json()).toEqual({ url: 'https://games.hzura.test/play?mode=demo' });
     // Real money needs a login and a verified (active) account.
     expect((await req('POST', '/api/v1/casino/games/PP-sweetbonanza/play', { body: {} })).statusCode).toBe(401);
@@ -150,6 +154,7 @@ describe('HZURA casino', () => {
     expect((await req('GET', '/api/v1/casino/status')).json()).toMatchObject({ available: false });
     expect((await req('GET', '/api/v1/casino/games')).json()).toEqual({ games: [], page: 1, totalPages: 1, total: 0 });
     expect((await req('GET', '/api/v1/casino/aviator')).json()).toEqual({ game: null });
+    expect((await req('GET', '/api/v1/casino/featured/navigator')).json()).toEqual({ game: null });
   });
 
   it('seamless wallet: signed calls only; bets, wins and refunds move the main balance exactly once', async () => {

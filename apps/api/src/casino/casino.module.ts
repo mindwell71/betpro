@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Query, Req, Res, UseGuards, type RawBodyRequest } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { parse } from '../common/validation';
@@ -59,6 +59,13 @@ export class CasinoController {
   @Get('aviator')
   async aviator() {
     return { game: await this.casino.aviator() };
+  }
+
+  /** The game behind a site button: aviator or navigator (null when it is not available). */
+  @Get('featured/:key')
+  async featured(@Param('key') key: string) {
+    if (key !== 'aviator' && key !== 'navigator') throw new NotFoundException();
+    return { game: await this.casino.featured(key) };
   }
 
   @Get('games')

@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { Compass, Crown, Gift, Headphones, LayoutDashboard, MonitorPlay, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
+import { Crown, Gift, Headphones, LayoutDashboard, MonitorPlay, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { Logo } from './logo';
-import { AviatorIcon } from './aviator-icon';
+import { AviatorIcon, NavigatorIcon } from './aviator-icon';
 import { ThemeSwitch } from './theme-toggle';
 
 const row = 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium text-ink/85 transition hover:bg-surface hover:text-ink';
@@ -56,7 +56,7 @@ export function DesktopSidebar({ sports, signedIn, isAgent }: { sports: Sport[];
             <Zap className="size-5 text-brand-600" aria-hidden /> Zoom Football
           </Link>
           <Link href="/navigator" className={row}>
-            <Compass className="size-5 text-brand-600" aria-hidden /> Navigator
+            <NavigatorIcon className="grid size-6 place-items-center rounded-full" iconClassName="size-3.5" /> Navigator
           </Link>
         </nav>
         <nav aria-label="More">
