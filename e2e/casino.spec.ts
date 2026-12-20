@@ -156,6 +156,21 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await expect(page.getByRole('heading', { name: 'Sweet Bonanza' })).toBeVisible();
   await expect(page.getByText('Demo', { exact: true })).toBeVisible();
   await expect(page.frameLocator('iframe[title="Sweet Bonanza"]').getByRole('heading', { name: 'Fake game: demo' })).toBeVisible();
+  // The game fills the screen: the site's header, menus and floating buttons are hidden.
+  const screen = page.getByTestId('game-screen');
+  const area = await screen.boundingBox();
+  const view = page.viewportSize()!;
+  expect(area).toMatchObject({ x: 0, y: 0, width: view.width, height: view.height });
+  await expect(page.locator('header').first()).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Open full screen' })).toHaveCount(0);
+  expect(await page.evaluate(() => document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 5)?.closest('[data-testid="game-screen"]') !== null)).toBe(true);
+  await expect(page.getByRole('button', { name: /^(Full screen|Exit full screen)$/ })).toBeVisible();
+  // Closing goes back to the lobby and the site shows again.
+  await page.getByRole('button', { name: 'Close game' }).click();
+  await expect(page).toHaveURL(/\/casino$/);
+  await expect(page.locator('header').first()).toBeVisible();
+  await page.goBack();
+  await expect(screen).toBeVisible();
 
   // Real money needs a login.
   await page.goto('/casino/play/PP-sweetbonanza?name=Sweet%20Bonanza');

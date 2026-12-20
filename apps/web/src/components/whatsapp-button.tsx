@@ -52,7 +52,7 @@ export function WhatsappButton({ url }: { url: string }) {
   }, [open]);
 
   return (
-    <div ref={box} className="fixed bottom-28 left-3 z-30 lg:bottom-24 lg:left-auto lg:right-6">
+    <div ref={box} data-hide-in-game className="fixed bottom-28 left-3 z-30 lg:bottom-24 lg:left-auto lg:right-6">
       {open && (
         <div role="dialog" aria-label="Join with which WhatsApp?" className="absolute bottom-full left-0 mb-2 w-64 rounded-2xl bg-white p-3 text-ink shadow-xl ring-1 ring-line lg:left-auto lg:right-0">
           <div className="mb-2 flex items-center justify-between">

@@ -1,13 +1,35 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ExternalLink, Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Loader2, Maximize, Minimize, X } from 'lucide-react';
 import { launchGameAction } from '../../actions';
 
-/** The game, shown inside BetProStar (HZURA's launch address in a frame), with a way back to the lobby. */
+/** Asks the browser for real full screen; quietly does nothing where it is not allowed (iPhone, no tap yet). */
+function enterFullscreen() {
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  if (document.fullscreenElement) return;
+  try {
+    const p = el.requestFullscreen?.({ navigationUI: 'hide' }) ?? el.webkitRequestFullscreen?.();
+    if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => {});
+  } catch {
+    /* not allowed here */
+  }
+}
+function exitFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+
+/**
+ * The game on its own: it covers the whole screen (no site header, menus, bottom bar, WhatsApp or
+ * chat buttons) and asks for the device's full screen. Only a slim bar stays: close, the game's
+ * name and a full-screen switch.
+ */
 export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; name: string; mode: 'real' | 'demo'; signedIn: boolean }) {
+  const router = useRouter();
   const [state, setState] = useState<{ url?: string; error?: string; needsLogin?: boolean }>({});
+  const [full, setFull] = useState(false);
   const needsLogin = mode === 'real' && !signedIn;
 
   useEffect(() => {
@@ -23,24 +45,65 @@ export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; na
     };
   }, [gameId, mode, needsLogin]);
 
+  // Everything else on the page is hidden while the game is open; the page does not scroll behind it.
+  useEffect(() => {
+    const html = document.documentElement;
+    html.dataset.gameOpen = 'true';
+    enterFullscreen(); // works straight after the tap that opened the game
+    const sync = () => setFull(Boolean(document.fullscreenElement));
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    return () => {
+      delete html.dataset.gameOpen;
+      document.removeEventListener('fullscreenchange', sync);
+      exitFullscreen();
+    };
+  }, []);
+
+  const close = useCallback(() => {
+    exitFullscreen();
+    router.push('/casino');
+  }, [router]);
+
   const here = `/casino/play/${encodeURIComponent(gameId)}?name=${encodeURIComponent(name)}`;
   return (
-    <div className="flex h-[calc(100dvh-8.5rem)] flex-col lg:h-[calc(100dvh-4.5rem)]">
-      <div className="flex items-center gap-2 bg-[#0b1437] px-3 py-2 text-white">
-        <Link href="/casino" className="flex items-center gap-1 rounded-full px-2 py-1 text-sm font-bold hover:bg-white/10">
-          <ChevronLeft className="size-5" aria-hidden /> Casino
-        </Link>
-        <h1 className="min-w-0 flex-1 truncate text-center text-[15px] font-bold">{name}</h1>
-        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${mode === 'demo' ? 'bg-white/15' : 'bg-go-600'}`}>{mode === 'demo' ? 'Demo' : 'Real money'}</span>
+    <div
+      className="fixed inset-0 z-[2147483000] flex flex-col bg-black"
+      data-testid="game-screen"
+      // The first tap anywhere on the bar or messages turns on full screen if the browser refused it at first.
+      onPointerDown={() => enterFullscreen()}
+    >
+      <div className="flex h-10 shrink-0 items-center gap-2 bg-[#0a1640] px-2 text-white">
+        <button type="button" onClick={close} className="grid size-8 place-items-center rounded-full hover:bg-white/10" aria-label="Close game">
+          <X className="size-5" aria-hidden />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-center text-sm font-bold">{name}</h1>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${mode === 'demo' ? 'bg-white/15' : 'bg-[#15803d]'}`}>{mode === 'demo' ? 'Demo' : 'Real money'}</span>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (document.fullscreenElement) exitFullscreen();
+            else enterFullscreen();
+          }}
+          className="grid size-8 place-items-center rounded-full hover:bg-white/10"
+          aria-label={full ? 'Exit full screen' : 'Full screen'}
+        >
+          {full ? <Minimize className="size-4" aria-hidden /> : <Maximize className="size-4" aria-hidden />}
+        </button>
       </div>
-      <div className="relative flex-1 bg-black">
+      <div className="relative min-h-0 flex-1 bg-black">
         {needsLogin || state.needsLogin ? (
           <div className="grid size-full place-items-center p-6 text-center text-white">
             <div>
               <p className="text-xl font-black">Log in to play for real money</p>
               <p className="mt-1 text-white/70">Bets and wins use your BetProStar balance.</p>
-              <Link href={`/login?next=${encodeURIComponent(here)}`} className="mt-5 inline-block rounded-full bg-go-600 px-8 py-3 font-bold">Log in</Link>
-              <Link href={`${here}&mode=demo`} className="mt-3 block text-sm font-semibold text-white/80 underline">Try the demo instead</Link>
+              <Link href={`/login?next=${encodeURIComponent(here)}`} className="mt-5 inline-block rounded-full bg-[#15803d] px-8 py-3 font-bold">
+                Log in
+              </Link>
+              <Link href={`${here}&mode=demo`} className="mt-3 block text-sm font-semibold text-white/80 underline">
+                Try the demo instead
+              </Link>
             </div>
           </div>
         ) : state.error ? (
@@ -48,19 +111,18 @@ export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; na
             <div>
               <p className="text-xl font-black">This game could not be opened</p>
               <p className="mt-1 text-white/70">{state.error}</p>
-              <Link href="/casino" className="mt-5 inline-block rounded-full bg-brand-600 px-8 py-3 font-bold">Back to the casino</Link>
+              <button type="button" onClick={close} className="mt-5 inline-block rounded-full bg-[#1550e0] px-8 py-3 font-bold">
+                Back to the casino
+              </button>
             </div>
           </div>
         ) : state.url ? (
-          <>
-            <iframe src={state.url} title={name} className="size-full border-0" allow="autoplay; fullscreen; encrypted-media" allowFullScreen referrerPolicy="no-referrer" />
-            <a href={state.url} target="_blank" rel="noopener noreferrer" className="absolute bottom-2 right-2 flex items-center gap-1 rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white">
-              <ExternalLink className="size-3.5" aria-hidden /> Open full screen
-            </a>
-          </>
+          <iframe src={state.url} title={name} className="size-full border-0" allow="autoplay; fullscreen; encrypted-media" allowFullScreen referrerPolicy="no-referrer" />
         ) : (
           <div className="grid size-full place-items-center text-white" role="status">
-            <span className="flex items-center gap-2"><Loader2 className="size-6 animate-spin" aria-hidden /> Loading {name}…</span>
+            <span className="flex items-center gap-2">
+              <Loader2 className="size-6 animate-spin" aria-hidden /> Loading {name}…
+            </span>
           </div>
         )}
       </div>

@@ -48,7 +48,7 @@ export function BottomNav() {
   const { selections, combos, count: n, setOpen } = useBetSlip();
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
+    <div data-hide-in-game className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
       {n > 0 && (
         <button
           type="button"

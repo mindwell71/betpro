@@ -258,3 +258,11 @@ html.dark {
 @media (prefers-reduced-motion: reduce) {
   .casino-marquee { animation: none; }
 }
+
+/* A casino game is open: it fills the screen; nothing else on the page shows or scrolls behind it. */
+html[data-game-open] {
+  overflow: hidden;
+}
+html[data-game-open] [data-hide-in-game] {
+  display: none !important;
+}
