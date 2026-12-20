@@ -214,7 +214,7 @@ export async function saveWhatsappAction(_prev: SimpleState, form: FormData): Pr
     return { error: errorMessage(err, 'Could not save the link') };
   }
   revalidatePath('/settings');
-  return { ok: url ? 'Saved. The “Join our WhatsApp group” button now shows on the site.' : 'Removed. The WhatsApp button no longer shows.' };
+  return { ok: url ? 'Saved. The “WhatsApp group” button now shows on the site.' : 'Removed. The WhatsApp button no longer shows.' };
 }
 
 export async function recordMoneyAction(playerId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {

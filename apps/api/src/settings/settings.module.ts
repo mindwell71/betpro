@@ -303,7 +303,7 @@ export class AdminSettingsController {
     return { betting: this.settings.betting, defaults: this.settings.defaults, rules: this.settings.rulesSource(), defaultRules: DEFAULT_BETTING_RULES, whatsappGroupUrl: this.settings.whatsappGroupUrl };
   }
 
-  /** The WhatsApp group link behind the "Join our WhatsApp group" button (null removes the button). */
+  /** The WhatsApp group link behind the "WhatsApp group" button (null removes the button). */
   @Put('whatsapp')
   @Roles('owner', 'admin')
   async whatsapp(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {

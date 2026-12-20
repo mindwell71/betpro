@@ -17,7 +17,7 @@ export function WhatsappChoice({ url }: { url: string }) {
   useEffect(() => setAndroid(/android/i.test(navigator.userAgent)), []);
   const btn = 'flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold';
   return (
-    <section aria-label="Join our WhatsApp group" className="mt-6 w-full max-w-sm rounded-2xl bg-white/10 p-4">
+    <section aria-label="WhatsApp group" className="mt-6 w-full max-w-sm rounded-2xl bg-white/10 p-4">
       <p className="text-sm font-semibold">Get updates in our WhatsApp group</p>
       <p className="mt-0.5 text-xs text-white/75">Choose the WhatsApp you use:</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">

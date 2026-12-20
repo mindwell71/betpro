@@ -53,12 +53,12 @@ test('staff switch on maintenance mode; players see the back-soon page until it 
   const android = await browser.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' });
   const phone = await android.newPage();
   await phone.goto('/');
-  const group = phone.getByRole('region', { name: 'Join our WhatsApp group' });
+  const group = phone.getByRole('region', { name: 'WhatsApp group' });
   await expect(group.getByRole('link', { name: 'WhatsApp', exact: true })).toHaveAttribute('href', /^intent:\/\/chat\.whatsapp\.com\/AbCdEfGhIjK123#Intent;scheme=https;package=com\.whatsapp;/);
   await expect(group.getByRole('link', { name: 'WhatsApp Business' })).toHaveAttribute('href', /package=com\.whatsapp\.w4b;/);
   await android.close();
   await player.reload();
-  await expect(player.getByRole('region', { name: 'Join our WhatsApp group' }).getByRole('link', { name: 'WhatsApp Business' })).toHaveAttribute('href', 'https://chat.whatsapp.com/AbCdEfGhIjK123');
+  await expect(player.getByRole('region', { name: 'WhatsApp group' }).getByRole('link', { name: 'WhatsApp Business' })).toHaveAttribute('href', 'https://chat.whatsapp.com/AbCdEfGhIjK123');
   await page.request.put('http://localhost:4100/api/admin/settings/whatsapp', { headers: { authorization: `Bearer ${token}` }, data: { url: before } });
 
   await form.getByLabel('Maintenance mode is on').uncheck();

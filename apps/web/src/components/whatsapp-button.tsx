@@ -30,7 +30,7 @@ function linkFor(url: string, appId: string, android: boolean) {
 }
 
 /**
- * Floating "Join our WhatsApp group" button. Tapping it asks which app to join with: WhatsApp or
+ * Floating "WhatsApp group" button. Tapping it asks which app to join with: WhatsApp or
  * WhatsApp Business. Phones: bottom-left above the bottom bar (the chat button is on the right);
  * computers: bottom-right, above the chat button.
  */
@@ -89,11 +89,11 @@ export function WhatsappButton({ url }: { url: string }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label="Join our WhatsApp group"
+        aria-label="WhatsApp group"
         className="flex items-center gap-1.5 rounded-full bg-[#25d366] py-1 pl-1.5 pr-2.5 text-xs font-bold text-white shadow-md shadow-black/25 transition hover:bg-[#1ebe5a] active:scale-95"
       >
         <Logo className="size-5 shrink-0" />
-        <span className="whitespace-nowrap">Join our WhatsApp group</span>
+        <span className="whitespace-nowrap">WhatsApp group</span>
       </button>
     </div>
   );

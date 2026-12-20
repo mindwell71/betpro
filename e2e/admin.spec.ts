@@ -182,7 +182,7 @@ test('a click in the admin menu lights up at once; a slow page shows a small spi
   await expect(page.getByRole('status', { name: 'Loading page' })).toBeHidden();
 });
 
-test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" button opens it on every page', async ({ page, browser }) => {
+test('staff save a WhatsApp group link: a floating "WhatsApp group" button opens it on every page', async ({ page, browser }) => {
   await signIn(page, OWNER);
   await page.goto(`${ADMIN}/settings`);
   const form = page.getByRole('form', { name: 'WhatsApp group' });
@@ -197,7 +197,7 @@ test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" but
   const site = await browser.newPage();
   for (const path of ['/', '/live', '/upcoming']) {
     await site.goto(`http://localhost:3100${path}`);
-    const button = site.getByRole('button', { name: 'Join our WhatsApp group' });
+    const button = site.getByRole('button', { name: 'WhatsApp group' });
     await expect(button, path).toBeVisible();
     // Tapping asks which app to join with.
     await button.click();
@@ -212,7 +212,7 @@ test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" but
   const android = await browser.newContext({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36' });
   const phone = await android.newPage();
   await phone.goto('http://localhost:3100/');
-  await phone.getByRole('button', { name: 'Join our WhatsApp group' }).click();
+  await phone.getByRole('button', { name: 'WhatsApp group' }).click();
   const sheet = phone.getByRole('dialog', { name: 'Join with which WhatsApp?' });
   const fallback = encodeURIComponent('https://chat.whatsapp.com/BetProStarTest123');
   await expect(sheet.getByRole('link', { name: /^WhatsApp The usual/ })).toHaveAttribute('href', `intent://chat.whatsapp.com/BetProStarTest123#Intent;scheme=https;package=com.whatsapp;S.browser_fallback_url=${fallback};end`);
@@ -224,6 +224,6 @@ test('staff save a WhatsApp group link: a floating "Join our WhatsApp group" but
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByRole('status')).toContainText('no longer shows');
   await site.goto('http://localhost:3100/');
-  await expect(site.getByRole('button', { name: 'Join our WhatsApp group' })).toHaveCount(0);
+  await expect(site.getByRole('button', { name: 'WhatsApp group' })).toHaveCount(0);
   await site.close();
 });

@@ -4,7 +4,7 @@ import { useActionState } from 'react';
 import { saveWhatsappAction, type SimpleState } from '../../actions';
 import { FormMessages, inputCls } from '@/components/form-bits';
 
-/** The WhatsApp group behind the floating "Join our WhatsApp group" button on the site. */
+/** The WhatsApp group behind the floating "WhatsApp group" button on the site. */
 export function WhatsappForm({ url, disabled }: { url: string | null; disabled: boolean }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(saveWhatsappAction, {});
   return (
@@ -25,7 +25,7 @@ export function WhatsappForm({ url, disabled }: { url: string | null; disabled: 
         />
       </label>
       <p className="text-xs text-muted">
-        In WhatsApp: open the group → group info → <b>Invite via link</b> → copy link, and paste it here. A green “Join our WhatsApp group” button then shows on every page of
+        In WhatsApp: open the group → group info → <b>Invite via link</b> → copy link, and paste it here. A green “WhatsApp group” button then shows on every page of
         the site; leave the box empty and save to remove it.
       </p>
       <button disabled={disabled || pending} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
