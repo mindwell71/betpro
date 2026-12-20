@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { WalletService } from '../src/wallet/wallet.service';
 import { SecretsService } from '../src/secrets/secrets.service';
-import { CasinoService, amountToCents, belongsTo, collectionOf } from '../src/casino/casino.service';
+import { CasinoService, amountToCents, belongsTo, collectionOf, maskWinner } from '../src/casino/casino.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 const SECRET = 'whsec_test_0123456789abcdef';
@@ -110,6 +110,8 @@ describe('HZURA casino', () => {
     expect(collectionOf(g('Anything', 'CASINO/CRASH'))).toBe('crash');
     for (const n of ['Mines', 'Plinko', 'Dice', 'Hilo', 'Keno']) expect(collectionOf(g(n))).toBe('fast');
     expect(collectionOf(g('Sweet Bonanza', 'CASINO/SLOT'))).toBeNull();
+    expect(maskWinner('+263771234533')).toBe('263***533');
+    expect(maskWinner('12')).toBe('***');
     // Other groups: a game can be in more than one (Lightning Roulette is a roulette game and live).
     expect(belongsTo(g('Lightning Roulette', 'CASINO/LIVE'), 'roulette')).toBe(true);
     expect(belongsTo(g('Crazy Time', 'CASINO/LIVE'), 'shows')).toBe(true);
@@ -213,6 +215,8 @@ describe('HZURA casino', () => {
     expect((await hz(win)).json()).toMatchObject({ balance: '27.50' });
     await hz(win);
     expect(await wallet.balanceCents(p.id)).toBe(2750);
+    // The lobby's winners strip: the real win, once, with the number masked.
+    expect((await req('GET', '/api/v1/casino/recent-wins')).json()).toEqual([{ player: '263***002', amountCents: 1250 }]);
 
     // Not enough money: refused, nothing moves, and a retry gets the same refusal.
     const big = { ...bet, transaction_id: 'T3', amount: '100.00' };

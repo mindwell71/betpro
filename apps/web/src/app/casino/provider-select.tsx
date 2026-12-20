@@ -17,7 +17,7 @@ export function ProviderSelect({ providers, value, query }: { providers: { id: s
           p.delete('page');
           router.push(`/casino${p.size ? `?${p}` : ''}`);
         }}
-        className="h-12 w-full rounded-xl bg-white px-3 text-[15px] font-semibold text-ink ring-1 ring-black/10 dark:bg-white/[0.06] dark:ring-white/10"
+        className="h-11 w-full rounded-xl bg-white px-3 text-[15px] font-semibold text-[#0a1640]"
       >
         <option value="">All providers ({providers.length})</option>
         {providers.map((p) => (

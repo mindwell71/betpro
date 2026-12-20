@@ -157,6 +157,12 @@ export function belongsTo(g: Pick<HzuraGame, 'name' | 'category'>, key: Collecti
   return key === 'crash' || key === 'fast' ? collectionOf(g) === key : inCollection(g, key);
 }
 
+/** A phone number as shown to other players: first 3 and last 3 digits (263***533). */
+export function maskWinner(phone: string): string {
+  const d = phone.replace(/\D/g, '');
+  return d.length < 7 ? '***' : `${d.slice(0, 3)}***${d.slice(-3)}`;
+}
+
 /** Games with their own button on the site. */
 export const FEATURED = {
   aviator: { search: 'Aviator', provider: /spribe/i, exact: /^aviator$/i, loose: /aviator/i },
@@ -257,6 +263,21 @@ export class CasinoService {
       return part >= 0 ? spec.order.length + part : 1000;
     };
     return [...found.values()].sort((a, b) => rank(a) - rank(b) || (a.popularity ?? 1e9) - (b.popularity ?? 1e9) || a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Real casino wins of the last 24 hours, newest first, for the lobby's winners strip. Numbers are
+   * masked (263***533); nothing is shown when nobody has won.
+   */
+  async recentWins(): Promise<{ player: string; amountCents: number }[]> {
+    const rows = await this.db
+      .select({ phone: users.phone, cents: casinoTransactions.amountCents })
+      .from(casinoTransactions)
+      .innerJoin(users, eq(users.id, casinoTransactions.userId))
+      .where(and(eq(casinoTransactions.operation, 'credit'), eq(casinoTransactions.status, 'applied'), gte(casinoTransactions.amountCents, 1), gte(casinoTransactions.createdAt, sql`now() - interval '24 hours'`)))
+      .orderBy(desc(casinoTransactions.createdAt))
+      .limit(10);
+    return rows.map((r) => ({ player: maskWinner(r.phone), amountCents: Number(r.cents) }));
   }
 
   async aviator(): Promise<HzuraGame | null> {

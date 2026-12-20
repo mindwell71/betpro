@@ -55,6 +55,12 @@ export class CasinoController {
     return this.casino.providers().catch(playerError);
   }
 
+  /** Real wins of the last 24 hours for the lobby's winners strip (masked numbers). */
+  @Get('recent-wins')
+  recentWins() {
+    return this.casino.recentWins();
+  }
+
   /** Spribe's Aviator, for the Aviator button (null when it is not available). */
   @Get('aviator')
   async aviator() {

@@ -248,3 +248,13 @@ html.dark {
 @keyframes page-spin {
   to { transform: rotate(360deg); }
 }
+
+/* Casino winners strip: scrolls right to left; still for people who prefer less motion. */
+@keyframes casino-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.casino-marquee { animation: casino-marquee 40s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .casino-marquee { animation: none; }
+}

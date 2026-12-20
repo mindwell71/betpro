@@ -175,6 +175,10 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await page.goto('/wallet');
   await expect(page.locator('main')).toContainText('Casino win');
   await expect(page.locator('main')).toContainText('Casino bet');
+  // The lobby shows the real win in its winners strip, with the number masked.
+  await page.goto('/casino');
+  await expect(page.getByLabel('Recent winners')).toContainText('WON 5.00 USD');
+  await expect(page.getByLabel('Recent winners')).toContainText('263***981');
 
   // Staff: casino report and the HZURA box in Keys & integrations.
   await page.goto(`${ADMIN}/login`);

@@ -35,23 +35,25 @@ interface Status {
  * Navigator, Aviatrix and Spaceman; quick games such as Mines and Plinko); the rest are HZURA's
  * categories ("CASINO/SLOT").
  */
-const CATEGORIES: { value: string; label: string }[] = [
-  { value: '', label: 'All games' },
-  { value: 'crash', label: 'Crash & flying' },
-  { value: 'fast', label: 'Fast games' },
-  { value: 'CASINO/SLOT', label: 'Slots' },
-  { value: 'CASINO/LIVE', label: 'Live casino' },
-  { value: 'shows', label: 'Game shows' },
-  { value: 'roulette', label: 'Roulette' },
-  { value: 'blackjack', label: 'Blackjack' },
-  { value: 'baccarat', label: 'Baccarat' },
-  { value: 'poker', label: 'Poker & cards' },
-  { value: 'CASINO/TABLE', label: 'Table games' },
-  { value: 'jackpots', label: 'Jackpots' },
-  { value: 'megaways', label: 'Megaways' },
-  { value: 'fishing', label: 'Fishing games' },
-  { value: 'lottery', label: 'Bingo & lottery' },
+const CATEGORIES: { value: string; label: string; icon: string }[] = [
+  { value: '', label: 'All games', icon: '⭐' },
+  { value: 'crash', label: 'Crash & flying', icon: '✈️' },
+  { value: 'fast', label: 'Fast games', icon: '⚡' },
+  { value: 'CASINO/SLOT', label: 'Slots', icon: '🍒' },
+  { value: 'CASINO/LIVE', label: 'Live casino', icon: '🎥' },
+  { value: 'shows', label: 'Game shows', icon: '🎡' },
+  { value: 'roulette', label: 'Roulette', icon: '🎯' },
+  { value: 'blackjack', label: 'Blackjack', icon: '🃏' },
+  { value: 'baccarat', label: 'Baccarat', icon: '🎴' },
+  { value: 'poker', label: 'Poker & cards', icon: '♠️' },
+  { value: 'CASINO/TABLE', label: 'Table games', icon: '🎲' },
+  { value: 'jackpots', label: 'Jackpots', icon: '💰' },
+  { value: 'megaways', label: 'Megaways', icon: '🔥' },
+  { value: 'fishing', label: 'Fishing games', icon: '🐟' },
+  { value: 'lottery', label: 'Bingo & lottery', icon: '🎱' },
 ];
+/** Badge on a game's picture. */
+const BADGES: Record<string, string> = { crash: 'Crash', fast: 'Fast' };
 const COLLECTION_KEYS = ['crash', 'fast', 'shows', 'roulette', 'blackjack', 'baccarat', 'poker', 'jackpots', 'megaways', 'fishing', 'lottery'] as const;
 type CollectionKey = (typeof COLLECTION_KEYS)[number];
 const isCollection = (v: string): v is CollectionKey => (COLLECTION_KEYS as readonly string[]).includes(v);
@@ -80,7 +82,7 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
   // "All games" with no search or provider: crash & flying games, then fast games, on top of everything else.
   const showTop = !collection && !category && !provider && !q && page === 1;
   const collectionCall = (key: CollectionKey) => apiCall<{ key: string; label: string; games: Game[] }>(`/casino/collections/${key}`);
-  const [status, providers, games, crash, fast] = await Promise.all([
+  const [status, providers, games, crash, fast, banner, wins] = await Promise.all([
     apiCall<Status>('/casino/status'),
     apiCall<{ id: string; name: string; image: string | null }[]>('/casino/providers'),
     collection
@@ -88,7 +90,11 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
       : apiCall<GamePage>(`/casino/games?${params}`),
     showTop ? collectionCall('crash') : null,
     showTop ? collectionCall('fast') : null,
+    apiCall<{ game: Game | null }>('/casino/featured/aviator'),
+    apiCall<{ player: string; amountCents: number }[]>('/casino/recent-wins'),
   ]);
+  const featured = banner.ok ? banner.data.game : null;
+  const winners = wins.ok ? wins.data : [];
   const tops = (
     [
       ['crash', 'Crash & flying games', crash],
@@ -121,140 +127,178 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
     );
 
   return (
-    <div className="mx-auto max-w-6xl px-3 pb-8 pt-4 lg:px-6">
-      <div className="rounded-2xl bg-gradient-to-br from-[#0b1437] via-[#1d2f7a] to-[#6d28d9] p-5 text-white">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/70">Slots · Live casino · Crash</p>
-        <h1 className="mt-1 text-2xl font-black lg:text-3xl">Casino</h1>
-        <p className="mt-1 text-sm text-white/80">{realMoney ? 'Play with your BetProStar balance, or try any game with demo money first.' : 'Try the games with demo money. Real-money play opens soon.'}</p>
-      </div>
-
-      <form action="/casino" className="mt-4 grid gap-2 sm:grid-cols-[1fr_16rem]">
-        {provider && <input type="hidden" name="provider" value={provider} />}
-        {category && <input type="hidden" name="category" value={category} />}
-        <label className="relative block">
-          <span className="sr-only">Search games</span>
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
-          <input name="q" defaultValue={q} placeholder="Search games" className="h-12 w-full rounded-xl bg-white pl-10 pr-3 text-[15px] ring-1 ring-black/10 dark:bg-white/[0.06] dark:ring-white/10" />
-        </label>
-        <ProviderSelect providers={providers.ok ? providers.data.map((p) => ({ id: p.id, name: p.name })) : []} value={provider} query={query} />
-      </form>
-
-      <nav aria-label="Game categories" className="no-scrollbar -mx-3 mt-3 flex gap-2 overflow-x-auto px-3">
-        {CATEGORIES.map((c) => (
-          <Link
-            key={c.label}
-            href={link({ category: c.value, page: '' })}
-            aria-current={category === c.value ? 'page' : undefined}
-            className={`shrink-0 rounded-full px-4 py-2 text-sm font-bold ${category === c.value ? 'bg-brand-600 text-white' : 'bg-white text-ink ring-1 ring-black/10 dark:bg-white/[0.06] dark:ring-white/10'}`}
-          >
-            {c.label}
-          </Link>
-        ))}
-      </nav>
-
-      {!games.ok ? (
-        <p className="mt-8 rounded-2xl bg-white p-6 text-center text-muted ring-1 ring-black/5 dark:bg-white/[0.04]" role="alert">
-          The games could not be loaded right now. Please try again in a moment.
-        </p>
-      ) : games.data.games.length === 0 ? (
-        <p className="mt-8 rounded-2xl bg-white p-6 text-center text-muted ring-1 ring-black/5 dark:bg-white/[0.04]">No games found. Try another search or provider.</p>
-      ) : (
-        <>
-          {tops.map((t) => (
-            <section key={t.key} className="mt-5" aria-labelledby={`top-${t.key}`}>
-              <div className="flex items-end justify-between gap-3">
-                <h2 id={`top-${t.key}`} className="text-lg font-black">
-                  {t.key === 'crash' ? '✈️ ' : '⚡ '}
-                  {t.title}
-                </h2>
-                {t.games.length > TOP_ROW && (
-                  <Link href={link({ category: t.key, page: '' })} className="text-sm font-bold text-brand-600">
-                    See all {t.games.length}
-                  </Link>
-                )}
-              </div>
-              <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" aria-label={t.title}>
-                {t.games.slice(0, TOP_ROW).map((g) => (
-                  <GameCard key={g.id} g={g} realMoney={realMoney} />
-                ))}
-              </ul>
-            </section>
-          ))}
-          {tops.length > 0 && <h2 className="mt-6 text-lg font-black">All games</h2>}
-          <p className="mt-4 text-sm text-muted">{games.data.total.toLocaleString('en-US')} games</p>
-          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" aria-label="Casino games">
-            {games.data.games
-              .filter((g) => !onTop.has(g.id))
-              .map((g) => (
-                <GameCard key={g.id} g={g} realMoney={realMoney} />
-              ))}
-          </ul>
-          {games.data.totalPages > 1 && (
-            <nav aria-label="Pages" className="mt-6 flex items-center justify-center gap-3">
-              {page > 1 && (
-                <Link href={link({ page: String(page - 1) })} className="rounded-full bg-white px-5 py-2.5 font-bold ring-1 ring-black/10 dark:bg-white/[0.06]">
-                  Previous
-                </Link>
-              )}
-              <span className="text-sm text-muted">
-                Page {page} of {games.data.totalPages}
-              </span>
-              {page < games.data.totalPages && (
-                <Link href={link({ page: String(page + 1) })} className="rounded-full bg-white px-5 py-2.5 font-bold ring-1 ring-black/10 dark:bg-white/[0.06]">
-                  Next
-                </Link>
-              )}
-            </nav>
+    <div className="bg-[#0a1640] text-white">
+      <div className="mx-auto max-w-6xl pb-8">
+        {/* Banner: the featured game (Aviator), in BetProStar blue. */}
+        <section className="relative overflow-hidden bg-gradient-to-r from-[#0a1640] via-[#1550e0] to-[#2f6bff] lg:mx-6 lg:mt-4 lg:rounded-2xl" aria-label="Featured game">
+          <div className="relative z-10 max-w-[60%] px-4 py-6 lg:px-8 lg:py-10">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/80">BetProStar Casino</p>
+            <p className="mt-1 text-3xl font-black italic leading-none tracking-tight drop-shadow lg:text-5xl">{featured ? featured.name.toUpperCase() : 'CRASH GAMES'}</p>
+            <p className="mt-2 text-base font-bold text-[#bcd2ff] lg:text-xl">{featured ? 'Fly high and cash out in time' : 'Aviator, Navigator, Spaceman and more'}</p>
+            <Link href={featured ? '/aviator' : link({ category: 'crash', page: '' })} className="mt-4 inline-block rounded-xl bg-[#15803d] px-6 py-2.5 text-base font-black text-white shadow-lg">
+              Play Now
+            </Link>
+          </div>
+          {featured?.image && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={featured.image} alt="" className="absolute inset-y-0 right-0 h-full w-[45%] object-cover [mask-image:linear-gradient(to_right,transparent,black_35%)]" />
           )}
-        </>
-      )}
-      <p className="mt-8 text-center text-xs text-muted">18+ · Casino games are games of chance. Play responsibly.</p>
+          <p className="absolute bottom-2 right-3 z-10 text-[11px] font-semibold text-white/80">betprostar.com | 18+</p>
+        </section>
+
+        {/* Real wins of the last 24 hours (masked numbers); hidden when nobody has won. */}
+        {winners.length > 0 && (
+          <div className="overflow-hidden border-y border-white/10 bg-[#0d1d55] py-2.5" aria-label="Recent winners">
+            <div className="casino-marquee flex w-max gap-10 whitespace-nowrap text-[15px] font-semibold text-[#4ade80]">
+              {[...winners, ...winners].map((w, i) => (
+                <span key={i} aria-hidden={i >= winners.length || undefined}>
+                  {w.player} WON {(w.amountCents / 100).toFixed(2)} USD
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Category tiles: icon over the name; the open one is underlined. */}
+        <nav aria-label="Game categories" className="no-scrollbar flex gap-1.5 overflow-x-auto px-2 pt-2 lg:px-6">
+          {CATEGORIES.map((c) => {
+            const on = category === c.value;
+            return (
+              <Link
+                key={c.label}
+                href={link({ category: c.value, page: '' })}
+                aria-current={on ? 'page' : undefined}
+                className={`relative flex min-w-[5.5rem] shrink-0 flex-col items-center gap-1 rounded-t-xl px-3 pb-3 pt-2.5 text-[13px] font-bold ${on ? 'bg-[#1550e0] text-white' : 'bg-[#13245e] text-white/85'}`}
+              >
+                <span className="text-2xl leading-none" aria-hidden>
+                  {c.icon}
+                </span>
+                <span className="whitespace-nowrap">{c.label}</span>
+                {on && <span className="absolute inset-x-0 bottom-0 h-1 rounded-full bg-[#22c55e]" aria-hidden />}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="h-1 bg-[#1550e0]" aria-hidden />
+
+        <div className="px-2 lg:px-6">
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <h1 className="text-xl font-black">Casino</h1>
+            <p className="text-xs text-white/75">{realMoney ? 'Play with your balance or try the demo' : 'Demo play · real money opens soon'}</p>
+          </div>
+          <form action="/casino" className="mt-2 grid gap-2 sm:grid-cols-[1fr_16rem]">
+            {provider && <input type="hidden" name="provider" value={provider} />}
+            {category && <input type="hidden" name="category" value={category} />}
+            <label className="relative block">
+              <span className="sr-only">Search games</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[#1550e0]" aria-hidden />
+              <input name="q" defaultValue={q} placeholder="Search games" className="h-11 w-full rounded-xl bg-white pl-10 pr-3 text-[15px] text-[#0a1640] placeholder:text-[#5b6b94]" />
+            </label>
+            <ProviderSelect providers={providers.ok ? providers.data.map((p) => ({ id: p.id, name: p.name })) : []} value={provider} query={query} />
+          </form>
+
+          {!games.ok ? (
+            <p className="mt-6 rounded-2xl bg-[#13245e] p-6 text-center text-white/85" role="alert">
+              The games could not be loaded right now. Please try again in a moment.
+            </p>
+          ) : games.data.games.length === 0 ? (
+            <p className="mt-6 rounded-2xl bg-[#13245e] p-6 text-center text-white/85">No games found. Try another search or provider.</p>
+          ) : (
+            <>
+              {tops.map((t) => (
+                <section key={t.key} className="mt-5" aria-labelledby={`top-${t.key}`}>
+                  <div className="flex items-end justify-between gap-3">
+                    <h2 id={`top-${t.key}`} className="text-lg font-black">
+                      {t.key === 'crash' ? '✈️ ' : '⚡ '}
+                      {t.title}
+                    </h2>
+                    {t.games.length > TOP_ROW && (
+                      <Link href={link({ category: t.key, page: '' })} className="text-sm font-bold text-[#4ade80]">
+                        See all {t.games.length}
+                      </Link>
+                    )}
+                  </div>
+                  <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label={t.title}>
+                    {t.games.slice(0, TOP_ROW).map((g) => (
+                      <GameCard key={g.id} g={g} realMoney={realMoney} badge={BADGES[t.key]} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {tops.length > 0 && <h2 className="mt-6 text-lg font-black">All games</h2>}
+              <p className="mt-3 text-sm text-white/75">{games.data.total.toLocaleString('en-US')} games</p>
+              <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label="Casino games">
+                {games.data.games
+                  .filter((g) => !onTop.has(g.id))
+                  .map((g) => (
+                    <GameCard key={g.id} g={g} realMoney={realMoney} badge={collection ? BADGES[collection] : undefined} />
+                  ))}
+              </ul>
+              {games.data.totalPages > 1 && (
+                <nav aria-label="Pages" className="mt-6 flex items-center justify-center gap-3">
+                  {page > 1 && (
+                    <Link href={link({ page: String(page - 1) })} className="rounded-full bg-[#1550e0] px-5 py-2.5 font-bold text-white">
+                      Previous
+                    </Link>
+                  )}
+                  <span className="text-sm text-white/75">
+                    Page {page} of {games.data.totalPages}
+                  </span>
+                  {page < games.data.totalPages && (
+                    <Link href={link({ page: String(page + 1) })} className="rounded-full bg-[#1550e0] px-5 py-2.5 font-bold text-white">
+                      Next
+                    </Link>
+                  )}
+                </nav>
+              )}
+            </>
+          )}
+          <p className="mt-8 text-center text-xs text-white/70">18+ · Casino games are games of chance. Play responsibly.</p>
+        </div>
+      </div>
     </div>
   );
 }
 
-function GameCard({ g, realMoney }: { g: Game; realMoney: boolean }) {
+/** A game: its picture (tap to play), a badge, and the name underneath. */
+function GameCard({ g, realMoney, badge }: { g: Game; realMoney: boolean; badge?: string }) {
+  const href = (mode: 'real' | 'demo') => `/casino/play/${encodeURIComponent(g.id)}?${mode === 'demo' ? 'mode=demo&' : ''}name=${encodeURIComponent(g.name)}`;
+  const main = realMoney ? 'real' : g.demo ? 'demo' : null;
+  const picture = g.image ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={g.image} alt="" loading="lazy" className="size-full object-cover" />
+  ) : (
+    <span className="grid size-full place-items-center text-2xl font-black text-white/90" aria-hidden>
+      {initials(g.name)}
+    </span>
+  );
+  const label = badge ?? (/live/i.test(g.category ?? '') ? 'Live' : null);
   return (
-    <li className="overflow-hidden rounded-2xl bg-white ring-1 ring-black/5 dark:bg-white/[0.04] dark:ring-white/10" data-testid="casino-game">
-      <div className="relative aspect-[4/3] bg-gradient-to-br from-[#1d2f7a] to-[#6d28d9]">
-        {g.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={g.image} alt="" loading="lazy" className="size-full object-cover" />
+    <li className="overflow-hidden rounded-xl bg-[#13245e]" data-testid="casino-game">
+      <div className="relative aspect-[4/3] bg-gradient-to-br from-[#1550e0] to-[#0a1640]">
+        {main ? (
+          <Link href={href(main)} aria-label={`${main === 'real' ? 'Play' : 'Demo'} ${g.name}`} className="block size-full">
+            {picture}
+          </Link>
         ) : (
-          <span className="grid size-full place-items-center text-3xl font-black text-white/90" aria-hidden>
-            {initials(g.name)}
-          </span>
+          picture
         )}
+        {label && <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-[#15803d] px-1.5 py-0.5 text-[11px] font-black uppercase text-white">{label}</span>}
+        {realMoney && g.demo && (
+          <Link href={href('demo')} aria-label={`Demo ${g.name}`} className="absolute right-1.5 top-1.5 rounded-md bg-white/95 px-1.5 py-0.5 text-[11px] font-black text-[#1550e0]">
+            Demo
+          </Link>
+        )}
+        {!main && <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[11px] font-bold text-white">Coming soon</span>}
       </div>
-      <div className="p-2.5">
-        <p className="truncate text-[15px] font-bold" title={g.name}>
+      <div className="px-2 py-1.5">
+        <p className="truncate text-[14px] font-semibold" title={g.name}>
           {g.name}
         </p>
-        <p className="truncate text-xs text-muted">
+        <p className="truncate text-[11px] text-white/70">
           {g.providerName}
           {g.category ? ` · ${categoryLabel(g.category)}` : ''}
         </p>
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          {realMoney && (
-            <Link
-              href={`/casino/play/${encodeURIComponent(g.id)}?name=${encodeURIComponent(g.name)}`}
-              className={`rounded-lg bg-go-600 py-2 text-center text-sm font-bold text-white ${g.demo ? '' : 'col-span-2'}`}
-              aria-label={`Play ${g.name}`}
-            >
-              Play
-            </Link>
-          )}
-          {g.demo && (
-            <Link
-              href={`/casino/play/${encodeURIComponent(g.id)}?mode=demo&name=${encodeURIComponent(g.name)}`}
-              className={`rounded-lg bg-brand-50 py-2 text-center text-sm font-bold text-brand-700 dark:bg-white/[0.08] dark:text-white ${realMoney ? '' : 'col-span-2'}`}
-              aria-label={`Demo ${g.name}`}
-            >
-              Demo
-            </Link>
-          )}
-          {!realMoney && !g.demo && <span className="col-span-2 rounded-lg bg-surface py-2 text-center text-xs font-semibold text-muted">Coming soon</span>}
-        </div>
       </div>
     </li>
   );
