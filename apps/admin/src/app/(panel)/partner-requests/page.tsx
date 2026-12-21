@@ -7,7 +7,7 @@ import { setPartnerEnquiryStatusAction } from '../../actions';
 export const metadata = { title: 'Partner requests' };
 
 type Status = 'new' | 'contacted' | 'closed';
-interface Enquiry { id: number; fullName: string; phone: string; email: string | null; kind: string; message: string; status: Status; createdAt: string }
+interface Enquiry { id: number; fullName: string; phone: string; email: string | null; kind: string; message: string; status: Status; createdAt: string; packageName: string | null; partnerId: number | null }
 interface List { data: Enquiry[]; counts: Record<Status, number> }
 
 const KIND: Record<string, string> = { investor: 'Investor', business: 'Business partner', advertising: 'Advertising', agents: 'Agent network', other: 'Other' };
@@ -50,7 +50,13 @@ export default async function PartnerRequestsPage({ searchParams }: { searchPara
             <Card key={e.id} className="p-4" >
               <div data-testid="partner-request" className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="font-bold">{e.fullName} <span className="ml-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-muted">{KIND[e.kind] ?? e.kind}</span></p>
+                  <p className="font-bold">{e.fullName} <span className="ml-1 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-muted">{KIND[e.kind] ?? e.kind}</span>
+                    {e.packageName && (
+                      <Link href="/partner-investments" className="ml-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 underline">
+                        Package: {e.packageName}{e.partnerId ? ' (approved)' : ' – approve in Partner investments'}
+                      </Link>
+                    )}
+                  </p>
                   <p className="text-sm">
                     <a href={`tel:${e.phone}`} className="font-semibold text-brand-700 underline">{e.phone}</a>
                     {e.email && <> · <a href={`mailto:${e.email}`} className="text-brand-700 underline">{e.email}</a></>}

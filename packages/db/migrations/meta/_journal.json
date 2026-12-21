@@ -386,6 +386,13 @@
       "when": 1797702390803,
       "tag": "0054_zig_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797883342263,
+      "tag": "0055_partner_investments",
+      "breakpoints": true
     }
   ]
 }

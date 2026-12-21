@@ -15,6 +15,7 @@ import { SportsDataModule } from './sports-data/sports-data.module';
 import { PromotionsModule } from './promotions/promotions.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { FinanceModule } from './finance/finance.module';
+import { PartnerInvestmentsModule } from './finance/partner-investments.module';
 import { PartnersModule } from './partners/partners.module';
 import { CasinoModule } from './casino/casino.module';
 import { ZoomModule } from './zoom/zoom.module';
@@ -51,6 +52,7 @@ export class AppModule {
         PromotionsModule,
         AnalyticsModule,
         FinanceModule,
+        PartnerInvestmentsModule,
         PartnersModule,
         CasinoModule,
         ZoomModule,

@@ -1134,7 +1134,7 @@ export const fraudAlerts = pgTable(
 /* Business finance (owner's own books, apart from player wallets)     */
 /* ------------------------------------------------------------------ */
 
-export const businessEntryKind = pgEnum('business_entry_kind', ['investment', 'expense', 'distribution']);
+export const businessEntryKind = pgEnum('business_entry_kind', ['investment', 'expense', 'distribution', 'capital_return']);
 
 /**
  * Money the owner puts into the business (investment) and what the business spends (expenses:
@@ -1149,8 +1149,99 @@ export const businessPartners = pgTable('business_partners', {
   ownershipBp: integer('ownership_bp').notNull(),
   note: varchar('note', { length: 300 }),
   active: boolean('active').notNull().default(true),
+  /** The partner's BetProStar account: when they log in they see their partner dashboard. */
+  userId: integer('user_id')
+    .references(() => users.id, { onDelete: 'set null' })
+    .unique(),
+  /** First day they earn a share of the profit. */
+  earningsStart: date('earnings_start', { mode: 'string' }),
+  /** Last day of their earning period; after it they earn nothing until they subscribe again (null = no end). */
+  earningsUntil: date('earnings_until', { mode: 'string' }),
+  /** Whether the money they invested can be asked back (agreed when they join). */
+  capitalReturnable: boolean('capital_returnable').notNull().default(true),
+  /** Most they can earn per day (a month's earnings are capped at this × days in the month); null = no cap. */
+  maxDailyEarningsCents: bigint('max_daily_earnings_cents', { mode: 'number' }),
+  /** The partnership package they joined, if any. */
+  packageId: integer('package_id').references(() => partnerPackages.id, { onDelete: 'set null' }),
   ...timestamps,
 });
+
+/**
+ * Partnership packages the owner offers (e.g. "Silver: invest $1,000 for 1% of the net profit").
+ * People ask to join one from the website; the owner signs an agreement, receives the money outside
+ * the site and only then makes them a partner. The site never takes the money itself.
+ */
+export const partnerPackages = pgTable('partner_packages', {
+  id: serial('id').primaryKey(),
+  name: varchar('name', { length: 60 }).notNull(),
+  description: varchar('description', { length: 500 }),
+  investmentCents: bigint('investment_cents', { mode: 'number' }).notNull(),
+  ownershipBp: integer('ownership_bp').notNull(),
+  capitalReturnable: boolean('capital_returnable').notNull().default(true),
+  maxDailyEarningsCents: bigint('max_daily_earnings_cents', { mode: 'number' }),
+  /** How many days the investment earns; then it expires and they subscribe again (null = no end). */
+  durationDays: integer('duration_days'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  ...timestamps,
+});
+
+/**
+ * A partner's share of one month's real net profit (betting + casino profit − business expenses).
+ * Worked out once a month is over; a loss month gives nothing and the loss is carried forward and
+ * taken off later profits before the partner earns again.
+ */
+export const partnerEarnings = pgTable(
+  'partner_earnings',
+  {
+    id: serial('id').primaryKey(),
+    partnerId: integer('partner_id')
+      .notNull()
+      .references(() => businessPartners.id, { onDelete: 'cascade' }),
+    month: varchar('month', { length: 7 }).notNull(),
+    /** The company's net profit that month (can be negative). */
+    netProfitCents: bigint('net_profit_cents', { mode: 'number' }).notNull(),
+    /** Loss carried in from earlier months and taken off this month's profit. */
+    lossBroughtCents: bigint('loss_brought_cents', { mode: 'number' }).notNull().default(0),
+    /** Loss still to be made up after this month. */
+    lossCarriedCents: bigint('loss_carried_cents', { mode: 'number' }).notNull().default(0),
+    ownershipBp: integer('ownership_bp').notNull(),
+    /** Days of the month inside their earning period (the share is for those days only). */
+    activeDays: integer('active_days').notNull().default(0),
+    /** Their share before the daily maximum was applied. */
+    shareCents: bigint('share_cents', { mode: 'number' }).notNull().default(0),
+    earnedCents: bigint('earned_cents', { mode: 'number' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('partner_earnings_month_uq').on(t.partnerId, t.month)],
+);
+
+export const partnerWithdrawalKind = pgEnum('partner_withdrawal_kind', ['earnings', 'capital']);
+export const partnerWithdrawalStatus = pgEnum('partner_withdrawal_status', ['pending', 'paid', 'rejected']);
+
+/** A partner asks to take out earnings or invested money; the owner pays outside the site and marks it paid. */
+export const partnerWithdrawals = pgTable(
+  'partner_withdrawals',
+  {
+    id: serial('id').primaryKey(),
+    partnerId: integer('partner_id')
+      .notNull()
+      .references(() => businessPartners.id, { onDelete: 'cascade' }),
+    kind: partnerWithdrawalKind('kind').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    status: partnerWithdrawalStatus('status').notNull().default('pending'),
+    /** Earliest day it may be paid (invested money: after the notice period). */
+    payableOn: date('payable_on', { mode: 'string' }).notNull(),
+    note: varchar('note', { length: 300 }),
+    rejectReason: varchar('reject_reason', { length: 300 }),
+    /** The business entry recorded when it was paid. */
+    entryId: integer('entry_id').references(() => businessEntries.id, { onDelete: 'set null' }),
+    decidedByAdminId: integer('decided_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('partner_withdrawals_status_idx').on(t.status, t.id), check('partner_withdrawals_amount', sql`${t.amountCents} > 0`)],
+);
 
 export const businessEntries = pgTable(
   'business_entries',
@@ -1483,6 +1574,10 @@ export const partnerEnquiries = pgTable(
     phone: varchar('phone', { length: 20 }).notNull(),
     email: varchar('email', { length: 200 }),
     kind: varchar('kind', { length: 20 }).notNull(),
+    /** The partnership package they asked for, if any. */
+    packageId: integer('package_id').references(() => partnerPackages.id, { onDelete: 'set null' }),
+    /** The partner made from this request once the owner approved it. */
+    partnerId: integer('partner_id').references(() => businessPartners.id, { onDelete: 'set null' }),
     message: varchar('message', { length: 2000 }).notNull(),
     status: partnerEnquiryStatus('status').notNull().default('new'),
     ip: varchar('ip', { length: 64 }),

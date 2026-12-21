@@ -21,6 +21,7 @@ import { BonusService } from './wallet/bonus.service';
 import { MaintenanceService } from './sports-data/maintenance.service';
 import { AgentAccountService } from './agent-account/agent-account.module';
 import { RewardsService } from './rewards/rewards.module';
+import { PartnerInvestmentsService } from './finance/partner-investments.module';
 import { ZoomService } from './zoom/zoom.service';
 
 const LOCK_KEY = 728_431_901; // arbitrary constant identifying the BetProStar sync worker
@@ -55,6 +56,7 @@ async function main() {
   const agentAccounts = app.get(AgentAccountService);
   const zoom = app.get(ZoomService);
   const rewards = app.get(RewardsService);
+  const partnerInvestments = app.get(PartnerInvestmentsService);
 
   const reserved = await db.sql.reserve();
   const [row] = await reserved<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
@@ -71,7 +73,7 @@ async function main() {
   // and leagues daily. API requests are made only from 02:00 to midnight Zimbabwe time, 15% of the
   // daily quota is never used, and the budget planner pauses any job that gets ahead of its share.
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
-  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom' | 'rewards'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom' | 'rewards' | 'partner-earnings'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
     // Bonus money and free spins past their expiry are removed.
     // Bonuses expire after a few hours: removed within a minute of their expiry time.
@@ -86,6 +88,8 @@ async function main() {
     // Zoom Football: keep the next rounds scheduled and settle rounds at full time, around the clock.
     { name: 'zoom', seconds: 5, firstAfter: 10, timeoutSec: 60, run: () => zoom.tick() },
     { name: 'rewards', seconds: 300, firstAfter: 60, run: () => rewards.payVipWeek() },
+    // Partners' share of last month's net profit, worked out once a month is over.
+    { name: 'partner-earnings', seconds: 3_600, firstAfter: 300, timeoutSec: 1800, run: () => partnerInvestments.runEarnings() },
     { name: 'competitions', seconds: 600, firstAfter: 120, run: () => comps.evaluateAll() },
     // Every country and its leagues, once a day (1 request). Checked hourly so a missing key or a
     // failed try doesn't leave the list empty for a whole day.

@@ -1076,6 +1076,11 @@ export async function savePartnerAction(partnerId: number | null, _prev: SimpleS
     ownershipPercent: Math.round(Number(form.get('ownershipPercent') ?? 0) * 100) / 100,
     note: String(form.get('note') ?? '').trim().slice(0, 300) || undefined,
     active: partnerId ? form.get('active') === 'on' : true,
+    accountPhone: String(form.get('accountPhone') ?? '').trim().slice(0, 30),
+    capitalReturnable: form.get('capitalReturnable') !== 'no',
+    maxDailyEarningsCents: optionalCents(form.get('maxDailyEarnings')),
+    earningsStart: String(form.get('earningsStart') ?? '') || undefined,
+    earningsUntil: String(form.get('earningsUntil') ?? ''),
   };
   try {
     await apiRequest(partnerId ? `/finance/partners/${id(partnerId)}` : '/finance/partners', { method: partnerId ? 'PATCH' : 'POST', body });
@@ -1251,4 +1256,105 @@ export async function decideManualDepositAction(depositId: number, decision: 'ap
 export async function setPartnerEnquiryStatusAction(enquiryId: number, status: 'new' | 'contacted' | 'closed') {
   await apiRequest(`/partner-enquiries/${id(enquiryId)}/status`, { method: 'POST', body: { status } });
   revalidatePath('/partner-requests');
+}
+
+
+/* ---------------- partner investments (owner) ---------------- */
+
+/** Dollars typed in a form → cents; empty → null (no limit). */
+function optionalCents(v: FormDataEntryValue | null): number | null {
+  const text = String(v ?? '').trim();
+  if (!text) return null;
+  const n = Number(text);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null;
+}
+
+export async function savePartnerPackageAction(packageId: number | null, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const days = String(form.get('durationDays') ?? '').trim();
+  const body = {
+    name: String(form.get('name') ?? '').trim().slice(0, 60),
+    description: String(form.get('description') ?? '').trim().slice(0, 500) || undefined,
+    investmentCents: Math.round(Number(form.get('investment') ?? 0) * 100),
+    ownershipPercent: Math.round(Number(form.get('ownershipPercent') ?? 0) * 100) / 100,
+    capitalReturnable: form.get('capitalReturnable') !== 'no',
+    maxDailyEarningsCents: optionalCents(form.get('maxDailyEarnings')),
+    durationDays: days ? Math.round(Number(days)) : null,
+    active: packageId ? form.get('active') === 'on' : true,
+    sortOrder: Math.max(0, Math.round(Number(form.get('sortOrder') ?? 0) || 0)),
+  };
+  try {
+    await apiRequest(packageId ? `/partner-investments/packages/${id(packageId)}` : '/partner-investments/packages', { method: packageId ? 'PATCH' : 'POST', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the package') };
+  }
+  revalidatePath('/partner-investments');
+  return { ok: `${body.name} saved.` };
+}
+
+export async function deletePartnerPackageAction(packageId: number) {
+  await apiRequest(`/partner-investments/packages/${id(packageId)}`, { method: 'DELETE' });
+  revalidatePath('/partner-investments');
+}
+
+export async function savePartnerRulesAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const body = {
+    earningsWithdrawalsPerMonth: Math.round(Number(form.get('earningsWithdrawalsPerMonth') ?? 1)),
+    capitalLockMonths: Math.round(Number(form.get('capitalLockMonths') ?? 0)),
+    capitalNoticeDays: Math.round(Number(form.get('capitalNoticeDays') ?? 0)),
+    minWithdrawalCents: Math.round(Number(form.get('minWithdrawal') ?? 0) * 100),
+  };
+  try {
+    await apiRequest('/partner-investments/rules', { method: 'PUT', body });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the rules') };
+  }
+  revalidatePath('/partner-investments');
+  return { ok: 'Withdrawal rules saved.' };
+}
+
+export async function runPartnerEarningsAction(_prev: SimpleState, _form: FormData): Promise<SimpleState> {
+  try {
+    const r = await apiRequest<{ added: number }>('/partner-investments/run-earnings', { method: 'POST' });
+    revalidatePath('/partner-investments');
+    return { ok: r.added ? `${r.added} month${r.added === 1 ? '' : 's'} of earnings worked out.` : 'Nothing new: every finished month is already worked out.' };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not work out the earnings') };
+  }
+}
+
+export async function payPartnerWithdrawalAction(withdrawalId: number) {
+  await apiRequest(`/partner-investments/withdrawals/${id(withdrawalId)}/paid`, { method: 'POST' });
+  revalidatePath('/partner-investments');
+}
+
+export async function rejectPartnerWithdrawalAction(withdrawalId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    await apiRequest(`/partner-investments/withdrawals/${id(withdrawalId)}/reject`, { method: 'POST', body: { reason: String(form.get('reason') ?? '').trim().slice(0, 300) } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not reject the request') };
+  }
+  revalidatePath('/partner-investments');
+  return { ok: 'Rejected. The partner was told why.' };
+}
+
+export async function approvePartnerRequestAction(enquiryId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const amount = String(form.get('investment') ?? '').trim();
+  let r: { renewed: boolean; linked: boolean };
+  try {
+    r = await apiRequest<{ renewed: boolean; linked: boolean }>(`/partner-investments/requests/${id(enquiryId)}/approve`, {
+      method: 'POST',
+      body: { confirmed: form.get('confirmed') === 'on', investmentCents: amount ? Math.round(Number(amount) * 100) : undefined },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not approve the request') };
+  }
+  revalidatePath('/partner-requests');
+  revalidatePath('/finance');
+  // The request leaves the list, so the result is shown at the top of the page.
+  redirect(`/partner-investments?approved=${r.renewed ? 'renewed' : 'added'}${r.linked ? '' : '&unlinked=1'}`);
 }

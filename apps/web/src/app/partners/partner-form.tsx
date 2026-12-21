@@ -13,18 +13,24 @@ const KINDS = [
 
 const input = 'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-base text-ink outline-none focus:border-brand-600 dark:bg-white/5';
 
-export function PartnerForm({ name, phone }: { name?: string; phone?: string }) {
+export function PartnerForm({ name, phone, pkg }: { name?: string; phone?: string; pkg?: { id: number; name: string } }) {
   const [state, action, pending] = useActionState<PartnerFormState, FormData>(submitPartnerEnquiryAction, {});
   const v = state.values ?? {};
   if (state.ok)
     return (
       <div role="status" className="rounded-xl border border-brand-600 bg-brand-50 p-5 text-ink dark:bg-white/5">
         <p className="text-lg font-bold">Thank you, we have your request ✓</p>
-        <p className="mt-1 text-sm">Our team will contact you on the phone number you gave. Nobody from BetProStar will ever ask you to send money to take part.</p>
+        <p className="mt-1 text-sm">Our team will contact you on the phone number you gave. Never send money before you have met the owner and signed a written agreement.</p>
       </div>
     );
   return (
     <form key={JSON.stringify(v)} action={action} className="space-y-4">
+      {pkg && (
+        <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 dark:bg-white/10 dark:text-white" data-testid="chosen-package">
+          Package: {pkg.name}
+          <input type="hidden" name="packageId" value={pkg.id} />
+        </p>
+      )}
       <label className="block">
         <span className="mb-1 block text-sm font-semibold">Full name</span>
         <input name="fullName" required minLength={2} maxLength={100} defaultValue={v.fullName ?? name} className={input} autoComplete="name" />

@@ -10,7 +10,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { agents, and, eq, gt, isNull, sql, userSessions, users, type DbHandle } from '@betpro/db';
+import { agents, and, businessPartners, eq, gt, isNull, sql, userSessions, users, type DbHandle } from '@betpro/db';
 import { normalizePhone } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -132,12 +132,13 @@ export class PlayersService {
 
   async profile(userId: number) {
     const [row] = await this.db
-      .select({ fullName: users.fullName, agentId: agents.id, frozenAt: users.frozenAt })
+      .select({ fullName: users.fullName, agentId: agents.id, frozenAt: users.frozenAt, partnerId: businessPartners.id })
       .from(users)
       .leftJoin(agents, eq(agents.userId, users.id))
+      .leftJoin(businessPartners, and(eq(businessPartners.userId, users.id), eq(businessPartners.active, true)))
       .where(eq(users.id, userId))
       .limit(1);
-    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId), frozen: Boolean(row?.frozenAt) };
+    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId), isPartner: Boolean(row?.partnerId), frozen: Boolean(row?.frozenAt) };
   }
 
   /* ---------------- login ---------------- */

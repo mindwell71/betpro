@@ -8,7 +8,7 @@ import { PageLoader } from '@/components/page-loader';
 import { Suspense } from 'react';
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  const [me, chat, fraud, staff, agentRequests, maintenance, manual, partnerRequests] = await Promise.all([
+  const [me, chat, fraud, staff, agentRequests, maintenance, manual, partnerRequests, partnerWithdrawals] = await Promise.all([
     apiRequest<Me>('/me'),
     apiRequest<{ support: number; reports: number }>('/chat/unread').catch(() => ({ support: 0, reports: 0 })),
     apiRequest<{ open: number }>('/fraud/alerts?status=open&pageSize=1').catch(() => ({ open: 0 })),
@@ -17,8 +17,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     apiRequest<{ enabled: boolean }>('/maintenance').catch(() => ({ enabled: false })),
     apiRequest<{ pending: number }>('/manual-deposits?status=pending').catch(() => ({ pending: 0 })),
     apiRequest<{ counts: { new: number } }>('/partner-enquiries?status=new').catch(() => ({ counts: { new: 0 } })),
+    apiRequest<{ pending: number }>('/partner-investments/pending-count').catch(() => ({ pending: 0 })),
   ]);
-  const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length, '/agents': agentRequests.data.length, '/ecocash-deposits': manual.pending, '/partner-requests': partnerRequests.counts.new };
+  const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length, '/agents': agentRequests.data.length, '/ecocash-deposits': manual.pending, '/partner-requests': partnerRequests.counts.new, '/partner-investments': partnerWithdrawals.pending };
   return (
     <div className="flex min-h-dvh">
       <Suspense fallback={null}>
