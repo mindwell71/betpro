@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { Search } from 'lucide-react';
 import { apiCall } from '@/lib/auth';
 import { ProviderSelect } from './provider-select';
+import { SearchBox } from './search-box';
 
 const DESCRIPTION = 'Play slots, live casino and crash games at BetProStar: hundreds of games from the top providers, with demo play and your BetProStar balance.';
 export const metadata = { title: 'Casino: Slots, Live Casino & Crash Games', description: DESCRIPTION, alternates: { canonical: '/casino' }, openGraph: { url: '/casino', title: 'Casino', description: DESCRIPTION } };
@@ -37,6 +37,7 @@ interface Status {
  */
 const CATEGORIES: { value: string; label: string; icon: string }[] = [
   { value: '', label: 'All games', icon: '⭐' },
+  { value: 'chicken', label: 'Chicken Road', icon: '🐔' },
   { value: 'crash', label: 'Crash & flying', icon: '✈️' },
   { value: 'fast', label: 'Fast games', icon: '⚡' },
   { value: 'CASINO/SLOT', label: 'Slots', icon: '🍒' },
@@ -53,8 +54,8 @@ const CATEGORIES: { value: string; label: string; icon: string }[] = [
   { value: 'lottery', label: 'Bingo & lottery', icon: '🎱' },
 ];
 /** Badge on a game's picture. */
-const BADGES: Record<string, string> = { crash: 'Crash', fast: 'Fast' };
-const COLLECTION_KEYS = ['crash', 'fast', 'shows', 'roulette', 'blackjack', 'baccarat', 'poker', 'jackpots', 'megaways', 'fishing', 'lottery'] as const;
+const BADGES: Record<string, string> = { chicken: 'Hot', crash: 'Crash', fast: 'Fast' };
+const COLLECTION_KEYS = ['chicken', 'crash', 'fast', 'shows', 'roulette', 'blackjack', 'baccarat', 'poker', 'jackpots', 'megaways', 'fishing', 'lottery'] as const;
 type CollectionKey = (typeof COLLECTION_KEYS)[number];
 const isCollection = (v: string): v is CollectionKey => (COLLECTION_KEYS as readonly string[]).includes(v);
 /** How many games of each collection show at the top of "All games". */
@@ -72,8 +73,9 @@ const initials = (name: string) =>
 export default async function CasinoPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const provider = (sp.provider ?? '').slice(0, 100);
-  const category = (sp.category ?? '').slice(0, 60);
   const q = (sp.q ?? '').trim().slice(0, 60);
+  // A search looks through every game, whichever category tab was open.
+  const category = q ? '' : (sp.category ?? '').slice(0, 60);
   const page = Math.max(1, Math.min(500, Number(sp.page) || 1));
   const query: Record<string, string> = Object.fromEntries(Object.entries({ provider, category, q }).filter(([, v]) => v));
   const params = new URLSearchParams({ ...(provider ? { provider } : {}), ...(category ? { category } : {}), ...(q ? { search: q } : {}), page: String(page) });
@@ -82,12 +84,13 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
   // "All games" with no search or provider: crash & flying games, then fast games, on top of everything else.
   const showTop = !collection && !category && !provider && !q && page === 1;
   const collectionCall = (key: CollectionKey) => apiCall<{ key: string; label: string; games: Game[] }>(`/casino/collections/${key}`);
-  const [status, providers, games, crash, fast, banner, wins] = await Promise.all([
+  const [status, providers, games, chicken, crash, fast, banner, wins] = await Promise.all([
     apiCall<Status>('/casino/status'),
     apiCall<{ id: string; name: string; image: string | null }[]>('/casino/providers'),
     collection
       ? collectionCall(collection).then((c) => (c.ok ? { ok: true as const, data: { games: c.data.games, page: 1, totalPages: 1, total: c.data.games.length } } : c))
       : apiCall<GamePage>(`/casino/games?${params}`),
+    showTop ? collectionCall('chicken') : null,
     showTop ? collectionCall('crash') : null,
     showTop ? collectionCall('fast') : null,
     apiCall<{ game: Game | null }>('/casino/featured/aviator'),
@@ -97,6 +100,7 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
   const winners = wins.ok ? wins.data : [];
   const tops = (
     [
+      ['chicken', 'Chicken Road games', chicken],
       ['crash', 'Crash & flying games', crash],
       ['fast', 'Fast games', fast],
     ] as const
@@ -186,16 +190,15 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
             <h1 className="text-xl font-black">Casino</h1>
             <p className="text-xs text-white/75">{realMoney ? 'Play with your balance or try the demo' : 'Demo play · real money opens soon'}</p>
           </div>
-          <form action="/casino" className="mt-2 grid gap-2 sm:grid-cols-[1fr_16rem]">
-            {provider && <input type="hidden" name="provider" value={provider} />}
-            {category && <input type="hidden" name="category" value={category} />}
-            <label className="relative block">
-              <span className="sr-only">Search games</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-[#1550e0]" aria-hidden />
-              <input name="q" defaultValue={q} placeholder="Search games" className="h-11 w-full rounded-xl bg-white pl-10 pr-3 text-[15px] text-[#0a1640] placeholder:text-[#5b6b94]" />
-            </label>
+          <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_16rem]">
+            <SearchBox q={q} provider={provider} />
             <ProviderSelect providers={providers.ok ? providers.data.map((p) => ({ id: p.id, name: p.name })) : []} value={provider} query={query} />
-          </form>
+          </div>
+          {q && (
+            <p className="mt-3 text-sm font-semibold" role="status">
+              Results for “{q}”
+            </p>
+          )}
 
           {!games.ok ? (
             <p className="mt-6 rounded-2xl bg-[#13245e] p-6 text-center text-white/85" role="alert">
@@ -209,7 +212,7 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
                 <section key={t.key} className="mt-5" aria-labelledby={`top-${t.key}`}>
                   <div className="flex items-end justify-between gap-3">
                     <h2 id={`top-${t.key}`} className="text-lg font-black">
-                      {t.key === 'crash' ? '✈️ ' : '⚡ '}
+                      {t.key === 'chicken' ? '🐔 ' : t.key === 'crash' ? '✈️ ' : '⚡ '}
                       {t.title}
                     </h2>
                     {t.games.length > TOP_ROW && (

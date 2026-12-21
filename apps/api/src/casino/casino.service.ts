@@ -48,6 +48,14 @@ const refuse = (error: Refusal, status: 400 | 401 | 403 | 404 = 400): WalletAnsw
  * so both are also found by game name. `order` puts the best-known titles first (in that order).
  */
 export const COLLECTIONS = {
+  chicken: {
+    label: 'Chicken Road games',
+    category: null,
+    categoryMatch: /^$a/, // never: by name only
+    order: ['chicken road', 'chicken road 2', 'chicken road gold', 'chicken road bonus', 'chicken road 2 bonus', 'chicken road ice'],
+    searches: ['Chicken Road'],
+    match: /chicken\s*road/i,
+  },
   crash: {
     label: 'Crash & flying games',
     category: 'CASINO/CRASH',
@@ -140,7 +148,8 @@ export const COLLECTIONS = {
 export type CollectionKey = keyof typeof COLLECTIONS;
 
 /** Which collection a game belongs to (crash first), or null for everything else. */
-export function collectionOf(g: Pick<HzuraGame, 'name' | 'category'>): 'crash' | 'fast' | null {
+export function collectionOf(g: Pick<HzuraGame, 'name' | 'category'>): 'chicken' | 'crash' | 'fast' | null {
+  if (inCollection(g, 'chicken')) return 'chicken';
   if (inCollection(g, 'crash')) return 'crash';
   if (inCollection(g, 'fast')) return 'fast';
   return null;
@@ -152,9 +161,9 @@ function inCollection(g: Pick<HzuraGame, 'name' | 'category'>, key: CollectionKe
   return spec.categoryMatch.test(g.category ?? '') || spec.match.test(g.name);
 }
 
-/** A game in a collection's tab. Crash and fast games each go in one of the two only (crash first). */
+/** A game in a collection's tab. Chicken Road, crash and fast games each go in one of the three only (in that order). */
 export function belongsTo(g: Pick<HzuraGame, 'name' | 'category'>, key: CollectionKey): boolean {
-  return key === 'crash' || key === 'fast' ? collectionOf(g) === key : inCollection(g, key);
+  return key === 'chicken' || key === 'crash' || key === 'fast' ? collectionOf(g) === key : inCollection(g, key);
 }
 
 /** A phone number as shown to other players: first 3 and last 3 digits (263***533). */

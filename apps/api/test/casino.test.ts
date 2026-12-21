@@ -110,6 +110,8 @@ describe('HZURA casino', () => {
     expect(collectionOf(g('Anything', 'CASINO/CRASH'))).toBe('crash');
     for (const n of ['Mines', 'Plinko', 'Dice', 'Hilo', 'Keno']) expect(collectionOf(g(n))).toBe('fast');
     expect(collectionOf(g('Sweet Bonanza', 'CASINO/SLOT'))).toBeNull();
+    for (const n of ['Chicken Road', 'Chicken Road 2', 'Chicken Road Gold', 'ChickenRoad']) expect(collectionOf(g(n, 'CASINO/CRASH'))).toBe('chicken');
+    expect(belongsTo(g('Chicken Road', 'CASINO/CRASH'), 'crash')).toBe(false);
     expect(maskWinner('+263771234533')).toBe('263***533');
     expect(maskWinner('12')).toBe('***');
     // Other groups: a game can be in more than one (Lightning Roulette is a roulette game and live).

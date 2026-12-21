@@ -41,6 +41,7 @@ test.beforeAll(async ({ request }, info) => {
           { id: 'PP-sweetbonanza', name: 'Sweet Bonanza', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/SLOT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'XX-navigator', name: 'Navigator', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/navigator.png' }], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/aviator.png' }], demo_support: false, supported_devices: ['desktop', 'mobile'] },
+          { id: 'IO-chickenroad', name: 'Chicken Road', provider_id: 'inout', provider_name: 'InOut Games', category: 'CASINO/RUSH', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'SP-mines', name: 'Mines', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/INSTANT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
         ];
         const games = all.filter((g) => (!q.get('provider') || g.provider_id === q.get('provider')) && (!q.get('search') || g.name.toLowerCase().includes(q.get('search')!.toLowerCase())));
@@ -102,7 +103,12 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await keys(request, true);
   await page.goto('/casino');
   await expect(page.getByRole('heading', { name: 'Casino', exact: true })).toBeVisible();
-  // Crash & flying games first (Aviator before Navigator), then fast games, then all the rest.
+  // Chicken Road games first, then crash & flying games (Aviator before Navigator), then fast games, then all the rest.
+  const chicken = page.getByRole('list', { name: 'Chicken Road games' });
+  await expect(chicken.getByTestId('casino-game')).toHaveCount(1);
+  await expect(chicken).toContainText('Chicken Road');
+  const order = await page.getByRole('heading', { level: 2 }).allInnerTexts();
+  expect(order.slice(0, 3).map((t) => t.replace(/^\W+/, ''))).toEqual(['Chicken Road games', 'Crash & flying games', 'Fast games']);
   const crash = page.getByRole('list', { name: 'Crash & flying games' });
   await expect(crash.getByTestId('casino-game')).toHaveCount(2);
   await expect(crash.getByTestId('casino-game').first()).toContainText('Aviator');
@@ -120,6 +126,17 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await page.getByRole('navigation', { name: 'Game categories' }).getByRole('link', { name: 'Fast games' }).click();
   await expect(grid.getByTestId('casino-game')).toHaveCount(1);
   await expect(grid).toContainText('Mines');
+  // Searching from a category tab looks through every game; results come as you type.
+  await page.getByPlaceholder('Search games').fill('sweet');
+  await expect(page).toHaveURL(/q=sweet/);
+  await expect(page.getByRole('status').filter({ hasText: 'Results for “sweet”' })).toBeVisible();
+  await expect(grid.getByTestId('casino-game')).toHaveCount(1);
+  await expect(grid).toContainText('Sweet Bonanza');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(page).not.toHaveURL(/q=/);
+  await page.getByRole('navigation', { name: 'Game categories' }).getByRole('link', { name: 'Chicken Road' }).click();
+  await expect(grid.getByTestId('casino-game')).toHaveCount(1);
+  await expect(grid).toContainText('Chicken Road');
   const tabs = page.getByRole('navigation', { name: 'Game categories' });
   for (const name of ['Slots', 'Live casino', 'Game shows', 'Roulette', 'Blackjack', 'Baccarat', 'Poker & cards', 'Table games', 'Jackpots', 'Megaways', 'Fishing games', 'Bingo & lottery']) await expect(tabs.getByRole('link', { name })).toBeVisible();
   await page.goto('/casino');
@@ -146,9 +163,9 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveAttribute('href', '/casino/play/XX-navigator?name=Navigator&mode=demo');
   await expect(page.getByTestId('navigator-game-image').first()).toHaveAttribute('src', 'https://cdn.hzura.test/navigator.png');
   await page.goto('/casino');
-  await page.getByPlaceholder('Search games').fill('sweet');
-  await page.getByPlaceholder('Search games').press('Enter');
-  await expect(page).toHaveURL(/q=sweet/);
+  await page.getByPlaceholder('Search games').fill('swe');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/q=swe/);
   await expect(grid.getByTestId('casino-game')).toHaveCount(1);
 
   // Demo opens inside BetProStar without logging in.
