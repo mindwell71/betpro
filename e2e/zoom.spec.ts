@@ -157,6 +157,8 @@ test('staff see the report, the schedule (no results before full time), and edit
 });
 
 test('Virtual Soccer: the same teams in their own leagues, 1.5-minute halves; bets go on its own slip', async ({ page, request }) => {
+  // Round 1 was scheduled when this file started; the Zoom tests before this one can outlast its betting window.
+  await withDb((h) => h.sql`update zoom_rounds set kickoff_at = kickoff_at + d, ends_at = ends_at + d from (select interval '5 minutes' + (now() - min(kickoff_at)) as d from zoom_rounds where product = 'virtual') s where product = 'virtual'`);
   await login(page);
   await page.goto('/virtual');
   await expect(page.getByRole('heading', { name: 'VIRTUAL SOCCER' })).toBeVisible();

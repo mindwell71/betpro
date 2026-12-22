@@ -74,7 +74,8 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
   else if (validStake && !useBonus && stakeCents < limits.minStakeCents) problem = `Minimum stake is ${formatUsd(limits.minStakeCents)}`;
   else if (stakeCents > limits.maxStakeCents) problem = `Maximum stake is ${formatUsd(limits.maxStakeCents)}`;
   else if (returns > limits.maxPayoutCents) problem = `Maximum win per ticket is ${formatUsd(limits.maxPayoutCents)}`;
-  else if (freeBet && totalOdds < freeBet.minOdds) problem = `This free bet needs total odds of at least ${formatOdds(freeBet.minOdds)}`;
+  else if (freeBet && limits.freeBet && count > limits.freeBet.maxSelections) problem = `A free-bet ticket can have at most ${limits.freeBet.maxSelections} selections`;
+  else if (freeBet && totalOdds < Math.max(freeBet.minOdds, limits.freeBet?.minTotalOdds ?? 1)) problem = `This free bet needs total odds of at least ${formatOdds(Math.max(freeBet.minOdds, limits.freeBet?.minTotalOdds ?? 1))}`;
   else if (useBonus && bonusRules && count < bonusRules.minSelections) problem = `A bonus ticket needs at least ${bonusRules.minSelections} selections`;
   else if (useBonus && bonusRules?.maxSelections && count > bonusRules.maxSelections) problem = `A bonus ticket can have at most ${bonusRules.maxSelections} selections`;
   else if (useBonus && bonusRules && unitOdds.some((o) => o < bonusRules.minSelectionOdds)) problem = `Every selection on a bonus ticket needs odds of at least ${formatOdds(bonusRules.minSelectionOdds)}`;
@@ -227,7 +228,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                   <option value="">Don’t use</option>
                   {freeBets.map((f) => (
                     <option key={f.id} value={f.id}>
-                      {formatUsd(f.amountCents)}{f.minOdds > 1 ? ` (odds ${formatOdds(f.minOdds)}+)` : ''}
+                      {formatUsd(f.amountCents)}{Math.max(f.minOdds, limits.freeBet?.minTotalOdds ?? 1) > 1 ? ` (total odds ${formatOdds(Math.max(f.minOdds, limits.freeBet?.minTotalOdds ?? 1))}+)` : ''}
                     </option>
                   ))}
                 </select>

@@ -153,7 +153,7 @@ describe('partner investments', () => {
     expect(d.earnedCents).toBe(Math.min(1000, cap(m3)) + Math.min(3000, cap(m2)));
     expect(d.thisMonth.estimateCents).toBeGreaterThan(0);
     // The partner was told about each month.
-    const [{ n }] = await handle.sql<{ n: number }[]>`select count(*)::int as n from notifications where kind = 'partner' and title like 'Your partner earnings%'`;
+    const [{ n }] = (await handle.sql<{ n: number }[]>`select count(*)::int as n from notifications where kind = 'partner' and title like 'Your partner earnings%'`) as unknown as [{ n: number }];
     expect(n).toBe(3);
   });
 
@@ -189,7 +189,7 @@ describe('partner investments', () => {
     expect(d.requests.map((r: { kind: string; status: string }) => `${r.kind}:${r.status}`)).toEqual(['capital:rejected', 'earnings:paid']);
     const [entry] = await handle.sql<{ kind: string; amount_cents: string }[]>`select kind, amount_cents from business_entries where kind = 'distribution'`;
     expect(entry).toMatchObject({ kind: 'distribution', amount_cents: '6000' });
-    const [{ n }] = await handle.sql<{ n: number }[]>`select count(*)::int as n from notifications where kind = 'partner' and title like 'Your partner withdrawal%'`;
+    const [{ n }] = (await handle.sql<{ n: number }[]>`select count(*)::int as n from notifications where kind = 'partner' and title like 'Your partner withdrawal%'`) as unknown as [{ n: number }];
     expect(n).toBe(2);
   });
 

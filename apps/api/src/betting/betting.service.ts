@@ -98,6 +98,10 @@ export class BettingService {
       bettingEnabled: s.bettingEnabled,
       liveBettingEnabled: s.liveBettingEnabled,
       combinedEnabled: s.combinedEnabled,
+      freeBet: {
+        maxSelections: s.freeBetMaxSelections,
+        minTotalOdds: s.freeBetMinTotalOddsMilli / 1000,
+      },
       bonus: {
         enabled: s.bonusBettingEnabled,
         minSelections: s.bonusMinSelections,
@@ -348,9 +352,11 @@ export class BettingService {
             ? 'This free bet has already been used or has expired'
             : fb.amountCents !== input.stakeCents
               ? `This free bet must be used in full (${formatUsd(fb.amountCents)})`
-              : combinedOddsMilli(oddsList) < fb.minOddsMilli
-                ? `This free bet needs total odds of at least ${(fb.minOddsMilli / 1000).toFixed(2)}`
-                : null;
+              : oddsList.length > b.freeBetMaxSelections
+                ? `A free-bet ticket can have at most ${b.freeBetMaxSelections} selections`
+                : combinedOddsMilli(oddsList) < Math.max(fb.minOddsMilli, b.freeBetMinTotalOddsMilli)
+                  ? `This free bet needs total odds of at least ${(Math.max(fb.minOddsMilli, b.freeBetMinTotalOddsMilli) / 1000).toFixed(2)}`
+                  : null;
         if (problem) throw new BadRequestException({ message: problem, reason: 'free_bet_invalid' });
       }
       const [t] = await tx

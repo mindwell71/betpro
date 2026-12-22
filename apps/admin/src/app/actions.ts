@@ -612,6 +612,8 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     withdrawalTurnoverPercent: Math.round(num('withdrawalTurnoverPercent') * 100) / 100,
     withdrawalFeePercent: Math.round(num('withdrawalFeePercent') * 100) / 100,
     withdrawalForfeitsFreeBets: form.get('withdrawalForfeitsFreeBets') === 'on',
+    freeBetMaxSelections: Math.round(num('freeBetMaxSelections')),
+    freeBetMinTotalOdds: Math.round(num('freeBetMinTotalOdds') * 100) / 100,
     bonusBettingEnabled: form.get('bonusBettingEnabled') === 'on',
     bonusMinSelections: Math.round(num('bonusMinSelections')),
     bonusMaxSelections: Math.round(num('bonusMaxSelections')),

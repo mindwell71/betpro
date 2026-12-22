@@ -38,6 +38,8 @@ test('staff change the limits and the rules; players see both right away', async
   await adminLogin(page);
   await page.getByRole('link', { name: 'Betting settings' }).click();
   await page.getByLabel('Minimum stake ($)').fill('2');
+  await page.getByLabel('Free bet: maximum selections (teams)').fill('5');
+  await page.getByLabel('Free bet: minimum total odds').fill('2');
   await expect(page.getByLabel(/commission/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status')).toContainText('Settings saved');
@@ -46,6 +48,7 @@ test('staff change the limits and the rules; players see both right away', async
   await expect(page.getByRole('heading', { name: 'Betting rules' })).toBeVisible();
   await expect(page.locator('article')).toContainText('Minimum stake per ticket: $2.00');
   await expect(page.locator('article')).toContainText('BetProStar takes nothing from your winnings');
+  await expect(page.locator('article')).toContainText('A free-bet ticket can have up to 5 selections at odds of your choice (no minimum odds per selection) and needs total odds of at least 2.00');
   await expect(page.locator('article')).not.toContainText(/commission|keeps \d+%/i);
 
   await page.goto('/');

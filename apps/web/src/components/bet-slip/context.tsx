@@ -112,6 +112,7 @@ export interface BetLimits {
   bettingEnabled?: boolean;
   combinedEnabled?: boolean;
   /** Bonus ticket rules (paid from the bonus account). */
+  freeBet?: { maxSelections: number; minTotalOdds: number };
   bonus?: { enabled: boolean; minSelections: number; maxSelections?: number; minSelectionOdds: number; minTotalOdds: number; maxWinCents: number };
 }
 const DEFAULT_LIMITS: BetLimits = { minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000, maxSelections: 30 };

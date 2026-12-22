@@ -76,6 +76,10 @@ export const bettingSettingsSchema = z
     withdrawalFeeBp: z.number().int().min(0).max(9000),
     /** A withdrawal cancels unused free bets and takes back what free bets won since the last withdrawal. */
     withdrawalForfeitsFreeBets: z.boolean(),
+    /** The most selections (teams) a free-bet ticket may have. */
+    freeBetMaxSelections: z.number().int().min(1).max(50),
+    /** A free-bet ticket must have at least these total odds (milli; 1000 = no minimum). Each selection may have any odds. */
+    freeBetMinTotalOddsMilli: z.number().int().min(1000).max(100_000_000),
     /** Bonus tickets: bets paid from the bonus account. */
     bonusBettingEnabled: z.boolean(),
     bonusMinSelections: z.number().int().min(1).max(50),
@@ -147,6 +151,8 @@ export const BETTING_SETTING_KEYS = [
   'withdrawalTurnoverBp',
   'withdrawalFeeBp',
   'withdrawalForfeitsFreeBets',
+  'freeBetMaxSelections',
+  'freeBetMinTotalOddsMilli',
   'bonusBettingEnabled',
   'bonusMinSelections',
   'bonusMaxSelections',
@@ -186,6 +192,8 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     refundDivisor: (s.oneLossDivisorMilli / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 }),
     refundMinStake: formatUsd(s.oneLossMinStakeCents),
     refundMax: s.oneLossMaxRefundCents > 0 ? formatUsd(s.oneLossMaxRefundCents) : 'no limit',
+    freeBetMaxSelections: String(s.freeBetMaxSelections),
+    freeBetMinTotalOddsRule: s.freeBetMinTotalOddsMilli > 1000 ? `total odds of at least ${(s.freeBetMinTotalOddsMilli / 1000).toFixed(2)}` : 'any total odds',
     bonusMinSelections: String(s.bonusMinSelections),
     bonusMaxSelections: String(s.bonusMaxSelections),
     bonusMinOdds: (s.bonusMinSelectionOddsMilli / 1000).toFixed(2),
@@ -275,7 +283,8 @@ export const DEFAULT_BETTING_RULES = `1. General
 - The amount is checked again when you accept. If it went down or a price locked, you will be shown the new offer or asked to try later. A cash out cannot be undone.
 
 9. Free bets and promotions
-- A free bet must be used in full on one ticket and meet its minimum odds before it expires.
+- A free bet must be used in full on one ticket before it expires.
+- A free-bet ticket can have up to {freeBetMaxSelections} selections at odds of your choice (no minimum odds per selection) and needs {freeBetMinTotalOddsRule}. A free bet given with its own minimum odds needs at least those total odds.
 - A winning free bet pays all of the net winnings (winnings minus the free bet stake); the free bet stake is not returned.
 - If a free-bet ticket is void, the free bet is given back.
 - {freeBetWithdrawalRule}

@@ -271,6 +271,25 @@ describe('free bets', () => {
     expect((await promos.runScheduled()).expiredFreeBets).toBe(1);
   });
 
+  it('staff set the most selections and the minimum total odds for free-bet tickets; each selection may have any odds', async () => {
+    const set = (body: object) => req('PATCH', '/api/admin/settings/betting', { token: adminToken, body });
+    try {
+      expect((await set({ freeBetMaxSelections: 2, freeBetMinTotalOdds: 5 })).statusCode).toBe(200);
+      expect((await req('GET', '/api/v1/betting/limits')).json().freeBet).toEqual({ maxSelections: 2, minTotalOdds: 5 });
+      const p = await withFreeBet(5);
+      const [a, b, c] = [await match('A', '1.100'), await match('B', '3.000'), await match('C', '5.000')];
+      const bet = (sel: { selectionId: number; odds: number }[]) => req('POST', '/api/v1/tickets', { token: p.token, body: { selections: sel, stake: 5, freeBetId: p.freeBetId, clientRequestId: rid() } });
+      const pick = (m: Awaited<ReturnType<typeof match>>, odds: number) => ({ selectionId: m.home.id, odds });
+      expect((await bet([pick(b, 3)])).json().message).toMatch(/at least 5.00/);
+      expect((await bet([pick(a, 1.1), pick(b, 3), pick(c, 5)])).json().message).toMatch(/at most 2 selections/);
+      // A low-odds pick is fine as long as the whole ticket reaches the minimum.
+      const ok = await bet([pick(a, 1.1), pick(c, 5)]);
+      expect(ok.statusCode, ok.body).toBe(201);
+    } finally {
+      await set({ freeBetMaxSelections: 30, freeBetMinTotalOdds: 1 });
+    }
+  });
+
   it('free bets do not earn agent commission', async () => {
     const agentP = await player('+263771200009');
     const agent = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200009', displayName: 'Agent' } })).json();

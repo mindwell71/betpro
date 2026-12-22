@@ -113,6 +113,11 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         </label>
       </fieldset>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="px-1 text-sm font-semibold">Free-bet tickets</legend>
+        {num('freeBetMaxSelections', 'Free bet: maximum selections (teams)', s.freeBetMaxSelections, d.freeBetMaxSelections, { min: 1, max: 50, step: 1 })}
+        {num('freeBetMinTotalOdds', 'Free bet: minimum total odds', s.freeBetMinTotalOddsMilli / 1000, d.freeBetMinTotalOddsMilli / 1000, { min: 1, step: 0.01 }, '1.00 = no minimum · each selection can have any odds')}
+      </fieldset>
+      <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="px-1 text-sm font-semibold">Bonus tickets (paid from the bonus account)</legend>
         <label className="col-span-full flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" name="bonusBettingEnabled" defaultChecked={s.bonusBettingEnabled} disabled={disabled} className="size-4" /> Allow bonus tickets
