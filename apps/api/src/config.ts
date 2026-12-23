@@ -66,8 +66,8 @@ const envSchema = z
   /** Requests are spaced to stay under this per-minute rate. */
   API_FOOTBALL_MAX_PER_MINUTE: z.coerce.number().int().min(1).default(450),
   /* How often each job runs (see docs/SPORTS_DATA.md for the request budget). */
-  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(30),
-  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(30),
+  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(10),
+  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(10),
   /** Live match events (goals, cards, substitutions) and statistics. */
   SYNC_LIVE_DETAILS_SECONDS: z.coerce.number().int().min(10).default(60),
   SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(60),

@@ -104,7 +104,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-4">
       {/* Live tab: scores and odds update every few seconds; elsewhere prices refresh each minute. */}
-      <AutoRefresh seconds={tab === 'live' ? 15 : 180} />
+      <AutoRefresh seconds={tab === 'live' ? 10 : 180} />
       {/* The page's main heading, for search engines and screen readers. */}
       <h1 className="sr-only">BetProStar: online sports betting with live odds on football, basketball, tennis and more</h1>
       <SportChips sports={sportList} />

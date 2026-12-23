@@ -25,8 +25,8 @@ visitor: one request serves all customers.
 
 | Data | Endpoint (bulk) | How often | Requests per run |
 |---|---|---|---|
-| All live fixtures and scores | `/fixtures?live=all` | every **30 s** | 1 (all live matches) |
-| Live odds | `/odds/live` | every **30 s** | 1 (all live matches) |
+| All live fixtures and scores | `/fixtures?live=all` | every **10 s** | 1 (all live matches) |
+| Live odds | `/odds/live` | every **10 s** | 1 (all live matches) |
 | Live match events and statistics | `/fixtures?ids=…` | every **60 s** | 1 per 20 live matches |
 | Results of finished matches | `/fixtures?ids=…` | every **60 s** | 1 per 20 matches |
 | Upcoming fixtures (today + 7 days) | `/fixtures?date=…` | every **15 min** | 8 (1 per day, every league) |
@@ -71,14 +71,14 @@ Each team's recent results (form) on the match page come from matches already st
 
 | Data | Daily share | Typical use |
 |---|---|---|
-| Live fixtures and scores | 3,000 | ≤ 2,640 (30 s, only while matches are on) |
-| Live odds | 3,000 | ≤ 2,640 |
+| Live fixtures and scores | 8,000 | ≤ 7,920 (10 s, only while matches are on) |
+| Live odds | 8,000 | ≤ 7,920 |
 | Live events and statistics | 9,000 | 1,320 per 20 live matches |
 | Results | 5,000 | ≈ 1,300–2,600 |
 | Upcoming fixtures | 1,500 | 704 |
 | Pre-match odds, next 48 h | 12,000 | ≈ 1,600 |
-| Pre-match odds, days 2–7 | 17,000 | ≈ 4,800 |
-| League standings | 17,000 | 1 per league per hour |
+| Pre-match odds, days 2–7 | 12,000 | ≈ 4,800 |
+| League standings | 12,000 | 1 per league per hour |
 | Head to head | 4,250 | 1 per match in the next 48 h, once a day |
 | Team information | 3,000 | 1 per league per day |
 | League information | 250 | 1 |
@@ -98,7 +98,7 @@ are listed underneath.
 
 ## Live betting safety
 
-- Live prices are refreshed every 30 s. Prices older than **45 s** (`LIVE_ODDS_MAX_AGE_SECONDS`;
+- Live prices are refreshed every 10 s. Prices older than **45 s** (`LIVE_ODDS_MAX_AGE_SECONDS`;
   never less than the refresh interval + 15 s) are treated as suspended and bets are refused.
 - Selections the bookmaker suspends, and whole matches API-Football marks `blocked`/`stopped`, are
   closed immediately.

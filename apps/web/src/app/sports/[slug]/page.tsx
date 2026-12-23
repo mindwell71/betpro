@@ -46,7 +46,7 @@ export default async function SportPage({ params, searchParams }: Props) {
 
   return (
     <div className="space-y-4">
-      <AutoRefresh seconds={status === 'live' ? 15 : 180} />
+      <AutoRefresh seconds={status === 'live' ? 10 : 180} />
       <SportChips sports={sports.ok ? sports.data : []} active={slug} />
       <h1 className="flex items-center gap-2 px-4 text-2xl font-bold lg:px-0">
         <span aria-hidden>{sport ? sportEmoji(sport.icon) : '🏆'}</span>

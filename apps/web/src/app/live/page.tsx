@@ -14,7 +14,7 @@ export default async function LivePage() {
   const [sports, live, player, featured] = await Promise.all([getSports(), getMatches({ status: 'live', limit: 100 }), getPlayer(), getMatches({ featured: true, limit: 20 })]);
   return (
     <div className="space-y-4">
-      <AutoRefresh seconds={15} />
+      <AutoRefresh seconds={10} />
       <SportChips sports={sports.ok ? sports.data : []} active="live" />
       <HeroBanner page="live" signedIn={Boolean(player)} />
       <TopMatchesRow matches={featured.ok ? featured.data : []} />
