@@ -12,7 +12,7 @@ export function Header({ sports, phone, isAgent = false, isPartner = false, bala
     <header data-hide-in-game className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur lg:pl-[260px] 2xl:pl-[280px]">
       <div className="flex h-14 w-full items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-5 2xl:px-8">
         {/* Phones: menu button in the top-left corner, then the logo. On desktop the logo sits at the top of the left menu. */}
-        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} isPartner={isPartner} />
+        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} isPartner={isPartner} balanceCents={balanceCents} />
         <span className="lg:hidden">
           <Logo />
         </span>

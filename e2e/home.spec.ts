@@ -56,7 +56,13 @@ test.describe('with fixtures', () => {
     await expect(tabs.getByRole('link', { name: 'Upcoming' })).toHaveAttribute('aria-current', 'page');
     await expect(list).toContainText('Sample United');
 
-    await list.getByLabel('Sport').selectOption('basketball');
+    await list.getByRole('button', { name: 'Sport: All sports' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Sports' });
+    await expect(sheet.getByRole('button', { name: /All matches/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.getByRole('link', { name: /Live now/ })).toBeVisible();
+    await expect(sheet.getByRole('link', { name: /Virtual Soccer/ })).toHaveAttribute('href', '/virtual');
+    await sheet.getByRole('button', { name: /Basketball/ }).click();
+    await expect(sheet).toHaveCount(0);
     await expect(page).toHaveURL(/sport=basketball/);
     await expect(list).toContainText('Demo Dunkers');
     await expect(list).not.toContainText('Sample United');
@@ -81,7 +87,7 @@ test.describe('with fixtures', () => {
     await tabs.getByRole('link', { name: 'Live' }).click();
     await expect(page).toHaveURL(/tab=live.*sport=basketball/);
     await expect(list.getByLabel('Day')).toHaveCount(0);
-    await expect(list.getByLabel('Sport')).toHaveValue('basketball');
+    await expect(list.getByRole('button', { name: 'Sport: Basketball' })).toBeVisible();
   });
 
   test('desktop match table: sport and league headings, price columns, quick market buttons', async ({ page, isMobile }) => {
@@ -282,7 +288,8 @@ test.describe('with fixtures', () => {
       await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible();
       const up = page.getByRole('region', { name: 'Upcoming matches' });
       await expect(up).toContainText('Sample United');
-      await up.getByLabel('Sport').selectOption('basketball');
+      await up.getByRole('button', { name: 'Sport: All sports' }).click();
+      await page.getByRole('dialog', { name: 'Sports' }).getByRole('button', { name: /Basketball/ }).click();
       await expect(page).toHaveURL(/\/upcoming\?sport=basketball/);
       await expect(up).toContainText('Demo Dunkers');
       await expect(up).not.toContainText('Sample United');
@@ -333,6 +340,10 @@ test.describe('with fixtures', () => {
       await menuButton.click();
       const menu = page.getByRole('dialog', { name: 'Menu' });
       await expect(menu).toContainText('Responsible gambling');
+      await expect(menu.getByRole('link', { name: 'Join' })).toHaveAttribute('href', '/register');
+      await expect(menu.getByRole('navigation', { name: 'Quick links' }).getByRole('link', { name: 'Virtual' })).toHaveAttribute('href', '/virtual');
+      await expect(menu.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/casino');
+      await expect(menu.getByRole('navigation', { name: 'Sports menu' }).getByRole('link', { name: /Football/ })).toBeVisible();
       // The menu covers the screen (not squeezed inside the header).
       expect((await menu.boundingBox())!.height).toBeGreaterThan(page.viewportSize()!.height - 2);
       await page.keyboard.press('Escape');

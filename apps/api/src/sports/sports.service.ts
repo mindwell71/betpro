@@ -111,6 +111,8 @@ export class SportsService {
         icon: sports.icon,
         sortOrder: sports.sortOrder,
         eventCount: sql<number>`count(${events.id})::int`,
+        liveCount: sql<number>`(count(${events.id}) filter (where ${events.status} = 'live'))::int`,
+        soonCount: sql<number>`(count(${events.id}) filter (where ${events.status} = 'scheduled' and ${events.startsAt} <= now() + interval '3 hours'))::int`,
       })
       .from(sports)
       .leftJoin(events, and(eq(events.sportId, sports.id), this.openEventFilter()))

@@ -114,8 +114,8 @@ describe('GET /api/v1/sports', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.data.map((s: { slug: string }) => s.slug)).toEqual(['football', 'tennis']);
-    expect(body.data[0].eventCount).toBe(1);
-    expect(body.data[1].eventCount).toBe(0);
+    expect(body.data[0]).toMatchObject({ eventCount: 1, liveCount: 0, soonCount: 1 }); // kicks off within 3 hours
+    expect(body.data[1]).toMatchObject({ eventCount: 0, liveCount: 0, soonCount: 0 });
   });
 });
 

@@ -12,6 +12,10 @@ export const sportSchema = z.object({
   icon: z.string(),
   sortOrder: z.number().int(),
   eventCount: z.number().int().nonnegative(),
+  /** Matches in play now. */
+  liveCount: z.number().int().nonnegative().default(0),
+  /** Matches starting within the next 3 hours. */
+  soonCount: z.number().int().nonnegative().default(0),
 });
 export type Sport = z.infer<typeof sportSchema>;
 

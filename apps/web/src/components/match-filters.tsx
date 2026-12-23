@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { ArrowUpDown, CalendarDays, ChevronDown } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
-import { sportEmoji, type MatchSort } from '@/lib/sports';
+import { type MatchSort } from '@/lib/sports';
+import { SportsSheet } from './sports-sheet';
 
 interface Props {
   sports: Sport[];
@@ -50,19 +51,11 @@ export function MatchFilters({ sports, tab, basePath = '/', market, sport, day, 
     const q = sp.toString();
     router.push(q ? `${basePath}?${q}` : basePath, { scroll: false });
   };
-  const current = sports.find((s) => s.slug === sport);
   const cols = 1 + (showDay ? 1 : 0) + (showSort ? 1 : 0);
 
   return (
     <div className={`grid gap-2 px-4 lg:px-0 ${cols === 3 ? 'grid-cols-[1.35fr_1fr_1fr]' : cols === 2 ? 'grid-cols-2' : 'grid-cols-1'}`} role="group" aria-label="Filter matches">
-      <Picker label="Sport" icon={current ? sportEmoji(current.icon) : '🏆'} value={sport ?? ''} onChange={(v) => go({ sport: v || undefined })}>
-        <option value="">All sports</option>
-        {sports.map((s) => (
-          <option key={s.slug} value={s.slug}>
-            {s.name}
-          </option>
-        ))}
-      </Picker>
+      <SportsSheet sports={sports} sport={sport} onPick={(v) => go({ sport: v })} />
       {showDay && (
         <Picker label="Day" icon={<CalendarDays className="size-4 text-brand-600" />} value={day === undefined ? '' : String(day)} onChange={(v) => go({ day: v || undefined })}>
           <option value="">All days</option>

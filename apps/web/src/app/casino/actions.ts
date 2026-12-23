@@ -30,3 +30,9 @@ export async function launchGameAction(gameId: string, mode: 'real' | 'demo', de
   if (!r.ok && r.status === 401) return { ok: false, message: 'Log in to play for real money.', needsLogin: true };
   return r.ok ? { ok: true, url: r.data.url } : { ok: false, message: r.message };
 }
+
+/** Crash & flying games for the side menu's Games row (empty while the casino is not available). */
+export async function menuGamesAction(): Promise<AviatorGame[]> {
+  const r = await apiCall<{ games: AviatorGame[] }>('/casino/collections/crash?device=mobile');
+  return r.ok ? r.data.games.slice(0, 12).map((g) => ({ id: g.id, name: g.name, image: g.image, demo: g.demo })) : [];
+}
