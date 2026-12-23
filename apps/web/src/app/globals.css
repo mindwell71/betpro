@@ -23,11 +23,26 @@
   --color-go-700: #116632;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans",
     sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  /* The whole site is bold italic: light weights become bold; extra-bold and black stay heavier. */
+  --font-weight-thin: 700;
+  --font-weight-extralight: 700;
+  --font-weight-light: 700;
+  --font-weight-normal: 700;
+  --font-weight-medium: 700;
+  --font-weight-semibold: 700;
 }
 
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
+    font-weight: 700;
+    font-style: italic;
+  }
+  /* Every text is bold italic, form fields and buttons included. */
+  html *,
+  input::placeholder,
+  textarea::placeholder {
+    font-style: italic !important;
   }
   /* Big desktop screens: everything a little larger, so it reads clearly from a normal distance. */
   @media (min-width: 1536px) {

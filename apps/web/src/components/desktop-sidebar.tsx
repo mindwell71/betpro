@@ -30,7 +30,7 @@ export function DesktopSidebar({ sports, signedIn, isAgent, isPartner = false }:
             <span className="font-semibold">Live now</span>
           </Link>
           {sports.length === 0 && <p className="px-3 py-2 text-sm text-muted">Sports list unavailable</p>}
-          {sports.map((s) => (
+          {sports.filter((s) => s.slug === 'football').map((s) => (
             <Link key={s.slug} href={`/sports/${s.slug}`} className={row}>
               <span className="grid size-6 place-items-center text-lg" aria-hidden>
                 {sportEmoji(s.icon)}

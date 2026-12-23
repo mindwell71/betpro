@@ -28,7 +28,7 @@ test('active promotions become live banners on the home page, and disappear when
   await expect(banner).toContainText('BET ON THE GAMES YOU LOVE');
   await banner.getByRole('link', { name: /JOIN BETPROSTAR/ }).isVisible();
   await dots.nth(0).click();
-  await banner.getByRole('link', { name: /See offer/ }).click();
+  await banner.getByRole('link', { name: /See promotion/ }).click();
   await expect(page).toHaveURL(/\/promotions$/);
 
   await withDb((h) => h.sql`update promotions set active = false`);

@@ -64,7 +64,7 @@ export function HeroBanner({ promotions = [], signedIn = false, page = 'home' }:
       kicker: p.typeLabel,
       title: p.name,
       text: p.description || p.summary,
-      cta: 'See offer',
+      cta: 'See promotion',
       href: '/promotions',
       gradient: STYLES[p.type] ?? 'from-navy-900 via-brand-700 to-brand-500',
       promo: true,

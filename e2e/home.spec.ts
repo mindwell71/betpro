@@ -281,8 +281,16 @@ test.describe('with fixtures', () => {
       await bar.getByRole('link', { name: 'In-Play' }).click();
       await expect(page).toHaveURL(/\/live$/);
       await expect(bar.getByRole('link', { name: 'In-Play' })).toHaveAttribute('aria-current', 'page');
-      await bar.getByRole('link', { name: 'All Sports' }).click();
-      await expect(page).toHaveURL(/\/sports$/);
+      // All Sports opens the Sports sheet; a sport opens its page.
+      await bar.getByRole('button', { name: 'All Sports' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Sports' });
+      await expect(sheet.getByRole('link', { name: /Live now/ })).toBeVisible();
+      await sheet.getByRole('button', { name: /Football/ }).click();
+      await expect(page).toHaveURL(/\/sports\/football$/);
+      await expect(bar.getByRole('button', { name: 'All Sports' })).toHaveAttribute('aria-current', 'page');
+      await page.goto('/sports');
+      await expect(page.getByRole('heading', { level: 1, name: /Sports/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: /All matches/ })).toBeVisible();
       // Upcoming has its own page with the pickers; Home goes back.
       await page.goto('/upcoming');
       await expect(page.getByRole('heading', { name: 'Upcoming matches' })).toBeVisible();
@@ -298,7 +306,7 @@ test.describe('with fixtures', () => {
       await expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
       // Every label in the bar is shown whole.
       for (const name of ['Home', 'All Sports', 'In-Play', 'My Bets', 'Casino']) {
-        const link = bar.getByRole('link', { name });
+        const link = bar.getByRole(name === 'All Sports' ? 'button' : 'link', { name });
         expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
       await page.goto('/');

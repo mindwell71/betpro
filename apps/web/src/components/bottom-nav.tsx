@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ChevronUp, CircleCheck, House, Radio, Trophy } from 'lucide-react';
 import { accumulatorOdds, formatOdds } from '@betpro/shared/odds';
 import { useBetSlip } from './bet-slip/context';
 import { useNavTarget } from '@/lib/nav-target';
+import type { Sport } from '@betpro/shared';
+import { SportsSheet } from './sports-sheet';
 
 /** Casino: a slot-machine window with three reels. */
 function SlotsIcon({ className = '' }: { className?: string }) {
@@ -40,7 +42,8 @@ const ITEMS = [
  * Phone bottom bar: five icons with labels (Home, All Sports, In-Play, My Bets, Casino), the open page
  * in green. With picks on the slip, a blue bar above it shows their count and total odds and opens the slip.
  */
-export function BottomNav() {
+export function BottomNav({ sports = [] }: { sports?: Sport[] }) {
+  const router = useRouter();
   // The tapped button lights up at once, before its page has loaded.
   const target = useNavTarget();
   const current = usePathname();
@@ -64,6 +67,24 @@ export function BottomNav() {
         <ul className="mx-auto grid h-[62px] max-w-lg grid-cols-5">
           {ITEMS.map(({ href, label, Icon, match }) => {
             const active = match(pathname);
+            const cls = `flex h-full w-full flex-col items-center justify-center gap-1 whitespace-nowrap text-[11.5px] font-bold ${active ? 'text-go-600 dark:text-[#4ade80]' : 'text-gray-700 dark:text-white/85'}`;
+            // All Sports opens the Sports sheet; a sport opens its page.
+            if (href === '/sports' && sports.length > 0)
+              return (
+                <li key={href}>
+                  <SportsSheet
+                    sports={sports}
+                    sport={pathname.startsWith('/sports/') ? pathname.split('/')[2] : undefined}
+                    onPick={(slug) => router.push(slug ? `/sports/${slug}` : '/?tab=upcoming')}
+                    trigger={(open) => (
+                      <button type="button" onClick={open} aria-haspopup="dialog" aria-current={active ? 'page' : undefined} className={cls}>
+                        <Icon className="size-6" />
+                        {label}
+                      </button>
+                    )}
+                  />
+                </li>
+              );
             return (
               <li key={href}>
                 <Link

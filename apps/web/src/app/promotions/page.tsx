@@ -56,7 +56,7 @@ export default async function PromotionsPage() {
       )}
       {offers.length > 0 && (
         <section aria-labelledby="offers-title" className="space-y-2.5">
-          <h2 id="offers-title" className="font-bold">Offers to claim</h2>
+          <h2 id="offers-title" className="font-bold">Promotions to claim</h2>
           <ul className="space-y-2.5">
             {offers.map((o) => (
               <li key={o.id} className="rounded-2xl bg-white p-4 ring-1 ring-line">

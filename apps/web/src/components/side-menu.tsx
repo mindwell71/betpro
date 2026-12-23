@@ -34,11 +34,11 @@ import { Logo } from './logo';
 import { ThemeSwitch } from './theme-toggle';
 
 /** Section heading with the slanted green bar. */
-export function MenuHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function MenuHeading({ children, action, as: H = 'h2' }: { children: ReactNode; action?: ReactNode; as?: 'h1' | 'h2' }) {
   return (
     <div className="flex items-center gap-2 px-1 pb-2.5 pt-1">
-      <span className="h-5 w-1.5 -skew-x-12 rounded-sm bg-go-600" aria-hidden />
-      <h2 className="text-[17px] font-black uppercase italic tracking-wide text-ink">{children}</h2>
+      <span className="text-[19px] font-black italic leading-none text-go-600" aria-hidden>@</span>
+      <H className="text-[17px] font-black uppercase italic tracking-wide text-ink">{children}</H>
       {action && <span className="ml-auto">{action}</span>}
     </div>
   );
@@ -141,6 +141,8 @@ export function SideMenu({
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const live = sports.reduce((n, s) => n + (s.liveCount ?? 0), 0);
+  // The menu's Sports section shows football only.
+  const menuSports = sports.filter((s) => s.slug === 'football');
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -230,7 +232,7 @@ export function SideMenu({
                   active={is('/live')}
                   badge={live > 0 ? <span className="absolute right-1.5 top-1.5 rounded-full bg-red-600 px-1.5 text-[10px] font-bold leading-4 text-white">{live}</span> : undefined}
                 />
-                <Tile href="/promotions" label="Offers" icon={<Gift className="size-6" />} active={is('/promotions')} />
+                <Tile href="/promotions" label="Promotions" icon={<Gift className="size-6" />} active={is('/promotions')} />
                 <Tile href="/my-bets" label="My bets" icon={<Ticket className="size-6" />} active={is('/my-bets')} />
                 <Tile href="/virtual" label="Virtual" icon={<Monitor className="size-6" />} active={is('/virtual')} />
                 <Tile href="/zoom-football" label="Zoom" icon={<Zap className="size-6" />} active={is('/zoom-football')} />
@@ -243,11 +245,11 @@ export function SideMenu({
                 <GamesRow />
               </section>
 
-              {sports.length > 0 && (
+              {menuSports.length > 0 && (
                 <section>
-                  <MenuHeading action={<Link href="/sports" className="text-[15px] font-bold text-go-600 hover:underline">All sports</Link>}>Sports</MenuHeading>
+                  <MenuHeading>Sports</MenuHeading>
                   <nav aria-label="Sports menu">
-                    {sports.map((s) => (
+                    {menuSports.map((s) => (
                       <Row
                         key={s.slug}
                         href={`/sports/${s.slug}`}

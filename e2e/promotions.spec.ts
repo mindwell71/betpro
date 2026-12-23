@@ -156,13 +156,13 @@ test('staff create an offer players claim; the player claims it on the Promotion
   await player.getByRole('button', { name: 'Log in' }).click();
   await expect(player.getByRole('link', { name: /^Balance/ })).toBeVisible();
   await player.goto('/promotions');
-  const offers = player.getByRole('region', { name: 'Offers to claim' });
+  const offers = player.getByRole('region', { name: 'Promotions to claim' });
   await expect(offers.getByRole('heading', { name: 'Claim me now' })).toBeVisible();
   await offers.getByRole('button', { name: 'Claim' }).click();
   await expect(offers.getByRole('status')).toContainText(/Claimed.*bonus account/i);
   await expect(offers.getByRole('button', { name: 'Claim' })).toHaveCount(0);
   await player.reload();
-  await expect(player.getByRole('region', { name: 'Offers to claim' }).getByRole('status')).toContainText('Claimed — the bonus is in your bonus account');
+  await expect(player.getByRole('region', { name: 'Promotions to claim' }).getByRole('status')).toContainText('Claimed — the bonus is in your bonus account');
   await player.close();
 });
 

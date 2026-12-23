@@ -24,7 +24,7 @@ const FEATURES: { icon: string; title: string; text: string }[] = [
   { icon: '⚽', title: 'Sports betting', text: 'Pre-match and live odds on football leagues from around the world, plus other sports, with match result, goals, both teams to score, handicaps, corners, cards and many more markets.' },
   { icon: '🔴', title: 'Live betting & match tracker', text: 'Bet while the match is on, follow the score, events and statistics on the live match tracker, and cash out open tickets when an offer is shown.' },
   { icon: '⚡', title: 'Zoom Football & Virtual Soccer', text: 'Five virtual leagues of 20 teams each play non-stop, 24 hours a day, with full league tables, live match view and instant settlement.' },
-  { icon: '🎁', title: 'Promotions & free bets', text: 'Deposit rewards, free bets you choose on your bet slip, and offers shown on the Promotions page.' },
+  { icon: '🎁', title: 'Promotions & free bets', text: 'Deposit rewards, free bets you choose on your bet slip, and promotions to claim on the Promotions page.' },
   { icon: '📱', title: 'Fast mobile payments', text: 'Deposit with EcoCash, InnBucks, card or cash through an agent. Withdrawals go to your EcoCash.' },
   { icon: '🤝', title: 'Agent programme', text: 'Any player can become an agent, share a personal link and earn commission on the customers they bring.' },
 ];

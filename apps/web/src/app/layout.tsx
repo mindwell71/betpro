@@ -106,7 +106,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </main>
             <BetSlipPanel />
           </div>
-          <BottomNav />
+          <BottomNav sports={sportList} />
           <BetSlipSheet />
           <Preloader signedIn={Boolean(player)} />
           {player && <ChatButton />}
