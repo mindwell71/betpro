@@ -570,6 +570,19 @@ export async function evaluateCompetitionsAction(): Promise<void> {
   revalidatePath('/agent-competitions', 'layout');
 }
 
+/** Creates the ready-made set of hard competitions in one tap (skips any already running). */
+export async function createCompetitionPresetsAction(): Promise<void> {
+  let created = 0;
+  try {
+    created = (await apiRequest<{ created: string[] }>('/agent-competitions/presets', { method: 'POST' })).created.length;
+  } catch (err) {
+    unstable_rethrow(err);
+    redirect('/agent-competitions?presets=error');
+  }
+  revalidatePath('/agent-competitions', 'layout');
+  redirect(`/agent-competitions?presets=${created}`);
+}
+
 /* ---------------- betting settings & rules ---------------- */
 
 export async function saveBettingSettingsAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {

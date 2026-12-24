@@ -78,7 +78,6 @@ export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; na
           <X className="size-5" aria-hidden />
         </button>
         <h1 className="min-w-0 flex-1 truncate text-center text-sm font-bold">{name}</h1>
-        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${mode === 'demo' ? 'bg-white/15' : 'bg-[#15803d]'}`}>{mode === 'demo' ? 'Demo' : 'Real money'}</span>
         <button
           type="button"
           onClick={(e) => {
@@ -100,9 +99,6 @@ export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; na
               <p className="mt-1 text-white/70">Bets and wins use your BetProStar balance.</p>
               <Link href={`/login?next=${encodeURIComponent(here)}`} className="mt-5 inline-block rounded-full bg-[#15803d] px-8 py-3 font-bold">
                 Log in
-              </Link>
-              <Link href={`${here}&mode=demo`} className="mt-3 block text-sm font-semibold text-white/80 underline">
-                Try the demo instead
               </Link>
             </div>
           </div>

@@ -43,11 +43,6 @@ export function ComingSoonGame({
             <Link href={href(false)} className={`inline-flex h-12 items-center gap-2 rounded-xl ${colour.badge} px-6 text-lg font-bold shadow-lg shadow-black/30 hover:brightness-110`}>
               <Play className="size-5" aria-hidden /> Play {game.name}
             </Link>
-            {game.demo && (
-              <Link href={href(true)} className="inline-flex h-12 items-center rounded-xl bg-white/10 px-5 font-semibold ring-1 ring-white/30 hover:bg-white/20">
-                Try the demo
-              </Link>
-            )}
           </div>
         ) : (
           <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold ring-1 ring-white/20">

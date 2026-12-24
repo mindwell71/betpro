@@ -25,15 +25,15 @@ visitor: one request serves all customers.
 
 | Data | Endpoint (bulk) | How often | Requests per run |
 |---|---|---|---|
-| All live fixtures and scores | `/fixtures?live=all` | every **10 s** | 1 (all live matches) |
-| Live odds | `/odds/live` | every **10 s** | 1 (all live matches) |
-| Live match events and statistics | `/fixtures?ids=…` | every **60 s** | 1 per 20 live matches |
-| Results of finished matches | `/fixtures?ids=…` | every **60 s** | 1 per 20 matches |
-| Upcoming fixtures (today + 7 days) | `/fixtures?date=…` | every **15 min** | 8 (1 per day, every league) |
-| Pre-match odds, next 48 h | `/odds?date=…&page=n` | every **3 h** | 1 per 10 matches |
-| Pre-match odds, days 2–7 | `/odds?date=…&page=n` | every **3 h** (after the 48 h run) | 1 per 10 matches |
-| Odds of matches with no or few markets (all 7 days) | `/odds?fixture=…` | every **3 h**, after each odds run | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (1,000) a run; no prices first; asked again every 3 h until it has odds |
-| League standings | `/standings?league=&season=` | every **hour** | 1 per league with matches this week |
+| All live fixtures and scores | `/fixtures?live=all` | every **8 s** | 1 (all live matches) |
+| Live odds | `/odds/live` | every **5 s** | 1 (all live matches) |
+| Live match events and statistics | `/fixtures?ids=…` | every **20 s** | 1 per 20 live matches |
+| Results of finished matches | `/fixtures?ids=…` | every **30 s** | 1 per 20 matches |
+| Upcoming fixtures (today + 7 days) | `/fixtures?date=…` | every **5 min** | 8 (1 per day, every league) |
+| Pre-match odds, next 48 h | `/odds?date=…&page=n` | every **30 min** | 1 per 10 matches |
+| Pre-match odds, days 2–7 | `/odds?date=…&page=n` | every **90 min** (after the 48 h run) | 1 per 10 matches |
+| Odds of matches with no or few markets (all 7 days) | `/odds?fixture=…` | after each odds run | 1 per match, at most `SYNC_ODDS_FILL_MAX_PER_RUN` (1,000) a run; no prices first; asked again after each odds run until it has odds |
+| League standings | `/standings?league=&season=` | every **30 min** | 1 per league with matches this week |
 | Head to head (earlier meetings) | `/fixtures/headtohead?h2h=…&last=10` | every **hour**, each match once a day | 1 per match in the next 48 h, at most `SYNC_H2H_MAX_PER_RUN` (150) |
 | Team information | `/teams?league=&season=` | **once a day** per league | 1 per league with matches this week |
 | League information | `/leagues` | **once a day** | 1 (every league and country) |
@@ -71,16 +71,16 @@ Each team's recent results (form) on the match page come from matches already st
 
 | Data | Daily share | Typical use |
 |---|---|---|
-| Live fixtures and scores | 8,000 | ≤ 7,920 (10 s, only while matches are on) |
-| Live odds | 8,000 | ≤ 7,920 |
-| Live events and statistics | 9,000 | 1,320 per 20 live matches |
-| Results | 5,000 | ≈ 1,300–2,600 |
-| Upcoming fixtures | 1,500 | 704 |
-| Pre-match odds, next 48 h | 12,000 | ≈ 1,600 |
-| Pre-match odds, days 2–7 | 12,000 | ≈ 4,800 |
-| League standings | 12,000 | 1 per league per hour |
-| Head to head | 4,250 | 1 per match in the next 48 h, once a day |
-| Team information | 3,000 | 1 per league per day |
+| Live fixtures and scores | 10,000 | ≤ 9,900 (8 s, only while matches are on) |
+| Live odds | 16,000 | ≤ 15,840 (5 s) |
+| Live events and statistics | 12,000 | 3,960 per 20 live matches |
+| Results | 3,500 | ≈ 2,600–4,000 |
+| Upcoming fixtures | 2,500 | 2,112 |
+| Pre-match odds, next 48 h | 15,000 | ≈ 9,600 |
+| Pre-match odds, days 2–7 | 8,000 | ≈ 7,000 |
+| League standings | 4,500 | 1 per league every 30 min |
+| Head to head | 2,000 | 1 per match in the next 48 h, once a day |
+| Team information | 1,250 | 1 per league per day |
 | League information | 250 | 1 |
 | **Total** | **75,000** | spare requests one job leaves are used by the others |
 

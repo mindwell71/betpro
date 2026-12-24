@@ -99,7 +99,7 @@ test('casino without a HZURA key says coming soon', async ({ page, request }) =>
   await expect(page.getByRole('heading', { name: 'Casino is coming soon' })).toBeVisible();
 });
 
-test('casino lobby: search, providers, demo for anyone, real money with the balance; staff see it', async ({ page, request }) => {
+test('casino lobby: search, providers, real money with the balance (no demo); staff see it', async ({ page, request }) => {
   await keys(request, true);
   await page.goto('/casino');
   await expect(page.getByRole('heading', { name: 'Casino', exact: true })).toBeVisible();
@@ -156,11 +156,11 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await expect(page.getByRole('link', { name: 'Play Aviator' })).toHaveAttribute('href', '/casino/play/SP-aviator?name=Aviator');
   await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveCount(0);
   await expect(page.getByTestId('aviator-game-image').first()).toHaveAttribute('src', 'https://cdn.hzura.test/aviator.png');
-  // Navigator: the game's picture on its button and page, with Play and the demo.
+  // Navigator: the game's picture on its button and page, with Play only.
   await page.goto('/navigator');
   await expect(page.getByRole('img', { name: 'Navigator by Pragmatic Play' })).toHaveAttribute('src', 'https://cdn.hzura.test/navigator.png');
   await expect(page.getByRole('link', { name: 'Play Navigator' })).toHaveAttribute('href', '/casino/play/XX-navigator?name=Navigator');
-  await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveAttribute('href', '/casino/play/XX-navigator?name=Navigator&mode=demo');
+  await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveCount(0);
   await expect(page.getByTestId('navigator-game-image').first()).toHaveAttribute('src', 'https://cdn.hzura.test/navigator.png');
   await page.goto('/casino');
   await page.getByPlaceholder('Search games').fill('swe');
@@ -168,11 +168,14 @@ test('casino lobby: search, providers, demo for anyone, real money with the bala
   await expect(page).toHaveURL(/q=swe/);
   await expect(grid.getByTestId('casino-game')).toHaveCount(1);
 
-  // Demo opens inside BetProStar without logging in.
-  await page.getByRole('link', { name: 'Demo Sweet Bonanza' }).click();
+  // No demo anywhere: every game is played for real money, and a logged-out visitor is asked to log in.
+  await expect(page.getByRole('link', { name: /^Demo / })).toHaveCount(0);
+  await expect(page.getByText('Demo', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Play Sweet Bonanza' }).click();
   await expect(page.getByRole('heading', { name: 'Sweet Bonanza' })).toBeVisible();
-  await expect(page.getByText('Demo', { exact: true })).toBeVisible();
-  await expect(page.frameLocator('iframe[title="Sweet Bonanza"]').getByRole('heading', { name: 'Fake game: demo' })).toBeVisible();
+  await expect(page.getByText('Log in to play for real money')).toBeVisible();
+  await expect(page.getByText(/Try the demo/)).toHaveCount(0);
+  await expect(page.getByText('Real money', { exact: true })).toHaveCount(0);
   // The game fills the screen: the site's header, menus and floating buttons are hidden.
   const screen = page.getByTestId('game-screen');
   const area = await screen.boundingBox();

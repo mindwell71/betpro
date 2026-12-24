@@ -150,7 +150,8 @@ describe('agent dashboard periods and privacy', () => {
     expect((await req('GET', '/api/v1/agent/stats?period=yesterday', { token })).json().signups.value).toBe(0);
     expect(today.period.timeZone).toBe('Africa/Harare');
 
-    const old = new Date(Date.now() - 400 * 86_400_000).toISOString().slice(0, 10);
+    // The date 400 days ago in Harare (the site's time zone), not UTC: they differ between 22:00 and midnight UTC.
+    const old = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Harare' }).format(new Date(Date.now() - 400 * 86_400_000));
     const custom = (await req('GET', `/api/v1/agent/stats?period=custom&from=${old}&to=${old}`, { token })).json();
     expect(custom.signups.value + custom.clicks.value).toBeGreaterThanOrEqual(1);
     expect((await req('GET', '/api/v1/agent/stats?period=custom&from=2026-12-10&to=2026-12-01', { token })).json().reason).toBe('invalid_period');

@@ -374,6 +374,23 @@ describe('agent competitions', () => {
     expect(board.data[0]).toMatchObject({ displayName: 'Agent A', progress: 2, levelsReached: 2, bonusCents: 2000 });
   });
 
+  it('one tap creates the six hard competitions, running from now; a second tap adds no copies', async () => {
+    let r = await req('POST', '/api/admin/agent-competitions/presets', { token: adminToken });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().created).toEqual(['Monthly Sign-up Champion', 'First Deposit Rush', 'Big Depositors Club', 'Turnover King', 'Weekly Sprint', 'Quarter Legend']);
+    const list = (await req('GET', '/api/admin/agent-competitions', { token: adminToken })).json().data as { name: string; metric: string; minDepositCents: number; tiers: { target: number; rewardCents: number }[]; startsAt: string; endsAt: string }[];
+    expect(list).toHaveLength(6);
+    const turnover = list.find((c) => c.name === 'Turnover King')!;
+    expect(turnover).toMatchObject({ metric: 'stake_volume', tiers: [{ target: 5_000_000, rewardCents: 10_000 }, { target: 15_000_000, rewardCents: 30_000 }, { target: 40_000_000, rewardCents: 80_000 }] });
+    expect(list.find((c) => c.name === 'Weekly Sprint')).toMatchObject({ metric: 'depositing_signups', minDepositCents: 2000 });
+    const days = (c: { startsAt: string; endsAt: string }) => Math.round((Date.parse(c.endsAt) - Date.parse(c.startsAt)) / 86_400_000);
+    expect(days(list.find((c) => c.name === 'Quarter Legend')!)).toBe(90);
+    expect(Date.parse(turnover.startsAt)).toBeLessThanOrEqual(Date.now());
+    r = await req('POST', '/api/admin/agent-competitions/presets', { token: adminToken });
+    expect(r.json()).toEqual({ created: [], skipped: 6 });
+    expect((await req('GET', '/api/admin/agent-competitions', { token: adminToken })).json().data).toHaveLength(6);
+  });
+
   it('counts sign-ups only once they have deposited at least the minimum during the competition', async () => {
     await player('+263771200019');
     const a = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200019', displayName: 'Agent D' } })).json();

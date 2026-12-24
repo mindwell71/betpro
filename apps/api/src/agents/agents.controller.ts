@@ -256,6 +256,16 @@ export class AdminCompetitionsController {
     return { ok: true };
   }
 
+  /** Creates the ready-made set of hard competitions (skips any already running). */
+  @Post('presets')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async presets(@CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.comps.createPresets(admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'competition.presets', details: r, ip });
+    return r;
+  }
+
   /** Check progress and pay reached levels now (the worker also does this every 10 minutes). */
   @Post('evaluate')
   @HttpCode(200)

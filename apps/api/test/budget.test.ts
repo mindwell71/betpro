@@ -31,17 +31,17 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
 
   it('a job is held to its share when the rest of the system is busy too', () => {
     const { b } = make('2026-12-01T05:30:00Z'); // 25% of the 22-hour fetching day gone
-    // live_details share 9,000 → its own allowance = 2,250 + burst 180 by now
-    expect(b.allowance('live_details')).toBe(2430);
+    // live_details share 12,000 → its own allowance = 3,000 + burst 240 by now
+    expect(b.allowance('live_details')).toBe(3240);
     // The whole system has used its pro-rata 25% of 75,000 (+ a small burst): 19,125.
-    b.record('live_details', 2430);
-    b.record('standings', 19_125 - 2430);
+    b.record('live_details', 3240);
+    b.record('standings', 19_125 - 3240);
     expect(b.allow('live_details')).toBe(false);
   });
 
   it('spare requests other jobs did not use are shared instead of expiring', () => {
     const { b } = make('2026-12-01T05:30:00Z');
-    b.record('live_details', 2430); // at its own limit, but nothing else ran (quiet day)
+    b.record('live_details', 3240); // at its own limit, but nothing else ran (quiet day)
     expect(b.allow('live_details')).toBe(true);
   });
 
@@ -52,14 +52,15 @@ describe('daily request budget (resets 00:00 UTC = 02:00 CAT)', () => {
       for (let i = 0; i < n; i++) b.allow(job) ? b.record(job) : refused++;
     };
     for (let s = 0; s < 22 * 3600; s++) {
-      if (s % 30 === 0) ask('live_scores');
-      if (s % 30 === 0) ask('live_odds');
-      if (s % 60 === 0) ask('live_details', 5); // 100 live matches, 20 per request
-      if (s % 60 === 0) ask('results', 2);
-      if (s % 900 === 0) ask('fixtures', 8); // today + 7 days
-      if (s % 10_800 === 0) ask('odds_near', 200 + 1000); // pages, then up to 1,000 matches one by one
-      if (s % 10_800 === 0) ask('odds_far', 600 + 1000);
-      if (s % 3600 === 0) ask('standings', 400);
+      // Matches live all day long (the busiest case): scores every 8 s, odds every 5 s.
+      if (s % 8 === 0) ask('live_scores');
+      if (s % 5 === 0) ask('live_odds');
+      if (s % 20 === 0) ask('live_details', 3); // 60 live matches, 20 per request, every 20 s
+      if (s % 30 === 0) ask('results');
+      if (s % 300 === 0) ask('fixtures', 8); // today + 7 days, every 5 min
+      if (s % 1800 === 0) ask('odds_near', 200 + 130); // pages, then the matches still without odds
+      if (s % 5400 === 0) ask('odds_far', 400 + 100);
+      if (s % 1800 === 0) ask('standings', 100);
       if (s === 3600) ask('teams', 400);
       if (s === 5) ask('leagues');
       advance(1000);

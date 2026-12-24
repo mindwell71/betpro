@@ -81,10 +81,10 @@ test('dashboard shows live numbers and the session cookie is locked down', async
   await expect(usage).toContainText('Kept in reserveNone: all used'); // the whole 75,000 is used every day
   await expect(page.getByText(/Fetching 02:00–midnight Zimbabwe time/)).toBeVisible();
   const endpoints = page.getByRole('table', { name: 'Requests per endpoint' });
-  await expect(endpoints.getByRole('row', { name: /Live odds/ })).toContainText('every 10 s');
-  await expect(endpoints.getByRole('row', { name: /Pre-match odds, next 48 h/ })).toContainText('every 3 h');
-  await expect(endpoints.getByRole('row', { name: /League standings/ })).toContainText('every hour');
-  await expect(endpoints.getByRole('row', { name: /Upcoming fixtures/ })).toContainText('every 15 min');
+  await expect(endpoints.getByRole('row', { name: /Live odds/ })).toContainText('every 5 s');
+  await expect(endpoints.getByRole('row', { name: /Pre-match odds, next 48 h/ })).toContainText('every 30 min');
+  await expect(endpoints.getByRole('row', { name: /League standings/ })).toContainText('every 30 min');
+  await expect(endpoints.getByRole('row', { name: /Upcoming fixtures/ })).toContainText('every 5 min');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/sync-panel.png`, fullPage: true });
   const cookie = (await page.context().cookies(ADMIN)).find((c) => c.name === 'bp_admin');
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict' });

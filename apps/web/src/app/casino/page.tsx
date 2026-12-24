@@ -3,7 +3,7 @@ import { apiCall } from '@/lib/auth';
 import { ProviderSelect } from './provider-select';
 import { SearchBox } from './search-box';
 
-const DESCRIPTION = 'Play slots, live casino and crash games at BetProStar: hundreds of games from the top providers, with demo play and your BetProStar balance.';
+const DESCRIPTION = 'Play slots, live casino and crash games at BetProStar: hundreds of games from the top providers, played with your BetProStar balance.';
 export const metadata = { title: 'Casino: Slots, Live Casino & Crash Games', description: DESCRIPTION, alternates: { canonical: '/casino' }, openGraph: { url: '/casino', title: 'Casino', description: DESCRIPTION } };
 export const dynamic = 'force-dynamic';
 
@@ -188,7 +188,7 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
         <div className="px-2 lg:px-6">
           <div className="mt-3 flex items-end justify-between gap-3">
             <h1 className="text-xl font-black">Casino</h1>
-            <p className="text-xs text-white/75">{realMoney ? 'Play with your balance or try the demo' : 'Demo play · real money opens soon'}</p>
+            <p className="text-xs text-white/75">{realMoney ? 'Play with your BetProStar balance' : 'Opening soon'}</p>
           </div>
           <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_16rem]">
             <SearchBox q={q} provider={provider} />
@@ -265,8 +265,8 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
 
 /** A game: its picture (tap to play), a badge, and the name underneath. */
 function GameCard({ g, realMoney, badge }: { g: Game; realMoney: boolean; badge?: string }) {
-  const href = (mode: 'real' | 'demo') => `/casino/play/${encodeURIComponent(g.id)}?${mode === 'demo' ? 'mode=demo&' : ''}name=${encodeURIComponent(g.name)}`;
-  const main = realMoney ? 'real' : g.demo ? 'demo' : null;
+  const href = `/casino/play/${encodeURIComponent(g.id)}?name=${encodeURIComponent(g.name)}`;
+  const main = realMoney;
   const picture = g.image ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={g.image} alt="" loading="lazy" className="size-full object-cover" />
@@ -280,18 +280,13 @@ function GameCard({ g, realMoney, badge }: { g: Game; realMoney: boolean; badge?
     <li className="overflow-hidden rounded-xl bg-[#13245e]" data-testid="casino-game">
       <div className="relative aspect-[4/3] bg-gradient-to-br from-[#1550e0] to-[#0a1640]">
         {main ? (
-          <Link href={href(main)} aria-label={`${main === 'real' ? 'Play' : 'Demo'} ${g.name}`} className="block size-full">
+          <Link href={href} aria-label={`Play ${g.name}`} className="block size-full">
             {picture}
           </Link>
         ) : (
           picture
         )}
         {label && <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-[#15803d] px-1.5 py-0.5 text-[11px] font-black uppercase text-white">{label}</span>}
-        {realMoney && g.demo && (
-          <Link href={href('demo')} aria-label={`Demo ${g.name}`} className="absolute right-1.5 top-1.5 rounded-md bg-white/95 px-1.5 py-0.5 text-[11px] font-black text-[#1550e0]">
-            Demo
-          </Link>
-        )}
         {!main && <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1 text-center text-[11px] font-bold text-white">Coming soon</span>}
       </div>
       <div className="px-2 py-1.5">

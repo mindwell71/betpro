@@ -66,20 +66,20 @@ const envSchema = z
   /** Requests are spaced to stay under this per-minute rate. */
   API_FOOTBALL_MAX_PER_MINUTE: z.coerce.number().int().min(1).default(450),
   /* How often each job runs (see docs/SPORTS_DATA.md for the request budget). */
-  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(10),
-  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(10),
+  SYNC_LIVE_ODDS_SECONDS: z.coerce.number().int().min(1).default(5),
+  SYNC_LIVE_SCORES_SECONDS: z.coerce.number().int().min(1).default(8),
   /** Live match events (goals, cards, substitutions) and statistics. */
-  SYNC_LIVE_DETAILS_SECONDS: z.coerce.number().int().min(10).default(60),
-  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(60),
+  SYNC_LIVE_DETAILS_SECONDS: z.coerce.number().int().min(10).default(20),
+  SYNC_RESULTS_SECONDS: z.coerce.number().int().min(5).default(30),
   /** Tickets are settled this many minutes after the final whistle (final statistics arrive first). */
   SETTLE_DELAY_MINUTES: z.coerce.number().int().min(1).max(60).default(5),
-  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(1).default(180),
-  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(5).default(180),
-  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(15),
+  SYNC_ODDS_NEAR_MINUTES: z.coerce.number().int().min(1).default(30),
+  SYNC_ODDS_FAR_MINUTES: z.coerce.number().int().min(5).default(90),
+  SYNC_FIXTURES_MINUTES: z.coerce.number().int().min(1).default(5),
   /** After each 3-hourly odds run (both), upcoming matches (next 7 days) with no or fewer open markets than this are fetched one by one. */
   SYNC_ODDS_FILL_BELOW_MARKETS: z.coerce.number().int().min(0).default(40),
   SYNC_ODDS_FILL_MAX_PER_RUN: z.coerce.number().int().min(0).default(1000),
-  SYNC_STANDINGS_MINUTES: z.coerce.number().int().min(10).default(60),
+  SYNC_STANDINGS_MINUTES: z.coerce.number().int().min(10).default(30),
   /** Most league tables fetched in one hourly run (leagues with the oldest table go first). */
   SYNC_STANDINGS_MAX_PER_RUN: z.coerce.number().int().min(1).default(400),
   /** Head to head (earlier meetings) for matches in the next 48 hours: checked this often, each match refreshed once a day. */

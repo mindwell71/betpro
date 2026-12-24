@@ -22,16 +22,16 @@ export const BUDGET_JOBS: BudgetJob[] = ['live_scores', 'live_odds', 'live_detai
  * job leaves are used by the others (see allow()), so the day's quota is not wasted.
  */
 export const DEFAULT_SHARES: Record<BudgetJob, number> = {
-  live_scores: 8_000, // /fixtures?live=all every 10 s (all live matches, 1 request)   ≤ 7,920/day
-  live_odds: 8_000, // /odds/live every 10 s (all live matches, 1 request)            ≤ 7,920/day
-  live_details: 9_000, // /fixtures?ids= (20 live matches each) every 60 s: events + statistics
-  results: 5_000, // /fixtures?ids= (20 each) every 60 s for matches that should have ended
-  fixtures: 1_500, // /fixtures?date= for today + 7 days, every 15 min = 8 × 88 = 704/day
-  odds_near: 12_000, // /odds?date= today + tomorrow (next 48 h first), every 3 h, then matches one by one
-  odds_far: 12_000, // /odds?date= days 2–7, every 3 h, then matches one by one (≈ 4,800 used)
-  standings: 12_000, // /standings per league with matches this week, hourly
-  teams: 3_000, // /teams per league with matches this week, once a day
-  h2h: 4_250, // /fixtures/headtohead per match in the next 48 h, once a day each
+  live_scores: 10_000, // /fixtures?live=all every 8 s (all live matches, 1 request)    ≤ 9,900/day
+  live_odds: 16_000, // /odds/live every 5 s (all live matches, 1 request)             ≤ 15,840/day
+  live_details: 12_000, // /fixtures?ids= (20 live matches each) every 20 s: events + statistics
+  results: 3_500, // /fixtures?ids= (20 each) every 30 s for matches that should have ended
+  fixtures: 2_500, // /fixtures?date= for today + 7 days, every 5 min = 8 × 264 = 2,112/day
+  odds_near: 15_000, // /odds?date= today + tomorrow (next 48 h first), every 30 min, then matches one by one
+  odds_far: 8_000, // /odds?date= days 2–7, every 90 min, then matches one by one
+  standings: 4_500, // /standings per league with matches this week, every 30 min
+  teams: 1_250, // /teams per league with matches this week, once a day
+  h2h: 2_000, // /fixtures/headtohead per match in the next 48 h, once a day each
   leagues: 250, // /leagues (every league and country, 1 request), once a day
 };
 // Total 75,000: the whole daily quota.

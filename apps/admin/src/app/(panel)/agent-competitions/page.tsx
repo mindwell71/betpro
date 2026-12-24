@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { apiRequest, canWrite, type AgentCompetition, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
-import { deleteCompetitionAction, evaluateCompetitionsAction, setCompetitionRunning } from '../../actions';
+import { createCompetitionPresetsAction, deleteCompetitionAction, evaluateCompetitionsAction, setCompetitionRunning } from '../../actions';
 import { DeleteButton } from '@/components/delete-button';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader } from '@/components/ui';
@@ -11,7 +11,8 @@ import { formatProgress, METRIC_LABEL } from './metric';
 
 export const metadata = { title: 'Agent competitions' };
 
-export default async function AgentCompetitionsPage() {
+export default async function AgentCompetitionsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
   const [me, { data }] = await Promise.all([apiRequest<Me>('/me'), apiRequest<{ data: AgentCompetition[] }>('/agent-competitions')]);
   const writable = canWrite(me.role);
   const now = Date.now();
@@ -23,6 +24,25 @@ export default async function AgentCompetitionsPage() {
           <ActionButton disabled={!writable} title="Check progress and pay reached levels now. This also runs every 10 minutes.">Check now</ActionButton>
         </form>
       </PageHeader>
+      {sp.presets && (
+        <p role="status" className={`mb-3 rounded-lg px-3 py-2 text-sm ${sp.presets === 'error' ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-800'}`}>
+          {sp.presets === 'error'
+            ? 'Could not create the competitions. Try again.'
+            : sp.presets === '0'
+              ? 'These competitions are already running, so nothing new was added.'
+              : `${sp.presets} hard competitions created and running from now.`}
+        </p>
+      )}
+      <Card className="mb-4 p-4">
+        <h2 className="font-bold">Ready-made hard competitions</h2>
+        <p className="mt-1 text-sm text-muted">
+          Six competitions with high targets and small rewards: Monthly Sign-up Champion, First Deposit Rush, Big Depositors Club, Turnover King, Weekly Sprint and Quarter
+          Legend. They start now; you can switch any of them off or delete it below. Ones already running are not added twice.
+        </p>
+        <form action={createCompetitionPresetsAction} className="mt-3">
+          <ActionButton disabled={!writable}>Create the 6 hard competitions</ActionButton>
+        </form>
+      </Card>
       <Card className="mb-4 p-4">
         <h2 className="mb-3 font-bold">New competition</h2>
         <CompetitionForm disabled={!writable} />

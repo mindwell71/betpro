@@ -369,7 +369,7 @@ describe('sync into the database', () => {
     expect(info.form.away).toEqual([{ date: new Date(lastWeek).toISOString(), opponent: 'Northside FC', venue: 'A', goalsFor: 1, goalsAgainst: 3, result: 'L' }]);
   });
 
-  it('matches with no prices at all are fetched first, and asked again every 3 hours until they have odds', async () => {
+  it('matches with no prices at all are fetched first, and asked again after every odds run until they have odds', async () => {
     const at = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
     fetchMock.mockResolvedValueOnce(json(page([fixture({ id: 1001, date: at(2) }), fixture({ id: 1002, date: at(5) })])));
     await sync.syncFixtures();
@@ -551,9 +551,9 @@ describe('sync into the database', () => {
     await expect(sync.syncOddsNear()).rejects.toThrow(/500/);
     const st = await sync.status();
     expect(st).toMatchObject({ dailyLimit: 75_000, reserve: 0, usedToday: 2, remainingToday: 60_000, operatingHours: '00:00–midnight' });
-    expect(st.jobs.find((j) => j.job === 'fixtures')).toMatchObject({ endpoint: '/fixtures?date=', every: 'every 15 min', usedToday: 1, failedToday: 0 });
-    expect(st.jobs.find((j) => j.job === 'odds_near')).toMatchObject({ every: 'every 3 h', usedToday: 1, failedToday: 1 });
-    expect(st.jobs.find((j) => j.job === 'live_odds')).toMatchObject({ every: 'every 10 s (only while matches are live)' });
+    expect(st.jobs.find((j) => j.job === 'fixtures')).toMatchObject({ endpoint: '/fixtures?date=', every: 'every 5 min', usedToday: 1, failedToday: 0 });
+    expect(st.jobs.find((j) => j.job === 'odds_near')).toMatchObject({ every: 'every 30 min', usedToday: 1, failedToday: 1 });
+    expect(st.jobs.find((j) => j.job === 'live_odds')).toMatchObject({ every: 'every 5 s (only while matches are live)' });
     expect(st.errors[0]).toMatchObject({ job: 'odds_near', error: expect.stringContaining('500') });
   });
 

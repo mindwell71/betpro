@@ -9,6 +9,6 @@ export default async function PlayGamePage({ params, searchParams }: { params: P
   const { id } = await params;
   const sp = await searchParams;
   const player = await getPlayer();
-  const mode = sp.mode === 'demo' ? 'demo' : 'real';
+  const mode = 'real' as const;
   return <GameFrame gameId={decodeURIComponent(id).slice(0, 128)} name={(sp.name ?? 'Casino game').slice(0, 150)} mode={mode} signedIn={Boolean(player)} />;
 }

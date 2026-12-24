@@ -103,6 +103,19 @@ test('staff create an agent competition and see its standings', async ({ page })
   await expect(page.getByRole('heading', { name: 'December push' })).toBeVisible();
 });
 
+test('one tap creates the six hard agent competitions', async ({ page }) => {
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Agent competitions' }).click();
+  await page.getByRole('button', { name: 'Create the 6 hard competitions' }).click();
+  await expect(page.getByRole('status')).toContainText('6 hard competitions created');
+  for (const name of ['Monthly Sign-up Champion', 'First Deposit Rush', 'Big Depositors Club', 'Turnover King', 'Weekly Sprint', 'Quarter Legend']) {
+    await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Create the 6 hard competitions' }).click();
+  await expect(page.getByRole('status')).toContainText('already running');
+  await withDb((h) => h.sql`delete from agent_competitions where name in ('Monthly Sign-up Champion', 'First Deposit Rush', 'Big Depositors Club', 'Turnover King', 'Weekly Sprint', 'Quarter Legend')`);
+});
+
 test('staff create a competition on sign-ups who deposit at least a set amount', async ({ page }) => {
   await adminLogin(page);
   await page.getByRole('link', { name: 'Agent competitions' }).click();

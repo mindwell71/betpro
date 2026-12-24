@@ -35,6 +35,41 @@ export class CompetitionsService {
     return row!;
   }
 
+  /**
+   * Creates the ready-made set of hard competitions, starting now. One that is already running
+   * (same name, not ended) is skipped, so pressing the button twice makes no copies.
+   */
+  async createPresets(adminId: number, now = new Date()) {
+    const days = (n: number) => new Date(now.getTime() + n * 86_400_000);
+    const usd = (n: number) => n * 100;
+    const presets: { name: string; description: string; metric: CompetitionMetric; endsAt: Date; tiers: CompetitionTier[]; minDepositCents?: number }[] = [
+      { name: 'Monthly Sign-up Champion', description: 'Bring new players who deposit at least $10 each this month.', metric: 'depositing_signups', minDepositCents: usd(10), endsAt: days(30),
+        tiers: [{ target: 150, rewardCents: usd(40) }, { target: 300, rewardCents: usd(100) }, { target: 600, rewardCents: usd(250) }] },
+      { name: 'First Deposit Rush', description: 'First deposits by your customers in two weeks.', metric: 'first_deposits', endsAt: days(14),
+        tiers: [{ target: 120, rewardCents: usd(25) }, { target: 250, rewardCents: usd(60) }, { target: 500, rewardCents: usd(150) }] },
+      { name: 'Big Depositors Club', description: 'Total deposits by your customers this month.', metric: 'deposit_volume', endsAt: days(30),
+        tiers: [{ target: usd(15_000), rewardCents: usd(75) }, { target: usd(40_000), rewardCents: usd(200) }, { target: usd(100_000), rewardCents: usd(500) }] },
+      { name: 'Turnover King', description: 'Total stakes by your customers this month.', metric: 'stake_volume', endsAt: days(30),
+        tiers: [{ target: usd(50_000), rewardCents: usd(100) }, { target: usd(150_000), rewardCents: usd(300) }, { target: usd(400_000), rewardCents: usd(800) }] },
+      { name: 'Weekly Sprint', description: 'New players who deposit at least $20 each this week.', metric: 'depositing_signups', minDepositCents: usd(20), endsAt: days(7),
+        tiers: [{ target: 60, rewardCents: usd(15) }, { target: 120, rewardCents: usd(40) }, { target: 250, rewardCents: usd(100) }] },
+      { name: 'Quarter Legend', description: 'Total stakes by your customers over three months.', metric: 'stake_volume', endsAt: days(90),
+        tiers: [{ target: usd(250_000), rewardCents: usd(300) }, { target: usd(750_000), rewardCents: usd(1_000) }, { target: usd(2_000_000), rewardCents: usd(3_000) }] },
+    ];
+    const running = await this.db
+      .select({ name: agentCompetitions.name })
+      .from(agentCompetitions)
+      .where(sql`${agentCompetitions.endsAt} > ${now.toISOString()}`);
+    const taken = new Set(running.map((r) => r.name));
+    const created: string[] = [];
+    for (const p of presets) {
+      if (taken.has(p.name)) continue;
+      await this.create({ ...p, startsAt: now }, adminId);
+      created.push(p.name);
+    }
+    return { created, skipped: presets.length - created.length };
+  }
+
   /** Delete a competition. Bonuses already paid to agents stay paid. */
   async remove(id: number) {
     const [row] = await this.db.delete(agentCompetitions).where(eq(agentCompetitions.id, id)).returning({ id: agentCompetitions.id, name: agentCompetitions.name });
