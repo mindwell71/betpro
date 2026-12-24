@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Lock, Wallet } from 'lucide-react';
 
-export interface AgentAccount { lockedCents: number; releasedCents: number; toDeductCents: number; nextReleaseAt: string; payouts: { id: number; amountCents: number; createdAt: string }[] }
+export interface AgentAccount { lockedCents: number; releasedCents: number; toDeductCents: number; nextReleaseAt: string; payouts: { id: number; amountCents: number; createdAt: string }[]; adjustments?: { id: number; amountCents: number; reason: string; createdAt: string }[] }
 
 const usd = (c: number) => `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -27,7 +27,20 @@ export function AgentAccountCard({ account, timeZone }: { account: AgentAccount;
           <Link href="/wallet" className="text-xs font-semibold underline">Open wallet</Link>
         </div>
       </div>
-      {account.toDeductCents > 0 && <p className="mt-2 text-xs text-muted">{usd(account.toDeductCents)} from cancelled tickets will be taken off the next release.</p>}
+      {account.toDeductCents > 0 && <p className="mt-2 text-xs text-muted">{usd(account.toDeductCents)} will be taken off the next release.</p>}
+      {(account.adjustments?.length ?? 0) > 0 && (
+        <ul className="mt-3 divide-y divide-line text-sm" aria-label="Changes by BetProStar">
+          {account.adjustments!.slice(0, 5).map((a) => (
+            <li key={a.id} className="flex items-start justify-between gap-3 py-1.5">
+              <span>
+                <span className="block">{a.reason}</span>
+                <span className="block text-xs text-muted">{new Date(a.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone })} · locked until Wednesday 12:00</span>
+              </span>
+              <span className={`shrink-0 font-semibold tabular-nums ${a.amountCents > 0 ? 'text-green-700' : 'text-red-600'}`}>{a.amountCents > 0 ? '+' : '−'}{usd(Math.abs(a.amountCents))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {account.payouts.length > 0 && (
         <ul className="mt-3 divide-y divide-line text-sm" aria-label="Releases">
           {account.payouts.slice(0, 5).map((p) => (

@@ -4,6 +4,7 @@ import { setPlayerFrozenAction, setPlayerStatus } from '../../actions';
 import { ActionButton } from '@/components/action-button';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
+import { formatUsd } from '@/lib/money';
 
 export const metadata = { title: 'Players' };
 
@@ -17,7 +18,7 @@ const STATUS_LABEL = { active: 'Active', pending: 'Not verified', suspended: 'Su
 
 export default async function PlayersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const status = ['active', 'pending', 'suspended', 'deleted'].includes(sp.status ?? '') ? sp.status! : '';
+  const status = ['active', 'pending', 'suspended'].includes(sp.status ?? '') ? sp.status! : '';
   const search = (sp.search ?? '').slice(0, 40);
   const page = Math.max(1, Number(sp.page) || 1);
   const qs = new URLSearchParams({ page: String(page), pageSize: '25', ...(status && { status }), ...(search && { search }) });
@@ -29,14 +30,13 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader title="Players" subtitle={`${list.counts.active ?? 0} active · ${list.counts.pending ?? 0} not verified · ${list.counts.suspended ?? 0} suspended`} />
-      {sp.deleted && <p role="status" className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Player deleted. They had no history, so the account was removed completely.</p>}
+      {sp.deleted && <p role="status" className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Player deleted completely, with all their records.</p>}
       <form className="mb-4 flex flex-wrap gap-2" role="search">
         <select name="status" defaultValue={status} aria-label="Status" className="rounded-lg border border-line bg-white px-3 py-2 text-sm">
           <option value="">All players</option>
           <option value="active">Active</option>
           <option value="pending">Not verified</option>
           <option value="suspended">Suspended</option>
-          <option value="deleted">Deleted</option>
         </select>
         <input name="search" defaultValue={search} inputMode="tel" placeholder="Search phone number" className="min-w-0 flex-1 rounded-lg border border-line bg-white px-3 py-2 text-sm" />
         <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Search</button>
@@ -50,6 +50,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
               <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-4 py-2.5">Player</th>
+                  <th className="hidden px-4 py-2.5 sm:table-cell">Balance</th>
                   <th className="px-4 py-2.5">Country</th>
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5">Registered</th>
@@ -63,6 +64,11 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
                     <td className="px-4 py-2.5">
                       <Link href={`/users/${p.id}`} className="block font-semibold hover:text-brand-600">{p.fullName ?? '—'}</Link>
                       <span className="block text-xs tabular-nums text-muted">{p.phone} · ID {p.id}</span>
+                      <span className="block text-sm font-bold tabular-nums text-green-700 sm:hidden" data-testid="player-balance-mobile">{formatUsd(p.balanceCents ?? 0)}</span>
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 tabular-nums sm:table-cell" data-testid="player-balance">
+                      <span className="block font-bold text-green-700">{formatUsd(p.balanceCents ?? 0)}</span>
+                      {(p.bonusCents ?? 0) > 0 && <span className="block text-xs text-muted">+ {formatUsd(p.bonusCents ?? 0)} bonus</span>}
                     </td>
                     <td className="px-4 py-2.5">{names.of(p.countryCode) ?? p.countryCode}</td>
                     <td className="px-4 py-2.5">

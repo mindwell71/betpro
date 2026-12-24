@@ -400,6 +400,20 @@
       "when": 1798135467090,
       "tag": "0056_jobs_and_staff_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798144867929,
+      "tag": "0057_agent_adjustments",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798146431332,
+      "tag": "0058_purge_player",
+      "breakpoints": true
     }
   ]
 }

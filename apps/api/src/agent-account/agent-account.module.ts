@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { agentApplications, agentPayouts, agents, desc, eq, sql, users, type DbHandle } from '@betpro/db';
+import { agentAdjustments, agentApplications, agentPayouts, agents, desc, eq, sql, users, type DbHandle } from '@betpro/db';
 import { agentReleaseTimes, formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -106,8 +106,10 @@ export class AgentAccountService {
   private async sums(tx: { execute: DbHandle['db']['execute'] }, agentId: number, before: Date) {
     const [row] = await tx.execute<{ released: string; locked: string; paid: string; n: string }>(sql`
       select
-        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at < ${before.toISOString()}), 0) as released,
-        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at >= ${before.toISOString()}), 0) as locked,
+        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at < ${before.toISOString()}), 0)
+          + coalesce((select sum(amount_cents) from agent_adjustments where agent_id = ${agentId} and created_at < ${before.toISOString()}), 0) as released,
+        coalesce((select sum(amount_cents) from agent_commissions where agent_id = ${agentId} and status = 'earned' and created_at >= ${before.toISOString()}), 0)
+          + coalesce((select sum(amount_cents) from agent_adjustments where agent_id = ${agentId} and created_at >= ${before.toISOString()}), 0) as locked,
         coalesce((select sum(amount_cents) from agent_payouts where agent_id = ${agentId}), 0) as paid,
         (select count(*) from agent_payouts where agent_id = ${agentId}) as n`);
     return { released: Number(row!.released), locked: Number(row!.locked), paid: Number(row!.paid), n: Number(row!.n) };
@@ -117,16 +119,50 @@ export class AgentAccountService {
     const { last, next } = agentReleaseTimes(this.config.REPORTS_TIMEZONE, now);
     const o = await this.sums(this.db, agentId, last);
     const payouts = await this.db.select().from(agentPayouts).where(eq(agentPayouts.agentId, agentId)).orderBy(desc(agentPayouts.id)).limit(10);
+    const adjustments = await this.db.select().from(agentAdjustments).where(eq(agentAdjustments.agentId, agentId)).orderBy(desc(agentAdjustments.id)).limit(20);
     // Released but not yet paid (e.g. the agent was suspended at release time) stays locked too.
     const unpaid = Math.max(0, o.released - o.paid);
     return {
-      lockedCents: o.locked + unpaid,
+      // Never below zero on screen: a deduction bigger than this week's commission waits (toDeductCents).
+      lockedCents: Math.max(0, o.locked + unpaid),
       releasedCents: o.paid,
       // Commission of voided tickets that will be taken off the next release.
-      toDeductCents: Math.max(0, o.paid - o.released),
+      toDeductCents: Math.max(0, o.paid - o.released) + Math.max(0, -(o.locked + unpaid)),
       nextReleaseAt: next.toISOString(),
       payouts: payouts.map((p) => ({ id: p.id, amountCents: p.amountCents, createdAt: p.createdAt.toISOString() })),
+      adjustments: adjustments.map((a) => ({ id: a.id, amountCents: a.amountCents, reason: a.reason, createdAt: a.createdAt.toISOString() })),
     };
+  }
+
+  /**
+   * Staff add money to (positive) or take money off (negative) the agent's locked account. It is
+   * released with the agent's commission on Wednesday 12:00. Taking off can't go below zero.
+   */
+  async adjust(agentId: number, amountCents: number, reason: string, adminId: number) {
+    const [agent] = await this.db.select({ id: agents.id, userId: agents.userId }).from(agents).where(eq(agents.id, agentId));
+    if (!agent) throw new NotFoundException('Agent not found');
+    if (!Number.isInteger(amountCents) || amountCents === 0) throw new BadRequestException('Enter an amount');
+    const { last } = agentReleaseTimes(this.config.REPORTS_TIMEZONE);
+    const balance = await this.db.transaction(async (tx) => {
+      // Same lock as the Wednesday release, so a release and an adjustment never overlap.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-payout:${agent.id}`}))`);
+      const o = await this.sums(tx, agent.id, last);
+      const before = o.locked + o.released - o.paid;
+      if (amountCents < 0 && before + amountCents < 0) {
+        throw new BadRequestException(`The agent's locked account has only ${formatUsd(Math.max(0, before))}. You can take off at most that.`);
+      }
+      await tx.insert(agentAdjustments).values({ agentId: agent.id, amountCents, reason, adminId });
+      return before + amountCents;
+    });
+    const abs = formatUsd(Math.abs(amountCents));
+    await this.notifications.notifyUser(
+      agent.userId,
+      'agent',
+      amountCents > 0 ? `${abs} was added to your agent account` : `${abs} was taken off your agent account`,
+      `${reason}. It is in your locked agent account and is released with your commission on Wednesday at 12:00.`,
+      '/agent',
+    );
+    return { ok: true, lockedCents: Math.max(0, balance) };
   }
 
   /** Releases the agent's commission from before the last Wednesday 12:00 into their wallet. */
@@ -167,6 +203,7 @@ export class AgentAccountService {
       select a.id from agents a
       where a.status = 'active'
         and coalesce((select sum(amount_cents) from agent_commissions c where c.agent_id = a.id and c.status = 'earned' and c.created_at < ${last.toISOString()}), 0)
+          + coalesce((select sum(amount_cents) from agent_adjustments j where j.agent_id = a.id and j.created_at < ${last.toISOString()}), 0)
           > coalesce((select sum(amount_cents) from agent_payouts p where p.agent_id = a.id), 0)`);
     let agentsPaid = 0;
     let cents = 0;
@@ -242,9 +279,41 @@ export class AdminAgentApplicationsController {
   }
 }
 
+const adjustSchema = z.object({
+  direction: z.enum(['add', 'subtract']),
+  amountUsd: z.coerce.number().positive().max(100_000),
+  reason: z.string().trim().min(3).max(300),
+});
+
+/** Staff view and adjust an agent's locked account. */
+@Controller('admin/agents')
+@UseGuards(AdminGuard)
+export class AdminAgentAccountController {
+  constructor(
+    @Inject(AgentAccountService) private readonly svc: AgentAccountService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+
+  @Get(':id/account')
+  async account(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.account(id);
+  }
+
+  @Post(':id/adjust')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async adjust(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const b = parse(adjustSchema, body);
+    const cents = Math.round(b.amountUsd * 100) * (b.direction === 'add' ? 1 : -1);
+    const r = await this.svc.adjust(id, cents, b.reason, admin.id);
+    await this.audit.record({ adminId: admin.id, action: b.direction === 'add' ? 'agent.account_add' : 'agent.account_subtract', entity: 'agent', entityId: id, details: { amountCents: cents, reason: b.reason, lockedAfterCents: r.lockedCents }, ip });
+    return r;
+  }
+}
+
 @Module({
   imports: [AuthModule, AdminModule, AgentsModule, WalletModule],
-  controllers: [PlayerAgentAccountController, AdminAgentApplicationsController],
+  controllers: [PlayerAgentAccountController, AdminAgentApplicationsController, AdminAgentAccountController],
   providers: [AgentAccountService],
   exports: [AgentAccountService],
 })

@@ -88,6 +88,21 @@ export default async function Dashboard() {
     <>
       <PageHeader title="Dashboard" subtitle="Overview of the sportsbook" />
 
+      <section aria-label="Players" className="mb-4 grid grid-cols-3 gap-2.5">
+        <Link href="/users" className="rounded-xl bg-brand-600 p-3 text-white shadow-sm hover:bg-brand-700">
+          <p className="text-xs font-semibold uppercase tracking-wide text-white/80">Registered players</p>
+          <p className="mt-1 text-2xl font-black tabular-nums" data-testid="dash-registered">{stats.registeredPlayers.toLocaleString('en-US')}</p>
+        </Link>
+        <Link href="/users" className="rounded-xl bg-green-600 p-3 text-white shadow-sm hover:bg-green-700">
+          <p className="text-xs font-semibold uppercase tracking-wide text-white/80">New today</p>
+          <p className="mt-1 text-2xl font-black tabular-nums" data-testid="dash-new-today">{stats.newPlayersToday.toLocaleString('en-US')}</p>
+        </Link>
+        <Link href="/users" className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-line hover:ring-brand-600">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Players&apos; balances</p>
+          <p className="mt-1 text-2xl font-black tabular-nums text-green-700" data-testid="dash-balances">{formatUsd(stats.playersBalanceCents)}</p>
+        </Link>
+      </section>
+
       <Card className={`mb-4 p-4 ${todo.length ? 'border-amber-300 bg-amber-50' : ''}`}>
         <h2 className="flex items-center gap-2 font-bold">
           {todo.length ? <AlertTriangle className="size-5 text-amber-600" aria-hidden /> : <CheckCircle2 className="size-5 text-green-600" aria-hidden />} Needs attention

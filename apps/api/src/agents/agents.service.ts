@@ -219,11 +219,12 @@ export class AgentsService {
         clicks: sql<number>`(select count(*)::int from referral_clicks rc where rc.agent_id = "agents"."id")`,
         signups: sql<number>`(select count(*)::int from users u where u.referred_by_agent_id = "agents"."id" and u.phone_verified_at is not null)`,
         commissionCents: sql<number>`(select coalesce(sum(c.amount_cents), 0)::bigint from agent_commissions c where c.agent_id = "agents"."id" and c.status = 'earned')`,
+        lockedCents: sql<number>`greatest(0, (select coalesce(sum(c.amount_cents), 0) from agent_commissions c where c.agent_id = "agents"."id" and c.status = 'earned') + (select coalesce(sum(j.amount_cents), 0) from agent_adjustments j where j.agent_id = "agents"."id") - (select coalesce(sum(p.amount_cents), 0) from agent_payouts p where p.agent_id = "agents"."id"))::bigint`,
       })
       .from(agents)
       .innerJoin(users, eq(users.id, agents.userId))
       .orderBy(desc(agents.id));
-    return rows.map((r) => ({ ...r, commissionCents: Number(r.commissionCents), createdAt: r.createdAt.toISOString() }));
+    return rows.map((r) => ({ ...r, commissionCents: Number(r.commissionCents), lockedCents: Number(r.lockedCents), createdAt: r.createdAt.toISOString() }));
   }
 
   /**

@@ -72,6 +72,9 @@ export interface Stats {
   activeAdmins: number;
   players: number;
   newPlayers24h: number;
+  registeredPlayers: number;
+  newPlayersToday: number;
+  playersBalanceCents: number;
 }
 export interface AdminSport { id: number; slug: string; name: string; icon: string; sortOrder: number; active: boolean; eventCount: number }
 export interface AdminCompetition {
@@ -96,6 +99,7 @@ export interface AdminPlayer {
   id: number; phone: string; fullName: string | null; countryCode: string; status: 'pending' | 'active' | 'suspended' | 'deleted';
   phoneVerifiedAt: string | null; lastLoginAt: string | null; lockedUntil: string | null; createdAt: string;
   frozenAt: string | null; frozenReason: string | null; signupIp?: string | null;
+  balanceCents?: number; bonusCents?: number;
 }
 export interface FraudAlert {
   id: number; userId: number; rule: string; ruleName: string; action: 'off' | 'flag' | 'freeze' | 'suspend'; details: string;
@@ -107,7 +111,7 @@ export interface PlayersPage extends Paged<AdminPlayer> { counts: Partial<Record
 export interface AdminAgent {
   id: number; code: string; displayName: string; status: 'active' | 'suspended';
   firstDepositRateBp: number; firstDepositCapCents: number; ticketStakeRateBp: number; ticketCapCents: number;
-  createdAt: string; userId?: number; phone: string; clicks: number; signups: number; commissionCents: number;
+  createdAt: string; userId?: number; phone: string; clicks: number; signups: number; commissionCents: number; lockedCents: number;
 }
 
 export type PromotionType = 'deposit' | 'cashback' | 'big_friday' | 'offer';

@@ -32,7 +32,7 @@ afterAll(async () => {
   await handle?.close();
 });
 beforeEach(async () => {
-  await handle.sql`truncate agent_payouts, agent_applications, agent_commissions, referral_clicks, agents, notifications, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
+  await handle.sql`truncate agent_adjustments, agent_payouts, agent_applications, agent_commissions, referral_clicks, agents, notifications, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users restart identity cascade`;
   await handle.db.insert(adminUsers).values({ email: 'ops@example.com', passwordHash: await hashPassword('ops-pass-123456'), role: 'admin' });
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
 });
@@ -96,5 +96,50 @@ describe('locked agent account, released automatically on Wednesday 12:00', () =
     await req('PATCH', `/api/admin/agents/${agentId}`, { token: adminToken, body: { status: 'suspended' } });
     expect(await svc.releaseDue(new Date(weekLater.getTime() + 7 * 86_400_000))).toEqual({ agents: 0, cents: 0 });
     expect((await req('GET', '/api/v1/agent/account', { token: c.token })).statusCode).toBe(403);
+  });
+});
+
+describe('staff add money to or take money off an agent account', () => {
+  it('adjustments join the locked account, are released on Wednesday, and cannot go below zero', async () => {
+    const a = await player('+263771800021');
+    await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Agent B' } });
+    const agentId = (await req('GET', '/api/v1/agent', { token: a.token })).json().id as number;
+    const wallet = app.get(WalletService);
+    const svc = app.get(AgentAccountService);
+
+    // Add $20: locked at once, the agent is told why, and it shows in the admin agent list.
+    let r = await req('POST', `/api/admin/agents/${agentId}/adjust`, { token: adminToken, body: { direction: 'add', amountUsd: 20, reason: 'Bonus for top sales in June' } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ lockedCents: 2000 });
+    let acc = (await req('GET', '/api/v1/agent/account', { token: a.token })).json();
+    expect(acc.lockedCents).toBe(2000);
+    expect(acc.adjustments[0]).toMatchObject({ amountCents: 2000, reason: 'Bonus for top sales in June' });
+    expect(await wallet.balanceCents(a.id)).toBe(0);
+    const agentsList = (await req('GET', '/api/admin/agents', { token: adminToken })).json().data;
+    expect(agentsList.find((x: { id: number }) => x.id === agentId).lockedCents).toBe(2000);
+    const notes = (await req('GET', '/api/v1/notifications', { token: a.token })).json();
+    expect(JSON.stringify(notes)).toContain('$20.00 was added to your agent account');
+
+    // Take off $5: fine. Take off more than is left: refused, nothing changes.
+    r = await req('POST', `/api/admin/agents/${agentId}/adjust`, { token: adminToken, body: { direction: 'subtract', amountUsd: 5, reason: 'Duplicate bonus corrected' } });
+    expect(r.json()).toMatchObject({ lockedCents: 1500 });
+    r = await req('POST', `/api/admin/agents/${agentId}/adjust`, { token: adminToken, body: { direction: 'subtract', amountUsd: 16, reason: 'Too much' } });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().message).toContain('$15.00');
+    expect((await req('GET', `/api/admin/agents/${agentId}/account`, { token: adminToken })).json().lockedCents).toBe(1500);
+
+    // A reason is required; the audit log records each change.
+    expect((await req('POST', `/api/admin/agents/${agentId}/adjust`, { token: adminToken, body: { direction: 'add', amountUsd: 1, reason: '' } })).statusCode).toBe(400);
+    const audit = await handle.sql`select action from admin_audit_log where entity = 'agent' order by id`;
+    expect(audit.map((x) => x.action)).toEqual(['agent.account_add', 'agent.account_subtract']);
+
+    // Released into the wallet at the next Wednesday 12:00, once.
+    const after = new Date(acc.nextReleaseAt);
+    after.setMinutes(after.getMinutes() + 1);
+    expect(await svc.releaseDue(after)).toEqual({ agents: 1, cents: 1500 });
+    expect(await svc.releaseDue(after)).toEqual({ agents: 0, cents: 0 });
+    expect(await wallet.balanceCents(a.id)).toBe(1500);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+    expect((await svc.account(agentId, after)).lockedCents).toBe(0);
   });
 });

@@ -7,6 +7,7 @@ import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { RequestRow, type AgentRequest } from './requests';
 import { AgentLevelsForm, type AgentLevelsValue } from './levels-form';
+import { AgentAdjustForm } from './adjust-form';
 
 export const metadata = { title: 'Agents' };
 
@@ -68,7 +69,7 @@ export default async function AgentsPage() {
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">{levels.enabled ? 'Own plan (not used while levels are on)' : 'Plan'}</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5 text-right">Status</th></tr>
+              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">{levels.enabled ? 'Own plan (not used while levels are on)' : 'Plan'}</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5">Agent account</th><th className="px-4 py-2.5 text-right">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {data.map((a) => (
@@ -98,6 +99,7 @@ export default async function AgentsPage() {
                     </form>
                   </td>
                   <td className="px-4 py-2.5 font-semibold tabular-nums">{formatUsd(a.commissionCents)}</td>
+                  <td className="px-4 py-2.5 align-top"><AgentAdjustForm agentId={a.id} name={a.displayName} lockedCents={a.lockedCents} disabled={!writable} /></td>
                   <td className="px-4 py-2.5 text-right">
                     <form action={setAgentStatus.bind(null, a.id, a.status === 'active' ? 'suspended' : 'active')} className="inline-flex items-center gap-2">
                       <span className={`text-xs font-semibold ${a.status === 'active' ? 'text-green-700' : 'text-red-600'}`}>{a.status === 'active' ? 'Active' : 'Suspended'}</span>

@@ -1309,6 +1309,26 @@ export const agentPayouts = pgTable(
   (t) => [index('agent_payouts_agent_idx').on(t.agentId), check('agent_payouts_amount', sql`${t.amountCents} > 0`)],
 );
 
+/**
+ * Money staff add to (positive) or take off (negative) an agent's locked account. It joins the
+ * agent's commission in the locked account and is released with it on Wednesday 12:00.
+ */
+export const agentAdjustments = pgTable(
+  'agent_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'restrict' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** Shown to the agent. */
+    reason: varchar('reason', { length: 300 }).notNull(),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agent_adjustments_agent_idx').on(t.agentId, t.createdAt), check('agent_adjustments_amount', sql`${t.amountCents} <> 0`)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Zoom Football (virtual leagues playing around the clock)            */
 /* ------------------------------------------------------------------ */

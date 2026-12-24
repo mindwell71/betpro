@@ -377,26 +377,65 @@ describe('deleting players and removing tickets from My bets', () => {
     expect((await req('POST', '/api/v1/auth/register', { body: { phone: '+263771300031', password: 'goodpass123', acceptTerms: true, fullName: 'New Player' } })).statusCode).toBe(201);
   });
 
-  it('a player with history: balance must be $0 and nothing waiting; then name and phone are removed, records kept', async () => {
+  it('a player with a balance and an open ticket is deleted completely, with all records; the books stay balanced', async () => {
     const owner = await ownerToken();
     const m = await match('J');
+    const keep = await player('+263771300033'); // another player, untouched
+    await deposit(keep.id, 7);
     const p = await player('+263771300032');
     await deposit(p.id, 10);
-    const t = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json();
-    expect((await del(p.id, owner)).json()).toMatchObject({ reason: 'balance_not_zero' });
-    await req('POST', `/api/admin/players/${p.id}/wallet`, { token: adminToken, body: { type: 'debit', amountUsd: 5, note: 'cash paid out', requestId: rid() } });
-    expect((await del(p.id, owner)).json()).toMatchObject({ reason: 'open_tickets' });
-    await finish(m.eventId, 0, 1); // lost: balance stays $0
+    const t = (await place(p.token, [{ selectionId: m.home.id, odds: 2 }], 5)).json(); // open, $5 left
     const r = await del(p.id, owner);
-    expect(r.json()).toMatchObject({ removed: false, anonymised: true });
-    const [u] = await handle.sql`select status, phone, full_name, deleted_at from users where id = ${p.id}`;
-    expect(u).toMatchObject({ status: 'deleted', phone: `deleted-${p.id}`, full_name: null });
-    expect(u!.deleted_at).not.toBeNull();
-    expect((await handle.sql`select count(*)::int as n from tickets where id = ${t.id}`)[0]!.n).toBe(1); // records kept
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ removed: true, balanceCents: 500 });
+
+    const n = async (q: Promise<{ n: number }[]>) => (await q)[0]!.n;
+    expect(await n(handle.sql`select count(*)::int as n from users where id = ${p.id}`)).toBe(0);
+    expect(await n(handle.sql`select count(*)::int as n from tickets where id = ${t.id}`)).toBe(0);
+    expect(await n(handle.sql`select count(*)::int as n from wallet_accounts where user_id = ${p.id}`)).toBe(0);
+    // Every account still equals its movements, and the whole ledger adds up to zero.
+    expect(await n(handle.sql`select count(*)::int as n from wallet_accounts w where w.balance_cents <> coalesce((select sum(amount_cents) from ledger_entries e where e.account_id = w.id), 0)`)).toBe(0);
+    expect(await n(handle.sql`select coalesce(sum(balance_cents), 0)::int as n from wallet_accounts`)).toBe(0);
+    // The other player is untouched.
+    expect(await n(handle.sql`select balance_cents::int as n from wallet_accounts where user_id = ${keep.id} and kind = 'player'`)).toBe(700);
+
+    // Gone from the player list and the player's page; they can't log in; the number can register again.
+    const list = (await req('GET', '/api/admin/players?search=771300032', { token: adminToken })).json();
+    expect(list.total).toBe(0);
+    expect((await req('GET', `/api/admin/players/${p.id}`, { token: adminToken })).statusCode).toBe(404);
     expect((await req('POST', '/api/v1/auth/login', { body: { phone: '+263771300032', password: 'goodpass123' } })).statusCode).toBe(401);
-    expect((await del(p.id, owner)).json()).toMatchObject({ reason: 'already_deleted' });
-    const audit = (await req('GET', '/api/admin/audit', { token: owner })).json().data.map((a: { action: string }) => a.action);
-    expect(audit).toContain('player.delete_anonymise');
+    expect((await req('POST', '/api/v1/auth/register', { body: { phone: '+263771300032', password: 'goodpass123', acceptTerms: true, fullName: 'Again' } })).statusCode).toBe(201);
+
+    // The audit log keeps a short summary for the owner.
+    const [a] = await handle.sql`select details from admin_audit_log where action = 'player.delete' and entity_id = ${String(p.id)}`;
+    expect(a!.details).toMatchObject({ phone: '+263771300032', balanceCents: 500, depositedCents: 1000, openTickets: 1 });
+  });
+
+  it('the dashboard shows registered players, new today and their balances; the list shows each balance', async () => {
+    const stats = async () => (await req('GET', '/api/admin/stats', { token: adminToken })).json();
+    const before = await stats();
+    const a = await player('+263771300041');
+    const b = await player('+263771300042');
+    await deposit(a.id, 4);
+    await handle.sql`update users set created_at = now() - interval '3 days' where id = ${b.id}`;
+    const after = await stats();
+    expect(after.registeredPlayers - before.registeredPlayers).toBe(2);
+    expect(after.newPlayersToday - before.newPlayersToday).toBe(1);
+    expect(after.playersBalanceCents - before.playersBalanceCents).toBe(400);
+    const row = (await req('GET', '/api/admin/players?search=771300041', { token: adminToken })).json().data[0];
+    expect(row).toMatchObject({ id: a.id, balanceCents: 400, bonusCents: 0 });
+  });
+
+  it('players deleted before this change (only anonymised) are removed completely and never listed', async () => {
+    const p = await player('+263771300034');
+    await deposit(p.id, 3);
+    await handle.sql`update users set status = 'deleted', phone = ${`deleted-${p.id}`} where id = ${p.id}`;
+    const list = (await req('GET', '/api/admin/players', { token: adminToken })).json();
+    expect(list.data.some((x: { id: number }) => x.id === p.id)).toBe(false);
+    expect(list.counts.deleted).toBeUndefined();
+    await handle.sql`select purge_player(id) from users where status = 'deleted'`;
+    expect((await handle.sql`select count(*)::int as n from users where id = ${p.id}`)[0]!.n).toBe(0);
+    expect((await handle.sql`select coalesce(sum(balance_cents), 0)::int as n from wallet_accounts`)[0]!.n).toBe(0);
   });
 
   it('players remove settled tickets from My bets (not open ones); staff still see them', async () => {

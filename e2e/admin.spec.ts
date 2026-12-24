@@ -227,3 +227,16 @@ test('staff save a WhatsApp group link: a floating "WhatsApp group" button opens
   await expect(site.getByRole('button', { name: 'WhatsApp group' })).toHaveCount(0);
   await site.close();
 });
+
+test('the dashboard starts with registered players, new today and their balances', async ({ page }) => {
+  await signIn(page, OWNER);
+  const players = page.getByRole('region', { name: 'Players' });
+  await expect(players).toBeVisible();
+  await expect(players.getByTestId('dash-registered')).toHaveText(/^\d[\d,]*$/);
+  await expect(players.getByTestId('dash-new-today')).toHaveText(/^\d[\d,]*$/);
+  await expect(players.getByTestId('dash-balances')).toHaveText(/^\$[\d,]+\.\d\d$/);
+  await page.goto(`${ADMIN}/users`);
+  await expect(page.getByRole('columnheader', { name: 'Balance' })).toBeVisible();
+  await expect(page.getByTestId('player-balance').first()).toHaveText(/\$[\d,]+\.\d\d/);
+  await expect(page.getByRole('option', { name: 'Deleted' })).toHaveCount(0);
+});

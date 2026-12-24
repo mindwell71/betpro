@@ -134,7 +134,10 @@ test('moderation: a reported group message is removed for everyone, live', async
   await a.goto('/chat');
   await a.getByLabel('Message', { exact: true }).fill('Buy my sure-win tips, WhatsApp me');
   await a.getByRole('button', { name: 'Send' }).click();
+  await expect(log(a)).toContainText('Buy my sure-win tips');
   await b.goto('/chat');
+  // Wait until B sees the new message, so the report is about that message and not an earlier one.
+  await expect(log(b)).toContainText('Buy my sure-win tips');
   await log(b).getByRole('button', { name: /Options for Tendai M\./ }).last().click();
   await b.getByRole('button', { name: 'Report this message' }).click();
   await expect(b.getByRole('status').filter({ hasText: 'Our team will look at this message' })).toBeVisible();

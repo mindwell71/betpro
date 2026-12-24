@@ -248,7 +248,7 @@ export class DashboardService {
         (select count(*) from wallet_accounts where kind = 'player' and balance_cents > 0) as funded,
         coalesce((select sum(balance_cents) from wallet_accounts where kind = 'player_bonus'), 0) as bonus,
         coalesce((select sum(balance_cents) from wallet_accounts where kind = 'withdrawals_pending'), 0) as pending_withdrawals,
-        greatest(0, coalesce((select sum(amount_cents) from agent_commissions where status = 'earned'), 0) - coalesce((select sum(amount_cents) from agent_payouts), 0)) as agents_locked,
+        greatest(0, coalesce((select sum(amount_cents) from agent_commissions where status = 'earned'), 0) + coalesce((select sum(amount_cents) from agent_adjustments), 0) - coalesce((select sum(amount_cents) from agent_payouts), 0)) as agents_locked,
         coalesce((select sum(amount_cents) from free_bets where status = 'available' and expires_at > now()), 0) as free_bets`);
     const bigWins = await db.execute<Record<string, unknown>>(sql`
       select t.id, t.user_id, u.full_name, u.phone, t.stake_cents, t.total_odds_milli, t.payout_cents, t.settled_at, t.free_bet_id is not null as free_bet

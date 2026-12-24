@@ -212,3 +212,45 @@ test('staff set commission levels by sign-ups; the agent sees their level and wh
   await page.getByRole('button', { name: 'Save levels' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Levels are off' })).toBeVisible();
 });
+
+test('staff add money to and take money off an agent account; the agent sees why', async ({ page, browser }) => {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('agents@betpro.test');
+  await page.getByLabel('Password').fill('agents-pass-123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.goto(`${ADMIN}/agents`);
+  await expect(page.getByTestId('agent-locked-admin').first()).toHaveText('$0.00');
+
+  await page.getByRole('button', { name: 'Add or take off money' }).first().click();
+  let form = page.getByRole('form', { name: /^Agent account of/ });
+  await form.getByLabel('Amount in dollars').fill('10');
+  await form.getByLabel('Reason').fill('Bonus for 10 new customers');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toHaveText('Added $10.00. Locked account now $10.00.');
+  await expect(page.getByTestId('agent-locked-admin').first()).toHaveText('$10.00');
+
+  // Taking off more than the account holds is refused.
+  await form.getByLabel('Take off').check();
+  await form.getByLabel('Amount in dollars').fill('25');
+  await form.getByLabel('Reason').fill('Correction');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('has only $10.00');
+  await form.getByLabel('Amount in dollars').fill('4');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toHaveText('Took off $4.00. Locked account now $6.00.');
+
+  const ctx = await browser.newContext();
+  const agent = await ctx.newPage();
+  await loginPlayer(agent, AGENT_LOCAL, 'agentpass1');
+  await agent.goto('/agent');
+  await expect(agent.getByTestId('agent-locked')).toHaveText('$6.00');
+  const changes = agent.getByRole('list', { name: 'Changes by BetProStar' });
+  await expect(changes).toContainText('Bonus for 10 new customers');
+  await expect(changes).toContainText('+$10.00');
+  await expect(changes).toContainText('Correction');
+  await expect(changes).toContainText('−$4.00');
+  await ctx.close();
+  form = page.getByRole('form', { name: /^Agent account of/ });
+  await withDb((h) => h.sql`delete from agent_adjustments`);
+});

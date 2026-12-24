@@ -13,8 +13,9 @@ export function DeletePlayerForm({ playerId }: { playerId: number }) {
     <form id="delete" action={action} aria-label="Delete player" className="space-y-2 rounded-lg border border-red-200 bg-red-50/60 p-3">
       <h3 className="font-bold text-red-800">Delete player</h3>
       <p className="text-xs text-red-900/80">
-        Signs the player out for good and removes their name and phone number. Their betting and payment records are kept (accounts and the law need them);
-        a player with no history at all is removed completely. The balance must be $0, with no open tickets or waiting withdrawals.
+        Removes the player completely: their account, bets, wallet movements, deposits, withdrawals, bonuses and chats are deleted and no longer appear anywhere,
+        reports included. Any balance left is removed with the account, and open tickets and waiting withdrawals are cancelled. This cannot be undone.
+        A short summary (phone, balance, totals) stays in the Audit log.
       </p>
       <FormMessages state={state} />
       <label className="block text-xs font-semibold">

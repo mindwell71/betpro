@@ -191,17 +191,14 @@ export async function deletePlayerAction(playerId: number, _prev: SimpleState, f
   const confirm = String(form.get('confirm') ?? '').trim();
   if (confirm !== 'DELETE') return { error: 'Type DELETE (in capitals) to confirm' };
   const reason = String(form.get('reason') ?? '').trim().slice(0, 200);
-  let r: { removed: boolean };
   try {
-    r = await apiRequest<{ removed: boolean }>(`/players/${id(playerId)}/delete`, { method: 'POST', body: { confirm, reason } });
+    await apiRequest(`/players/${id(playerId)}/delete`, { method: 'POST', body: { confirm, reason } });
   } catch (err) {
     unstable_rethrow(err);
     return { error: errorMessage(err, 'Could not delete the player') };
   }
   revalidatePath('/users');
-  if (r.removed) redirect('/users?deleted=1');
-  revalidatePath(`/users/${id(playerId)}`);
-  return { ok: 'Player deleted: name and phone removed, records kept.' };
+  redirect('/users?deleted=1');
 }
 
 /** The WhatsApp group link for the site's floating button (empty = remove the button). */
@@ -1115,6 +1112,25 @@ export async function approveAgentRequestAction(requestId: number, _prev: Simple
   }
   revalidatePath('/agents');
   return { ok: 'Approved.' };
+}
+
+/** Adds money to or takes money off an agent's locked account (released with commission on Wednesday). */
+export async function adjustAgentAccountAction(agentId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const direction = form.get('direction') === 'subtract' ? 'subtract' : 'add';
+  const amountUsd = Number(form.get('amountUsd'));
+  const reason = String(form.get('reason') ?? '').trim().slice(0, 300);
+  if (!Number.isFinite(amountUsd) || amountUsd <= 0) return { error: 'Enter an amount above $0' };
+  if (reason.length < 3) return { error: 'Give a reason (the agent sees it)' };
+  let lockedCents = 0;
+  try {
+    lockedCents = (await apiRequest<{ lockedCents: number }>(`/agents/${id(agentId)}/adjust`, { method: 'POST', body: { direction, amountUsd, reason } })).lockedCents;
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not change the agent account') };
+  }
+  revalidatePath('/agents');
+  const cents = Math.round(amountUsd * 100);
+  return { ok: `${direction === 'add' ? 'Added' : 'Took off'} ${formatUsd(cents)}. Locked account now ${formatUsd(lockedCents)}.` };
 }
 
 export async function rejectAgentRequestAction(requestId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {

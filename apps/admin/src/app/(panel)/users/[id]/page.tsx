@@ -76,7 +76,6 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
               <DeletePlayerForm playerId={Number(id)} />
             </div>
           )}
-          {player.status === 'deleted' && <p className="mt-4 rounded-lg bg-gray-100 p-3 text-sm">This player was deleted: name and phone removed, records kept.</p>}
         </Card>
         <Card className="overflow-hidden lg:col-span-2">
           <h2 className="border-b border-line px-4 py-3 font-bold">Wallet history <span className="text-sm font-normal text-muted">({wallet.history.total})</span></h2>

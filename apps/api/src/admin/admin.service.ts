@@ -1,3 +1,5 @@
+import { unlink } from 'node:fs/promises';
+import path from 'node:path';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   adminAuditLog,
@@ -20,8 +22,10 @@ import {
   userSessions,
   users,
   type DbHandle,
+  ne,
 } from '@betpro/db';
 import { DB } from '../db/db.module';
+import { APP_CONFIG, type AppConfig } from '../config';
 import { AuditService } from './audit.service';
 
 export interface Actor {
@@ -34,6 +38,7 @@ export class AdminService {
   constructor(
     @Inject(DB) private readonly handle: DbHandle,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   private get db() {
@@ -51,6 +56,14 @@ export class AdminService {
       this.db.select({ n: count() }).from(users).where(eq(users.status, 'active')),
       this.db.select({ n: count() }).from(users).where(and(eq(users.status, 'active'), sql`${users.createdAt} > now() - interval '24 hours'`)),
     ]);
+    // Everyone registered (deleted players are removed completely), and those who registered today
+    // (from midnight in the reports time zone).
+    const tz = this.config.REPORTS_TIMEZONE;
+    const [reg] = await this.db.execute<{ total: string; today: string; balance: string }>(sql`
+      select
+        (select count(*) from users where status <> 'deleted') as total,
+        (select count(*) from users where status <> 'deleted' and created_at >= (date_trunc('day', now() at time zone ${tz}) at time zone ${tz})) as today,
+        (select coalesce(sum(w.balance_cents), 0) from wallet_accounts w join users u on u.id = w.user_id where w.kind = 'player' and u.status <> 'deleted') as balance`);
     const events_ = Object.fromEntries(byStatus.map((r) => [r.status, Number(r.n)]));
     return {
       events: {
@@ -67,6 +80,9 @@ export class AdminService {
       activeAdmins: Number(admins!.n),
       players: Number(players!.n),
       newPlayers24h: Number(newPlayers!.n),
+      registeredPlayers: Number(reg!.total),
+      newPlayersToday: Number(reg!.today),
+      playersBalanceCents: Number(reg!.balance),
     };
   }
 
@@ -280,6 +296,8 @@ export class AdminService {
   async listPlayers(q: { search?: string; status?: 'pending' | 'active' | 'suspended' | 'deleted'; page: number; pageSize: number }) {
     const digits = q.search?.replace(/\D/g, '');
     const where = and(
+      // Deleted players are removed completely; any left from before are never listed.
+      ne(users.status, 'deleted'),
       q.status ? eq(users.status, q.status) : undefined,
       digits ? ilike(users.phone, `%${digits}%`) : undefined,
     );
@@ -297,6 +315,8 @@ export class AdminService {
           frozenAt: users.frozenAt,
           frozenReason: users.frozenReason,
           createdAt: users.createdAt,
+          balanceCents: sql<number>`(select coalesce(sum(w.balance_cents), 0)::bigint from wallet_accounts w where w.user_id = "users"."id" and w.kind = 'player')`,
+          bonusCents: sql<number>`(select coalesce(sum(w.balance_cents), 0)::bigint from wallet_accounts w where w.user_id = "users"."id" and w.kind = 'player_bonus')`,
         })
         .from(users)
         .where(where)
@@ -304,11 +324,11 @@ export class AdminService {
         .limit(q.pageSize)
         .offset((q.page - 1) * q.pageSize),
       this.db.select({ n: count() }).from(users).where(where),
-      this.db.select({ status: users.status, n: count() }).from(users).groupBy(users.status),
+      this.db.select({ status: users.status, n: count() }).from(users).where(ne(users.status, 'deleted')).groupBy(users.status),
     ]);
     const iso = (d: Date | null) => d?.toISOString() ?? null;
     return {
-      data: rows.map((r) => ({ ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() })),
+      data: rows.map((r) => ({ ...r, balanceCents: Number(r.balanceCents), bonusCents: Number(r.bonusCents), phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() })),
       total: Number(total!.n),
       page: q.page,
       pageSize: q.pageSize,
@@ -327,64 +347,59 @@ export class AdminService {
   }
 
   /**
-   * Deletes a player account (owner only, with a reason). The balance must be $0 and nothing may be
-   * waiting (open tickets, pending withdrawals). A player with no history at all is removed
-   * completely; otherwise the account is closed for good and their name and phone number are
-   * removed, while their betting and payment records are kept (accounts and the law need them).
+   * Deletes a player completely (owner only, with a reason), whatever their balance: the account
+   * and every record of it (bets, wallet movements, deposits, withdrawals, bonuses, chats…) are
+   * removed and no longer appear anywhere. Any money left on the account is removed with it. The
+   * audit log keeps a short summary (phone, balances, totals) so the owner knows what was deleted.
    */
   async deletePlayer(id: number, reason: string, actor: Actor) {
-    const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, id));
-    if (!u) throw new NotFoundException('Player not found');
-    if (u.status === 'deleted') throw new ConflictException({ message: 'This player was already deleted', reason: 'already_deleted' });
-    const [money] = await this.db.execute<{ main: string; bonus: string; open: string; withdrawals: string; agent: string }>(sql`
-      select
-        (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = ${id} and kind = 'player') as main,
-        (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = ${id} and kind = 'player_bonus') as bonus,
-        (select count(*) from tickets where user_id = ${id} and status = 'open') + (select count(*) from zoom_bets where user_id = ${id} and status = 'open') as open,
-        (select count(*) from withdrawals where user_id = ${id} and status = 'pending') as withdrawals,
-        (select count(*) from agents where user_id = ${id} and status = 'active') as agent`);
-    if (Number(money!.main) !== 0) throw new ConflictException({ message: `The player's balance is $${(Number(money!.main) / 100).toFixed(2)}: bring it to $0 first (pay it out or adjust it).`, reason: 'balance_not_zero' });
-    if (Number(money!.bonus) !== 0) throw new ConflictException({ message: 'The bonus account is not empty: cancel the bonus first.', reason: 'bonus_not_zero' });
-    if (Number(money!.open) > 0) throw new ConflictException({ message: 'The player has open tickets: wait until they are settled, or void them first.', reason: 'open_tickets' });
-    if (Number(money!.withdrawals) > 0) throw new ConflictException({ message: 'A withdrawal is waiting: approve or reject it first.', reason: 'pending_withdrawal' });
-    if (Number(money!.agent) > 0) throw new ConflictException({ message: 'This player is an active agent: stop the agent account first.', reason: 'active_agent' });
+    const [summary] = await this.db.execute<Record<string, string | null>>(sql`
+      select u.phone, u.full_name,
+        (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = u.id and kind = 'player') as main,
+        (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = u.id and kind = 'player_bonus') as bonus,
+        (select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = u.id and w.kind = 'player' and t.kind = 'deposit') as deposited,
+        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = u.id and status = 'paid') as withdrawn,
+        (select count(*) from tickets where user_id = u.id) as tickets,
+        (select count(*) from tickets where user_id = u.id and status = 'open') as open_tickets,
+        (select count(*) from withdrawals where user_id = u.id and status = 'pending') as pending_withdrawals,
+        (select count(*) from agents where user_id = u.id) as agent
+      from users u where u.id = ${id}`);
+    if (!summary) throw new NotFoundException('Player not found');
+    // Picture files to remove from disk once the records are gone.
+    const chatImages = await this.db.execute<{ id: string }>(sql`
+      select i.id from chat_images i join chat_conversations c on c.id = i.conversation_id
+      where c.user_a_id = ${id} or c.user_b_id = ${id} or c.support_user_id = ${id} or i.uploader_user_id = ${id}`);
+    const jobFiles = await this.db.execute<{ id: string }>(sql`select id from job_application_files where user_id = ${id}`);
 
-    // No history at all: removed completely. If anything is linked to it (tickets, payments…), the
-    // database refuses, and the account is closed and anonymised instead.
-    let removed = false;
-    try {
-      await this.db.transaction(async (tx) => {
-        await tx.delete(userSessions).where(eq(userSessions.userId, id));
-        await tx.execute(sql`delete from notifications where user_id = ${id}`);
-        await tx.execute(sql`delete from push_subscriptions where user_id = ${id}`);
-        await tx.execute(sql`delete from wallet_accounts w where w.user_id = ${id} and not exists (select 1 from ledger_entries e where e.account_id = w.id)`);
-        await tx.delete(users).where(eq(users.id, id));
-      });
-      removed = true;
-    } catch {
-      removed = false;
-    }
-    if (!removed) {
-      await this.db.transaction(async (tx) => {
-        await tx
-          .update(users)
-          .set({
-            status: 'deleted',
-            deletedAt: new Date(),
-            phone: `deleted-${id}`.slice(0, 20),
-            fullName: null,
-            // Can never be used to log in.
-            passwordHash: `deleted$${crypto.randomUUID()}`,
-            signupIp: null,
-            lockedUntil: null,
-          })
-          .where(eq(users.id, id));
-        await tx.delete(userSessions).where(eq(userSessions.userId, id));
-        await tx.execute(sql`delete from push_subscriptions where user_id = ${id}`);
-      });
-    }
-    await this.audit.record({ adminId: actor.id, action: removed ? 'player.delete' : 'player.delete_anonymise', entity: 'player', entityId: id, details: { reason }, ip: actor.ip });
-    return { id, removed, anonymised: !removed };
+    await this.db.execute(sql`select purge_player(${id})`);
+
+    await Promise.all([
+      ...chatImages.map((f) => unlink(path.join(path.resolve(this.config.CHAT_UPLOAD_DIR), `${String(f.id)}.webp`)).catch(() => undefined)),
+      ...jobFiles.map((f) => unlink(path.join(path.resolve(this.config.JOB_UPLOAD_DIR), String(f.id))).catch(() => undefined)),
+    ]);
+    const n = (k: string) => Number(summary[k] ?? 0);
+    await this.audit.record({
+      adminId: actor.id,
+      action: 'player.delete',
+      entity: 'player',
+      entityId: id,
+      details: {
+        reason,
+        phone: summary.phone,
+        name: summary.full_name,
+        balanceCents: n('main'),
+        bonusCents: n('bonus'),
+        depositedCents: n('deposited'),
+        withdrawnCents: n('withdrawn'),
+        tickets: n('tickets'),
+        openTickets: n('open_tickets'),
+        pendingWithdrawals: n('pending_withdrawals'),
+        wasAgent: n('agent') > 0,
+      },
+      ip: actor.ip,
+    });
+    return { id, removed: true, balanceCents: n('main') };
   }
 
   /** Suspend (signs the player out everywhere) or reactivate a verified player. */
