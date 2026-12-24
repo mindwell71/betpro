@@ -46,7 +46,7 @@ export class AdminAuthController {
   @Get('me')
   @UseGuards(AdminGuard)
   me(@CurrentAdmin() admin: AdminIdentity) {
-    return { id: admin.id, email: admin.email, role: admin.role };
+    return { id: admin.id, email: admin.email, role: admin.role, permissions: admin.role === 'staff' ? (admin.permissions ?? {}) : null };
   }
 
   @Post('me/password')

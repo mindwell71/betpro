@@ -6,6 +6,8 @@ import { useNavTarget } from '@/lib/nav-target';
 import { useEffect, useState } from 'react';
 import { Crown, Smartphone, ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Zap, MonitorPlay, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
+import { sectionForPage, staffAllowed } from '@betpro/shared';
+import { Briefcase, UsersRound } from 'lucide-react';
 
 const MAIN = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -42,9 +44,12 @@ const MAIN = [
 
 
 export type NavBadges = Partial<Record<string, number>>;
+/** Staff: what each section allows; null = not staff (sees everything the role allows). */
+export type NavAccess = Record<string, 'view' | 'manage'> | null | undefined;
 
-function Links({ pathname, badges = {}, owner = false }: { pathname: string; badges?: NavBadges; owner?: boolean }) {
+function Links({ pathname, badges = {}, owner = false, access }: { pathname: string; badges?: NavBadges; owner?: boolean; access?: NavAccess }) {
   const item = (l: (typeof MAIN)[number], soon = false) => {
+    if (access && !staffAllowed(access, sectionForPage(l.href), 'view')) return null;
     if (l.href === '/ecocash-deposits' && !(badges[l.href] ?? 0) && !pathname.startsWith(l.href)) return null;
     const active = l.href === '/' ? pathname === '/' : pathname.startsWith(l.href);
     const Icon = l.icon;
@@ -65,7 +70,7 @@ function Links({ pathname, badges = {}, owner = false }: { pathname: string; bad
   return (
     <>
       <div className="space-y-0.5">
-        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark }), item({ href: '/partner-requests', label: 'Partner requests', icon: Handshake }), item({ href: '/partner-investments', label: 'Partner investments', icon: Coins })] : [item(l)]))}
+        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark }), item({ href: '/partner-requests', label: 'Partner requests', icon: Handshake }), item({ href: '/partner-investments', label: 'Partner investments', icon: Coins }), item({ href: '/careers', label: 'Job applications', icon: Briefcase }), item({ href: '/staff', label: 'Staff & roles', icon: UsersRound })] : [item(l)]))}
       </div>
       <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">You</p>
       {item({ href: '/account', label: 'My account', icon: UserCog })}
@@ -80,17 +85,17 @@ function useActivePath() {
   return target?.pathname ?? current;
 }
 
-export function Sidebar({ badges, owner }: { badges?: NavBadges; owner?: boolean }) {
+export function Sidebar({ badges, owner, access }: { badges?: NavBadges; owner?: boolean; access?: NavAccess }) {
   const pathname = useActivePath();
   return (
     <aside className="hidden w-60 shrink-0 flex-col bg-navy-900 p-4 lg:flex">
       <div className="px-3 py-2"><Logo light /></div>
-      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} owner={owner} /></nav>
+      <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} owner={owner} access={access} /></nav>
     </aside>
   );
 }
 
-export function MobileNav({ badges, owner }: { badges?: NavBadges; owner?: boolean }) {
+export function MobileNav({ badges, owner, access }: { badges?: NavBadges; owner?: boolean; access?: NavAccess }) {
   const pathname = useActivePath();
   const [open, setOpen] = useState(false);
   // Close as soon as an item is clicked (the item lights up, the page follows).
@@ -108,7 +113,7 @@ export function MobileNav({ badges, owner }: { badges?: NavBadges; owner?: boole
               <Logo light />
               <button onClick={() => setOpen(false)} className="text-white/70" aria-label="Close menu"><X className="size-5" /></button>
             </div>
-            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} owner={owner} /></nav>
+            <nav className="mt-6" aria-label="Admin"><Links pathname={pathname} badges={badges} owner={owner} access={access} /></nav>
           </aside>
         </div>
       )}

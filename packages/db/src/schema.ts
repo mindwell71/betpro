@@ -219,7 +219,7 @@ export const selections = pgTable(
 /* ------------------------------------------------------------------ */
 
 /** owner: everything incl. managing admins · admin: day-to-day changes · viewer: read-only */
-export const adminRole = pgEnum('admin_role', ['owner', 'admin', 'viewer']);
+export const adminRole = pgEnum('admin_role', ['owner', 'admin', 'viewer', 'staff']);
 
 export const adminUsers = pgTable('admin_users', {
   id: serial('id').primaryKey(),
@@ -227,6 +227,9 @@ export const adminUsers = pgTable('admin_users', {
   email: varchar('email', { length: 254 }).notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   role: adminRole('role').notNull().default('viewer'),
+  /** Staff only: section key → 'view' | 'manage', chosen by the owner. */
+  permissions: jsonb('permissions').$type<Record<string, 'view' | 'manage'>>(),
+  fullName: varchar('full_name', { length: 120 }),
   active: boolean('active').notNull().default(true),
   failedLogins: smallint('failed_logins').notNull().default(0),
   lockedUntil: timestamp('locked_until', { withTimezone: true }),
@@ -1626,4 +1629,57 @@ export const casinoTransactions = pgTable(
     index('casino_txn_ref_idx').on(t.provider, t.refTxnId),
     index('casino_txn_created_idx').on(t.createdAt),
   ],
+);
+
+export const jobApplicationStatus = pgEnum('job_application_status', ['new', 'shortlisted', 'approved', 'rejected']);
+export const jobFileKind = pgEnum('job_file_kind', ['cv', 'id', 'passport', 'photo']);
+
+/** "Apply for work at BetProStar": one application per player at a time, reviewed by the owner. */
+export const jobApplications = pgTable(
+  'job_applications',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id),
+    position: varchar('position', { length: 20 }).notNull(),
+    fullName: varchar('full_name', { length: 120 }).notNull(),
+    phone: varchar('phone', { length: 20 }).notNull(),
+    email: varchar('email', { length: 254 }).notNull(),
+    province: varchar('province', { length: 40 }).notNull(),
+    country: varchar('country', { length: 60 }).notNull(),
+    town: varchar('town', { length: 60 }).notNull().default(''),
+    salaryBand: varchar('salary_band', { length: 20 }).notNull(),
+    experienceLevel: varchar('experience_level', { length: 10 }).notNull(),
+    experience: text('experience').notNull(),
+    knowsUs: varchar('knows_us', { length: 10 }).notNull(),
+    whatsappChannels: integer('whatsapp_channels').notNull().default(0),
+    whatsappFollowers: integer('whatsapp_followers'),
+    supportPlan: text('support_plan').notNull(),
+    status: jobApplicationStatus('status').notNull().default('new'),
+    /** Shown to the applicant when rejected. */
+    decisionReason: text('decision_reason'),
+    /** Private owner notes. */
+    staffNote: text('staff_note'),
+    decidedBy: integer('decided_by').references(() => adminUsers.id),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /** The staff login made on approval. */
+    adminUserId: integer('admin_user_id').references(() => adminUsers.id),
+    ip: varchar('ip', { length: 64 }),
+    ...timestamps,
+  },
+  (t) => [index('job_applications_user_idx').on(t.userId), index('job_applications_status_idx').on(t.status, t.createdAt)],
+);
+
+/** CV, ID, passport and pictures sent with an application; files live on disk under a random id. */
+export const jobApplicationFiles = pgTable(
+  'job_application_files',
+  {
+    id: varchar('id', { length: 32 }).primaryKey(),
+    userId: integer('user_id').notNull().references(() => users.id),
+    applicationId: integer('application_id').references(() => jobApplications.id),
+    kind: jobFileKind('kind').notNull(),
+    mime: varchar('mime', { length: 40 }).notNull(),
+    bytes: integer('bytes').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('job_files_user_idx').on(t.userId, t.createdAt), index('job_files_app_idx').on(t.applicationId)],
 );

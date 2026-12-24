@@ -81,7 +81,7 @@ test('dashboard shows live numbers and the session cookie is locked down', async
   await expect(usage).toContainText('Kept in reserveNone: all used'); // the whole 75,000 is used every day
   await expect(page.getByText(/Fetching 02:00–midnight Zimbabwe time/)).toBeVisible();
   const endpoints = page.getByRole('table', { name: 'Requests per endpoint' });
-  await expect(endpoints.getByRole('row', { name: /Live odds/ })).toContainText('every 30 s');
+  await expect(endpoints.getByRole('row', { name: /Live odds/ })).toContainText('every 10 s');
   await expect(endpoints.getByRole('row', { name: /Pre-match odds, next 48 h/ })).toContainText('every 3 h');
   await expect(endpoints.getByRole('row', { name: /League standings/ })).toContainText('every hour');
   await expect(endpoints.getByRole('row', { name: /Upcoming fixtures/ })).toContainText('every 15 min');

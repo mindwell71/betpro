@@ -20,3 +20,4 @@ export * from './zoom';
 export * from './live-markets';
 export * from './rewards';
 export * from './market-info';
+export * from './staff';

@@ -393,6 +393,13 @@
       "when": 1797883342263,
       "tag": "0055_partner_investments",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798135467090,
+      "tag": "0056_jobs_and_staff_roles",
+      "breakpoints": true
     }
   ]
 }

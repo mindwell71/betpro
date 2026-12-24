@@ -27,8 +27,7 @@ async function adminLogin(page: Page, email: string) {
 }
 
 test('a visitor sends a partnership request from the website', async ({ page, isMobile }) => {
-  await page.goto(WEB);
-  await page.locator('footer').getByRole('link', { name: 'Become a partner' }).click();
+  await page.goto(`${WEB}/partners`);
   await expect(page.getByRole('heading', { name: 'Become a partner', level: 1 })).toBeVisible();
   await expect(page.getByTestId('partner-note')).toContainText('no money is taken here');
 

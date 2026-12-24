@@ -26,7 +26,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   app
     .getHttpAdapter()
     .getInstance()
-    .addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer', bodyLimit: CHAT_IMAGE_MAX_BYTES }, (_req, body, done) => done(null, body));
+    .addContentTypeParser(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], { parseAs: 'buffer', bodyLimit: CHAT_IMAGE_MAX_BYTES }, (_req, body, done) => done(null, body));
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(rateLimit, { max: config.RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' });
   app.enableCors({ origin: config.CORS_ORIGINS, credentials: true });

@@ -61,8 +61,8 @@ export async function apiRequest<T>(
 
 /* ---------- response types ---------- */
 
-export type Role = 'owner' | 'admin' | 'viewer';
-export interface Me { id: number; email: string; role: Role }
+export type Role = 'owner' | 'admin' | 'viewer' | 'staff';
+export interface Me { id: number; email: string; role: Role; permissions?: Record<string, 'view' | 'manage'> | null }
 export interface Stats {
   events: Record<'scheduled' | 'live' | 'finished' | 'postponed' | 'cancelled', number>;
   featuredEvents: number;

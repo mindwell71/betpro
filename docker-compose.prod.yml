@@ -36,6 +36,7 @@ services:
     restart: unless-stopped
     volumes:
       - chat_images:/data/chat-images
+      - job_files:/data/job-files
     environment: &api-env
       NODE_ENV: production
       DATABASE_URL: postgres://betpro:${POSTGRES_PASSWORD}@db:5432/betpro
@@ -47,6 +48,7 @@ services:
       ALLOWED_PHONE_COUNTRIES: ${ALLOWED_PHONE_COUNTRIES:-}
       DEFAULT_PHONE_COUNTRY: ${DEFAULT_PHONE_COUNTRY:-ZW}
       CHAT_UPLOAD_DIR: /data/chat-images
+      JOB_UPLOAD_DIR: /data/job-files
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
@@ -104,6 +106,7 @@ services:
 volumes:
   pgdata:
   chat_images:
+  job_files:
 
 networks:
   internal:

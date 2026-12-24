@@ -117,6 +117,8 @@ const envSchema = z
   /* Chat. */
   /** Where chat pictures are stored (a Docker volume in production). */
   CHAT_UPLOAD_DIR: z.string().min(1).default('./data/chat-images'),
+  /** CVs, IDs and passports sent with job applications (private: only the owner can open them). */
+  JOB_UPLOAD_DIR: z.string().min(1).default('./data/job-files'),
   /** A player gets at most one "new group messages" push per this many minutes. */
   CHAT_GROUP_PUSH_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
 

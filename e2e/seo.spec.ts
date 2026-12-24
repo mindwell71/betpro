@@ -36,7 +36,7 @@ test('the sitemap index lists several sitemaps: pages, sports, matches per sport
     return body;
   };
   const pages = await xml('/sitemaps/pages.xml');
-  for (const p of ['/', '/live', '/sports', '/promotions', '/register', '/about', '/partners', '/upcoming', '/zoom-football', '/virtual']) expect(pages).toContain(`<loc>${SITE}${p}</loc>`);
+  for (const p of ['/', '/live', '/sports', '/promotions', '/register', '/about', '/careers', '/upcoming', '/zoom-football', '/virtual']) expect(pages).toContain(`<loc>${SITE}${p}</loc>`);
   expect(pages).not.toContain('/wallet');
   expect(await xml('/sitemaps/sports.xml')).toContain(`<loc>${SITE}/sports/football</loc>`);
   expect(await xml('/sitemaps/matches-football.xml')).toMatch(/<loc>http:\/\/localhost:3100\/match\/\d+<\/loc>/);

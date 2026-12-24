@@ -6,12 +6,14 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { AuditService } from './audit.service';
 import { hashPassword, verifyPassword } from '../common/password';
 
-export type AdminRole = 'owner' | 'admin' | 'viewer';
+export type AdminRole = 'owner' | 'admin' | 'viewer' | 'staff';
 export interface AdminIdentity {
   id: number;
   email: string;
   role: AdminRole;
   sessionId: number;
+  /** Staff only: what each section allows (view or manage). */
+  permissions?: Record<string, 'view' | 'manage'> | null;
 }
 
 export type LoginResult =
@@ -113,7 +115,7 @@ export class AdminAuthService {
   async authenticate(token: string): Promise<AdminIdentity | null> {
     if (!token || token.length > 200) return null;
     const [row] = await this.db
-      .select({ sessionId: adminSessions.id, id: adminUsers.id, email: adminUsers.email, role: adminUsers.role })
+      .select({ sessionId: adminSessions.id, id: adminUsers.id, email: adminUsers.email, role: adminUsers.role, permissions: adminUsers.permissions })
       .from(adminSessions)
       .innerJoin(adminUsers, eq(adminUsers.id, adminSessions.adminId))
       .where(and(eq(adminSessions.tokenHash, hashToken(token)), gt(adminSessions.expiresAt, new Date()), eq(adminUsers.active, true)))

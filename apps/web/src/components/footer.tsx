@@ -5,7 +5,7 @@ export function Footer() {
     <footer className="mx-4 mt-10 border-t border-line py-6 text-sm text-muted lg:mx-0">
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         <Link href="/about" className="hover:text-ink">About us</Link>
-        <Link href="/partners" className="hover:text-ink">Become a partner</Link>
+        <Link href="/careers" className="hover:text-ink">Work at BetProStar</Link>
         <Link href="/responsible-gambling" className="hover:text-ink">Responsible gambling</Link>
         <Link href="/rules" className="hover:text-ink">Betting rules</Link>
         <Link href="/terms" className="hover:text-ink">Terms</Link>

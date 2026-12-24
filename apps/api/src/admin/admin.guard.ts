@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
+import { sectionForApiPath, staffAllowed } from '@betpro/shared';
 import { AdminAuthService, type AdminIdentity, type AdminRole } from './admin-auth.service';
 
 const ROLES_KEY = 'adminRoles';
@@ -32,7 +33,15 @@ export class AdminGuard implements CanActivate {
     const admin = token ? await this.auth.authenticate(token) : null;
     if (!admin) throw new UnauthorizedException('Not signed in');
     const roles = this.reflector.getAllAndOverride<AdminRole[] | undefined>(ROLES_KEY, [ctx.getHandler(), ctx.getClass()]);
-    if (roles && !roles.includes(admin.role)) throw new ForbiddenException('Your role does not allow this action');
+    if (admin.role === 'staff') {
+      // Staff: the owner chose each section (view = read only, manage = change). Owner-only routes
+      // and paths that belong to no section are always refused.
+      const ownerOnly = roles?.length === 1 && roles[0] === 'owner';
+      const need = req.method === 'GET' || req.method === 'HEAD' ? 'view' : 'manage';
+      if (ownerOnly || !staffAllowed(admin.permissions, sectionForApiPath(req.url), need)) {
+        throw new ForbiddenException(need === 'view' ? 'You do not have access to this section' : 'Your role only lets you view this section');
+      }
+    } else if (roles && !roles.includes(admin.role)) throw new ForbiddenException('Your role does not allow this action');
     req.admin = admin;
     return true;
   }

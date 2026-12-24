@@ -9,7 +9,7 @@ import {
   ChevronRight,
   Crown,
   Gift,
-  Handshake,
+  Briefcase,
   Headphones,
   House,
   LayoutDashboard,
@@ -163,7 +163,8 @@ export function SideMenu({
     { href: '/rules', label: 'Betting rules', icon: <BookOpen className="size-5.5" /> },
     { href: '/responsible-gambling', label: 'Responsible gambling', icon: <ShieldCheck className="size-5.5" /> },
     isAgent ? { href: '/agent', label: 'Agent dashboard', icon: <LayoutDashboard className="size-5.5" /> } : { href: '/agent/apply', label: 'Become an agent', icon: <Megaphone className="size-5.5" /> },
-    isPartner ? { href: '/partner', label: 'Partner dashboard', icon: <LayoutDashboard className="size-5.5" /> } : { href: '/partners', label: 'Become a partner', icon: <Handshake className="size-5.5" /> },
+    ...(isPartner ? [{ href: '/partner', label: 'Partner dashboard', icon: <LayoutDashboard className="size-5.5" /> }] : []),
+    { href: '/careers', label: 'Apply for work at BetProStar', icon: <Briefcase className="size-5.5" /> },
   ];
 
   return (
