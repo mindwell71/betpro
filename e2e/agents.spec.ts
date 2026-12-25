@@ -111,6 +111,11 @@ test('a visitor opens the link and signs up', async ({ browser }) => {
   const page = await ctx.newPage();
   await page.goto(`/r/${code.toLowerCase()}`);
   await expect(page).toHaveURL(/\/register$/);
+  // The agent's code is shown, locked: it can't be typed over or cleared.
+  const agentCode = page.getByLabel('Agent code');
+  await expect(agentCode).toHaveValue(code.toUpperCase());
+  await expect(agentCode).toHaveAttribute('readonly', '');
+  await agentCode.evaluate((el: HTMLInputElement) => (el.value = ''));
   await page.getByLabel('Full name').fill('Rudo Chikwanha');
   await page.getByLabel('Phone number').fill(CUSTOMER_LOCAL);
   await page.getByLabel('Password', { exact: true }).fill('custpass1');
