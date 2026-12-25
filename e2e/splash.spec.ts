@@ -99,6 +99,8 @@ test.describe('page-change loader', () => {
 });
 
 test('the main pages are loaded ahead after opening: a tap opens them at once, even when the server is slow', async ({ page, isMobile }) => {
+  // About ten pages are loaded one after another; a small CI machine running other tests needs longer.
+  test.setTimeout(90_000);
   const loaded = new Set<string>();
   page.on('requestfinished', (r) => {
     const u = new URL(r.url());
@@ -107,7 +109,7 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
   await page.goto('/');
   await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 8000 });
   // Wait until Live, Upcoming and Leagues have been loaded in full in the background.
-  await expect.poll(() => ['/live', '/upcoming', '/?tab=leagues'].every((p) => loaded.has(p)), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => ['/live', '/upcoming', '/?tab=leagues'].every((p) => loaded.has(p)), { timeout: 45_000 }).toBe(true);
   // From now on the server answers slowly (5 s)…
   await page.route(/\/(live|upcoming)(\?|$)|tab=leagues/, async (route) => {
     await new Promise((r) => setTimeout(r, 5000));

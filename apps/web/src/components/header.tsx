@@ -13,7 +13,8 @@ export function Header({ sports, phone, isAgent = false, isPartner = false, bala
       <div className="flex h-14 w-full items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-5 2xl:px-8">
         {/* Phones: menu button in the top-left corner, then the logo. On desktop the logo sits at the top of the left menu. */}
         <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} isPartner={isPartner} balanceCents={balanceCents} />
-        <span className="lg:hidden">
+        {/* On very narrow phones the logo gives way (clipped at worst) so the account buttons always stay on screen. */}
+        <span className="min-w-0 shrink overflow-hidden lg:hidden">
           <Logo />
         </span>
         <form action="/search" role="search" className="hidden w-full max-w-md items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 transition focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 lg:flex">
