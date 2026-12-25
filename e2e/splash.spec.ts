@@ -106,8 +106,16 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
   await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: false, effectiveType: '4g' }, configurable: true }));
   const loaded = new Set<string>();
   const seen = new Set<string>();
+  const t0 = Date.now();
+  const name = (r: import('@playwright/test').Request) => `${new URL(r.url()).pathname}${new URL(r.url()).searchParams.get('tab') ? `?tab=${new URL(r.url()).searchParams.get('tab')}` : ''} pf=${r.headers()['next-router-prefetch'] ?? '-'}`;
   page.on('request', (r) => {
-    if (r.resourceType() === 'fetch') seen.add(`${r.method()} ${new URL(r.url()).pathname}${new URL(r.url()).search} rsc=${r.headers()['rsc'] ?? '-'} pf=${r.headers()['next-router-prefetch'] ?? '-'}`);
+    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - t0}ms start ${name(r)}`);
+  });
+  page.on('requestfailed', (r) => {
+    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - t0}ms FAILED ${name(r)} ${r.failure()?.errorText}`);
+  });
+  page.on('requestfinished', (r) => {
+    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - t0}ms done ${name(r)}`);
   });
   page.on('requestfinished', (r) => {
     const u = new URL(r.url());
@@ -120,7 +128,7 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
     await expect.poll(() => ['/live', '/upcoming', '/?tab=leagues'].filter((p) => !loaded.has(p)).join(' ') || 'all loaded', { timeout: 45_000 }).toBe('all loaded');
   } catch (err) {
     // Say what the browser saw, so a failure on another machine can be understood.
-    console.log('PRELOAD-DEBUG', JSON.stringify({ seen: [...seen].slice(0, 40), loaded: [...loaded], env: await page.evaluate(() => ({ ua: navigator.userAgent, visible: document.visibilityState, ready: document.readyState, idle: 'requestIdleCallback' in window, preload: localStorage.getItem('bps-preload') })) }));
+    console.log('PRELOAD-DEBUG', JSON.stringify({ seen: [...seen].slice(0, 120), loaded: [...loaded], env: await page.evaluate(() => ({ ua: navigator.userAgent, visible: document.visibilityState, ready: document.readyState, idle: 'requestIdleCallback' in window, preload: localStorage.getItem('bps-preload') })) }));
     throw err;
   }
   // From now on the server answers slowly (5 s)…
