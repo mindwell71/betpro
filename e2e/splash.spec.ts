@@ -106,16 +106,16 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
   await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: false, effectiveType: '4g' }, configurable: true }));
   const loaded = new Set<string>();
   const seen = new Set<string>();
-  const t0 = Date.now();
+  const tStart = Date.now();
   const name = (r: import('@playwright/test').Request) => `${new URL(r.url()).pathname}${new URL(r.url()).searchParams.get('tab') ? `?tab=${new URL(r.url()).searchParams.get('tab')}` : ''} pf=${r.headers()['next-router-prefetch'] ?? '-'}`;
   page.on('request', (r) => {
-    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - t0}ms start ${name(r)}`);
+    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - tStart}ms start ${name(r)}`);
   });
   page.on('requestfailed', (r) => {
-    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - t0}ms FAILED ${name(r)} ${r.failure()?.errorText}`);
+    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - tStart}ms FAILED ${name(r)} ${r.failure()?.errorText}`);
   });
   page.on('requestfinished', (r) => {
-    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - t0}ms done ${name(r)}`);
+    if (r.resourceType() === 'fetch') seen.add(`+${Date.now() - tStart}ms done ${name(r)}`);
   });
   page.on('requestfinished', (r) => {
     const u = new URL(r.url());
