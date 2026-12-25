@@ -35,3 +35,29 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  # After the tests pass on main, update the live server (same as running scripts/update.sh by hand).
+  # Needs two repository secrets: VPS_HOST (the server's IP) and VPS_SSH_KEY (a private key whose
+  # public half is in the server's /root/.ssh/authorized_keys). Skipped until both are set.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+    steps:
+      - name: Skip when the server secrets are not set
+        if: env.VPS_HOST == '' || env.VPS_SSH_KEY == ''
+        run: echo "VPS_HOST or VPS_SSH_KEY is not set; nothing deployed."
+      - name: Update the live server
+        if: env.VPS_HOST != '' && env.VPS_SSH_KEY != ''
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 "root@$VPS_HOST" 'bash /opt/betprostar/scripts/update.sh'

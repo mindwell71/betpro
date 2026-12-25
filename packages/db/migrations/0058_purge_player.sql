@@ -72,4 +72,4 @@ BEGIN
 END $$;
 --> statement-breakpoint
 -- Players deleted before this change were only anonymised: remove them completely too.
-SELECT purge_player(id) FROM users WHERE status = 'deleted';
+SELECT purge_player(id) FROM users WHERE status::text = 'deleted';
