@@ -105,6 +105,10 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
   // and Upcoming are loaded ahead, so pin the connection type this test is about.
   await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: false, effectiveType: '4g' }, configurable: true }));
   const loaded = new Set<string>();
+  const seen = new Set<string>();
+  page.on('request', (r) => {
+    if (r.resourceType() === 'fetch') seen.add(`${r.method()} ${new URL(r.url()).pathname}${new URL(r.url()).search} rsc=${r.headers()['rsc'] ?? '-'} pf=${r.headers()['next-router-prefetch'] ?? '-'}`);
+  });
   page.on('requestfinished', (r) => {
     const u = new URL(r.url());
     if (r.headers()['rsc'] === '1' && !r.headers()['next-router-prefetch']) loaded.add(u.pathname + (u.searchParams.get('tab') ? `?tab=${u.searchParams.get('tab')}` : ''));
@@ -112,7 +116,13 @@ test('the main pages are loaded ahead after opening: a tap opens them at once, e
   await page.goto('/');
   await expect(page.getByRole('status', { name: 'Loading BetProStar' })).toBeHidden({ timeout: 8000 });
   // Wait until Live, Upcoming and Leagues have been loaded in full in the background.
-  await expect.poll(() => ['/live', '/upcoming', '/?tab=leagues'].filter((p) => !loaded.has(p)).join(' ') || 'all loaded', { timeout: 45_000 }).toBe('all loaded');
+  try {
+    await expect.poll(() => ['/live', '/upcoming', '/?tab=leagues'].filter((p) => !loaded.has(p)).join(' ') || 'all loaded', { timeout: 45_000 }).toBe('all loaded');
+  } catch (err) {
+    // Say what the browser saw, so a failure on another machine can be understood.
+    console.log('PRELOAD-DEBUG', JSON.stringify({ seen: [...seen].slice(0, 40), loaded: [...loaded], env: await page.evaluate(() => ({ ua: navigator.userAgent, visible: document.visibilityState, ready: document.readyState, idle: 'requestIdleCallback' in window, preload: localStorage.getItem('bps-preload') })) }));
+    throw err;
+  }
   // From now on the server answers slowly (5 s)…
   await page.route(/\/(live|upcoming)(\?|$)|tab=leagues/, async (route) => {
     await new Promise((r) => setTimeout(r, 5000));
