@@ -84,10 +84,16 @@ export function Preloader({ signedIn }: { signedIn: boolean }) {
     // Start once the page itself has finished and the browser is idle (never slows the first view).
     const idle = (cb: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(cb, { timeout: 3000 }) : setTimeout(cb, 1500));
     let started = false;
+    let second: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
       if (started) return;
       started = true;
       idle(loadAll);
+      // A request made while the page opens (e.g. a server action) can cancel the pages being
+      // loaded ahead; a second pass shortly after fetches only what was lost (loaded ones are kept).
+      second = setTimeout(() => {
+        if (usable()) prefetch(all);
+      }, 5000);
     };
     // Also start after a few seconds at the latest: one slow picture or file can hold back the
     // browser's "load" signal for a long time on a poor connection.
@@ -100,6 +106,7 @@ export function Preloader({ signedIn }: { signedIn: boolean }) {
     return () => {
       clearTimeout(timer);
       clearTimeout(fallback);
+      clearTimeout(second);
       clearInterval(essentials);
       window.removeEventListener('load', start);
       window.removeEventListener('bps:refreshed', onRefreshed);
