@@ -115,7 +115,8 @@ describe('other goal markets', () => {
     expect(autoSettle('Away Team Score a Goal', 'No', facts())).toBe('lost');
     expect(autoSettle('Home Team Exact Goals Number', '2', facts())).toBe('won');
     expect(autoSettle('Away Team Exact Goals Number', '0', facts())).toBe('lost');
-    expect(autoSettle('Away Team Exact Goals Number', 'more 2', facts())).toBeNull(); // unclear wording: staff
+    expect(autoSettle('Away Team Exact Goals Number', 'more 2', facts())).toBeNull(); // unclear wording without the options: staff
+    expect(autoSettle('Away Team Exact Goals Number', 'more 2', facts(), { options: ['0', '1', '2', 'more 2'] })).toBe('lost'); // "2" is offered: more 2 = 3+
     expect(autoSettle('Winning Margin', 'Home by 1', facts())).toBe('won');
     expect(autoSettle('Winning Margin', 'Away by 1', facts())).toBe('lost');
     expect(autoSettle('Winning Margin', 'Draw', facts())).toBe('lost');
@@ -131,7 +132,6 @@ describe('other goal markets', () => {
 
   it('leaves part-of-match markets to staff', () => {
     expect(autoSettle('First 10 min Winner', 'Home', facts())).toBeNull();
-    expect(autoSettle('Which team will score the 2nd goal?', 'Away', facts())).toBeNull();
     expect(autoSettle('Some New Market', 'Yes', facts())).toBeNull();
   });
 });
@@ -199,5 +199,58 @@ describe('goal markets for one half (settled from the half-time and full-time sc
     expect(autoSettle('First 10 min Winner', 'Home', f)).toBeNull();
     expect(autoSettle('Next Goal', 'Home', f)).toBeNull();
     expect(autoSettle('Total Corners (1st Half)', 'Over 4.5', f)).toBeNull();
+  });
+});
+
+describe('goal and correct score markets settle automatically', () => {
+  it('correct score for the match and each half, including "Other"', () => {
+    expect(autoSettle('Exact Score', '2:1', facts())).toBe('won');
+    expect(autoSettle('Correct Score', '1-1', facts())).toBe('lost');
+    expect(autoSettle('Final Score', '2 - 1', facts(), { live: true })).toBe('won');
+    expect(autoSettle('Correct Score - First Half', '1:0', facts())).toBe('won');
+    expect(autoSettle('Correct Score - Second Half', '1:1', facts())).toBe('won');
+    expect(autoSettle('Correct Score', 'Any Other', facts(), { options: ['1:0', '2:1', 'Any Other'] })).toBe('lost');
+    expect(autoSettle('Correct Score', 'Any Other', facts(), { options: ['1:0', '1:1', 'Any Other'] })).toBe('won');
+    expect(autoSettle('Correct Score', 'Any Other', facts())).toBeNull(); // without the offered scores: staff
+  });
+  it('both teams to score, odd/even, clean sheet, win to nil', () => {
+    expect(autoSettle('Both Teams Score', 'Yes', facts())).toBe('won');
+    expect(autoSettle('Both Teams to Score', 'No', facts(), { live: true })).toBe('lost');
+    expect(autoSettle('Odd/Even', 'Odd', facts())).toBe('won');
+    expect(autoSettle('Goals Odd/Even', 'Even', facts())).toBe('lost');
+    expect(autoSettle('Clean Sheet - Home', 'Yes', facts())).toBe('lost');
+    expect(autoSettle('Clean Sheet - Away', 'No', facts())).toBe('won');
+    expect(autoSettle('Win to Nil - Home', 'No', facts())).toBe('won');
+    expect(autoSettle('Win To Nil', 'Neither', facts())).toBe('won');
+    expect(autoSettle('Win To Nil', 'Home', facts({ ft: { home: 2, away: 0 }, ht: { home: 1, away: 0 } }))).toBe('won');
+  });
+  it('exact goals, multigoals, totals, highest scoring half', () => {
+    expect(autoSettle('Exact Goals Number', '3', facts())).toBe('won');
+    expect(autoSettle('Exact Goals Number', '4+', facts())).toBe('lost');
+    expect(autoSettle('How many goals will Home Team score?', '2', facts())).toBe('won');
+    expect(autoSettle('Multigoals', '2-3', facts())).toBe('won');
+    expect(autoSettle('Home Team Multigoals', '3-4', facts())).toBe('lost');
+    expect(autoSettle('Match Goals', 'Over 2.5', facts(), { live: true })).toBe('won');
+    expect(autoSettle('Goals Over/Under', 'Exactly 3', facts())).toBe('won');
+    expect(autoSettle('Home Team Goal Line', 'Over 1.5', facts())).toBe('won');
+    expect(autoSettle('Highest Scoring Half', '2nd Half', facts())).toBe('won'); // 1 goal before half-time, 2 after
+    expect(autoSettle('Home Highest Scoring Half', '1st Half', facts())).toBe('lost'); // home 1 and 1
+  });
+  it('result with both teams to score / total goals, draw no bet, double chance, HT/FT', () => {
+    expect(autoSettle('Results/Both Teams Score', 'Home/Yes', facts())).toBe('won');
+    expect(autoSettle('Result / Both Teams To Score', 'Draw/Yes', facts())).toBe('lost');
+    expect(autoSettle('Result/Total Goals', 'Home/Over 2.5', facts())).toBe('won');
+    expect(autoSettle('Draw No Bet', 'Away', facts())).toBe('lost');
+    expect(autoSettle('Draw No Bet', 'Home', facts({ ft: { home: 1, away: 1 } }))).toBe('void');
+    expect(autoSettle('Double Chance', 'Home/Draw', facts())).toBe('won');
+    expect(autoSettle('Double Chance', 'X2', facts())).toBe('lost');
+    expect(autoSettle('Half Time/Full Time', 'Home/Home', facts())).toBe('won');
+    expect(autoSettle('HT/FT', 'Draw/Home', facts())).toBe('lost');
+  });
+  it('which team scores the 2nd goal, from the order of goals', () => {
+    expect(autoSettle('Which team will score the 2nd goal?', 'Away', facts())).toBe('won');
+    expect(autoSettle('Which team will score the 3rd goal?', 'Home', facts())).toBe('won');
+    expect(autoSettle('Which team will score the 4th goal?', 'No goal', facts())).toBe('won');
+    expect(autoSettle('Which team will score the 2nd goal?', 'Away', facts({ events: null }))).toBeNull(); // no goal list: staff
   });
 });

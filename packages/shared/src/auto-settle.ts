@@ -209,9 +209,14 @@ const HALF = /(1st|first|2nd|second) half|\bhalf ?time\b|\bht\b|\b1h\b|\b2h\b|mi
  * automatically. `market` is the market name from the feed ("Corners Over Under", "Anytime Goal
  * Scorer"…), `selection` the option's name ("Over 9.5", "Mohamed Salah"…).
  */
-export function autoSettle(market: string, selection: string, f: MatchFacts, opts: { live?: boolean } = {}): Outcome {
+export function autoSettle(market: string, selection: string, f: MatchFacts, opts: { live?: boolean; options?: string[] } = {}): Outcome {
   const m = norm(market.replace(/\s*\((more lines|live)\)\s*$/i, ''));
   const ft = f.ft;
+
+  // Correct score ("Other" / "Any other" wins when the score is none of the listed ones), the team
+  // that scores the 2nd, 3rd… goal, and the other full-match goal markets the score decides.
+  const goalRule = goalMarkets(m, selection, f, opts.options ?? null);
+  if (goalRule !== undefined) return goalRule;
 
   // Goal lines the score-only rules don't take (whole and quarter lines): Asian handicap and totals.
   if (/^asian handicap$/.test(m)) {
@@ -384,6 +389,158 @@ export function autoSettle(market: string, selection: string, f: MatchFacts, opt
     return t === 'home' || t === 'away' ? (halves.includes(t) ? 'won' : 'lost') : null;
   }
   return null;
+}
+
+/* ---------------- full-match goal markets ---------------- */
+
+const scoreOf = (s: string): Score | null => {
+  const x = /^(\d{1,2})\s*[:\-–]\s*(\d{1,2})$/.exec(s.trim());
+  return x ? { home: Number(x[1]), away: Number(x[2]) } : null;
+};
+const isOther = (s: string) => /^(any ?)?other( score)?s?$|^other result$/.test(norm(s));
+
+/** The goals of the part of the match a market is about: whole match, 1st half or 2nd half. */
+function periodScore(m: string, f: MatchFacts): Score | null | undefined {
+  if (/(1st|first) half|\bht\b|\b1h\b|half ?time/.test(m)) return f.ht;
+  if (/(2nd|second) half|\b2h\b/.test(m)) {
+    const hv = halves(f);
+    return hv ? hv.h2 : null;
+  }
+  return /minute|min\b|period|interval|next|race to/.test(m) ? undefined : f.ft;
+}
+
+/** Goal counts such as "3", "4+", "4 or more", "more 4", "over 4", "0-1", "2-3" (multigoals). */
+function countPick(sel: string, v: number, options: string[] | null): Outcome {
+  const n = norm(sel);
+  const exact = /^(\d{1,2})$/.exec(n);
+  if (exact) return Number(exact[1]) === v ? 'won' : 'lost';
+  const plus = /^(\d{1,2})\s*(\+|or more|and more|and over)$/.exec(n);
+  if (plus) return v >= Number(plus[1]) ? 'won' : 'lost';
+  // "more 2" is read as "3 or more" only when "2" is an option of its own (otherwise it is unclear).
+  const more = /^(more|more than|over)\s*(\d{1,2})$/.exec(n);
+  if (more) return options?.some((o) => norm(o) === more[2]) ? (v > Number(more[2]) ? 'won' : 'lost') : null;
+  const range = /^(\d{1,2})\s*[-–]\s*(\d{1,2})$/.exec(n);
+  if (range) return v >= Number(range[1]) && v <= Number(range[2]) ? 'won' : 'lost';
+  return null;
+}
+
+/**
+ * Full-match goal markets the final score (or the order of goals) decides. Returns undefined when the
+ * market is not one of these, null when it is but cannot be decided.
+ */
+function goalMarkets(m: string, selection: string, f: MatchFacts, options: string[] | null): Outcome | undefined {
+  if (/corner|card|booking|shot|foul|offside|scorer|player|minute|min\b|race to|interval/.test(m)) return undefined;
+  const sel = norm(selection);
+  const ft = f.ft;
+  const team: Side | null = /\bhome\b/.test(m) ? 'home' : /\baway\b/.test(m) ? 'away' : null;
+
+  // Which team scores the 2nd (3rd…) goal: from the order of goals.
+  const nth = /(\d+)(st|nd|rd|th) goal/.exec(m);
+  if (nth && /team|which|to score|scores?\b/.test(m) && !/half/.test(m)) {
+    const g = goals(f);
+    if (!g) return null;
+    const t = threeWay(sel) ?? (/^(no ?goal|none|neither|no)$/.test(sel) ? 'draw' : null);
+    if (!t) return null;
+    const goal = g[Number(nth[1]) - 1];
+    return t === (goal ? goal.side : 'draw') ? 'won' : 'lost';
+  }
+
+  // Correct score, for the match or one half. "Other" needs the list of offered scores.
+  if (/correct score|exact score|final score|^score$/.test(m)) {
+    const sc = periodScore(m, f);
+    if (sc === undefined) return undefined;
+    if (!sc) return null;
+    if (isOther(selection)) {
+      if (!options) return null;
+      const listed = options.map(scoreOf).filter((x): x is Score => x !== null);
+      if (listed.length === 0) return null;
+      return listed.some((x) => x.home === sc.home && x.away === sc.away) ? 'lost' : 'won';
+    }
+    const pick = scoreOf(selection);
+    if (!pick) return undefined;
+    return pick.home === sc.home && pick.away === sc.away ? 'won' : 'lost';
+  }
+
+  // Half-time / full-time: "Home/Draw", "1/X"…
+  if (/^(half ?time ?\/ ?full ?time|ht ?\/ ?ft|half time full time)$/.test(m)) {
+    if (!f.ht) return null;
+    const hf = sel.split(/\s*[\/&-]\s*/).map(threeWay);
+    if (hf.length !== 2 || !hf[0] || !hf[1]) return null;
+    return hf[0] === compare(f.ht.home, f.ht.away) && hf[1] === compare(ft.home, ft.away) ? 'won' : 'lost';
+  }
+
+  // The rest are about the whole match only (half markets have their own rules).
+  if (/(1st|first|2nd|second) half|\bht\b|\b1h\b|\b2h\b|half ?time|period|next/.test(m) && !/highest scoring half|both halves/.test(m)) return undefined;
+
+  // Highest scoring half (match or one team): "1st Half", "2nd Half", "Draw/Equal".
+  if (/highest scoring half|half with (the )?most goals/.test(m)) {
+    const hv = halves(f);
+    if (!hv) return null;
+    const a = team ? hv.h1[team] : hv.h1.home + hv.h1.away;
+    const b = team ? hv.h2[team] : hv.h2.home + hv.h2.away;
+    const want = /^(1st|first)( half)?$|^1$/.test(sel) ? 'h1' : /^(2nd|second)( half)?$|^2$/.test(sel) ? 'h2' : /^(draw|equal|x|tie|same)$/.test(sel) ? 'eq' : null;
+    if (!want) return null;
+    return want === (a > b ? 'h1' : b > a ? 'h2' : 'eq') ? 'won' : 'lost';
+  }
+
+  // Result and both teams to score / result and total goals ("Home/Yes", "Draw & Over 2.5").
+  const parts = sel.split(/\s*(?:\/|&| and )\s*/);
+  if (/result|1x2|winner/.test(m) && /both teams|btts|goals|total|over|under/.test(m) && parts.length === 2) {
+    const t = threeWay(parts[0]!);
+    if (!t) return undefined;
+    const won3 = t === compare(ft.home, ft.away);
+    const yn = yesNo(parts[1]!);
+    if (yn !== null) return won3 && (ft.home > 0 && ft.away > 0) === yn ? 'won' : 'lost';
+    const ou = overUnder(parts[1]!);
+    if (!ou || ou.kind === 'exactly' || Number.isInteger(ou.line) || Math.round(ou.line * 2) !== ou.line * 2) return null;
+    return won3 && (ft.home + ft.away > ou.line) === (ou.kind === 'over') ? 'won' : 'lost';
+  }
+
+  if (/^both teams (to )?score( goals?)?$|^btts$|^gg\/ng$|^goal\/no goal$/.test(m)) {
+    const yn = yesNo(sel);
+    return yn === null ? null : (ft.home > 0 && ft.away > 0) === yn ? 'won' : 'lost';
+  }
+  if (/^(goals |total goals |match goals )?odd\/even$|^odd\/even goals$/.test(m)) {
+    if (sel !== 'odd' && sel !== 'even') return null;
+    return (ft.home + ft.away) % 2 === (sel === 'odd' ? 1 : 0) ? 'won' : 'lost';
+  }
+  if (/clean sheet/.test(m)) {
+    if (!team) return undefined;
+    const yn = yesNo(sel);
+    return yn === null ? null : (ft[team === 'home' ? 'away' : 'home'] === 0) === yn ? 'won' : 'lost';
+  }
+  if (/win to nil|to win to nil|wins to nil/.test(m)) {
+    const nil = (side: Side) => ft[side] > ft[side === 'home' ? 'away' : 'home'] && ft[side === 'home' ? 'away' : 'home'] === 0;
+    if (team) {
+      const yn = yesNo(sel);
+      return yn === null ? null : nil(team) === yn ? 'won' : 'lost';
+    }
+    const t = threeWay(sel);
+    if (t === 'home' || t === 'away') return nil(t) ? 'won' : 'lost';
+    if (/^(neither|no|none)$/.test(sel)) return !nil('home') && !nil('away') ? 'won' : 'lost';
+    return null;
+  }
+  if (/multi ?goals|goal range|goals range|how many goals|exact goals|goals number|number of goals/.test(m)) {
+    return countPick(selection, team ? ft[team] : ft.home + ft.away, options);
+  }
+  if (/^(match goals|total goals|goals over\/under|over\/under|goal line|over\/under line)$/.test(m) || (team && /goal line|total goals|team goals|^(home|away) total$/.test(m))) {
+    const ou = overUnder(sel);
+    return ou ? totalOutcome(team ? ft[team] : ft.home + ft.away, ou) : undefined;
+  }
+  if (/^draw no bet$|^dnb$/.test(m)) {
+    const t = threeWay(sel);
+    if (t !== 'home' && t !== 'away') return null;
+    const res = compare(ft.home, ft.away);
+    return res === 'draw' ? 'void' : res === t ? 'won' : 'lost';
+  }
+  if (/^double chance$/.test(m)) {
+    const picks = parts.map(threeWay);
+    const map: Record<string, ('home' | 'draw' | 'away')[]> = { '1x': ['home', 'draw'], '12': ['home', 'away'], x2: ['draw', 'away'] };
+    const set = picks.every((x) => x) && picks.length === 2 ? (picks as ('home' | 'draw' | 'away')[]) : map[sel.replace(/\s|\//g, '')] ?? null;
+    if (!set) return null;
+    return set.includes(compare(ft.home, ft.away)) ? 'won' : 'lost';
+  }
+  return undefined;
 }
 
 /* ---------------- goal markets for a half ---------------- */

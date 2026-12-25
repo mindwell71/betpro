@@ -254,6 +254,33 @@ describe('automatic settlement from the final match data', () => {
     expect(await wallet.balanceCents(p.id)).toBe(2500);
   });
 
+  it('correct score (with "Any other") and both-teams-to-score feed markets settle from the score alone, without waiting for statistics', async () => {
+    const m = await match('CS');
+    const p = await player('+263771300061');
+    await deposit(p.id, 10);
+    const [cs] = await handle.db.insert(markets).values({ eventId: m.eventId, key: 'af_9001', name: 'Exact Score' }).returning();
+    const csSels = await handle.db
+      .insert(selections)
+      .values([
+        { marketId: cs!.id, label: '1:0', name: '1:0', odds: '6.000', sortOrder: 0 },
+        { marketId: cs!.id, label: '2:1', name: '2:1', odds: '9.000', sortOrder: 1 },
+        { marketId: cs!.id, label: 'other', name: 'Any Other', odds: '4.000', sortOrder: 2 },
+      ])
+      .returning();
+    const [gg] = await handle.db.insert(markets).values({ eventId: m.eventId, key: 'af_9002', name: 'Both Teams Score' }).returning();
+    const [ggYes] = await handle.db.insert(selections).values({ marketId: gg!.id, label: 'Yes', name: 'Yes', odds: '1.800', sortOrder: 0 }).returning();
+    const exact = await place(p.token, [{ selectionId: csSels[1]!.id, odds: 9 }], 1);
+    const other = await place(p.token, [{ selectionId: csSels[2]!.id, odds: 4 }], 1);
+    const btts = await place(p.token, [{ selectionId: ggYes!.id, odds: 1.8 }], 1);
+    // Final score 2-1; the final statistics have not been fetched (and may never be).
+    await finish(m.eventId, 2, 1);
+    expect((await ticket(p.token, exact.json().id)).status).toBe('won');
+    expect((await ticket(p.token, other.json().id)).status).toBe('lost'); // 2:1 was one of the listed scores
+    expect((await ticket(p.token, btts.json().id)).status).toBe('won');
+    expect(await wallet.balanceCents(p.id)).toBe(1000 - 300 + 900 + 180);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
   it('staff can enter the result of any market that waits (e.g. no half-time score), once', async () => {
     const m = await match('F');
     const p = await player('+263771300013');

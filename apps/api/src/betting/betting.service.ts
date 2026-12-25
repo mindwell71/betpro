@@ -448,6 +448,7 @@ export class BettingService {
         htHome: events.halftimeHomeScore,
         htAway: events.halftimeAwayScore,
         marketKey: markets.key,
+        marketId: markets.id,
         marketName: markets.name,
         label: selections.label,
         selectionName: selections.name,
@@ -508,7 +509,7 @@ export class BettingService {
         if (r === 'staff') {
           // Corners, cards, goal scorers…: read from the final match statistics, events and line-ups.
           // Without verified data it stays pending for staff (a result is never guessed).
-          const auto = this.autoResult(p, { home: p.home, away: p.away }, ht);
+          const auto = await this.autoResult(p, { home: p.home, away: p.away }, ht);
           if (auto) {
             result = auto;
             source = 'statistics';
@@ -547,21 +548,26 @@ export class BettingService {
    * cannot be decided automatically. Uses only the final details fetched a few minutes after the end
    * (never live or partial figures).
    */
-  private autoResult(
-    p: { finishedAt: Date | null; finalDetailsAt: Date | null; providerStatus: string | null; matchStats: unknown; matchEvents: unknown; matchPlayers: unknown; marketName: string; selectionName: string; marketKey: string },
+  private async autoResult(
+    p: { finishedAt: Date | null; finalDetailsAt: Date | null; providerStatus: string | null; matchStats: unknown; matchEvents: unknown; matchPlayers: unknown; marketId: number; marketName: string; selectionName: string; marketKey: string },
     ft: Score,
     ht: Score | null,
-  ): SelectionOutcome | null {
-    // Only the final details fetched after the whistle are trusted; until then the selection waits.
-    if (p.finalDetailsAt === null) return null;
+  ): Promise<SelectionOutcome | null> {
+    // Statistics, events and line-ups are trusted only from the final details fetched after the
+    // whistle. Until then only markets the official score alone decides (goals, correct score…) settle.
+    const final = p.finalDetailsAt !== null;
+    // "Other" correct scores and "more N" goal counts need the market's other options.
+    const options = /other|more|over/i.test(p.selectionName)
+      ? (await this.db.select({ name: selections.name }).from(selections).where(eq(selections.marketId, p.marketId))).map((o) => o.name)
+      : undefined;
     return autoSettle(p.marketName, p.selectionName, {
       ft,
       ht,
-      stats: Array.isArray(p.matchStats) ? (p.matchStats as MatchStat[]) : null,
-      events: Array.isArray(p.matchEvents) ? (p.matchEvents as MatchEventItem[]) : null,
-      players: p.matchPlayers && typeof p.matchPlayers === 'object' ? (p.matchPlayers as MatchPlayers) : null,
+      stats: final && Array.isArray(p.matchStats) ? (p.matchStats as MatchStat[]) : null,
+      events: final && Array.isArray(p.matchEvents) ? (p.matchEvents as MatchEventItem[]) : null,
+      players: final && p.matchPlayers && typeof p.matchPlayers === 'object' ? (p.matchPlayers as MatchPlayers) : null,
       extraTime: p.providerStatus === 'AET' || p.providerStatus === 'PEN',
-    }, { live: isLiveStaffMarket(p.marketKey) });
+    }, { live: isLiveStaffMarket(p.marketKey), options });
   }
 
   /** Decides a ticket once its legs allow it, and pays winnings/refunds exactly once. */
@@ -965,7 +971,7 @@ export class BettingService {
     const ft = { home: e.regulationHomeScore, away: e.regulationAwayScore };
     const ht = e.halftimeHomeScore !== null && e.halftimeAwayScore !== null ? { home: e.halftimeHomeScore, away: e.halftimeAwayScore } : null;
     const rows = await this.db
-      .select({ id: ticketSelections.id, result: ticketSelections.result, key: markets.key, label: selections.label, marketName: markets.name, selectionName: selections.name, staffResult: selections.staffResult })
+      .select({ id: ticketSelections.id, result: ticketSelections.result, key: markets.key, marketId: markets.id, label: selections.label, marketName: markets.name, selectionName: selections.name, staffResult: selections.staffResult })
       .from(ticketSelections)
       .innerJoin(selections, eq(selections.id, ticketSelections.selectionId))
       .innerJoin(markets, eq(markets.id, selections.marketId))
@@ -978,7 +984,7 @@ export class BettingService {
       let now: SelectionOutcome | null;
       const r = settleMarket(row.key, row.label, ft, ht);
       if (r === 'staff') {
-        now = this.autoResult({ ...e, marketName: row.marketName, selectionName: row.selectionName, marketKey: row.key }, ft, ht);
+        now = await this.autoResult({ ...e, marketId: row.marketId, marketName: row.marketName, selectionName: row.selectionName, marketKey: row.key }, ft, ht);
       } else now = r === 'needs_ht' ? null : r;
       if (!now || now === row.result) continue;
       await this.correctSelection(row.id, now, `Official result corrected (now ${ft.home}-${ft.away}${ht ? `, HT ${ht.home}-${ht.away}` : ''})`, {
