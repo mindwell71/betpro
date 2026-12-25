@@ -22,22 +22,22 @@ export function ResponsiveMatchList({ matches, initialDesktop }: { matches: Matc
   return desktop ? (
     <MatchTable matches={matches} />
   ) : (
-    <div className="space-y-2.5 px-2.5 py-2">
+    <div className="space-y-1.5 px-2 py-1.5">
       {matches.map((m, i) => {
         const prev = matches[i - 1];
         const day = (x: MatchSummary) => `${x.competition.id}|${x.status === 'live' ? 'live' : new Date(x.startsAt).toDateString()}`;
         const labels = m.mainMarket?.selections.length === 3 ? ['1', 'X', '2'] : m.mainMarket?.selections.length === 2 ? ['1', '2'] : [];
         const heading = !prev || day(prev) !== day(m);
         return (
-          <div key={m.id} className="space-y-2.5">
+          <div key={m.id} className="space-y-1.5">
             {heading && (
-              <div className="flex items-center gap-2 rounded-2xl border border-line bg-white px-3 py-3 text-[15px] font-bold" data-testid="day-heading">
+              <div className="flex items-center gap-2 rounded-xl border border-line bg-white px-2.5 py-1.5 text-[12px] font-bold" data-testid="day-heading">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate" data-testid="league-name">
                     {m.competition.countryName ? `${m.competition.countryName} · ` : ''}
                     {m.competition.name}
                   </span>
-                  <span className="block text-xs font-semibold text-muted">
+                  <span className="block text-[11px] font-semibold text-muted">
                     <DayHeading iso={m.startsAt} live={m.status === 'live'} />
                   </span>
                 </span>

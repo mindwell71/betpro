@@ -30,7 +30,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         disabled
         aria-label={`${selection.selectionName} locked`}
         title="Locked for a moment"
-        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'tall' ? 'h-full min-h-[4.5rem] items-center justify-center rounded-lg' : size === 'cell' ? 'h-12 items-center justify-center rounded-xl' : size === 'xs' ? 'h-9 items-center justify-between rounded-lg px-2' : size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
+        className={`flex w-full cursor-not-allowed bg-surface text-muted ${size === 'tall' ? 'h-full min-h-[2.75rem] items-center justify-center rounded-lg' : size === 'cell' ? 'h-12 items-center justify-center rounded-xl' : size === 'xs' ? 'h-9 items-center justify-between rounded-lg px-2' : size === 'sm' ? 'h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-lg px-1' : `items-center justify-between ${sz.box}`}`}
       >
         <span className={`font-semibold ${size === 'cell' || size === 'tall' ? 'sr-only' : size === 'sm' ? 'max-w-full truncate text-xs font-bold leading-none text-ink/60' : `min-w-0 truncate pr-1 ${sz.label}`}`}>{selection.display ?? selection.label}</span>
         <Lock className="size-4" aria-hidden />
@@ -44,7 +44,7 @@ export function OddsButton({ selection, size = 'md', locked = false }: { selecti
         onClick={() => toggle(selection)}
         aria-pressed={active}
         aria-label={`${selection.display ?? selection.label} ${formatOdds(selection.odds)}`}
-        className={`grid h-full min-h-[4.5rem] w-full place-items-center rounded-lg text-lg font-semibold tabular-nums transition-colors ${active ? 'bg-brand-600 text-white shadow-md shadow-brand-600/30' : 'bg-brand-50 text-go-700 hover:bg-brand-100 dark:bg-white/[0.07] dark:text-[#4ade80] dark:hover:bg-white/[0.12]'}`}
+        className={`grid h-full min-h-[2.75rem] w-full place-items-center rounded-lg text-sm font-semibold tabular-nums transition-colors ${active ? 'bg-brand-600 text-white shadow-md shadow-brand-600/30' : 'bg-brand-50 text-go-700 hover:bg-brand-100 dark:bg-white/[0.07] dark:text-[#4ade80] dark:hover:bg-white/[0.12]'}`}
       >
         {formatOdds(selection.odds)}
       </button>

@@ -109,16 +109,16 @@ export function MatchRow({ match }: { match: MatchSummary }) {
   const live = match.status === 'live';
   const three = match.mainMarket?.selections.length === 3;
   const team = (t: MatchSummary['home'], goals?: number) => (
-    <p className="flex min-w-0 items-center gap-2.5">
+    <p className="flex min-w-0 items-center gap-1.5">
       <TeamShirt name={t.name} />
-      <span className="min-w-0 flex-1 truncate text-[17px] font-bold leading-tight lg:text-base">{t.name}</span>
-      {goals !== undefined && <span className="pr-1 text-base font-black tabular-nums text-red-600">{goals}</span>}
+      <span className="min-w-0 flex-1 truncate text-[13px] font-bold leading-tight lg:text-sm">{t.name}</span>
+      {goals !== undefined && <span className="pr-1 text-[13px] font-black tabular-nums text-red-600">{goals}</span>}
     </p>
   );
   return (
-    <article className="rounded-2xl border border-line bg-white p-3 lg:p-4">
-      <div className="flex items-stretch gap-2">
-        <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="flex min-w-0 flex-1 flex-col justify-around gap-3 py-1.5">
+    <article className="rounded-xl border border-line bg-white px-2.5 py-2 lg:px-3">
+      <div className="flex items-stretch gap-1.5">
+        <Link href={`/match/${match.id}`} aria-label={`${match.home.name} vs ${match.away.name}: all markets`} className="flex min-w-0 flex-1 flex-col justify-around gap-1 py-0.5">
           {team(match.home, match.score?.home)}
           {team(match.away, match.score?.away)}
         </Link>
@@ -132,9 +132,9 @@ export function MatchRow({ match }: { match: MatchSummary }) {
           <p className="grid w-[52%] shrink-0 place-items-center rounded-lg bg-surface text-xs text-muted sm:w-72">{live ? 'Odds suspended' : 'Odds soon'}</p>
         )}
       </div>
-      <div className="mt-2.5 flex items-center gap-1.5">
+      <div className="mt-1.5 flex items-center gap-1.5">
         {live ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-md border border-red-300 px-1.5 py-0.5 text-[13px] font-bold text-red-600">
+          <span className="flex shrink-0 items-center gap-1 rounded-md border border-red-300 px-1.5 py-px text-[11px] font-bold text-red-600">
             <span className="size-1.5 animate-pulse rounded-full bg-red-500" aria-hidden /> LIVE{match.minute ? ` ${match.minute}'` : ''}
           </span>
         ) : (
@@ -144,20 +144,20 @@ export function MatchRow({ match }: { match: MatchSummary }) {
           <Link
             href={`/match/${match.id}`}
             aria-label={`${match.extraMarkets} more markets`}
-            className="flex shrink-0 items-center rounded-md border border-go-600 px-1.5 py-0.5 text-[13px] font-bold text-go-700 hover:bg-go-50 dark:text-[#4ade80]"
+            className="flex shrink-0 items-center rounded-md border border-go-600 px-1.5 py-px text-[11px] font-bold text-go-700 hover:bg-go-50 dark:text-[#4ade80]"
           >
             {match.extraMarkets}
-            <ChevronsRight className="size-4" aria-hidden />
+            <ChevronsRight className="size-3" aria-hidden />
           </Link>
         )}
         <span className="flex-1" />
         {live && match.sport.slug === 'football' && (
-          <Link href={`/match/${match.id}#tracker`} aria-label={`Live tracker: ${match.home.name} vs ${match.away.name}`} className="flex shrink-0 items-center gap-1 rounded-md border border-red-300 px-2 py-0.5 text-[13px] font-semibold text-red-600">
-            <Radar className="size-3.5" aria-hidden /> Tracker
+          <Link href={`/match/${match.id}#tracker`} aria-label={`Live tracker: ${match.home.name} vs ${match.away.name}`} className="flex shrink-0 items-center gap-1 rounded-md border border-red-300 px-2 py-px text-[11px] font-semibold text-red-600">
+            <Radar className="size-3" aria-hidden /> Tracker
           </Link>
         )}
-        <Link href={`/match/${match.id}#stats`} aria-label={`Statistics: ${match.home.name} vs ${match.away.name}`} className="flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2.5 py-0.5 text-[13px] font-semibold text-ink hover:bg-surface">
-          Stats <BarChart3 className="size-4" strokeWidth={2.5} aria-hidden />
+        <Link href={`/match/${match.id}#stats`} aria-label={`Statistics: ${match.home.name} vs ${match.away.name}`} className="flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2 py-px text-[11px] font-semibold text-ink hover:bg-surface">
+          Stats <BarChart3 className="size-3" strokeWidth={2.5} aria-hidden />
         </Link>
       </div>
     </article>
@@ -170,7 +170,7 @@ function TeamShirt({ name }: { name: string }) {
   const main = `hsl(${hue} 70% 42%)`;
   const trim = `hsl(${(hue + 40) % 360} 75% 28%)`;
   return (
-    <svg viewBox="0 0 24 24" width="24" height="24" className="shrink-0" aria-hidden>
+    <svg viewBox="0 0 24 24" width="16" height="16" className="shrink-0" aria-hidden>
       <path d="M8 2.5 3 5l-1.5 5 3 1.3L6 10v11.5h12V10l1.5 1.3 3-1.3L21 5l-5-2.5c-.6 1.6-2.2 2.6-4 2.6S8.6 4.1 8 2.5Z" fill={main} stroke={trim} strokeWidth="1" strokeLinejoin="round" />
       <path d="M9 2.9c.7 1.2 1.7 1.8 3 1.8s2.3-.6 3-1.8" fill="none" stroke={trim} strokeWidth="1.2" />
       <path d="M11 9h2v10h-2z" fill={trim} opacity=".55" />
@@ -180,5 +180,5 @@ function TeamShirt({ name }: { name: string }) {
 
 /** Kick-off time only ("22:00"): the day is in the header above the cards. */
 function TimeChip({ iso }: { iso: string }) {
-  return <KickoffClock iso={iso} className="shrink-0 rounded-md border border-line px-1.5 py-0.5 text-[13px] font-semibold tabular-nums text-ink" />;
+  return <KickoffClock iso={iso} className="shrink-0 rounded-md border border-line px-1.5 py-px text-[11px] font-semibold tabular-nums text-ink" />;
 }
