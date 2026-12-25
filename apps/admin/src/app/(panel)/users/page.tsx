@@ -29,7 +29,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Players" subtitle={`${list.counts.active ?? 0} active · ${list.counts.pending ?? 0} not verified · ${list.counts.suspended ?? 0} suspended`} />
+      <PageHeader title="Players" subtitle={`${list.counts.active ?? 0} active · ${list.counts.pending ?? 0} not verified · ${list.counts.suspended ?? 0} suspended · highest balance first`} />
       {sp.deleted && <p role="status" className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Player deleted completely, with all their records.</p>}
       <form className="mb-4 flex flex-wrap gap-2" role="search">
         <select name="status" defaultValue={status} aria-label="Status" className="rounded-lg border border-line bg-white px-3 py-2 text-sm">

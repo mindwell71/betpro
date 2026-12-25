@@ -426,6 +426,20 @@ describe('deleting players and removing tickets from My bets', () => {
     expect(row).toMatchObject({ id: a.id, balanceCents: 400, bonusCents: 0 });
   });
 
+  it('the players list is ordered by balance, highest first', async () => {
+    const low = await player('+263771300051');
+    const high = await player('+263771300052');
+    const mid = await player('+263771300053');
+    await deposit(low.id, 2);
+    await deposit(high.id, 900);
+    await deposit(mid.id, 50);
+    const list = (await req('GET', '/api/admin/players?search=7713000', { token: adminToken })).json().data as { id: number; balanceCents: number }[];
+    const ours = list.filter((x) => [low.id, high.id, mid.id].includes(x.id)).map((x) => x.id);
+    expect(ours).toEqual([high.id, mid.id, low.id]);
+    const balances = list.map((x) => x.balanceCents);
+    expect(balances).toEqual([...balances].sort((x, y) => y - x));
+  });
+
   it('players deleted before this change (only anonymised) are removed completely and never listed', async () => {
     const p = await player('+263771300034');
     await deposit(p.id, 3);

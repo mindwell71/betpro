@@ -320,7 +320,12 @@ export class AdminService {
         })
         .from(users)
         .where(where)
-        .orderBy(desc(users.id))
+        // Highest balance first (bonus balance breaks ties), then the newest players.
+        .orderBy(
+          sql`(select coalesce(sum(w.balance_cents), 0) from wallet_accounts w where w.user_id = "users"."id" and w.kind = 'player') desc`,
+          sql`(select coalesce(sum(w.balance_cents), 0) from wallet_accounts w where w.user_id = "users"."id" and w.kind = 'player_bonus') desc`,
+          desc(users.id),
+        )
         .limit(q.pageSize)
         .offset((q.page - 1) * q.pageSize),
       this.db.select({ n: count() }).from(users).where(where),
