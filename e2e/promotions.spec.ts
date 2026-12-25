@@ -98,7 +98,8 @@ test('staff see which tickets were placed with a free bet', async ({ page }) => 
   const row = page.locator('tr', { has: page.getByRole('link', { name: `#${id}`, exact: true }) });
   await expect(row.getByTestId('admin-free-bet')).toHaveText('Free bet');
   await page.goto(`${ADMIN}/bets/${id}`);
-  await expect(page.getByText(/^Free bet #\d+$/)).toBeVisible();
+  await expect(page.getByText(/Free bet #\d+$/)).toBeVisible();
+  await expect(page.getByText('Free bet stake')).toBeVisible();
 });
 
 test('staff create an agent competition and see its standings', async ({ page }) => {

@@ -995,10 +995,33 @@ export class BettingService {
     const [t] = await this.db.select().from(tickets).where(eq(tickets.id, ticketId));
     if (!t) throw new NotFoundException({ message: 'Ticket not found', reason: 'not_found' });
     const legs = await this.db
-      .select({ id: ticketSelections.id, eventName: ticketSelections.eventName, marketName: ticketSelections.marketName, selectionName: ticketSelections.selectionName, oddsMilli: ticketSelections.oddsMilli, result: ticketSelections.result, voidReason: ticketSelections.voidReason })
+      .select({
+        id: ticketSelections.id,
+        eventId: ticketSelections.eventId,
+        eventName: ticketSelections.eventName,
+        marketName: ticketSelections.marketName,
+        selectionName: ticketSelections.selectionName,
+        oddsMilli: ticketSelections.oddsMilli,
+        result: ticketSelections.result,
+        voidReason: ticketSelections.voidReason,
+        comboGroup: ticketSelections.comboGroup,
+        startsAt: events.startsAt,
+        eventStatus: events.status,
+        providerStatus: events.providerStatus,
+        minute: events.elapsedMinutes,
+        homeScore: events.homeScore,
+        awayScore: events.awayScore,
+        halftimeHomeScore: events.halftimeHomeScore,
+        halftimeAwayScore: events.halftimeAwayScore,
+        competitionName: competitions.name,
+        countryName: competitions.countryName,
+      })
       .from(ticketSelections)
+      .innerJoin(events, eq(events.id, ticketSelections.eventId))
+      .innerJoin(competitions, eq(competitions.id, events.competitionId))
       .where(eq(ticketSelections.ticketId, ticketId))
       .orderBy(ticketSelections.id);
+    const [player] = await this.db.select({ phone: users.phone, name: users.fullName }).from(users).where(eq(users.id, t.userId));
     const history = await this.db
       .select({ id: settlementHistory.id, ticketSelectionId: settlementHistory.ticketSelectionId, result: settlementHistory.result, previousResult: settlementHistory.previousResult, source: settlementHistory.source, reason: settlementHistory.reason, data: settlementHistory.data, adminEmail: adminUsers.email, createdAt: settlementHistory.createdAt })
       .from(settlementHistory)
@@ -1006,8 +1029,26 @@ export class BettingService {
       .where(eq(settlementHistory.ticketId, ticketId))
       .orderBy(settlementHistory.id);
     return {
-      ticket: { id: t.id, userId: t.userId, status: t.status, stakeCents: t.stakeCents, payoutCents: t.payoutCents, settlementVersion: t.settlementVersion, bonusStake: t.bonusStake, freeBetId: t.freeBetId },
-      selections: legs.map((l) => ({ ...l, odds: l.oddsMilli / 1000, history: history.filter((h) => h.ticketSelectionId === l.id).map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })) })),
+      ticket: {
+        id: t.id,
+        userId: t.userId,
+        playerPhone: player?.phone ?? null,
+        playerName: player?.name ?? null,
+        status: t.status,
+        stakeCents: t.stakeCents,
+        totalOdds: t.totalOddsMilli / 1000,
+        potentialPayoutCents: t.potentialPayoutCents,
+        payoutCents: t.payoutCents,
+        refundCents: t.refundCents,
+        postponedDeductionCents: t.postponedDeductionCents,
+        voidReason: t.voidReason,
+        placedAt: t.placedAt.toISOString(),
+        settledAt: t.settledAt?.toISOString() ?? null,
+        settlementVersion: t.settlementVersion,
+        bonusStake: t.bonusStake,
+        freeBetId: t.freeBetId,
+      },
+      selections: legs.map((l) => ({ ...l, startsAt: l.startsAt.toISOString(), odds: l.oddsMilli / 1000, history: history.filter((h) => h.ticketSelectionId === l.id).map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })) })),
     };
   }
 

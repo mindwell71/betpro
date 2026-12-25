@@ -56,9 +56,20 @@ test('staff review a ticket’s settlement history and correct a result with a r
   await page.goto(`${ADMIN}/bets`);
   await page.getByRole('link', { name: `#${ticketId}`, exact: true }).click();
   await expect(page.getByRole('heading', { name: `Ticket #${ticketId}` })).toBeVisible();
+  // Summary like a bet slip: status, what was paid, stake, odds and what the house made.
+  const paid = Math.floor((400 * Math.round(odds * 1000)) / 1000);
+  await expect(page.getByTestId('ticket-status')).toHaveText('won');
+  await expect(page.getByTestId('ticket-big')).toHaveText(`$${(paid / 100).toFixed(2)}`);
+  await expect(page.getByText('Paid to player')).toBeVisible();
+  await expect(page.getByTestId('ticket-house')).toHaveText(`−$${((paid - 400) / 100).toFixed(2)}`);
+  await expect(page.getByTestId('ticket-tally')).toHaveText('1 won · 0 lost · 0 pending');
+  const leg = page.getByTestId('ticket-leg').first();
+  await expect(leg).toContainText('Leg 1 · kick-off');
+  await expect(leg).toContainText('FT');
+  await expect(leg.getByTestId('leg-result')).toHaveText('won');
+  await leg.getByText(/^Settlement history/).click();
   await expect(page.getByText('Won · Official score')).toBeVisible();
   await expect(page.getByText('FT 2-1')).toBeVisible();
-  await expect(page.getByText(`Paid $${(Math.floor((400 * Math.round(odds * 1000)) / 1000) / 100).toFixed(2)}`)).toBeVisible();
 
   const form = page.getByRole('form', { name: 'Correct this result' });
   await form.getByLabel('Correct result').selectOption('lost');
@@ -66,6 +77,8 @@ test('staff review a ticket’s settlement history and correct a result with a r
   await form.getByRole('button', { name: 'Correct' }).click();
   await expect(form.getByRole('status')).toContainText('Corrected. The ticket is now lost.');
   await page.reload();
+  await expect(page.getByTestId('ticket-status')).toHaveText('lost');
+  await page.getByTestId('ticket-leg').first().getByText(/^Settlement history/).click();
   await expect(page.getByText('Won → Lost · Correction by staff · by settle@betpro.test')).toBeVisible();
   await expect(page.getByText('Official score was 1-2 (home and away swapped)')).toBeVisible();
   await expect(page.getByText('Corrected 1×')).toBeVisible();
