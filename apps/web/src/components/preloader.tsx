@@ -83,7 +83,15 @@ export function Preloader({ signedIn }: { signedIn: boolean }) {
     };
     // Start once the page itself has finished and the browser is idle (never slows the first view).
     const idle = (cb: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(cb, { timeout: 3000 }) : setTimeout(cb, 1500));
-    const start = () => idle(loadAll);
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      idle(loadAll);
+    };
+    // Also start after a few seconds at the latest: one slow picture or file can hold back the
+    // browser's "load" signal for a long time on a poor connection.
+    const fallback = setTimeout(start, 4000);
     if (document.readyState === 'complete') start();
     else window.addEventListener('load', start, { once: true });
     window.addEventListener('bps:refreshed', onRefreshed);
@@ -91,6 +99,7 @@ export function Preloader({ signedIn }: { signedIn: boolean }) {
     for (const e of ['pointerdown', 'keydown', 'scroll'] as const) window.addEventListener(e, wake, { passive: true });
     return () => {
       clearTimeout(timer);
+      clearTimeout(fallback);
       clearInterval(essentials);
       window.removeEventListener('load', start);
       window.removeEventListener('bps:refreshed', onRefreshed);
