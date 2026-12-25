@@ -11,6 +11,10 @@ export interface TicketView {
   stakeCents: number;
   totalOdds: number;
   potentialPayoutCents: number;
+  /** Set when a free bet paid the stake. */
+  freeBetId?: number | null;
+  /** The stake came from the bonus account. */
+  bonusStake?: boolean;
   status: 'open' | 'won' | 'lost' | 'void' | 'cashed_out';
   /** Open tickets: the current cash-out offer, or why there is none. */
   cashout?: { available: true; amountCents: number } | { available: false; reason: string };
@@ -121,6 +125,11 @@ export function TicketCard({ t, canDelete = false }: { t: TicketView; canDelete?
       <header className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
         <p className="text-sm font-bold">
           Ticket #{t.id} <span className="font-normal text-muted">· {gs.length > 1 ? `Multiple (${gs.length})` : gs[0]?.combo ? 'COMBINED' : 'Single'}</span>
+          {t.freeBetId ? (
+            <span data-testid="ticket-free-bet" className="ml-1.5 inline-block rounded-full bg-go-600 px-2 py-0.5 text-[11px] font-black uppercase text-white">🎁 Free bet</span>
+          ) : t.bonusStake ? (
+            <span className="ml-1.5 inline-block rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-black uppercase text-white">Bonus</span>
+          ) : null}
         </p>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${s.cls}`}>{s.label}</span>
       </header>
@@ -175,7 +184,7 @@ export function TicketCard({ t, canDelete = false }: { t: TicketView; canDelete?
 
       <footer className="mx-3 border-t border-dashed border-gray-300 pt-3">
         <div className="grid grid-cols-3 gap-2 px-1">
-          <div><p className="text-muted">Stake</p><p className="text-lg font-bold tabular-nums">{formatUsd(t.stakeCents)}</p></div>
+          <div><p className="text-muted">{t.freeBetId ? 'Free bet stake' : t.bonusStake ? 'Bonus stake' : 'Stake'}</p><p className="text-lg font-bold tabular-nums">{formatUsd(t.stakeCents)}</p></div>
           <div className="text-center"><p className="text-muted">Total odds</p><p className={`${oddsRing(false, 'lg')} mt-0.5 text-lg tracking-wider`}>{t.totalOdds.toFixed(2)}</p></div>
           <div className="text-right">
             <p className="text-muted">{t.status === 'open' ? 'Potential return' : t.status === 'cashed_out' ? 'Cashed out' : t.status === 'void' ? 'Refunded' : refund ? 'Refund' : 'Return'}</p>

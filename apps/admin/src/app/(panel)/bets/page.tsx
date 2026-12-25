@@ -11,6 +11,8 @@ interface Ticket {
   id: number;
   userId: number;
   stakeCents: number;
+  freeBetId?: number | null;
+  bonusStake?: boolean;
   totalOdds: number;
   potentialPayoutCents: number;
   status: 'open' | 'won' | 'lost' | 'void' | 'cashed_out';
@@ -73,7 +75,14 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                       </span>
                     ))}
                   </td>
-                  <td className="px-4 py-2.5 tabular-nums">{formatUsd(t.stakeCents)}</td>
+                  <td className="px-4 py-2.5 tabular-nums">
+                    {formatUsd(t.stakeCents)}
+                    {t.freeBetId ? (
+                      <span data-testid="admin-free-bet" className="mt-0.5 block w-fit rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">Free bet</span>
+                    ) : t.bonusStake ? (
+                      <span className="mt-0.5 block w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Bonus</span>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-2.5 tabular-nums">{t.totalOdds.toFixed(2)}</td>
                   <td className="px-4 py-2.5 tabular-nums">
                     {formatUsd(t.status === 'open' ? t.potentialPayoutCents : (t.payoutCents ?? 0))}

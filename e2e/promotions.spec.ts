@@ -80,9 +80,25 @@ test('the player sees promotions and bets with the free bet without paying', asy
   await expect(slip.getByRole('status')).toContainText('Bet placed!');
   await expect(page.getByRole('link', { name: 'Balance $0.00' })).toBeVisible();
 
+  // The player's ticket says it was a free bet.
+  await page.goto('/my-bets');
+  await expect(page.getByTestId('ticket-free-bet').first()).toHaveText(/Free bet/);
+  await expect(page.getByText('Free bet stake').first()).toBeVisible();
+
   await page.goto('/promotions');
   await expect(page.getByRole('region', { name: 'Your free bets' })).toHaveCount(0);
   await withDb((h) => h.sql`update promotions set active = false where name = 'Free bet Friday'`);
+});
+
+test('staff see which tickets were placed with a free bet', async ({ page }) => {
+  const id = await withDb(async (h) => (await h.sql`select t.id from tickets t join users u on u.id = t.user_id where u.phone = ${PHONE} and t.free_bet_id is not null order by t.id desc limit 1`)[0]?.id as number);
+  expect(id).toBeTruthy();
+  await adminLogin(page);
+  await page.goto(`${ADMIN}/bets`);
+  const row = page.locator('tr', { has: page.getByRole('link', { name: `#${id}`, exact: true }) });
+  await expect(row.getByTestId('admin-free-bet')).toHaveText('Free bet');
+  await page.goto(`${ADMIN}/bets/${id}`);
+  await expect(page.getByText(/^Free bet #\d+$/)).toBeVisible();
 });
 
 test('staff create an agent competition and see its standings', async ({ page }) => {

@@ -64,8 +64,8 @@ export default async function TicketSettlementPage({ params }: { params: Promise
         <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${CLS[t.status] ?? 'bg-gray-100'}`}>{t.status}</span>
         {t.payoutCents !== null && <> · Paid {formatUsd(t.payoutCents)}</>}
         {t.settlementVersion > 0 && <> · Corrected {t.settlementVersion}×</>}
-        {t.bonusStake && <> · Bonus ticket</>}
-        {t.freeBetId && <> · Free bet</>}
+        {t.bonusStake && <> · <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">Bonus ticket</span></>}
+        {t.freeBetId && <> · <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-bold text-green-800">Free bet #{t.freeBetId}</span></>}
       </p>
       <div className="space-y-3">
         {r.selections.map((s) => (
