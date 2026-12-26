@@ -7,8 +7,8 @@ import { BankForm } from './bank-form';
 export type Bank = {
   check: { id: number; amountCents: number; note: string | null; at: string } | null;
   balanceCents: number | null;
-  since: { depositsCents: number; investedCents: number; withdrawalsCents: number; expensesCents: number; partnersCents: number; siteProfitCents: number } | null;
-  days: { day: string; depositsCents: number; investedCents: number; withdrawalsCents: number; expensesCents: number; partnersCents: number; changeCents: number; balanceCents: number }[];
+  since: { depositsCents: number; investedCents: number; withdrawalsCents: number; expensesCents: number; gatewayFeesCents: number; gatewayFeeBp: number; partnersCents: number; siteProfitCents: number } | null;
+  days: { day: string; depositsCents: number; investedCents: number; withdrawalsCents: number; expensesCents: number; gatewayFeesCents: number; partnersCents: number; changeCents: number; balanceCents: number }[];
   history: { id: number; amountCents: number; note: string | null; at: string }[];
 };
 
@@ -36,6 +36,7 @@ export function BankCard({ bank, showLink = false }: { bank: Bank; showLink?: bo
               <li className="flex justify-between"><span className="text-muted">+ Money invested since</span><b className="tabular-nums text-green-700">+ {formatUsd(s.investedCents)}</b></li>
               <li className="flex justify-between"><span className="text-muted">− Withdrawals sent since</span><b className="tabular-nums text-red-600" data-testid="bank-withdrawals">− {formatUsd(s.withdrawalsCents)}</b></li>
               <li className="flex justify-between"><span className="text-muted">− Expenses since</span><b className="tabular-nums text-red-600" data-testid="bank-expenses">− {formatUsd(s.expensesCents)}</b></li>
+              <li className="flex justify-between"><span className="text-muted">− Gateway fees since ({s.gatewayFeeBp / 100}% of deposits)</span><b className="tabular-nums text-red-600" data-testid="bank-gateway">− {formatUsd(s.gatewayFeesCents)}</b></li>
               <li className="flex justify-between"><span className="text-muted">− Paid to partners since</span><b className="tabular-nums text-red-600">− {formatUsd(s.partnersCents)}</b></li>
             </ul>
             <p className="mt-2 text-xs text-muted">

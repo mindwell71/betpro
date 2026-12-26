@@ -1059,6 +1059,21 @@ export async function bulkBonusAction(_prev: SimpleState, form: FormData): Promi
 
 /* ---------------- business finance (owner only) ---------------- */
 
+/** The payment gateway's fee on deposits (a business cost, worked out automatically). */
+export async function setGatewayFeeAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const percent = Math.round(Number(String(form.get('percent') ?? '').replace(',', '.')) * 100) / 100;
+  if (!Number.isFinite(percent) || percent < 0 || percent > 20) return { error: 'Type a percentage between 0 and 20.' };
+  try {
+    await apiRequest('/finance/gateway-fee', { method: 'PUT', body: { percent } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the gateway fee') };
+  }
+  revalidatePath('/');
+  revalidatePath('/finance');
+  return { ok: `Saved: the gateway takes ${percent}% of every deposit made through it.` };
+}
+
 /** The owner types the money in the bank now; the site keeps it up to date from then on. */
 export async function setBankAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
   const raw = String(form.get('amountUsd') ?? '').replace(/[,$\s]/g, '');

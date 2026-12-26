@@ -13,6 +13,7 @@ import { AnalyticsModule, AnalyticsService } from '../analytics/analytics.module
 import { AuthModule } from '../auth/auth.module';
 import { CurrentPlayer, PlayerGuard } from '../auth/player.guard';
 import type { PlayerIdentity } from '../auth/players.service';
+import { gatewayFeeBp, gatewayFeesCents } from './gateway-fees';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationsService } from '../notifications/notifications.service';
 import { addDays, addMonths, addMonthsToDay, daysInMonth, FinanceModule, FinanceService, localDay } from './finance.module';
@@ -160,7 +161,9 @@ export class PartnerInvestmentsService {
     const [exp] = await this.db.execute<{ total: string }>(
       sql`select coalesce(sum(amount_cents), 0) as total from business_entries where kind = 'expense' and occurred_on >= ${fromDay}::date and occurred_on <= ${toDay}::date`,
     );
-    return report.profit.siteProfitCents - n(exp?.total);
+    // The payment gateway's fee on deposits is a business cost as well.
+    const fees = await gatewayFeesCents(this.db, await gatewayFeeBp(this.db), { fromDay, toDay, tz: this.tz });
+    return report.profit.siteProfitCents - n(exp?.total) - fees;
   }
 
   /**

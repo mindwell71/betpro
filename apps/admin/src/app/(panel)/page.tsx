@@ -841,6 +841,8 @@ type Cash = {
   withdrawalsCents: number;
   pendingWithdrawalsCents: number;
   expensesCents: number;
+  gatewayFeesCents: number;
+  gatewayFeeBp: number;
   paidToPartnersCents: number;
   cashOutCents: number;
   cashCents: number;
@@ -879,7 +881,8 @@ function CashCard({ c }: { c: Cash }) {
           <ul className="space-y-1.5 text-sm">
             <li className="text-xs font-bold uppercase tracking-wide text-red-600">Taken off automatically</li>
             {line("Withdrawals paid to players", c.withdrawalsCents, { minus: true })}
-            {line("Business expenses", c.expensesCents, { minus: true })}
+            {line("Business expenses", c.expensesCents - c.gatewayFeesCents, { minus: true })}
+            {line(`Payment gateway fees (${c.gatewayFeeBp / 100}% of deposits)`, c.gatewayFeesCents, { minus: true, testid: "cash-gateway" })}
             {line("Paid to partners", c.paidToPartnersCents, { minus: true })}
             {line("Total cash out", c.cashOutCents, { strong: true, minus: true, testid: "cash-out" })}
           </ul>
@@ -898,7 +901,7 @@ function CashCard({ c }: { c: Cash }) {
         <ul className="mt-3 space-y-2 text-sm">
           <li className="flex justify-between"><span className="text-muted">Today</span><b className={`tabular-nums ${tone(c.siteProfitTodayCents)}`}>{formatUsd(c.siteProfitTodayCents)}</b></li>
           <li className="flex justify-between"><span className="text-muted">All time</span><b className={`tabular-nums ${tone(c.siteProfitAllTimeCents)}`} data-testid="profit-all">{formatUsd(c.siteProfitAllTimeCents)}</b></li>
-          <li className="flex justify-between text-muted"><span>Expenses</span><b className="tabular-nums text-red-600">− {formatUsd(c.expensesCents)}</b></li>
+          <li className="flex justify-between text-muted"><span>Expenses (incl. gateway fees)</span><b className="tabular-nums text-red-600">− {formatUsd(c.expensesCents)}</b></li>
           <li className="flex justify-between border-t border-line pt-2 font-bold"><span>Profit after expenses</span><b className={`tabular-nums ${tone(c.netProfitCents)}`} data-testid="profit-net">{formatUsd(c.netProfitCents)}</b></li>
         </ul>
         <p className="mt-2 text-xs text-muted">Sportsbook and casino profit after bonuses and agent commission.</p>

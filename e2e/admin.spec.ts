@@ -254,6 +254,22 @@ test('the owner sees business cash and site profit on the Dashboard, and can fin
   await withDb((h) => h.sql`delete from bank_checks`);
   await page.goto(`${ADMIN}/`);
 
+  // A player's page shows their total deposits, total withdrawn and the gateway fees on their deposits.
+  const pid = await withDb(async (h) => {
+    await h.sql`select purge_player(id) from users where phone = '+263771288901'`;
+    const [u] = await h.sql`insert into users (phone, country_code, full_name, password_hash, status, phone_verified_at) values ('+263771288901', 'ZW', 'Money Check', 'x', 'active', now()) returning id`;
+    await h.sql`insert into payments (user_id, method, amount_cents, status, reference, paid_at) values (${u!.id}, 'ecocash', 5000, 'paid', 'BPSDE2E1', now())`;
+    await h.sql`insert into withdrawals (user_id, full_name, ecocash_number, amount_cents, status, client_request_id, decided_at) values (${u!.id}, 'Money Check', '+263771288901', 1200, 'paid', 'e2e1', now())`;
+    return Number(u!.id);
+  });
+  await page.goto(`${ADMIN}/users/${pid}`);
+  const money = page.getByRole('region', { name: 'Player money' });
+  await expect(money.getByText('Total deposits')).toBeVisible();
+  await expect(money.getByTestId('player-withdrawn')).toHaveText('$12.00');
+  await expect(money.getByTestId('player-gateway-fees')).toHaveText('$1.00');
+  await withDb((h) => h.sql`select purge_player(id) from users where phone = '+263771288901'`);
+  await page.goto(`${ADMIN}/`);
+
   // Ticket search: a number that doesn't exist says so.
   const search = page.getByRole('search', { name: 'Find a ticket' });
   await search.getByLabel('Ticket number').fill('#987654321');

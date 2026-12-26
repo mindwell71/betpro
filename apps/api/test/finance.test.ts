@@ -13,7 +13,7 @@ let owner: string;
 let admin: string;
 let seq = 0;
 
-const req = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Harare' });
 
@@ -130,11 +130,25 @@ describe('business finance', () => {
     expect((await add({ kind: 'expense', category: 'Rent', amountCents: 2_500 })).statusCode).toBe(201);
     expect((await add({ kind: 'distribution', category: 'Profit share', amountCents: 1_500, partnerId: partner.id })).statusCode).toBe(201);
 
+    // A $100 deposit through the payment gateway: the gateway keeps 2% ($2.00), a business cost.
+    await handle.sql`insert into payments (user_id, method, amount_cents, status, reference, paid_at) values (${pid}, 'ecocash', 10000, 'paid', 'BPSDTEST1', now()), (${pid}, 'ecocash', 5000, 'failed', 'BPSDTEST2', null)`;
+
     const b = (await req('GET', '/api/admin/finance/bank', { token: owner })).json();
-    expect(b.since).toMatchObject({ depositsCents: 5_000, investedCents: 10_000, withdrawalsCents: 1_000, expensesCents: 2_500, partnersCents: 1_500 });
-    expect(b.balanceCents).toBe(250_000 + 5_000 + 10_000 - 1_000 - 2_500 - 1_500);
+    expect(b.since).toMatchObject({ depositsCents: 5_000, investedCents: 10_000, withdrawalsCents: 1_000, expensesCents: 2_500, gatewayFeesCents: 200, gatewayFeeBp: 200, partnersCents: 1_500 });
+    expect(b.balanceCents).toBe(250_000 + 5_000 + 10_000 - 1_000 - 2_500 - 200 - 1_500);
     expect(b.days).toHaveLength(1);
-    expect(b.days[0]).toMatchObject({ changeCents: 10_000, balanceCents: 260_000 });
+    expect(b.days[0]).toMatchObject({ changeCents: 9_800, balanceCents: 259_800 });
+
+    // The fee shows in the business cash and on the player's page with their totals.
+    const cash = (await req('GET', '/api/admin/finance/cash', { token: owner })).json();
+    expect(cash).toMatchObject({ gatewayFeesCents: 200, gatewayFeeBp: 200, expensesCents: 2_700 });
+    const pl = (await req('GET', `/api/admin/players/${pid}`, { token: owner })).json();
+    expect(pl.money).toMatchObject({ depositedCents: 7_000, depositCount: 2, gatewayDepositedCents: 10_000, gatewayFeesCents: 200, withdrawnCents: 1_000, withdrawalCount: 1, pendingWithdrawalsCents: 700, netCents: 6_000 });
+    // The owner can change the fee; 0% removes it.
+    expect((await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2.5 } })).json()).toEqual({ percent: 2.5 });
+    expect((await req('GET', '/api/admin/finance/cash', { token: owner })).json().gatewayFeesCents).toBe(250);
+    expect((await req('PUT', '/api/admin/finance/gateway-fee', { token: admin, body: { percent: 0 } })).statusCode).toBe(403);
+    await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2 } });
 
     // Correcting it starts again from the new amount; earlier amounts are kept.
     const again = (await req('POST', '/api/admin/finance/bank', { token: owner, body: { amountCents: 255_000 } })).json();

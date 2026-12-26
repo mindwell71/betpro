@@ -44,6 +44,32 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
           )}
         </div>
       )}
+      {player.money && (
+        <section aria-label="Player money" className="mb-4 grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          <Card className="p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total deposits</p>
+            <p className="mt-1 text-xl font-black tabular-nums text-green-700" data-testid="player-deposited">{formatUsd(player.money.depositedCents)}</p>
+            <p className="text-xs text-muted">{player.money.depositCount} deposit{player.money.depositCount === 1 ? '' : 's'}</p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total withdrawn</p>
+            <p className="mt-1 text-xl font-black tabular-nums text-red-600" data-testid="player-withdrawn">{formatUsd(player.money.withdrawnCents)}</p>
+            <p className="text-xs text-muted">
+              {player.money.withdrawalCount} sent{player.money.pendingWithdrawalsCents > 0 ? ` · ${formatUsd(player.money.pendingWithdrawalsCents)} waiting` : ''}
+            </p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Deposits − withdrawals</p>
+            <p className={`mt-1 text-xl font-black tabular-nums ${player.money.netCents < 0 ? 'text-red-600' : ''}`} data-testid="player-net">{formatUsd(player.money.netCents)}</p>
+            <p className="text-xs text-muted">{player.money.netCents < 0 ? 'Has taken out more than put in' : 'Put in more than taken out'}</p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Gateway fees ({player.money.gatewayFeeBp / 100}%)</p>
+            <p className="mt-1 text-xl font-black tabular-nums text-amber-700" data-testid="player-gateway-fees">{formatUsd(player.money.gatewayFeesCents)}</p>
+            <p className="text-xs text-muted">On {formatUsd(player.money.gatewayDepositedCents)} paid through the gateway; a cost to the business</p>
+          </Card>
+        </section>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-4">
           <p className="text-sm text-muted">Balance</p>

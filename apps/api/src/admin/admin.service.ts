@@ -1,4 +1,5 @@
 import { unlink } from 'node:fs/promises';
+import { gatewayFeeBp, gatewayFeesCents } from '../finance/gateway-fees';
 import path from 'node:path';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
@@ -348,7 +349,33 @@ export class AdminService {
       .where(eq(users.id, id));
     if (!r) throw new NotFoundException('Player not found');
     const iso = (d: Date | null) => d?.toISOString() ?? null;
-    return { ...r, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() };
+    // Money totals for this player: deposits (all ways, after any rejected EcoCash deposit is taken
+    // back), withdrawals sent and waiting, and the payment gateway's fee on their gateway deposits.
+    const [m] = await this.db.execute<Record<string, string>>(sql`
+      select
+        (select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = ${id} and w.kind = 'player' and t.kind = 'deposit') as deposited,
+        (select count(*) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = ${id} and w.kind = 'player' and t.kind = 'deposit' and e.amount_cents > 0) as deposit_count,
+        (select coalesce(sum(amount_cents), 0) from payments where user_id = ${id} and status = 'paid') as gateway_deposited,
+        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'paid') as withdrawn,
+        (select count(*) from withdrawals where user_id = ${id} and status = 'paid') as withdrawal_count,
+        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'pending') as pending_withdrawals`);
+    const bp = await gatewayFeeBp(this.db);
+    const num = (k: string) => Number(m?.[k] ?? 0);
+    const money = {
+      depositedCents: num('deposited'),
+      depositCount: num('deposit_count'),
+      gatewayDepositedCents: num('gateway_deposited'),
+      gatewayFeesCents: await gatewayFeesCents(this.db, bp, { userId: id }),
+      gatewayFeeBp: bp,
+      withdrawnCents: num('withdrawn'),
+      withdrawalCount: num('withdrawal_count'),
+      pendingWithdrawalsCents: num('pending_withdrawals'),
+      /** Deposited minus withdrawn: what the player has put in, net. */
+      netCents: num('deposited') - num('withdrawn'),
+    };
+    return { ...r, money, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() };
   }
 
   /**

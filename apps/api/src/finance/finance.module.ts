@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { and, asc, bankChecks, businessEntries, businessPartners, desc, eq, partnerPackages, sql, users, type DbHandle } from '@betpro/db';
+import { and, appSettings, asc, bankChecks, businessEntries, businessPartners, desc, eq, partnerPackages, sql, users, type DbHandle } from '@betpro/db';
 import { normalizePhone, PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -9,6 +9,7 @@ import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
+import { GATEWAY_FEE_KEY, gatewayFeeBp, gatewayFeesCents } from './gateway-fees';
 import { AnalyticsModule, AnalyticsService } from '../analytics/analytics.module';
 
 type Kind = 'investment' | 'expense' | 'distribution' | 'capital_return';
@@ -70,6 +71,11 @@ export class FinanceService {
     @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  /** For the controller's small settings routes. */
+  get database() {
+    return this.db;
+  }
 
   private get db() {
     return this.handle.db;
@@ -208,7 +214,20 @@ export class FinanceService {
       group by kind, category order by sum(amount_cents) desc`);
     const of = (k: Kind) => rows.filter((r) => r.kind === k).map((r) => ({ category: r.category, totalCents: n(r.total), entries: n(r.n) }));
     const sum = (k: Kind) => of(k).reduce((a, r) => a + r.totalCents, 0);
-    return { investedCents: sum('investment') - sum('capital_return'), expensesCents: sum('expense'), distributedCents: sum('distribution'), expensesByCategory: of('expense'), investmentByCategory: of('investment') };
+    // The payment gateway's fee on deposits is a business cost too, worked out automatically.
+    const bp = await gatewayFeeBp(this.db);
+    const feesCents = await gatewayFeesCents(this.db, bp, { fromDay: fromDate ?? undefined, toDay: toDate ?? undefined, tz: this.config.REPORTS_TIMEZONE });
+    const expensesByCategory = of('expense');
+    if (feesCents > 0) expensesByCategory.push({ category: `Payment gateway fees (${bp / 100}%, automatic)`, totalCents: feesCents, entries: 0 });
+    expensesByCategory.sort((a, b) => b.totalCents - a.totalCents);
+    return {
+      investedCents: sum('investment') - sum('capital_return'),
+      expensesCents: sum('expense') + feesCents,
+      gatewayFeesCents: feesCents,
+      distributedCents: sum('distribution'),
+      expensesByCategory,
+      investmentByCategory: of('investment'),
+    };
   }
 
   /**
@@ -222,30 +241,35 @@ export class FinanceService {
     const history = await this.db.select().from(bankChecks).orderBy(desc(bankChecks.createdAt), desc(bankChecks.id)).limit(10);
     if (!check) return { check: null, balanceCents: null, since: null, days: [], history: [] };
     const since = check.createdAt.toISOString();
-    const rows = await this.db.execute<{ day: string; deposits: string; withdrawals: string; expenses: string; partners: string; invested: string }>(sql`
+    const bp = await gatewayFeeBp(this.db);
+    const rows = await this.db.execute<{ day: string; deposits: string; withdrawals: string; expenses: string; fees: string; partners: string; invested: string }>(sql`
       with moves as (
-        select (t.created_at at time zone ${tz})::date as day, e.amount_cents as deposits, 0::bigint as withdrawals, 0::bigint as expenses, 0::bigint as partners, 0::bigint as invested
+        select (t.created_at at time zone ${tz})::date as day, e.amount_cents as deposits, 0::bigint as withdrawals, 0::bigint as expenses, 0::bigint as fees, 0::bigint as partners, 0::bigint as invested
           from ledger_entries e join ledger_transactions t on t.id = e.transaction_id join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
           where t.kind = 'deposit' and t.created_at > ${since}::timestamptz
         union all
-        select (decided_at at time zone ${tz})::date, 0, amount_cents, 0, 0, 0 from withdrawals where status = 'paid' and decided_at > ${since}::timestamptz
+        select (decided_at at time zone ${tz})::date, 0, amount_cents, 0, 0, 0, 0 from withdrawals where status = 'paid' and decided_at > ${since}::timestamptz
+        union all
+        select (paid_at at time zone ${tz})::date, 0, 0, 0, round(amount_cents * ${bp}::numeric / 10000)::bigint, 0, 0
+          from payments where status = 'paid' and paid_at > ${since}::timestamptz and ${bp}::int > 0
         union all
         select (created_at at time zone ${tz})::date, 0, 0,
           case when kind = 'expense' then amount_cents else 0 end,
+          0,
           case when kind in ('distribution', 'capital_return') then amount_cents else 0 end,
           case when kind = 'investment' then amount_cents else 0 end
           from business_entries where created_at > ${since}::timestamptz
       )
-      select day::text, sum(deposits) as deposits, sum(withdrawals) as withdrawals, sum(expenses) as expenses, sum(partners) as partners, sum(invested) as invested
+      select day::text, sum(deposits) as deposits, sum(withdrawals) as withdrawals, sum(expenses) as expenses, sum(fees) as fees, sum(partners) as partners, sum(invested) as invested
       from moves group by day order by day`);
     let running = check.amountCents;
     const days = rows.map((r) => {
-      const d = { day: r.day, depositsCents: n(r.deposits), investedCents: n(r.invested), withdrawalsCents: n(r.withdrawals), expensesCents: n(r.expenses), partnersCents: n(r.partners) };
-      const change = d.depositsCents + d.investedCents - d.withdrawalsCents - d.expensesCents - d.partnersCents;
+      const d = { day: r.day, depositsCents: n(r.deposits), investedCents: n(r.invested), withdrawalsCents: n(r.withdrawals), expensesCents: n(r.expenses), gatewayFeesCents: n(r.fees), partnersCents: n(r.partners) };
+      const change = d.depositsCents + d.investedCents - d.withdrawalsCents - d.expensesCents - d.gatewayFeesCents - d.partnersCents;
       running += change;
       return { ...d, changeCents: change, balanceCents: running };
     });
-    const total = (k: 'depositsCents' | 'investedCents' | 'withdrawalsCents' | 'expensesCents' | 'partnersCents') => days.reduce((a, d) => a + d[k], 0);
+    const total = (k: 'depositsCents' | 'investedCents' | 'withdrawalsCents' | 'expensesCents' | 'gatewayFeesCents' | 'partnersCents') => days.reduce((a, d) => a + d[k], 0);
     const profit = await this.analytics.report(check.createdAt, null);
     return {
       check: { id: check.id, amountCents: check.amountCents, note: check.note, at: since },
@@ -255,6 +279,8 @@ export class FinanceService {
         investedCents: total('investedCents'),
         withdrawalsCents: total('withdrawalsCents'),
         expensesCents: total('expensesCents'),
+        gatewayFeesCents: total('gatewayFeesCents'),
+        gatewayFeeBp: bp,
         partnersCents: total('partnersCents'),
         siteProfitCents: profit.profit.siteProfitCents,
       },
@@ -301,6 +327,8 @@ export class FinanceService {
       withdrawalsCents,
       pendingWithdrawalsCents,
       expensesCents: books.expensesCents,
+      gatewayFeesCents: books.gatewayFeesCents,
+      gatewayFeeBp: await gatewayFeeBp(this.db),
       paidToPartnersCents: books.distributedCents,
       cashOutCents,
       /** Cash the business should hold now: cash in minus withdrawals, expenses and partner payments. */
@@ -405,6 +433,23 @@ export class AdminFinanceController {
   @Get('cash')
   cash() {
     return this.finance.cash();
+  }
+
+  @Get('gateway-fee')
+  async gatewayFee() {
+    return { percent: (await gatewayFeeBp(this.finance.database)) / 100 };
+  }
+
+  @Put('gateway-fee')
+  async setGatewayFee(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ percent: z.number().min(0).max(20).multipleOf(0.01) }), body);
+    const bp = Math.round(v.percent * 100);
+    await this.finance.database
+      .insert(appSettings)
+      .values({ key: GATEWAY_FEE_KEY, value: { bp }, updatedByAdminId: admin.id })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value: { bp }, updatedByAdminId: admin.id, updatedAt: new Date() } });
+    await this.audit.record({ adminId: admin.id, action: 'finance.gateway_fee', entity: 'settings', entityId: 0, details: v, ip });
+    return { percent: bp / 100 };
   }
 
   @Get('bank')
