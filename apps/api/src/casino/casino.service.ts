@@ -406,6 +406,53 @@ export class CasinoService {
     return { status: 200, body: ourId === undefined ? { balance } : { balance, transaction_id: `bps-${ourId}` } };
   }
 
+  /**
+   * A player's casino bets, one row per game round: the game, what was staked, won and refunded,
+   * and the result. Refunds that only name the bet they undo are joined to that bet's round.
+   */
+  async history(userId: number, page: number, pageSize: number) {
+    const off = (page - 1) * pageSize;
+    const rows = await this.db.execute<Record<string, string | null>>(sql`
+      with t as (
+        select coalesce(c.round_id, r.round_id, r.txn_id, c.txn_id) as round, c.*
+        from casino_transactions c
+        left join casino_transactions r on r.provider = c.provider and r.txn_id = c.ref_txn_id
+        where c.user_id = ${userId}
+      )
+      select round,
+        max(game_id) as game_id,
+        min(created_at) as started_at,
+        max(created_at) as last_at,
+        coalesce(sum(amount_cents) filter (where operation = 'debit' and status = 'applied'), 0) as stake,
+        coalesce(sum(amount_cents) filter (where operation = 'credit' and status = 'applied'), 0) as win,
+        coalesce(sum(amount_cents) filter (where operation = 'rollback' and status = 'applied'), 0) as refund,
+        bool_or(operation = 'debit' and status = 'refused') as refused
+      from t group by round order by max(id) desc limit ${pageSize} offset ${off}`);
+    const [cnt] = await this.db.execute<{ n: string }>(sql`
+      select count(distinct coalesce(c.round_id, r.round_id, r.txn_id, c.txn_id)) as n
+      from casino_transactions c left join casino_transactions r on r.provider = c.provider and r.txn_id = c.ref_txn_id
+      where c.user_id = ${userId}`);
+    const data = rows.map((r) => {
+      const stake = Number(r.stake ?? 0);
+      const win = Number(r.win ?? 0);
+      const refund = Number(r.refund ?? 0);
+      const result = stake === 0 && r.refused ? 'refused' : refund >= stake && stake > 0 && win === 0 ? 'refunded' : win > 0 ? 'won' : 'lost';
+      return {
+        round: String(r.round),
+        game: gameName(String(r.game_id ?? '?')),
+        gameId: r.game_id,
+        stakeCents: stake,
+        winCents: win,
+        refundCents: refund,
+        /** Won minus staked (refunds count as given back). */
+        netCents: win + refund - stake,
+        result,
+        at: new Date(String(r.started_at)).toISOString(),
+      };
+    });
+    return { data, total: Number(cnt?.n ?? 0), page, pageSize };
+  }
+
   async limits(): Promise<CasinoLimits> {
     if (this.limitsCache && Date.now() - this.limitsCache.at < 30_000) return this.limitsCache.value;
     const [row] = await this.db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, LIMITS_KEY));

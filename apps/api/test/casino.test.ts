@@ -211,6 +211,18 @@ describe('HZURA casino', () => {
     await req('PUT', '/api/admin/casino/limits', { token: adminToken, body: { aviatorMaxBetCents: 0 } });
     expect((await bet('AV3', '10.00', 'SPB-aviator')).statusCode).toBe(200);
     expect((await req('PUT', '/api/admin/casino/limits', { token: adminToken, body: { aviatorMaxBetCents: -1 } })).statusCode).toBe(400);
+
+    // Every casino bet is on the player's own history, one row per round (and on the admin player page).
+    expect((await hz({ operation: 'CREDIT', player_id: pid, currency: 'USD', transaction_id: 'AV2-W', amount: '6.00', reason: 'WIN', round_id: 'R-AV2', game_id: 'SPB-aviator', round_completed: true })).statusCode).toBe(200);
+    const h = (await req('GET', '/api/v1/casino/history', { token: p.token })).json();
+    expect(h.total).toBe(4);
+    const byRound = Object.fromEntries(h.data.map((r: { round: string }) => [r.round, r]));
+    expect(byRound['R-AV2']).toMatchObject({ game: 'Aviator', stakeCents: 200, winCents: 600, netCents: 400, result: 'won' });
+    expect(byRound['R-NV1']).toMatchObject({ game: 'Navigator', stakeCents: 900, winCents: 0, result: 'lost' });
+    expect(byRound['R-AV1']).toMatchObject({ stakeCents: 0, result: 'refused' });
+    expect(h.data[0].round).toBe('R-AV2'); // newest activity first
+    expect((await req('GET', `/api/admin/casino/players/${p.id}/history`, { token: adminToken })).json().total).toBe(4);
+    expect((await req('GET', '/api/v1/casino/history')).statusCode).toBe(401);
   });
 
   it('seamless wallet: signed calls only; bets, wins and refunds move the main balance exactly once', async () => {

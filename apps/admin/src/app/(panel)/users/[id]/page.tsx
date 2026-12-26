@@ -25,7 +25,12 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
     if (err instanceof ApiError && err.status === 404) notFound();
     throw err;
   }
-  const [me, player] = await Promise.all([apiRequest<Me>('/me'), apiRequest<AdminPlayer>(`/players/${id}`)]);
+  type Round = { round: string; game: string; stakeCents: number; winCents: number; refundCents: number; netCents: number; result: 'won' | 'lost' | 'refunded' | 'refused'; at: string };
+  const [me, player, casino] = await Promise.all([
+    apiRequest<Me>('/me'),
+    apiRequest<AdminPlayer>(`/players/${id}`),
+    apiRequest<{ data: Round[]; total: number }>(`/casino/players/${id}/history?pageSize=30`).catch(() => null),
+  ]);
   const writable = canWrite(me.role);
 
   return (
@@ -123,6 +128,43 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
           )}
         </Card>
       </div>
+      {casino && (
+        <Card className="mt-4 overflow-hidden">
+          <h2 className="border-b border-line px-4 py-3 font-bold">
+            Casino bets <span className="text-sm font-normal text-muted">({casino.total} rounds)</span>
+          </h2>
+          {casino.data.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted">No casino bets yet.</p>
+          ) : (
+            <table className="w-full text-sm" aria-label="Casino bets">
+              <thead className="text-left text-xs text-muted">
+                <tr>
+                  <th className="px-4 py-2 font-medium">When</th>
+                  <th className="px-2 py-2 font-medium">Game</th>
+                  <th className="px-2 py-2 text-right font-medium">Stake</th>
+                  <th className="px-2 py-2 text-right font-medium">Won</th>
+                  <th className="px-2 py-2 font-medium">Result</th>
+                  <th className="px-4 py-2 text-right font-medium">Player +/−</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {casino.data.map((b) => (
+                  <tr key={b.round}>
+                    <td className="whitespace-nowrap px-4 py-2 text-xs text-muted"><LocalTime iso={b.at} /></td>
+                    <td className="px-2 py-2 font-semibold">{b.game}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{formatUsd(b.stakeCents)}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{b.winCents ? formatUsd(b.winCents) : '–'}</td>
+                    <td className="px-2 py-2 capitalize">{b.result}{b.refundCents > 0 ? ` (${formatUsd(b.refundCents)} back)` : ''}</td>
+                    <td className={`px-4 py-2 text-right font-semibold tabular-nums ${b.netCents > 0 ? 'text-red-600' : b.netCents < 0 ? 'text-green-700' : 'text-muted'}`}>
+                      {b.netCents > 0 ? '+' : b.netCents < 0 ? '−' : ''}{formatUsd(Math.abs(b.netCents))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
     </>
   );
 }

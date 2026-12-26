@@ -210,6 +210,14 @@ test('casino lobby: search, providers, real money with the balance (no demo); st
   await page.goto('/wallet');
   await expect(page.locator('main')).toContainText('Casino win');
   await expect(page.locator('main')).toContainText('Casino bet');
+  // My bets → Casino: the round with its stake, win and result.
+  await page.goto('/my-bets');
+  await page.getByRole('navigation', { name: 'Filter bets' }).getByRole('link', { name: 'Casino' }).click();
+  const round = page.getByRole('list', { name: 'Casino bets' }).getByTestId('casino-bet').first();
+  await expect(round).toContainText('Sweetbonanza');
+  await expect(round).toContainText('Stake $2.00');
+  await expect(round).toContainText('Won $5.00');
+  await expect(round).toContainText('+$3.00');
   // The lobby shows the real win in its winners strip, with the number masked.
   await page.goto('/casino');
   await expect(page.getByLabel('Recent winners')).toContainText('WON 5.00 USD');

@@ -271,9 +271,21 @@ export class FinanceService {
     });
     const total = (k: 'depositsCents' | 'investedCents' | 'withdrawalsCents' | 'expensesCents' | 'gatewayFeesCents' | 'partnersCents') => days.reduce((a, d) => a + d[k], 0);
     const profit = await this.analytics.report(check.createdAt, null);
+    // Part of that money belongs to players (their balances, withdrawals waiting) and to agents and
+    // workers (locked pay): it changes with every bet, win and casino round.
+    const [owed] = await this.db.execute<Record<string, string>>(sql`
+      select
+        coalesce((select sum(balance_cents) from wallet_accounts where kind = 'player' and balance_cents > 0), 0) as players,
+        coalesce((select sum(balance_cents) from wallet_accounts where kind = 'withdrawals_pending'), 0) as pending,
+        greatest(0, coalesce((select sum(amount_cents) from agent_commissions where status = 'earned'), 0) + coalesce((select sum(amount_cents) from agent_adjustments), 0) - coalesce((select sum(amount_cents) from agent_payouts), 0)) as agents,
+        coalesce((select sum(amount_cents) from worker_earnings where released_at is null), 0) as workers`);
+    const owedCents = n(owed!.players) + n(owed!.pending) + n(owed!.agents) + n(owed!.workers);
     return {
       check: { id: check.id, amountCents: check.amountCents, note: check.note, at: since },
       balanceCents: running,
+      owed: { playersCents: n(owed!.players), pendingWithdrawalsCents: n(owed!.pending), agentsCents: n(owed!.agents), workersCents: n(owed!.workers), totalCents: owedCents },
+      /** The business's own money: what is in the business minus what belongs to players, agents and workers. */
+      ownCents: running - owedCents,
       since: {
         depositsCents: total('depositsCents'),
         investedCents: total('investedCents'),

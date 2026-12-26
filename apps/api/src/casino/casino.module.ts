@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Put, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Put, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException, ParseIntPipe } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
@@ -60,6 +60,14 @@ export class CasinoController {
   @Get('recent-wins')
   recentWins() {
     return this.casino.recentWins();
+  }
+
+  /** The player's own casino bets, one row per game round. */
+  @Get('history')
+  @UseGuards(PlayerGuard)
+  history(@CurrentPlayer() p: PlayerIdentity, @Query() q: Record<string, unknown>) {
+    const v = parse(z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }), q);
+    return this.casino.history(p.id, v.page, v.pageSize);
   }
 
   /** Spribe's Aviator, for the Aviator button (null when it is not available). */
@@ -150,6 +158,13 @@ export class AdminCasinoController {
   @Get()
   report() {
     return this.casino.report();
+  }
+
+  /** One player's casino bets (for the admin player page). */
+  @Get('players/:id/history')
+  playerHistory(@Param('id', ParseIntPipe) id: number, @Query() q: Record<string, unknown>) {
+    const v = parse(z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }), q);
+    return this.casino.history(id, v.page, v.pageSize);
   }
 
   @Get('limits')

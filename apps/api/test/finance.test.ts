@@ -138,6 +138,14 @@ describe('business finance', () => {
     expect(b.balanceCents).toBe(250_000 + 5_000 + 10_000 - 1_000 - 2_500 - 200 - 1_500);
     expect(b.days).toHaveLength(1);
     expect(b.days[0]).toMatchObject({ changeCents: 9_800, balanceCents: 259_800 });
+    // Of that money, the player's balance ($70 deposited) belongs to them; the rest is the business's own.
+    expect(b.owed).toMatchObject({ playersCents: 7_000, totalCents: 7_000 });
+    expect(b.ownCents).toBe(259_800 - 7_000);
+    // A player losing a $10 bet moves $10 from "players" to "own"; the total stays the same.
+    await handle.sql`update wallet_accounts set balance_cents = balance_cents - 1000 where user_id = ${pid} and kind = 'player'`;
+    const b2 = (await req('GET', '/api/admin/finance/bank', { token: owner })).json();
+    expect(b2.balanceCents).toBe(259_800);
+    expect(b2.ownCents).toBe(259_800 - 6_000);
 
     // The fee shows in the business cash and on the player's page with their totals.
     const cash = (await req('GET', '/api/admin/finance/cash', { token: owner })).json();
