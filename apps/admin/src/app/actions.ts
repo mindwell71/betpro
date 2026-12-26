@@ -617,6 +617,7 @@ export async function saveBettingSettingsAction(_prev: SimpleState, form: FormDa
     zigDepositsEnabled: form.get('zigDepositsEnabled') === 'on',
     zigPerUsd: Math.round(num('zigPerUsd') * 1000) / 1000,
     withdrawalsEnabled: form.get('withdrawalsEnabled') === 'on',
+    withdrawalDays: form.getAll('withdrawalDay').map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6),
     minWithdrawalUsd: Math.round(num('minWithdrawalUsd') * 100) / 100,
     maxWithdrawalUsd: Math.round(num('maxWithdrawalUsd') * 100) / 100,
     withdrawalFeePercent: 0,
@@ -679,7 +680,7 @@ export async function resetRefundSettingsAction(): Promise<void> {
 }
 
 export async function resetBettingSettingsAction(): Promise<void> {
-  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'postponedVoidHours', 'postponedDeductionBp', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'liveLateMarkets', 'liveLateCutoffMinute', 'liveRedCardLockSeconds', 'liveBigLeadGoals', 'liveMinOddsMilli', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'withdrawalTurnoverBp', 'withdrawalFeeBp', 'withdrawalForfeitsFreeBets', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
+  const keys = ['bettingEnabled', 'liveBettingEnabled', 'minStakeCents', 'maxStakeCents', 'maxPayoutCents', 'maxSelections', 'postponedVoidHours', 'postponedDeductionBp', 'liveBetDelaySeconds', 'liveOddsMaxAgeSeconds', 'liveGoalLockSeconds', 'liveCutoffMinute', 'liveLateMarkets', 'liveLateCutoffMinute', 'liveRedCardLockSeconds', 'liveBigLeadGoals', 'liveMinOddsMilli', 'cashoutEnabled', 'cashoutMarginBp', 'combinedEnabled', 'combinedMarginBp', 'oneLossRefundEnabled', 'oneLossMinOddsMilli', 'oneLossDivisorMilli', 'oneLossMinStakeCents', 'oneLossMaxRefundCents', 'depositEcocash', 'depositOnemoney', 'depositInnbucks', 'depositCard', 'minDepositCents', 'maxDepositCents', 'withdrawalsEnabled', 'withdrawalDays', 'minWithdrawalCents', 'maxWithdrawalCents', 'withdrawalTurnoverBp', 'withdrawalFeeBp', 'withdrawalForfeitsFreeBets', 'bonusBettingEnabled', 'bonusMinSelections', 'bonusMinSelectionOddsMilli', 'bonusMinTotalOddsMilli', 'bonusMaxWinCents', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinsEnabled', 'freeSpinValueCents', 'freeSpinMaxSpins', 'freeSpinMaxWinCents', 'freeSpinExpiryDays'];
   try {
     await apiRequest('/settings/betting', { method: 'PATCH', body: { reset: keys } });
   } catch (err) {
@@ -824,6 +825,8 @@ export async function checkDepositAction(depositId: number): Promise<SimpleState
   try {
     const r = await apiRequest<{ status: string | null }>(`/payments/deposits/${id(depositId)}/check`, { method: 'POST', body: {} });
     revalidatePath('/payments');
+    revalidatePath('/withdrawals');
+    revalidatePath('/', 'layout');
     return { ok: r.status === 'paid' ? 'Dischub confirmed it: the money was added to the balance.' : `Checked with Dischub: ${r.status ?? 'unknown'}` };
   } catch (err) {
     unstable_rethrow(err);
@@ -842,6 +845,8 @@ export async function decideWithdrawalAction(withdrawalId: number, decision: 'ap
     return { error: errorMessage(err, 'Could not save the decision') };
   }
   revalidatePath('/payments');
+  revalidatePath('/withdrawals');
+  revalidatePath('/', 'layout');
   return { ok: decision === 'approve' ? 'Marked as sent.' : 'Rejected: the money is back in the player’s balance.' };
 }
 

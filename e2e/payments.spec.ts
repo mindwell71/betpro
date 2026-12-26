@@ -1,3 +1,4 @@
+import { weekdayIn, withdrawalDaysText } from '@betpro/shared';
 import { createServer, type Server } from 'node:http';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { adminUsers, users } from '@betpro/db';
@@ -29,7 +30,7 @@ test.beforeAll(async ({ request }, info) => {
   });
   const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'pay@betpro.test', password: 'pay-pass-12345' } })).json()).token;
   // Deposits and withdrawals switched on (other test runs may have switched them off).
-  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { reset: ['withdrawalsEnabled', 'minWithdrawalCents', 'maxWithdrawalCents', 'withdrawalTurnoverBp', 'withdrawalFeeBp', 'withdrawalForfeitsFreeBets'] } });
+  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { reset: ['withdrawalsEnabled', 'withdrawalDays', 'minWithdrawalCents', 'maxWithdrawalCents', 'withdrawalTurnoverBp', 'withdrawalFeeBp', 'withdrawalForfeitsFreeBets'] } });
   await request.post(`${API}/admin/players/${id}/wallet`, { headers: { authorization: `Bearer ${token}` }, data: { type: 'deposit', amountUsd: 20, note: 'cash', requestId: `pay-${Date.now()}` } });
 });
 
@@ -118,7 +119,14 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
 
   const admin = await browser.newPage();
   await adminLogin(admin);
-  await admin.goto(`${ADMIN}/payments`);
+  // "Withdrawals" sits near the top of the admin menu with the number waiting, beside "Support".
+  const menu = admin.getByRole('navigation', { name: 'Admin' });
+  await expect(menu.getByRole('link', { name: /^Support/ })).toBeVisible();
+  const wLink = menu.getByRole('link', { name: /^Withdrawals/ });
+  await expect(wLink).toContainText('1');
+  await wLink.click();
+  await expect(admin).toHaveURL(`${ADMIN}/withdrawals`);
+  await expect(admin.getByRole('heading', { name: 'Withdrawals' })).toBeVisible();
   await expect(admin.getByText('1 waiting for approval, $7.50 in total')).toBeVisible();
   const row = admin.getByRole('row', { name: /Tendai Moyo/ });
   await expect(row).toContainText('0771239980');
@@ -148,6 +156,20 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(mine).toContainText('Not approved');
   await expect(mine).toContainText('Name does not match EcoCash');
 
+});
+
+test('withdrawal days: on a day that is not ticked, players see which days are open', async ({ page, request }) => {
+  const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'pay@betpro.test', password: 'pay-pass-12345' } })).json()).token;
+  const today = weekdayIn('Africa/Harare');
+  const open = [(today + 1) % 7, (today + 3) % 7];
+  expect((await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { withdrawalDays: open } })).status()).toBe(200);
+  await playerLogin(page, /^Balance \$/);
+  await page.goto('/deposit?tab=withdraw');
+  const closed = page.getByTestId('withdraw-closed-today');
+  await expect(closed).toContainText('Withdrawals are closed today');
+  await expect(closed).toContainText(withdrawalDaysText(open));
+  await expect(page.getByLabel('Amount (USD)')).toHaveCount(0);
+  await request.patch(`${API}/admin/settings/betting`, { headers: { authorization: `Bearer ${token}` }, data: { withdrawalDays: [0, 1, 2, 3, 4, 5, 6] } });
 });
 
 test('ZiG deposit: pay in ZiG, the USD equivalent at the admin rate is added to the balance', async ({ page, request }) => {

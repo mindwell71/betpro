@@ -117,8 +117,8 @@ test('support: player sends a question, staff reply from the inbox, the player s
   await expect(log(a)).toContainText('My deposit is not showing');
 
   const admin = await adminLogin(browser);
-  await expect(admin.getByRole('link', { name: /Support inbox/ }).first()).toContainText('1');
-  await admin.getByRole('link', { name: /Support inbox/ }).first().click();
+  await expect(admin.getByRole('link', { name: /^Support/ }).first()).toContainText('1');
+  await admin.getByRole('link', { name: /^Support/ }).first().click();
   await admin.getByRole('link', { name: /Tendai Moyo/ }).click();
   await expect(admin.getByRole('log', { name: 'Conversation' })).toContainText('My deposit is not showing');
   await admin.getByLabel('Reply').fill('We are checking it now. Please send a screenshot.');

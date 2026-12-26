@@ -7,10 +7,12 @@ import { useEffect, useState } from 'react';
 import { Crown, Smartphone, ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Zap, MonitorPlay, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 import { sectionForPage, staffAllowed } from '@betpro/shared';
-import { Briefcase, Target, UsersRound } from 'lucide-react';
+import { ArrowUpFromLine, Briefcase, Target, UsersRound } from 'lucide-react';
 
 const MAIN = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/withdrawals', label: 'Withdrawals', icon: ArrowUpFromLine },
+  { href: '/support', label: 'Support', icon: Headset },
   { href: '/analytics', label: 'Analytics', icon: LineChart },
   { href: '/matches', label: 'Matches', icon: CalendarDays },
   { href: '/sports', label: 'Sports', icon: Trophy },
@@ -19,11 +21,10 @@ const MAIN = [
   { href: '/agents', label: 'Agents', icon: Handshake },
   { href: '/bets', label: 'Bets', icon: ReceiptText },
   { href: '/fraud', label: 'Anti-fraud', icon: ShieldCheck },
-  { href: '/support', label: 'Support inbox', icon: Headset },
   { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/promotions', label: 'Promotions', icon: Gift },
-  { href: '/payments', label: 'Payments', icon: CreditCard },
+  { href: '/payments', label: 'Payments (deposits)', icon: CreditCard },
   // Old EcoCash SMS deposits: shown only while some still wait for a decision.
   { href: '/ecocash-deposits', label: 'Old EcoCash deposits', icon: Smartphone },
   { href: '/bonuses', label: 'Bonuses', icon: Coins },

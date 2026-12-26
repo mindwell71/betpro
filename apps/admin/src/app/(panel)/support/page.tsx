@@ -4,7 +4,7 @@ import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { AutoRefresh } from '@/components/auto-refresh';
 
-export const metadata = { title: 'Support inbox' };
+export const metadata = { title: 'Support' };
 
 const TABS = [['open', 'Open'], ['closed', 'Closed'], ['all', 'All']] as const;
 

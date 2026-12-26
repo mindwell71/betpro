@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { and, count, desc, eq, freeBets, gt, inArray, lt, or, isNull, payments, sql, users, withdrawals, type DbHandle } from '@betpro/db';
-import { formatUsd, formatZig, mobileMoneyNumber, PAYMENT_METHOD_INFO, usdToZigCents, zigToUsdCents, type PaymentMethod } from '@betpro/shared';
+import { formatUsd, formatZig, mobileMoneyNumber, PAYMENT_METHOD_INFO, usdToZigCents, weekdayIn, withdrawalDaysText, zigToUsdCents, type PaymentMethod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SettingsService } from '../settings/settings.module';
@@ -104,6 +104,9 @@ export class PaymentsService {
       minDepositCents: s.minDepositCents,
       maxDepositCents: s.maxDepositCents,
       withdrawalsEnabled: s.withdrawalsEnabled,
+      withdrawalDays: s.withdrawalDays,
+      withdrawalDaysText: withdrawalDaysText(s.withdrawalDays),
+      withdrawalOpenToday: s.withdrawalDays.includes(weekdayIn(this.config.REPORTS_TIMEZONE)),
       minWithdrawalCents: s.minWithdrawalCents,
       maxWithdrawalCents: s.maxWithdrawalCents,
       // ZiG deposits: paid in ZiG, added to the balance in US dollars at this rate.
@@ -506,6 +509,8 @@ export class PaymentsService {
   async requestWithdrawal(userId: number, input: { fullName: string; ecocash: string; amountUsd: number; clientRequestId: string; cancelBonus?: boolean; acceptTerms?: boolean }) {
     const s = this.settings.betting;
     if (!s.withdrawalsEnabled) throw new ServiceUnavailableException({ message: 'Withdrawals are paused right now. Please try again later.', reason: 'withdrawals_disabled' });
+    if (!s.withdrawalDays.includes(weekdayIn(this.config.REPORTS_TIMEZONE)))
+      throw new BadRequestException({ message: `Withdrawals can be requested on ${withdrawalDaysText(s.withdrawalDays)} only. Please come back then.`, reason: 'withdrawal_day' });
     const amountCents = Math.round(input.amountUsd * 100);
     if (amountCents < s.minWithdrawalCents) throw new BadRequestException({ message: `The minimum withdrawal is ${formatUsd(s.minWithdrawalCents)}`, reason: 'amount_too_low' });
     if (amountCents > s.maxWithdrawalCents) throw new BadRequestException({ message: `The maximum withdrawal is ${formatUsd(s.maxWithdrawalCents)}`, reason: 'amount_too_high' });

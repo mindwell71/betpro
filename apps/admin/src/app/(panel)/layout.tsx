@@ -23,7 +23,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     redirect(first ? first.pages[0]! : '/account');
   }
   const skip = <T,>(section: string, fallback: T, load: () => Promise<T>) => (can(section) ? load().catch(() => fallback) : Promise.resolve(fallback));
-  const [chat, fraud, staff, agentRequests, maintenance, manual, partnerRequests, partnerWithdrawals, jobs] = await Promise.all([
+  const [chat, fraud, staff, agentRequests, maintenance, manual, partnerRequests, partnerWithdrawals, jobs, withdrawals] = await Promise.all([
     skip('support', { support: 0, reports: 0 }, () => apiRequest<{ support: number; reports: number }>('/chat/unread')),
     skip('fraud', { open: 0 }, () => apiRequest<{ open: number }>('/fraud/alerts?status=open&pageSize=1')),
     skip('bets', { data: [] as unknown[] }, () => apiRequest<{ data: unknown[] }>('/tickets/staff-markets?limit=200')),
@@ -33,8 +33,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     skip('owner', { counts: { new: 0 } }, () => apiRequest<{ counts: { new: number } }>('/partner-enquiries?status=new')),
     skip('owner', { pending: 0 }, () => apiRequest<{ pending: number }>('/partner-investments/pending-count')),
     skip('owner', { counts: { new: 0 } }, () => apiRequest<{ counts: { new: number } }>('/jobs?status=new')),
+    skip('payments', { pending: { count: 0 } }, () => apiRequest<{ pending: { count: number } }>('/payments/withdrawals?status=pending&pageSize=1')),
   ]);
-  const badges = { '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length, '/agents': agentRequests.data.length, '/ecocash-deposits': manual.pending, '/partner-requests': partnerRequests.counts.new, '/partner-investments': partnerWithdrawals.pending, '/careers': jobs.counts.new };
+  const badges = { '/withdrawals': withdrawals.pending.count, '/support': chat.support, '/chat-moderation': chat.reports, '/fraud': fraud.open, '/settle-markets': staff.data.length, '/agents': agentRequests.data.length, '/ecocash-deposits': manual.pending, '/partner-requests': partnerRequests.counts.new, '/partner-investments': partnerWithdrawals.pending, '/careers': jobs.counts.new };
   const access = me.role === 'staff' ? (me.permissions ?? {}) : null;
   return (
     <div className="flex min-h-dvh">

@@ -24,7 +24,10 @@ const local = (e164: string) => e164.replace(/^\+263/, '0');
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const view = sp.view === 'deposits' ? 'deposits' : 'withdrawals';
+  // Opened from the "Withdrawals" menu item: stay on /withdrawals.
+  const onWithdrawals = sp.base === 'withdrawals';
+  const view = !onWithdrawals && sp.view === 'deposits' ? 'deposits' : 'withdrawals';
+  const base = onWithdrawals ? '/withdrawals' : '/payments';
   const statuses = view === 'withdrawals' ? ['pending', 'paid', 'rejected', ''] : ['', 'pending', 'paid', 'failed', 'expired'];
   const fallback = view === 'withdrawals' ? 'pending' : '';
   const status = statuses.includes(sp.status ?? fallback) ? (sp.status ?? fallback) : '';
@@ -32,14 +35,17 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const qs = new URLSearchParams({ page: String(page), pageSize: '50', ...(status && { status }) });
   const me = await apiRequest<Me>('/me');
   const writable = canWrite(me.role);
-  const href = (p: Record<string, string>) => `/payments?${new URLSearchParams({ view, ...p })}`;
+  const href = (p: Record<string, string>) => (onWithdrawals ? `/withdrawals?${new URLSearchParams(p)}` : `/payments?${new URLSearchParams({ view, ...p })}`);
 
   return (
     <>
-      <PageHeader title="Payments" subtitle="Dischub deposits are added to balances automatically once Dischub confirms them. EcoCash withdrawals wait here for your approval." />
+      <PageHeader
+        title={onWithdrawals ? 'Withdrawals' : 'Payments'}
+        subtitle={onWithdrawals ? 'Players’ EcoCash withdrawal requests. Send the money, then mark it sent; or reject it and the money goes back to the player.' : 'Dischub deposits are added to balances automatically once Dischub confirms them. EcoCash withdrawals wait here for your approval.'}
+      />
       <nav className="mb-3 flex gap-2" aria-label="Deposits or withdrawals">
         {(['withdrawals', 'deposits'] as const).map((v) => (
-          <Link key={v} href={`/payments?view=${v}`} className={`rounded-lg px-4 py-2 text-sm font-bold capitalize ${v === view ? 'bg-navy-900 text-white' : 'bg-white ring-1 ring-line'}`}>
+          <Link key={v} href={v === 'withdrawals' ? `${base}?view=withdrawals` : '/payments?view=deposits'} className={`rounded-lg px-4 py-2 text-sm font-bold capitalize ${v === view ? 'bg-navy-900 text-white' : 'bg-white ring-1 ring-line'}`}>
             {v}
           </Link>
         ))}

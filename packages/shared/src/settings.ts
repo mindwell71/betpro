@@ -68,6 +68,8 @@ export const bettingSettingsSchema = z
     zigPerUsdMilli: z.number().int().min(1).max(100_000_000),
     /** EcoCash withdrawal requests. */
     withdrawalsEnabled: z.boolean(),
+    /** Weekdays players may ask for a withdrawal (0 = Sunday … 6 = Saturday), in the reports time zone. */
+    withdrawalDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
     minWithdrawalCents: z.number().int().min(1).max(10_000_000),
     maxWithdrawalCents: z.number().int().min(1).max(100_000_000),
     /** Players who received free bets must bet this share of what they deposited (basis points: 5000 = 50%) before a withdrawal is free; 0 = off. */
@@ -146,6 +148,7 @@ export const BETTING_SETTING_KEYS = [
   'zigDepositsEnabled',
   'zigPerUsdMilli',
   'withdrawalsEnabled',
+  'withdrawalDays',
   'minWithdrawalCents',
   'maxWithdrawalCents',
   'withdrawalTurnoverBp',
@@ -313,3 +316,20 @@ export const DEFAULT_BETTING_RULES = `1. General
 
 15. Responsible gambling
 - Only bet what you can afford to lose. Contact support if you want help or a break from betting.`;
+
+/** Day names for the withdrawal days setting (0 = Sunday). */
+export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+/** "Monday, Wednesday and Friday", or "every day". */
+export function withdrawalDaysText(days: readonly number[]): string {
+  const list = [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  if (list.length >= 7) return 'every day';
+  const names = list.map((d) => WEEKDAY_NAMES[d]!);
+  return names.length <= 1 ? (names[0] ?? 'no day') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** The weekday (0 = Sunday) of a moment in a time zone. */
+export function weekdayIn(timeZone: string, at: Date = new Date()): number {
+  const short = at.toLocaleDateString('en-US', { weekday: 'short', timeZone });
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(short);
+}

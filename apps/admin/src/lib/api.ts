@@ -146,7 +146,7 @@ export interface BettingSettings {
   liveGoalLockSeconds: number; liveCutoffMinute: number; liveLateMarkets: string[]; liveLateCutoffMinute: number; postponedDeductionBp: number; liveRedCardLockSeconds: number; liveBigLeadGoals: number; liveMinOddsMilli: number; cashoutEnabled: boolean; cashoutMarginBp: number; combinedEnabled: boolean; combinedMarginBp: number;
   oneLossRefundEnabled: boolean; oneLossMinOddsMilli: number; oneLossDivisorMilli: number; oneLossMinStakeCents: number; oneLossMaxRefundCents: number;
   depositEcocash: boolean; depositOnemoney: boolean; depositInnbucks: boolean; depositCard: boolean; minDepositCents: number; maxDepositCents: number; zigDepositsEnabled: boolean; zigPerUsdMilli: number;
-  withdrawalsEnabled: boolean; minWithdrawalCents: number; maxWithdrawalCents: number; withdrawalTurnoverBp: number; withdrawalFeeBp: number; withdrawalForfeitsFreeBets: boolean;
+  withdrawalsEnabled: boolean; withdrawalDays?: number[]; minWithdrawalCents: number; maxWithdrawalCents: number; withdrawalTurnoverBp: number; withdrawalFeeBp: number; withdrawalForfeitsFreeBets: boolean;
   freeBetMaxSelections: number; freeBetMinTotalOddsMilli: number; bonusBettingEnabled: boolean; bonusMinSelections: number; bonusMaxSelections: number; bonusMinSelectionOddsMilli: number; bonusMinTotalOddsMilli: number; bonusMaxWinCents: number; bonusExpiryHours: number; depositBonusWagering: number;
   freeSpinsEnabled: boolean; freeSpinValueCents: number; freeSpinMaxSpins: number; freeSpinMaxWinCents: number; freeSpinExpiryDays: number;
 }

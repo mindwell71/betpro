@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { weekdayIn, withdrawalDaysText } from '@betpro/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { adminUsers, competitions, createDb, events, freeBets, markets, runMigrations, selections, sports, teams, type DbHandle } from '@betpro/db';
 import { createApp } from '../src/app';
@@ -352,6 +353,28 @@ describe('EcoCash withdrawals', () => {
   // The fee and free-bet rules are tested below.
   beforeEach(async () => {
     await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalTurnoverPercent: 0, withdrawalForfeitsFreeBets: false } });
+  });
+
+  it('withdrawal days: on a day the owner did not tick, requests are refused and the screen says which days are open', async () => {
+    const p = await player('+263771500099');
+    await deposit(p.id, 20);
+    const today = weekdayIn('Africa/Harare');
+    const other = [(today + 2) % 7, (today + 4) % 7];
+    const set = await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalDays: other } });
+    expect(set.statusCode, set.body).toBe(200);
+    const opts = (await req('GET', '/api/v1/payments/options')).json();
+    expect(opts).toMatchObject({ withdrawalOpenToday: false, withdrawalDaysText: withdrawalDaysText(other) });
+    const r = await withdraw(p.token, { fullName: 'Tendai Moyo', ecocash: '0771234567', amountUsd: 5 });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toMatchObject({ reason: 'withdrawal_day' });
+    expect(r.json().message).toContain(withdrawalDaysText(other));
+    expect(await wallet.balanceCents(p.id)).toBe(2000);
+    // No days at all is refused; today ticked opens it again.
+    expect((await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalDays: [] } })).statusCode).toBe(400);
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalDays: [today] } });
+    expect((await req('GET', '/api/v1/payments/options')).json().withdrawalOpenToday).toBe(true);
+    expect((await withdraw(p.token, { fullName: 'Tendai Moyo', ecocash: '0771234567', amountUsd: 5 })).statusCode).toBe(201);
+    await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalDays: [0, 1, 2, 3, 4, 5, 6] } });
   });
 
   it('the amount is held at once; staff approve after sending it, or reject and it comes back', async () => {

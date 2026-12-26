@@ -136,7 +136,7 @@ test('the new staff member only sees the sections they were given', async ({ pag
   await adminLogin(page, 'rudo@betpro.test', tempPassword);
   const nav = page.getByRole('navigation', { name: 'Admin' });
   await expect(nav.getByRole('link', { name: 'Players' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: /Support inbox/ })).toBeVisible();
+  await expect(nav.getByRole('link', { name: /^Support/ })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Payments' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Betting settings' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: /Job applications/ })).toHaveCount(0);

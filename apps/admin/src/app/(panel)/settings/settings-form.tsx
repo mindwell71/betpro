@@ -104,6 +104,18 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
             </label>
           ))}
         </div>
+        <fieldset className="col-span-full" aria-label="Withdrawal days">
+          <legend className="mb-1 text-sm font-semibold">Days players can ask for a withdrawal</legend>
+          <div className="flex flex-wrap gap-2">
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+              <label key={d} className="flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-sm font-semibold has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50">
+                <input type="checkbox" name="withdrawalDay" value={d} defaultChecked={(s.withdrawalDays ?? [0, 1, 2, 3, 4, 5, 6]).includes(d)} disabled={disabled} className="size-4" />
+                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d]}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-muted">On other days the withdraw screen tells players which days are open. Requests already made are still paid as usual.</p>
+        </fieldset>
         {num('minWithdrawalUsd', 'Minimum withdrawal ($)', usd(s.minWithdrawalCents), usd(d.minWithdrawalCents), { min: 0.01, step: 0.01 })}
         {num('maxWithdrawalUsd', 'Maximum withdrawal ($)', usd(s.maxWithdrawalCents), usd(d.maxWithdrawalCents), { min: 0.01, step: 0.01 })}
         <p className="col-span-full text-sm text-muted">Withdrawals have no fee: players always receive the full amount.</p>

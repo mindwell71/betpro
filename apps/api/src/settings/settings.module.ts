@@ -95,6 +95,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       zigDepositsEnabled: false,
       zigPerUsdMilli: 32_000,
       withdrawalsEnabled: true,
+      withdrawalDays: [0, 1, 2, 3, 4, 5, 6],
       minWithdrawalCents: 100,
       maxWithdrawalCents: 50_000,
       withdrawalTurnoverBp: 5000,
@@ -268,6 +269,7 @@ const bettingPatch = z
     zigDepositsEnabled: z.boolean(),
     zigPerUsd: z.number().min(0.001).max(100_000).multipleOf(0.001),
     withdrawalsEnabled: z.boolean(),
+    withdrawalDays: z.array(z.number().int().min(0).max(6)).min(1, 'Choose at least one withdrawal day').max(7),
     minWithdrawalUsd: usd,
     maxWithdrawalUsd: usd,
     withdrawalTurnoverPercent: z.number().min(0).max(1000).multipleOf(0.01),
@@ -367,6 +369,7 @@ export class AdminSettingsController {
     if (v.minDepositUsd !== undefined) changes.minDepositCents = cents(v.minDepositUsd);
     if (v.maxDepositUsd !== undefined) changes.maxDepositCents = cents(v.maxDepositUsd);
     if (v.zigPerUsd !== undefined) changes.zigPerUsdMilli = Math.round(v.zigPerUsd * 1000);
+    if (v.withdrawalDays !== undefined) changes.withdrawalDays = [...new Set(v.withdrawalDays)].sort((a, b) => a - b);
     if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
     if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
     if (v.withdrawalTurnoverPercent !== undefined) changes.withdrawalTurnoverBp = Math.round(v.withdrawalTurnoverPercent * 100);

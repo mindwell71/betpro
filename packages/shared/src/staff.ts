@@ -38,7 +38,7 @@ export const STAFF_SECTIONS: StaffSection[] = [
   { key: 'support', label: 'Support & chat', description: 'Support inbox and chat moderation', api: ['chat'], pages: ['/support', '/chat-moderation'] },
   { key: 'notifications', label: 'Notifications', description: 'Messages to players', api: ['notifications'], pages: ['/notifications'] },
   { key: 'promotions', label: 'Promotions & bonuses', description: 'Promotions, bonuses, free bets, free spins, VIP rewards', api: ['promotions', 'bonuses', 'free-spins', 'free-bets', 'bulk-bonus', 'rewards'], pages: ['/promotions', '/bonuses', '/bulk-bonus', '/free-bets', '/free-spins', '/rewards'] },
-  { key: 'payments', label: 'Payments', description: 'Deposits and withdrawals', api: ['payments', 'manual-deposits'], pages: ['/payments', '/ecocash-deposits'] },
+  { key: 'payments', label: 'Payments', description: 'Deposits and withdrawals', api: ['payments', 'manual-deposits'], pages: ['/payments', '/withdrawals', '/ecocash-deposits'] },
   { key: 'casino', label: 'Casino', description: 'Casino figures', api: ['casino'], pages: ['/casino'] },
   { key: 'virtuals', label: 'Zoom & Virtual', description: 'Zoom Football and Virtual Soccer', api: ['zoom', 'virtual'], pages: ['/zoom', '/virtual-soccer'] },
   { key: 'settings', label: 'Betting settings', description: 'Betting rules, limits, maintenance mode', api: ['settings', 'maintenance'], pages: ['/settings'] },

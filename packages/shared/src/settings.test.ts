@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bettingSettingsSchema, DEFAULT_BETTING_RULES, renderRules, type BettingSettings } from './settings';
+import { bettingSettingsSchema, DEFAULT_BETTING_RULES, renderRules, weekdayIn, withdrawalDaysText, type BettingSettings } from './settings';
 
 const S: BettingSettings = {
   bettingEnabled: true, liveBettingEnabled: true, minStakeCents: 50, maxStakeCents: 50_000, maxPayoutCents: 500_000,
@@ -9,7 +9,7 @@ const S: BettingSettings = {
   liveLateCutoffMinute: 88, withdrawalTurnoverBp: 5000, withdrawalFeeBp: 2500, withdrawalForfeitsFreeBets: true, liveBigLeadGoals: 2, liveMinOddsMilli: 1150, cashoutEnabled: true, cashoutMarginBp: 1000, combinedEnabled: true, combinedMarginBp: 500,
   oneLossRefundEnabled: true, oneLossMinOddsMilli: 25_000, oneLossDivisorMilli: 25_000, oneLossMinStakeCents: 100, oneLossMaxRefundCents: 0,
   depositEcocash: true, depositOnemoney: true, depositInnbucks: true, depositCard: true, minDepositCents: 100, maxDepositCents: 100_000, zigDepositsEnabled: false, zigPerUsdMilli: 32_000,
-  withdrawalsEnabled: true, minWithdrawalCents: 100, maxWithdrawalCents: 50_000,
+  withdrawalsEnabled: true, withdrawalDays: [0, 1, 2, 3, 4, 5, 6], minWithdrawalCents: 100, maxWithdrawalCents: 50_000,
   freeBetMaxSelections: 30, freeBetMinTotalOddsMilli: 1000, bonusBettingEnabled: true, bonusMinSelections: 3, bonusMaxSelections: 30, bonusMinSelectionOddsMilli: 1200, bonusMinTotalOddsMilli: 3000, bonusMaxWinCents: 10_000, bonusExpiryHours: 6, depositBonusWagering: 3,
   freeSpinsEnabled: true, freeSpinValueCents: 10, freeSpinMaxSpins: 100, freeSpinMaxWinCents: 5000, freeSpinExpiryDays: 3,
 };
@@ -69,5 +69,23 @@ describe('withdrawals', () => {
     const text = renderRules(DEFAULT_BETTING_RULES, { ...S, withdrawalFeeBp: 2500, withdrawalTurnoverBp: 5000 });
     expect(text).toContain('Withdrawals: no withdrawal fee.');
     expect(text).not.toMatch(/25% fee/);
+  });
+});
+
+describe('withdrawal days', () => {
+  it('names the days, Monday first', () => {
+    expect(withdrawalDaysText([0, 1, 2, 3, 4, 5, 6])).toBe('every day');
+    expect(withdrawalDaysText([5, 1, 3])).toBe('Monday, Wednesday and Friday');
+    expect(withdrawalDaysText([0, 6])).toBe('Saturday and Sunday');
+    expect(withdrawalDaysText([2])).toBe('Tuesday');
+  });
+  it('finds the weekday in a time zone', () => {
+    // 2026-12-27 23:30 UTC is already Monday 28th in Harare (UTC+2).
+    const at = new Date('2026-12-27T23:30:00Z');
+    expect(weekdayIn('UTC', at)).toBe(0);
+    expect(weekdayIn('Africa/Harare', at)).toBe(1);
+  });
+  it('needs at least one day', () => {
+    expect(bettingSettingsSchema.safeParse({ ...S, withdrawalDays: [] }).success).toBe(false);
   });
 });

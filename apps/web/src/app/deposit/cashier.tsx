@@ -19,6 +19,9 @@ export interface CashierOptions {
   minDepositCents: number;
   maxDepositCents: number;
   withdrawalsEnabled: boolean;
+  /** Weekdays players may ask for a withdrawal, e.g. "Monday, Wednesday and Friday". */
+  withdrawalDaysText?: string;
+  withdrawalOpenToday?: boolean;
   minWithdrawalCents: number;
   maxWithdrawalCents: number;
   /** ZiG deposits: paid in ZiG, added in US dollars at the rate. */
@@ -577,6 +580,19 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
       </div>
     );
   }
+  if (options.withdrawalOpenToday === false) {
+    return (
+      <div className="mt-8 space-y-4">
+        <div className="rounded-3xl bg-white p-6 text-center ring-1 ring-brand-100" role="status" data-testid="withdraw-closed-today">
+          <p className="text-lg font-bold">Withdrawals are closed today</p>
+          <p className="mt-1 text-sm text-muted">
+            You can ask for a withdrawal on <b className="text-ink">{options.withdrawalDaysText}</b>. Your balance is safe until then.
+          </p>
+        </div>
+        {list.length > 0 && <MyWithdrawals list={list} />}
+      </div>
+    );
+  }
   const cents = Math.round(Number(amount || 0) * 100);
   const feeCents = check && check.feePercent > 0 ? Math.round((cents * check.feePercent) / 100) : 0;
   const availableCents = check ? Math.min(balanceCents, check.availableCents) : balanceCents;
@@ -727,25 +743,29 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
         </form>
       )}
 
-      {list.length > 0 && (
-        <section aria-label="My withdrawals">
-          <h2 className="mb-2 text-sm font-bold text-navy-900/80">My withdrawals</h2>
-          <ul className="divide-y divide-brand-100 overflow-hidden rounded-3xl bg-white ring-1 ring-brand-100">
-            {list.map((w) => (
-              <li key={w.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="font-bold tabular-nums">{formatUsd(w.amountCents)}</p>
-                  <p className="truncate text-xs text-muted">
-                    EcoCash {w.ecocashNumber.replace(/^\+263/, '0')} · {new Date(w.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                  </p>
-                  {w.note && <p className="text-xs text-red-700">{w.note}</p>}
-                </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${W_STATUS[w.status].cls}`}>{W_STATUS[w.status].label}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {list.length > 0 && <MyWithdrawals list={list} />}
     </div>
+  );
+}
+
+function MyWithdrawals({ list }: { list: WithdrawalView[] }) {
+  return (
+    <section aria-label="My withdrawals">
+      <h2 className="mb-2 text-sm font-bold text-navy-900/80">My withdrawals</h2>
+      <ul className="divide-y divide-brand-100 overflow-hidden rounded-3xl bg-white ring-1 ring-brand-100">
+        {list.map((w) => (
+          <li key={w.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-bold tabular-nums">{formatUsd(w.amountCents)}</p>
+              <p className="truncate text-xs text-muted">
+                EcoCash {w.ecocashNumber.replace(/^\+263/, '0')} · {new Date(w.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              </p>
+              {w.note && <p className="text-xs text-red-700">{w.note}</p>}
+            </div>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${W_STATUS[w.status].cls}`}>{W_STATUS[w.status].label}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
