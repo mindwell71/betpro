@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
-import { BadgeCheck, ImagePlus, MoreVertical, PenLine, SendHorizontal, X } from 'lucide-react';
+import { BadgeCheck, ImagePlus, MoreVertical, PenLine, Reply, SendHorizontal, X } from 'lucide-react';
 import { ImageAnnotator } from '@betpro/annotate';
 import { CHAT_MAX_LENGTH } from '@betpro/shared/chat';
 import { blockPlayerAction, latestChatAction, markChatReadAction, olderChatAction, openDirectChatAction, reportMessageAction, sendChatAction } from '@/app/chat/actions';
@@ -47,6 +47,8 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
 
   const add = useCallback((m: ChatMessage) => setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m])), []);
 
@@ -61,7 +63,19 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
       subscribe((e) => {
         if (e.conversationId !== conversationId) return;
         if (e.type === 'message') add(e.message);
-        else setMessages((prev) => prev.map((m) => (m.id === e.messageId ? { ...m, removed: true, body: null, image: null } : m)));
+        else {
+          // Removed for everyone: the message, and the quote of it in any reply.
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === e.messageId
+                ? { ...m, removed: true, body: null, image: null, replyTo: null }
+                : m.replyTo?.id === e.messageId
+                  ? { ...m, replyTo: { ...m.replyTo, text: 'This message was removed', hasImage: false, removed: true } }
+                  : m,
+            ),
+          );
+          setReplyingTo((r) => (r?.id === e.messageId ? null : r));
+        }
       }),
     [subscribe, conversationId, add],
   );
@@ -113,12 +127,29 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
     if (!body && !imageId) return;
     setError(null);
     startSending(async () => {
-      const r = await sendChatAction(conversationId, body, imageId);
+      const r = await sendChatAction(conversationId, body, imageId, replyingTo?.id ?? null);
       if (!r.ok) return setError(r.message);
       stickToBottom.current = true;
       setText('');
+      setReplyingTo(null);
       add(r.data);
     });
+  };
+
+  /** Reply to a message: quote it above the text box (like WhatsApp). */
+  const startReply = (m: ChatMessage) => {
+    if (writeProblem || m.removed) return;
+    setReplyingTo(m);
+    requestAnimationFrame(() => textRef.current?.focus());
+  };
+
+  /** Jump to the quoted message and flash it. */
+  const jumpTo = (id: number) => {
+    const el = document.getElementById(`chat-msg-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('chat-flash');
+    setTimeout(() => el.classList.remove('chat-flash'), 1200);
   };
 
   const sendPicture = (picture: Blob) => {
@@ -129,10 +160,11 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
         setError(up.message);
         return;
       }
-      const r = await sendChatAction(conversationId, text.trim(), up.imageId);
+      const r = await sendChatAction(conversationId, text.trim(), up.imageId, replyingTo?.id ?? null);
       if (!r.ok) return setError(r.message);
       stickToBottom.current = true;
       setText('');
+      setReplyingTo(null);
       setEditing(null);
       add(r.data);
     });
@@ -162,9 +194,19 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
           const sameSender = prev && !newDay && prev.sender.userId === m.sender.userId && prev.sender.kind === m.sender.kind;
           const staff = m.sender.kind === 'staff';
           return (
-            <div key={m.id}>
+            <div key={m.id} id={`chat-msg-${m.id}`} className="rounded-xl transition-colors">
               {newDay && <p className="py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted">{day(m.createdAt)}</p>}
+              <SwipeToReply enabled={!writeProblem && !m.removed} onReply={() => startReply(m)} label={`Reply to ${m.mine ? 'your message' : `${m.sender.displayName}'s message`}`}>
               <div className={`group flex items-end gap-1 ${m.mine ? 'justify-end' : 'justify-start'} ${sameSender ? '' : 'pt-1.5'}`}>
+                {!writeProblem && !m.removed && (
+                  <button
+                    onClick={() => startReply(m)}
+                    aria-label={`Reply to ${m.mine ? 'your message' : `${m.sender.displayName}'s message`}`}
+                    className={`${m.mine ? 'order-first' : 'order-3'} hidden size-7 place-items-center rounded-full text-muted opacity-0 hover:bg-surface group-hover:opacity-100 focus:opacity-100 sm:grid`}
+                  >
+                    <Reply className="size-4" />
+                  </button>
+                )}
                 {!m.mine && !m.removed && kind === 'group' && !staff && (
                   <button onClick={() => setMenu(m)} aria-label={`Options for ${m.sender.displayName}'s message`} className="order-2 grid size-7 place-items-center rounded-full text-muted opacity-60 hover:bg-surface hover:opacity-100">
                     <MoreVertical className="size-4" />
@@ -186,6 +228,17 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
                     <p className="text-sm italic opacity-70">Message removed by BetProStar</p>
                   ) : (
                     <>
+                      {m.replyTo && (
+                        <button
+                          type="button"
+                          onClick={() => jumpTo(m.replyTo!.id)}
+                          data-testid="chat-quote"
+                          className={`mb-1 block w-full rounded-lg border-l-4 px-2 py-1 text-left text-xs ${m.mine ? 'border-white/70 bg-white/15 text-white' : 'border-brand-600 bg-black/5 text-ink'}`}
+                        >
+                          {m.replyTo.senderName && <span className={`block font-bold ${m.mine ? 'text-white' : 'text-brand-700'}`}>{m.replyTo.senderName}</span>}
+                          <span className={`line-clamp-2 ${m.replyTo.removed ? 'italic opacity-70' : ''}`}>{m.replyTo.text}</span>
+                        </button>
+                      )}
                       {m.image && (
                         <button onClick={() => setViewing(m.image)} className="mb-1 block overflow-hidden rounded-lg" aria-label="Open picture">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -198,6 +251,7 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
                   <p className={`mt-0.5 text-right text-[10px] ${m.mine ? 'text-white/70' : 'text-muted'}`}>{time(m.createdAt)}</p>
                 </div>
               </div>
+              </SwipeToReply>
             </div>
           );
         })}
@@ -215,6 +269,19 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
           {notice}
           <button onClick={() => setNotice(null)} aria-label="Dismiss"><X className="size-4" /></button>
         </p>
+      )}
+
+      {replyingTo && !writeProblem && (
+        <div className="flex items-center gap-2 border-t border-line bg-surface px-3 py-2" role="status" aria-label="Replying to">
+          <Reply className="size-4 shrink-0 text-brand-600" aria-hidden />
+          <div className="min-w-0 flex-1 border-l-4 border-brand-600 pl-2 text-xs">
+            <p className="font-bold text-brand-700">Replying to {replyingTo.mine ? 'yourself' : replyingTo.sender.displayName}</p>
+            <p className="truncate text-muted">{replyingTo.body ?? (replyingTo.image ? '📷 Picture' : '')}</p>
+          </div>
+          <button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply" className="grid size-7 place-items-center rounded-full hover:bg-white">
+            <X className="size-4" />
+          </button>
+        </div>
       )}
 
       {writeProblem ? (
@@ -243,6 +310,7 @@ export function ChatRoom({ source, conversationId, kind, initial, initialHasMore
             <ImagePlus className="size-5" />
           </button>
           <textarea
+            ref={textRef}
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, CHAT_MAX_LENGTH))}
             onKeyDown={(e) => {
@@ -327,6 +395,58 @@ function MessageMenu({ message, kind, onClose, onDone }: { message: ChatMessage;
         </button>
         <button className={`${item} text-muted`} onClick={onClose}>Cancel</button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Swipe a message to the right to reply (phones), like WhatsApp: the message slides with the finger
+ * and a reply arrow appears; letting go past the line starts a reply. Vertical scrolling is untouched.
+ */
+function SwipeToReply({ enabled, onReply, label, children }: { enabled: boolean; onReply: () => void; label: string; children: React.ReactNode }) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
+  const LIMIT = 80;
+  const TRIGGER = 56;
+  if (!enabled) return <>{children}</>;
+  return (
+    <div
+      className="relative touch-pan-y"
+      onTouchStart={(e) => {
+        const t = e.touches[0]!;
+        start.current = { x: t.clientX, y: t.clientY, horizontal: null };
+      }}
+      onTouchMove={(e) => {
+        const s = start.current;
+        if (!s) return;
+        const t = e.touches[0]!;
+        const mx = t.clientX - s.x;
+        const my = t.clientY - s.y;
+        if (s.horizontal === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) s.horizontal = Math.abs(mx) > Math.abs(my);
+        if (s.horizontal) setDx(Math.max(0, Math.min(LIMIT, mx)));
+      }}
+      onTouchEnd={() => {
+        if (dx >= TRIGGER) {
+          if ('vibrate' in navigator) navigator.vibrate?.(15);
+          onReply();
+        }
+        start.current = null;
+        setDx(0);
+      }}
+      onTouchCancel={() => {
+        start.current = null;
+        setDx(0);
+      }}
+      data-swipe-label={label}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-surface text-brand-600"
+        style={{ opacity: Math.min(1, dx / TRIGGER), transform: `translateY(-50%) scale(${0.6 + Math.min(1, dx / TRIGGER) * 0.4})` }}
+      >
+        <Reply className="size-4" />
+      </span>
+      <div style={{ transform: `translateX(${dx}px)`, transition: start.current ? 'none' : 'transform 150ms ease-out' }}>{children}</div>
     </div>
   );
 }

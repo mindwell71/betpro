@@ -6,6 +6,8 @@ export interface ChatMessage {
   image: { id: string; width: number; height: number } | null;
   removed: boolean;
   mine: boolean;
+  /** The message this one replies to (a short preview). */
+  replyTo?: { id: number; senderName: string; text: string; hasImage?: boolean; removed: boolean } | null;
   createdAt: string;
 }
 

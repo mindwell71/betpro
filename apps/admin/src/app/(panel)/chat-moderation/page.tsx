@@ -92,12 +92,17 @@ export default async function ChatModeration() {
                     {m.player && <span className="ml-1 text-xs tabular-nums text-muted">{m.player.phone}</span>}
                   </td>
                   <td className="max-w-md px-4 py-2">
-                    {m.removed ? <em>Removed</em> : <span className="whitespace-pre-wrap break-words">{m.body}</span>}
+                    {m.replyTo && !m.removed && (
+                      <span className="mb-1 block border-l-4 border-brand-600 bg-surface px-2 py-0.5 text-xs" data-testid="staff-chat-quote">
+                        <b className="text-brand-700">↩ {m.replyTo.senderName || 'Reply'}</b> <span className="text-muted">{m.replyTo.text}</span>
+                      </span>
+                    )}
+                    {m.removed ? <em>Deleted for everyone</em> : <span className="whitespace-pre-wrap break-words">{m.body}</span>}
                     {m.image && !m.removed && <a href={`${BASE_PATH}/chat/image/${m.image.id}`} target="_blank" rel="noreferrer" className="ml-1 text-xs font-semibold text-brand-700 hover:underline">Picture</a>}
                   </td>
                   <td className="px-4 py-2 text-right">
                     <span className="inline-flex flex-wrap justify-end gap-1">
-                      {!m.removed && <form action={deleteChatMessageAction.bind(null, m.id)}><ActionButton variant="danger" disabled={!w}>Remove</ActionButton></form>}
+                      {!m.removed && <form action={deleteChatMessageAction.bind(null, m.id)}><ActionButton variant="danger" disabled={!w}>Delete for everyone</ActionButton></form>}
                       {m.player && <PlayerTools userId={m.player.userId} mutedUntil={m.player.mutedUntil} banned={m.player.banned} disabled={!w} />}
                     </span>
                   </td>

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
+  alias,
   and,
   chatBlocks,
   chatConversations,
@@ -28,7 +29,19 @@ export const ASSISTANT_DISPLAY_NAME = 'BetProStar Assistant (AI)';
 
 export type ChatKind = 'group' | 'direct' | 'support';
 type Conversation = typeof chatConversations.$inferSelect;
-type MessageRow = typeof chatMessages.$inferSelect & { senderName: string | null; imageWidth: number | null; imageHeight: number | null };
+type MessageRow = typeof chatMessages.$inferSelect & {
+  senderName: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  replyBody?: string | null;
+  replyImageId?: string | null;
+  replyDeletedAt?: Date | null;
+  replySenderUserId?: number | null;
+  replySenderAdminId?: number | null;
+  /** null when the replied-to message no longer exists. */
+  replyFromAssistant?: boolean | null;
+  replySenderName?: string | null;
+};
 
 /** Limits that keep the chat usable and stop flooding. */
 const LIMITS = { perMinute: 15, perDay: 500, imagesPerHour: 15 };
@@ -148,6 +161,8 @@ export class ChatService {
   /* ---------------- messages ---------------- */
 
   private messageQuery() {
+    const reply = alias(chatMessages, 'reply');
+    const replyUser = alias(users, 'reply_user');
     return this.db
       .select({
         id: chatMessages.id,
@@ -163,10 +178,41 @@ export class ChatService {
         senderName: users.fullName,
         imageWidth: chatImages.width,
         imageHeight: chatImages.height,
+        // The message this one replies to.
+        replyToId: chatMessages.replyToId,
+        replyBody: reply.body,
+        replyImageId: reply.imageId,
+        replyDeletedAt: reply.deletedAt,
+        replySenderUserId: reply.senderUserId,
+        replySenderAdminId: reply.senderAdminId,
+        replyFromAssistant: reply.fromAssistant,
+        replySenderName: replyUser.fullName,
       })
       .from(chatMessages)
       .leftJoin(users, eq(users.id, chatMessages.senderUserId))
-      .leftJoin(chatImages, eq(chatImages.id, chatMessages.imageId));
+      .leftJoin(chatImages, eq(chatImages.id, chatMessages.imageId))
+      .leftJoin(reply, eq(reply.id, chatMessages.replyToId))
+      .leftJoin(replyUser, eq(replyUser.id, reply.senderUserId));
+  }
+
+  /** The quoted message shown above a reply (a short preview; removed messages show as removed). */
+  private quoteOf(m: MessageRow) {
+    if (m.replyToId === null) return null;
+    if (m.replyFromAssistant === null || m.replyFromAssistant === undefined) {
+      return { id: m.replyToId, senderName: '', text: 'Message no longer available', hasImage: false, removed: true };
+    }
+    const removed = Boolean(m.replyDeletedAt);
+    const staff = Boolean(m.replySenderAdminId) || !m.replySenderUserId;
+    const senderName = staff ? (m.replyFromAssistant ? ASSISTANT_DISPLAY_NAME : STAFF_DISPLAY_NAME) : chatDisplayName(m.replySenderName, m.replySenderUserId ?? 0);
+    const body = m.replyBody ?? '';
+    return {
+      id: m.replyToId,
+      senderName,
+      senderUserId: staff ? null : (m.replySenderUserId ?? null),
+      text: removed ? 'This message was removed' : body ? (body.length > 120 ? `${body.slice(0, 117)}…` : body) : '📷 Picture',
+      hasImage: !removed && m.replyImageId !== null,
+      removed,
+    };
   }
 
   /** What players see. Staff show as "BetProStar Support"; removed messages lose their content. */
@@ -180,6 +226,7 @@ export class ChatService {
       image: removed || !m.imageId ? null : { id: m.imageId, width: m.imageWidth ?? 0, height: m.imageHeight ?? 0 },
       removed,
       mine: viewerUserId !== null && m.senderUserId === viewerUserId,
+      replyTo: removed ? null : this.quoteOf(m),
       createdAt: m.createdAt.toISOString(),
     };
   }
@@ -233,7 +280,7 @@ export class ChatService {
     return { imageId: img.id, width: img.width, height: img.height };
   }
 
-  async send(c: Conversation, sender: ChatSender, input: { body?: string | null; imageId?: string | null }) {
+  async send(c: Conversation, sender: ChatSender, input: { body?: string | null; imageId?: string | null; replyToId?: number | null }) {
     const body = input.body ? cleanChatText(input.body) : '';
     if (!body && !input.imageId) throw new BadRequestException({ message: 'Write a message or add a picture', reason: 'empty' });
     if (body.length > CHAT_MAX_LENGTH) throw new BadRequestException({ message: `Messages can be up to ${CHAT_MAX_LENGTH} characters`, reason: 'too_long' });
@@ -261,9 +308,19 @@ export class ChatService {
         );
       if (!img) throw new BadRequestException({ message: 'That picture could not be attached. Please add it again.', reason: 'bad_image_id' });
     }
+    // A reply must point to a message in the same chat that is still there.
+    let replyToId: number | null = null;
+    if (input.replyToId) {
+      const [orig] = await this.db
+        .select({ id: chatMessages.id })
+        .from(chatMessages)
+        .where(and(eq(chatMessages.id, input.replyToId), eq(chatMessages.conversationId, c.id), isNull(chatMessages.deletedAt)));
+      if (!orig) throw new BadRequestException({ message: 'The message you are replying to is no longer available', reason: 'bad_reply' });
+      replyToId = orig.id;
+    }
     const [row] = await this.db
       .insert(chatMessages)
-      .values({ conversationId: c.id, senderUserId: sender.userId ?? null, senderAdminId: sender.adminId ?? null, body: body || null, imageId: input.imageId ?? null })
+      .values({ conversationId: c.id, senderUserId: sender.userId ?? null, senderAdminId: sender.adminId ?? null, body: body || null, imageId: input.imageId ?? null, replyToId })
       .returning({ id: chatMessages.id });
     await this.db
       .update(chatConversations)
@@ -467,6 +524,7 @@ export class ChatService {
         imageHeight: chatImages.height,
         deletedAt: chatMessages.deletedAt,
         fromAssistant: chatMessages.fromAssistant,
+        replyToId: chatMessages.replyToId,
         createdAt: chatMessages.createdAt,
         fullName: users.fullName,
         phone: users.phone,
@@ -479,6 +537,22 @@ export class ChatService {
       .where(and(eq(chatMessages.conversationId, c.id), before ? lt(chatMessages.id, before) : undefined))
       .orderBy(desc(chatMessages.id))
       .limit(limit + 1);
+    // What each reply answers (a short preview).
+    const ids = [...new Set(rows.map((r) => r.replyToId).filter((x): x is number => x !== null))];
+    const quoted = ids.length
+      ? await this.db
+          .select({ id: chatMessages.id, body: chatMessages.body, imageId: chatMessages.imageId, deletedAt: chatMessages.deletedAt, senderUserId: chatMessages.senderUserId, fullName: users.fullName })
+          .from(chatMessages)
+          .leftJoin(users, eq(users.id, chatMessages.senderUserId))
+          .where(sql`${chatMessages.id} in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`)
+      : [];
+    const quote = (id: number | null) => {
+      if (id === null) return null;
+      const q = quoted.find((x) => x.id === id);
+      if (!q) return { id, senderName: '', text: 'Message no longer available' };
+      const text = q.deletedAt ? 'This message was removed' : q.body ? (q.body.length > 120 ? `${q.body.slice(0, 117)}…` : q.body) : '📷 Picture';
+      return { id, senderName: q.senderUserId ? chatDisplayName(q.fullName, q.senderUserId) : STAFF_DISPLAY_NAME, text };
+    };
     return {
       data: rows
         .slice(0, limit)
@@ -491,6 +565,7 @@ export class ChatService {
           body: r.body,
           image: r.imageId ? { id: r.imageId, width: r.imageWidth ?? 0, height: r.imageHeight ?? 0 } : null,
           removed: r.deletedAt !== null,
+          replyTo: quote(r.replyToId),
           createdAt: r.createdAt.toISOString(),
         })),
       hasMore: rows.length > limit,

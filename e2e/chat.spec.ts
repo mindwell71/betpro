@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { devices, expect, test, type Browser, type Page } from '@playwright/test';
 import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
 import { withDb } from './db';
@@ -68,6 +68,51 @@ test('group chat: messages arrive live for everyone online; names never show pho
   await a.getByRole('button', { name: 'Send' }).click();
   await expect(b.getByRole('link', { name: 'Chat, 1 unread' })).toBeVisible();
   await expect(b.getByRole('status').filter({ hasText: 'Kick-off in 10 minutes' })).toBeVisible();
+});
+
+test('reply like WhatsApp: swipe a message right on a phone; everyone sees which message was answered', async ({ browser }) => {
+  const a = await login(browser, A);
+  await a.goto('/chat');
+  await a.getByLabel('Message', { exact: true }).fill('Kick-off moved to 8pm?');
+  await a.getByRole('button', { name: 'Send' }).click();
+  await expect(log(a)).toContainText('Kick-off moved to 8pm?');
+
+  // B on a phone (touch screen).
+  const phone = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
+  await phone.addInitScript(() => localStorage.setItem('bps-preload', 'off'));
+  await phone.goto('/login');
+  await phone.getByLabel('Phone number').fill(B.local);
+  await phone.getByLabel('Password', { exact: true }).fill('chatpass12');
+  await phone.getByRole('button', { name: 'Log in' }).click();
+  await phone.waitForURL((u) => !u.pathname.startsWith('/login'));
+  await phone.goto('/chat');
+  const bubble = log(phone).getByText('Kick-off moved to 8pm?').last();
+  await expect(bubble).toBeVisible();
+  const box = (await bubble.boundingBox())!;
+  const cdp = await phone.context().newCDPSession(phone);
+  const y = box.y + box.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 10, y }] });
+  for (let dx = 15; dx <= 110; dx += 15) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: box.x + 10 + dx, y }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const bar = phone.getByRole('status', { name: 'Replying to' });
+  await expect(bar).toContainText('Replying to Tendai M.');
+  await expect(bar).toContainText('Kick-off moved to 8pm?');
+  await phone.getByLabel('Message', { exact: true }).fill('Yes, 8pm');
+  await phone.getByRole('button', { name: 'Send' }).click();
+  await expect(bar).toHaveCount(0);
+  const quote = log(phone).getByTestId('chat-quote').last();
+  await expect(quote).toContainText('Tendai M.');
+  await expect(quote).toContainText('Kick-off moved to 8pm?');
+
+  // A sees the reply with the quote, live; on a computer A replies with the reply button.
+  await expect(log(a).getByTestId('chat-quote').last()).toContainText('Kick-off moved to 8pm?');
+  await log(a).getByText('Yes, 8pm').hover();
+  await a.getByRole('button', { name: "Reply to Rudo B.'s message" }).last().click();
+  await expect(a.getByRole('status', { name: 'Replying to' })).toContainText('Replying to Rudo B.');
+  await a.getByRole('button', { name: 'Cancel reply' }).click();
+  await expect(a.getByRole('status', { name: 'Replying to' })).toHaveCount(0);
+  await phone.context().close();
+  await a.context().close();
 });
 
 test('private chat started from the group, with a picture marked up with an arrow', async ({ browser }) => {

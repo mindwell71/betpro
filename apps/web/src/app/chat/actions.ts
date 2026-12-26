@@ -15,10 +15,14 @@ async function call<T>(path: string, init: { method?: 'GET' | 'POST' | 'PATCH' |
 
 const convId = (n: number) => (Number.isInteger(n) && n > 0 ? n : 0);
 
-export async function sendChatAction(conversationId: number, body: string, imageId: string | null) {
+export async function sendChatAction(conversationId: number, body: string, imageId: string | null, replyToId: number | null = null) {
   return call<ChatMessage>(`/chat/conversations/${convId(conversationId)}/messages`, {
     method: 'POST',
-    body: { body: body.slice(0, 2000) || null, imageId: imageId && /^[a-f0-9]{32}$/.test(imageId) ? imageId : null },
+    body: {
+      body: body.slice(0, 2000) || null,
+      imageId: imageId && /^[a-f0-9]{32}$/.test(imageId) ? imageId : null,
+      replyToId: replyToId && Number.isInteger(replyToId) && replyToId > 0 ? replyToId : null,
+    },
   });
 }
 

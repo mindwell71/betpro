@@ -166,6 +166,8 @@ export interface BroadcastsPage extends Paged<{ id: number; title: string; body:
 
 export interface StaffChatMessage {
   id: number;
+  /** The message this one replies to (a short preview). */
+  replyTo?: { id: number; senderName: string; text: string } | null;
   fromStaff: boolean;
   /** Written by the AI support assistant (Gemini). */
   fromAssistant?: boolean;

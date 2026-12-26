@@ -117,6 +117,33 @@ describe('group chat', () => {
     expect((await req('GET', '/api/v1/chat/summary', { token: b.token })).json().unread.total).toBe(0);
   });
 
+  it('replies show which message they answer, for everyone; staff can remove any message for everyone', async () => {
+    const a = await named('+263771200001', 'Tendai Moyo');
+    const b = await named('+263771200002', 'Rudo Banda');
+    const g = await group(a.token);
+    const q = (await say(a.token, g.conversationId, { body: 'Who is backing Arsenal tonight?' })).json();
+    const live = listen(a.id);
+    const r = await say(b.token, g.conversationId, { body: 'Me! 2-1 Arsenal', replyToId: q.id });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json().replyTo).toMatchObject({ id: q.id, senderName: 'Tendai M.', text: 'Who is backing Arsenal tonight?', removed: false });
+    expect(live.events[0]).toMatchObject({ type: 'message', message: { replyTo: { id: q.id, senderName: 'Tendai M.' } } });
+    live.stop();
+    // Everyone sees the quote.
+    const seen = (await group(a.token)).data;
+    expect(seen.at(-1)).toMatchObject({ body: 'Me! 2-1 Arsenal', replyTo: { id: q.id, text: 'Who is backing Arsenal tonight?' } });
+    // Replying to a message of another chat, or one that does not exist, is refused.
+    const dm = (await req('POST', '/api/v1/chat/direct', { token: b.token, body: { userId: a.id } })).json().conversationId;
+    expect((await say(b.token, dm, { body: 'x', replyToId: q.id })).json().reason).toBe('bad_reply');
+    expect((await say(b.token, g.conversationId, { body: 'x', replyToId: 999999 })).json().reason).toBe('bad_reply');
+    // Staff see replies too, and remove the original for everyone: the reply then says so.
+    const staffView = (await req('GET', '/api/admin/chat/group', { token: adminToken })).json().data;
+    expect(staffView.at(-1)).toMatchObject({ body: 'Me! 2-1 Arsenal', replyTo: { id: q.id, senderName: 'Tendai M.' } });
+    expect((await req('POST', `/api/admin/chat/messages/${q.id}/delete`, { token: adminToken })).statusCode).toBe(200);
+    const after = (await group(b.token)).data;
+    expect(after.find((m: { id: number }) => m.id === q.id)).toMatchObject({ removed: true, body: null });
+    expect(after.at(-1).replyTo).toMatchObject({ removed: true, text: 'This message was removed' });
+  });
+
   it('pushes to offline players, at most once per 10 minutes, never to the sender, online players or people who muted group pushes', async () => {
     const a = await named('+263771200001', 'Tendai Moyo');
     const b = await named('+263771200002', 'Rudo Banda');

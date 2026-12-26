@@ -281,3 +281,8 @@ html[data-game-open] {
 html[data-game-open] [data-hide-in-game] {
   display: none !important;
 }
+
+/* Chat: the message a quote points to flashes when you tap the quote. */
+.chat-flash {
+  background-color: rgb(250 204 21 / 0.35);
+}

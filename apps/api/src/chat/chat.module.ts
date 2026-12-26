@@ -19,6 +19,7 @@ const before = z.coerce.number().int().positive().optional();
 const sendSchema = z.object({
   body: z.string().max(CHAT_MAX_LENGTH * 2).nullable().optional(),
   imageId: z.string().regex(/^[a-f0-9]{32}$/).nullable().optional(),
+  replyToId: z.number().int().positive().nullable().optional(),
 });
 const IMAGE_ID = /^[a-f0-9]{32}$/;
 

@@ -875,6 +875,8 @@ export const chatMessages = pgTable(
     deletedByAdminId: integer('deleted_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
     /** Written by the AI support assistant (Google Gemini), not by a person. */
     fromAssistant: boolean('from_assistant').notNull().default(false),
+    /** The message this one replies to (same chat). Not a foreign key: a deleted account's messages may go. */
+    replyToId: bigint('reply_to_id', { mode: 'number' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('chat_messages_conv_idx').on(t.conversationId, t.id), index('chat_messages_sender_idx').on(t.senderUserId, t.createdAt)],
