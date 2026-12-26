@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { playerPasswordProblem } from '@betpro/shared';
+import { playerPasswordProblem, staffAllowed } from '@betpro/shared';
 import { PlayersService } from '../auth/players.service';
 import { AuditService } from './audit.service';
 import { z } from 'zod';
@@ -62,9 +62,28 @@ export class AdminController {
     @Inject(AuditService) private readonly auditLog: AuditService,
   ) {}
 
+  /**
+   * Dashboard figures. Staff only get the parts of the Dashboard the owner ticked for them;
+   * the rest is left out here, not only hidden on the page.
+   */
   @Get('stats')
-  stats() {
-    return this.admin.stats();
+  async stats(@CurrentAdmin() a: AdminIdentity) {
+    const s = await this.admin.stats();
+    if (a.role !== 'staff') return s;
+    const has = (k: string) => staffAllowed(a.permissions, k, 'view');
+    const zero = { scheduled: 0, live: 0, finished: 0, postponed: 0, cancelled: 0 };
+    return {
+      ...s,
+      ...(has('dash_players') ? {} : { players: 0, newPlayers24h: 0, registeredPlayers: 0, newPlayersToday: 0, playersBalanceCents: 0 }),
+      ...(has('dash_matches') ? {} : { events: zero, featuredEvents: 0, activeSports: 0, activeCompetitions: 0, openMarkets: 0 }),
+      ...(has('dash_activity') ? {} : { activeAdmins: 0 }),
+    };
+  }
+
+  /** Dashboard: the latest staff actions (for staff given "System & recent activity"). */
+  @Get('dash-activity')
+  async dashActivity() {
+    return { data: (await this.admin.listAudit(1, 6)).data };
   }
 
   @Get('sports')

@@ -198,4 +198,44 @@ describe('job applications', () => {
     expect((await req('GET', '/api/admin/finance', { token: ops })).statusCode).toBe(403);
     expect((await req('GET', '/api/admin/stats', { token: ops })).statusCode).toBe(403);
   });
+
+  it('staff see only the Dashboard parts the owner ticked; the rest is left out by the server', async () => {
+    const created = await req('POST', '/api/admin/staff', {
+      token: owner,
+      body: { email: 'desk@betprostar.com', fullName: 'Desk', role: 'staff', permissions: { dashboard: 'view', dash_matches: 'view' }, password: 'desk-pass-12345' },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const desk = await login('desk@betprostar.com', 'desk-pass-12345');
+    await player('+263771000009');
+    const own = (await req('GET', '/api/admin/stats', { token: owner })).json();
+    const s1 = (await req('GET', '/api/admin/stats', { token: desk })).json();
+    // Matches are shown; player numbers, balances and admins are not.
+    expect(s1.events).toEqual(own.events);
+    expect(s1.activeSports).toBe(own.activeSports);
+    expect(s1).toMatchObject({ registeredPlayers: 0, newPlayersToday: 0, playersBalanceCents: 0, players: 0, activeAdmins: 0 });
+    expect(own.registeredPlayers).toBeGreaterThan(0);
+    // Money, risk and activity parts are refused until ticked; Analytics stays closed.
+    expect((await req('GET', '/api/admin/dash-today', { token: desk })).statusCode).toBe(403);
+    expect((await req('GET', '/api/admin/dash-overview', { token: desk })).statusCode).toBe(403);
+    expect((await req('GET', '/api/admin/dash-activity', { token: desk })).statusCode).toBe(403);
+
+    const id = created.json().id;
+    const upd = await req('PATCH', `/api/admin/staff/${id}`, {
+      token: owner,
+      body: { permissions: { dashboard: 'view', dash_players: 'view', dash_money: 'view', dash_risk: 'view', dash_activity: 'view' } },
+    });
+    expect(upd.statusCode, upd.body).toBe(200);
+    const s2 = (await req('GET', '/api/admin/stats', { token: desk })).json();
+    expect(s2.registeredPlayers).toBe(own.registeredPlayers);
+    expect(s2.playersBalanceCents).toBe(own.playersBalanceCents);
+    expect(s2.activeSports).toBe(0); // matches no longer ticked
+    const t = await req('GET', '/api/admin/dash-today', { token: desk });
+    expect(t.statusCode, t.body).toBe(200);
+    expect(t.json().today.sportsbook).toBeDefined();
+    expect(t.json().yesterday.money).toBeDefined();
+    expect((await req('GET', '/api/admin/dash-overview', { token: desk })).json().funds).toBeDefined();
+    expect(Array.isArray((await req('GET', '/api/admin/dash-activity', { token: desk })).json().data)).toBe(true);
+    expect((await req('GET', '/api/admin/analytics?period=today', { token: desk })).statusCode).toBe(403);
+    expect((await req('GET', '/api/admin/audit', { token: desk })).statusCode).toBe(403);
+  });
 });

@@ -148,6 +148,37 @@ test('the new staff member only sees the sections they were given', async ({ pag
   await expect(page.getByRole('heading', { name: 'Players' })).toBeVisible();
 });
 
+test('the owner chooses what the Dashboard shows a staff member; everything else is hidden', async ({ page, browser }) => {
+  await adminLogin(page, 'jobs-boss@betpro.test', 'boss-pass-12345');
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /Staff & roles/ }).click();
+  const row = page.getByTestId('staff-row').filter({ hasText: 'rudo@betpro.test' }).locator('..');
+  await row.getByRole('button', { name: 'Change access' }).click();
+  const form = page.getByRole('form', { name: 'Access for rudo@betpro.test' });
+  await form.getByLabel('Dashboard: view only').check();
+  await form.getByLabel("Dashboard shows: Matches & leagues").check();
+  await expect(form.getByLabel('Dashboard shows: Player numbers & balances')).not.toBeChecked();
+  await form.getByRole('button', { name: 'Save access' }).click();
+  await expect(form.getByRole('status')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('staff-row').filter({ hasText: 'rudo@betpro.test' })).toContainText('Dashboard: Matches & leagues');
+
+  const staff = await browser.newPage();
+  await adminLogin(staff, 'rudo@betpro.test', tempPassword);
+  await staff.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Dashboard' }).click();
+  await expect(staff.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await expect(staff.getByText('Live now')).toBeVisible();
+  await expect(staff.getByText('Active leagues')).toBeVisible();
+  // Not ticked: player numbers, money, risk, activity.
+  await expect(staff.getByRole('region', { name: 'Players' })).toHaveCount(0);
+  await expect(staff.getByRole('region', { name: 'Today' })).toHaveCount(0);
+  await expect(staff.getByText('Money held for players')).toHaveCount(0);
+  await expect(staff.getByText('Recent activity')).toHaveCount(0);
+  await expect(staff.getByText('New players (24h)')).toHaveCount(0);
+  // Support was given, so its waiting work shows.
+  await expect(staff.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+  await staff.close();
+});
+
 test('on a phone the menu says "Apply for work at BetProStar"', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();

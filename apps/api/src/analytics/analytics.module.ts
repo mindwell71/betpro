@@ -327,9 +327,35 @@ export class AdminAnalyticsController {
   }
 }
 
+/** Dashboard parts that staff can be given without the whole Analytics section. */
+@Controller('admin')
+@UseGuards(AdminGuard)
+export class AdminDashboardPartsController {
+  constructor(
+    @Inject(AnalyticsService) private readonly analytics: AnalyticsService,
+    @Inject(DashboardService) private readonly dashboard: DashboardService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  /** "Today's money & profit": today and yesterday. */
+  @Get('dash-today')
+  async today() {
+    const tz = this.config.REPORTS_TIMEZONE;
+    const [t, y] = [resolvePeriod({ preset: 'today' }, tz), resolvePeriod({ preset: 'yesterday' }, tz)];
+    const [today, yesterday] = await Promise.all([this.analytics.report(t.from, t.to), this.analytics.report(y.from, y.to)]);
+    return { today, yesterday };
+  }
+
+  /** "Risk & money held": open bets, money held for players, the last 7 days, big tickets and wins. */
+  @Get('dash-overview')
+  overview() {
+    return this.dashboard.overview();
+  }
+}
+
 @Module({
   imports: [AdminModule, CasinoModule],
-  controllers: [AdminAnalyticsController],
+  controllers: [AdminAnalyticsController, AdminDashboardPartsController],
   providers: [AnalyticsService, DashboardService],
   exports: [AnalyticsService],
 })

@@ -36,7 +36,7 @@ export default async function StaffPage() {
                     <p className="mt-1 flex flex-wrap gap-1 text-xs">
                       {sections.length === 0 ? <span className="text-muted">No sections yet</span> : sections.map((x) => (
                         <span key={x.key} className={`rounded-full px-2 py-0.5 font-semibold ${s.permissions?.[x.key] === 'manage' ? 'bg-green-50 text-green-800' : 'bg-brand-50 text-brand-700'}`}>
-                          {x.label}: {s.permissions?.[x.key] === 'manage' ? 'manage' : 'view'}
+                          {x.dashboardPart ? `Dashboard: ${x.label}` : `${x.label}: ${s.permissions?.[x.key] === 'manage' ? 'manage' : 'view'}`}
                         </span>
                       ))}
                     </p>

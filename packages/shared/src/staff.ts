@@ -16,10 +16,17 @@ export interface StaffSection {
   api: string[];
   /** Admin panel pages (path prefixes) in this section. */
   pages: string[];
+  /** A part of the Dashboard page (shown as a tick box under Dashboard, view only). */
+  dashboardPart?: boolean;
 }
 
 export const STAFF_SECTIONS: StaffSection[] = [
-  { key: 'dashboard', label: 'Dashboard', description: 'Home page figures', api: ['stats'], pages: ['/'] },
+  { key: 'dashboard', label: 'Dashboard', description: 'Open the Dashboard page. Tick below what it shows them.', api: ['stats'], pages: ['/'] },
+  { key: 'dash_players', label: 'Player numbers & balances', description: "Registered players, new today, players' balances", api: [], pages: [], dashboardPart: true },
+  { key: 'dash_money', label: "Today's money & profit", description: 'Stakes, profit, margin, deposits and withdrawals: today and yesterday', api: ['dash-today'], pages: [], dashboardPart: true },
+  { key: 'dash_risk', label: 'Risk & money held', description: 'Open bets, money held for players, profit last 7 days, biggest tickets, big wins', api: ['dash-overview'], pages: [], dashboardPart: true },
+  { key: 'dash_matches', label: 'Matches & leagues', description: 'Live and upcoming matches, top matches, open markets, sports and leagues', api: [], pages: [], dashboardPart: true },
+  { key: 'dash_activity', label: 'System & recent activity', description: 'System status and the latest staff actions', api: ['dash-activity'], pages: [], dashboardPart: true },
   { key: 'analytics', label: 'Analytics', description: 'Profit, deposits and reports', api: ['analytics'], pages: ['/analytics'] },
   { key: 'matches', label: 'Matches & data', description: 'Matches, markets and the sports data feed', api: ['events', 'markets', 'sync'], pages: ['/matches'] },
   { key: 'sports', label: 'Sports', description: 'Which sports are shown', api: ['sports'], pages: ['/sports'] },

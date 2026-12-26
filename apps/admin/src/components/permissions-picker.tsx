@@ -18,6 +18,28 @@ export function PermissionsPicker({ value = {}, idPrefix }: { value?: Record<str
           <tbody>
             {STAFF_SECTIONS.map((s) => {
               const cur = value?.[s.key] ?? '';
+              if (s.dashboardPart)
+                return (
+                  <tr key={s.key} className="border-t border-line bg-brand-50/40">
+                    <td className="py-1.5 pl-8 pr-3" colSpan={4}>
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          name={`perm_${s.key}`}
+                          value="view"
+                          defaultChecked={cur === 'view' || cur === 'manage'}
+                          aria-label={`Dashboard shows: ${s.label}`}
+                          id={`${idPrefix}-${s.key}`}
+                          className="mt-0.5 size-4"
+                        />
+                        <span>
+                          <span className="font-semibold">Show on their Dashboard: {s.label}</span>
+                          <span className="block text-xs text-muted">{s.description}</span>
+                        </span>
+                      </label>
+                    </td>
+                  </tr>
+                );
               return (
                 <tr key={s.key} className="border-t border-line">
                   <td className="px-3 py-1.5">
@@ -43,7 +65,7 @@ export function PermissionsPicker({ value = {}, idPrefix }: { value?: Record<str
           </tbody>
         </table>
       </div>
-      <p className="mt-1 text-xs text-muted">View = can only look. Manage = can look and change. Business finance, partners, job applications and staff stay with the owner only.</p>
+      <p className="mt-1 text-xs text-muted">View = can only look. Manage = can look and change. On the Dashboard they only see the parts you tick; everything else is hidden from them. Business finance, partners, job applications and staff stay with the owner only.</p>
     </fieldset>
   );
 }

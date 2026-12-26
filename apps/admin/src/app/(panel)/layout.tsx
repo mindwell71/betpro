@@ -19,7 +19,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const allowedHere = me.role !== 'staff' || can(sectionForPage(path));
   // Staff without the dashboard start on the first section they were given.
   if (me.role === 'staff' && path === '/' && !allowedHere) {
-    const first = STAFF_SECTIONS.find((x) => staffAllowed(me.permissions, x.key, 'view'));
+    const first = STAFF_SECTIONS.find((x) => x.pages.length > 0 && staffAllowed(me.permissions, x.key, 'view'));
     redirect(first ? first.pages[0]! : '/account');
   }
   const skip = <T,>(section: string, fallback: T, load: () => Promise<T>) => (can(section) ? load().catch(() => fallback) : Promise.resolve(fallback));
