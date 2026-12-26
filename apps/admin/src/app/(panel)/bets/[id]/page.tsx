@@ -129,7 +129,14 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   const ticketId = Number((await params).id);
   if (!Number.isInteger(ticketId) || ticketId <= 0) notFound();
   const [me, r] = await Promise.all([apiRequest<Me>('/me'), apiRequest<Review>(`/tickets/${ticketId}/settlement`).catch(() => null)]);
-  if (!r) notFound();
+  if (!r)
+    return (
+      <div className="mx-auto max-w-lg rounded-2xl border border-line bg-white p-6 text-center" role="alert">
+        <p className="text-lg font-bold">No ticket #{ticketId}</p>
+        <p className="mt-1 text-sm text-muted">Check the number and try again.</p>
+        <Link href="/" className="mt-3 inline-block font-semibold text-brand-600 underline">Back to the Dashboard</Link>
+      </div>
+    );
   const writable = canWrite(me.role);
   const t = r.ticket;
   const legs = r.selections;

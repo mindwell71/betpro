@@ -78,6 +78,38 @@ describe('business finance', () => {
     expect(Number((await handle.sql`select balance_cents from wallet_accounts where kind = 'player'`)[0]!.balance_cents)).toBe(3000);
   });
 
+  it('business cash for the Dashboard: cash in minus withdrawals sent, expenses and partner payments; owner only', async () => {
+    const token = (await req('POST', '/api/v1/auth/register', { body: { phone: '+263771900009', password: 'goodpass123', acceptTerms: true, fullName: 'Cash Player' } })).json().token as string;
+    const pid = (await req('GET', '/api/v1/me', { token })).json().id as number;
+    await req('POST', `/api/admin/players/${pid}/wallet`, { token: owner, body: { type: 'deposit', amountUsd: 50, note: 'cash', requestId: `req-${Date.now()}-${++seq}` } });
+    await handle.sql`insert into withdrawals (user_id, full_name, ecocash_number, amount_cents, status, client_request_id) values
+      (${pid}, 'Cash Player', '+263771900009', 1000, 'paid', 'w1'), (${pid}, 'Cash Player', '+263771900009', 700, 'pending', 'w2'), (${pid}, 'Cash Player', '+263771900009', 900, 'rejected', 'w3')`;
+    const add = (body: object) => req('POST', '/api/admin/finance/entries', { token: owner, body: { occurredOn: today(), ...body } });
+    const partner = (await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Tendai', ownershipPercent: 30 } })).json();
+    expect((await add({ kind: 'investment', category: 'Partner capital', amountCents: 20_000, partnerId: partner.id })).statusCode).toBe(201);
+    expect((await add({ kind: 'investment', category: 'Owner capital', amountCents: 30_000 })).statusCode).toBe(201);
+    expect((await add({ kind: 'expense', category: 'Rent', amountCents: 2_500 })).statusCode).toBe(201);
+    expect((await add({ kind: 'distribution', category: 'Profit share', amountCents: 1_500, partnerId: partner.id })).statusCode).toBe(201);
+
+    const r = await req('GET', '/api/admin/finance/cash', { token: owner });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({
+      partnersInvestedCents: 20_000,
+      ownerInvestedCents: 30_000,
+      depositsCents: 5_000,
+      cashInCents: 55_000,
+      withdrawalsCents: 1_000, // only the one sent
+      pendingWithdrawalsCents: 700,
+      expensesCents: 2_500,
+      paidToPartnersCents: 1_500,
+      cashOutCents: 5_000,
+      cashCents: 50_000,
+      siteProfitAllTimeCents: 0,
+      netProfitCents: -2_500,
+    });
+    expect((await req('GET', '/api/admin/finance/cash', { token: admin })).statusCode).toBe(403);
+  });
+
   it('partners: ownership up to 100%, profit share, distributions and what is still owed', async () => {
     const add = (body: object) => req('POST', '/api/admin/finance/entries', { token: owner, body: { occurredOn: today(), ...body } });
     const a = await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Tendai', ownershipPercent: 60 } });

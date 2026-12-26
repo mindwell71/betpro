@@ -23,6 +23,7 @@ import {
   type Stats,
 } from "@/lib/api";
 import { SyncPanel, type SyncStatus } from "./sync-panel";
+import { TicketSearch } from "./ticket-search";
 import { Card, PageHeader } from "@/components/ui";
 import { LocalTime } from "@/components/local-time";
 
@@ -114,6 +115,8 @@ export default async function Dashboard() {
   const me = await apiRequest<Me>("/me");
   // Owners and admins see everything. Staff see only the parts and sections the owner gave them.
   const isStaff = me.role === "staff";
+  // The business's cash and partners' money: only the owner sees these.
+  const cashP: Promise<Cash | null> = me.role === "owner" ? apiRequest<Cash>("/finance/cash").catch(() => null) : Promise.resolve(null);
   const part = (k: string) =>
     !isStaff || staffAllowed(me.permissions, k, "view");
   const can = part;
@@ -331,9 +334,13 @@ export default async function Dashboard() {
     !showTodo &&
     !sync;
 
+  const cash = await cashP;
   return (
     <>
       <PageHeader title="Dashboard" subtitle="Overview of the sportsbook" />
+
+      {(!isStaff || can("bets")) && <TicketSearch />}
+      {cash && <CashCard c={cash} />}
 
       {nothing && (
         <Card className="mb-4 p-4 text-sm text-muted" data-testid="dash-empty">
@@ -820,5 +827,79 @@ function TicketList({
         </li>
       ))}
     </ul>
+  );
+}
+
+type Cash = {
+  partnersInvestedCents: number;
+  ownerInvestedCents: number;
+  depositsCents: number;
+  cashInCents: number;
+  withdrawalsCents: number;
+  pendingWithdrawalsCents: number;
+  expensesCents: number;
+  paidToPartnersCents: number;
+  cashOutCents: number;
+  cashCents: number;
+  siteProfitTodayCents: number;
+  siteProfitAllTimeCents: number;
+  netProfitCents: number;
+};
+
+/** Owner only: money in, money out (taken off automatically), the cash left, and site profit. */
+function CashCard({ c }: { c: Cash }) {
+  const line = (label: string, cents: number, opts: { minus?: boolean; testid?: string; strong?: boolean } = {}) => (
+    <li className={`flex justify-between gap-3 ${opts.strong ? "border-t border-line pt-2 font-bold" : ""}`}>
+      <span className={opts.strong ? "" : "text-muted"}>{label}</span>
+      <b className={`tabular-nums ${opts.minus ? "text-red-600" : ""}`} data-testid={opts.testid}>
+        {opts.minus ? "− " : ""}
+        {formatUsd(cents)}
+      </b>
+    </li>
+  );
+  const tone = (cents: number) => (cents < 0 ? "text-red-600" : "text-green-700");
+  return (
+    <section aria-label="Business cash" className="mb-4 grid gap-3 lg:grid-cols-3">
+      <Card className="p-4 lg:col-span-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-bold">Business cash (all time)</h2>
+          <Link href="/finance" className="text-sm font-semibold text-brand-600">Business finance</Link>
+        </div>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ul className="space-y-1.5 text-sm">
+            <li className="text-xs font-bold uppercase tracking-wide text-green-700">Cash in</li>
+            {line("Invested by partners", c.partnersInvestedCents, { testid: "cash-partners" })}
+            {line("Invested by you (owner)", c.ownerInvestedCents)}
+            {line("Players' deposits", c.depositsCents)}
+            {line("Total cash in", c.cashInCents, { strong: true, testid: "cash-in" })}
+          </ul>
+          <ul className="space-y-1.5 text-sm">
+            <li className="text-xs font-bold uppercase tracking-wide text-red-600">Taken off automatically</li>
+            {line("Withdrawals paid to players", c.withdrawalsCents, { minus: true })}
+            {line("Business expenses", c.expensesCents, { minus: true })}
+            {line("Paid to partners", c.paidToPartnersCents, { minus: true })}
+            {line("Total cash out", c.cashOutCents, { strong: true, minus: true, testid: "cash-out" })}
+          </ul>
+        </div>
+        <p className="mt-4 flex items-baseline justify-between rounded-xl bg-surface px-4 py-3">
+          <span className="font-bold">Cash the business should have now</span>
+          <span className={`text-2xl font-black tabular-nums ${tone(c.cashCents)}`} data-testid="cash-now">{formatUsd(c.cashCents)}</span>
+        </p>
+        <p className="mt-2 text-xs text-muted">
+          Cash in minus withdrawals, expenses and partner payments.
+          {c.pendingWithdrawalsCents > 0 && <> {formatUsd(c.pendingWithdrawalsCents)} of withdrawals are waiting for approval and come off once sent.</>}
+        </p>
+      </Card>
+      <Card className="p-4">
+        <h2 className="font-bold">Site profit</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          <li className="flex justify-between"><span className="text-muted">Today</span><b className={`tabular-nums ${tone(c.siteProfitTodayCents)}`}>{formatUsd(c.siteProfitTodayCents)}</b></li>
+          <li className="flex justify-between"><span className="text-muted">All time</span><b className={`tabular-nums ${tone(c.siteProfitAllTimeCents)}`} data-testid="profit-all">{formatUsd(c.siteProfitAllTimeCents)}</b></li>
+          <li className="flex justify-between text-muted"><span>Expenses</span><b className="tabular-nums text-red-600">− {formatUsd(c.expensesCents)}</b></li>
+          <li className="flex justify-between border-t border-line pt-2 font-bold"><span>Profit after expenses</span><b className={`tabular-nums ${tone(c.netProfitCents)}`} data-testid="profit-net">{formatUsd(c.netProfitCents)}</b></li>
+        </ul>
+        <p className="mt-2 text-xs text-muted">Sportsbook and casino profit after bonuses and agent commission.</p>
+      </Card>
+    </section>
   );
 }

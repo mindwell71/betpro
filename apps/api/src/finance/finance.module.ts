@@ -211,6 +211,49 @@ export class FinanceService {
     return { investedCents: sum('investment') - sum('capital_return'), expensesCents: sum('expense'), distributedCents: sum('distribution'), expensesByCategory: of('expense'), investmentByCategory: of('investment') };
   }
 
+  /**
+   * The business's cash, all time: money that came in (capital invested by the owner and partners,
+   * players' deposits) minus money that went out (players' withdrawals, expenses, payments to
+   * partners). Withdrawals and expenses are taken off automatically.
+   */
+  async cash() {
+    const tz = this.config.REPORTS_TIMEZONE;
+    const t = resolvePeriod({ preset: 'today' }, tz);
+    const [all, today, books] = await Promise.all([this.analytics.report(null, null), this.analytics.report(t.from, t.to), this.totals(null, null)]);
+    const [inv] = await this.db.execute<{ partners: string; owner: string }>(sql`
+      select
+        coalesce(sum(case when kind = 'investment' and partner_id is not null then amount_cents when kind = 'capital_return' and partner_id is not null then -amount_cents else 0 end), 0) as partners,
+        coalesce(sum(case when kind = 'investment' and partner_id is null then amount_cents when kind = 'capital_return' and partner_id is null then -amount_cents else 0 end), 0) as owner
+      from business_entries`);
+    const partnersInvestedCents = n(inv!.partners);
+    const ownerInvestedCents = n(inv!.owner);
+    const depositsCents = all.money.depositsCents;
+    // Withdrawals actually sent to players (approved); ones still waiting are listed apart.
+    const [wd] = await this.db.execute<{ paid: string; pending: string }>(sql`
+      select coalesce(sum(amount_cents) filter (where status = 'paid'), 0) as paid, coalesce(sum(amount_cents) filter (where status = 'pending'), 0) as pending from withdrawals`);
+    const withdrawalsCents = n(wd!.paid);
+    const pendingWithdrawalsCents = n(wd!.pending);
+    const cashInCents = partnersInvestedCents + ownerInvestedCents + depositsCents;
+    const cashOutCents = withdrawalsCents + books.expensesCents + books.distributedCents;
+    return {
+      partnersInvestedCents,
+      ownerInvestedCents,
+      depositsCents,
+      cashInCents,
+      withdrawalsCents,
+      pendingWithdrawalsCents,
+      expensesCents: books.expensesCents,
+      paidToPartnersCents: books.distributedCents,
+      cashOutCents,
+      /** Cash the business should hold now: cash in minus withdrawals, expenses and partner payments. */
+      cashCents: cashInCents - cashOutCents,
+      siteProfitTodayCents: today.profit.siteProfitCents,
+      siteProfitAllTimeCents: all.profit.siteProfitCents,
+      /** Site profit after expenses (all time). */
+      netProfitCents: all.profit.siteProfitCents - books.expensesCents,
+    };
+  }
+
   async report(p: { from: Date | null; to: Date | null; fromDate: string | null; toDate: string | null }) {
     const [period, allTime, inPeriod, ever] = await Promise.all([
       this.analytics.report(p.from, p.to),
@@ -300,6 +343,11 @@ export class AdminFinanceController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  @Get('cash')
+  cash() {
+    return this.finance.cash();
+  }
 
   @Get()
   async report(@Query() q: Record<string, unknown>) {

@@ -228,6 +228,26 @@ test('staff save a WhatsApp group link: a floating "WhatsApp group" button opens
   await site.close();
 });
 
+test('the owner sees business cash and site profit on the Dashboard, and can find a ticket by number', async ({ page }) => {
+  await signIn(page, OWNER);
+  const cash = page.getByRole('region', { name: 'Business cash' });
+  await expect(cash).toBeVisible();
+  await expect(cash.getByText('Invested by partners')).toBeVisible();
+  await expect(cash.getByTestId('cash-in')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
+  await expect(cash.getByTestId('cash-out')).toHaveText(/^− -?\$[\d,]+\.\d\d$/);
+  await expect(cash.getByTestId('cash-now')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
+  await expect(cash.getByTestId('profit-net')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
+  // Ticket search: a number that doesn't exist says so.
+  const search = page.getByRole('search', { name: 'Find a ticket' });
+  await search.getByLabel('Ticket number').fill('#987654321');
+  await search.getByRole('button', { name: 'Find ticket' }).click();
+  await expect(page).toHaveURL(`${ADMIN}/bets/987654321`);
+  await expect(page.getByText('No ticket #987654321')).toBeVisible();
+  await page.goto(`${ADMIN}/`);
+  await page.getByRole('search', { name: 'Find a ticket' }).getByRole('button', { name: 'Find ticket' }).click();
+  await expect(page.getByRole('search', { name: 'Find a ticket' }).getByRole('alert')).toContainText('Type the ticket number');
+});
+
 test('the dashboard starts with registered players, new today and their balances', async ({ page }) => {
   await signIn(page, OWNER);
   const players = page.getByRole('region', { name: 'Players' });
