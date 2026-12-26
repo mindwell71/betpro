@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { formatUsd } from '@betpro/shared';
 import { apiRequest, type Me } from '@/lib/api';
 import { Card, Empty, PageHeader } from '@/components/ui';
-import { ActiveToggle, PlansForm, type Plans } from './forms';
+import { ActiveToggle, AddWorkerForm, PlansForm, type Plans } from './forms';
 
 export const metadata = { title: 'Workers' };
 
@@ -39,7 +39,7 @@ export default async function WorkersPage() {
     <>
       <PageHeader
         title="Workers"
-        subtitle="Till operators and marketing workers. Applying for these jobs makes a player a worker at once. Pay is worked out at month end, locked, and paid into their balance every Monday at 08:00, all automatically."
+        subtitle="Till operators and marketing workers. You approve applications in Job applications, or add a worker here. Pay is worked out at month end, locked, and paid into their balance every Monday at 08:00, all automatically."
       />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -55,8 +55,14 @@ export default async function WorkersPage() {
         ))}
       </div>
 
+      <Card className="mb-4 p-4">
+        <h2 className="mb-1 font-bold">Add a worker</h2>
+        <p className="mb-3 text-sm text-muted">No application needed: enter the phone number of their BetProStar player account. They get their own link and the job's targets at once.</p>
+        <AddWorkerForm />
+      </Card>
+
       {workers.length === 0 ? (
-        <Empty>No workers yet. Players become workers when they apply for Till operator or Marketing on the Work at BetProStar page.</Empty>
+        <Empty>No workers yet. Add one above, or approve a Till operator or Marketing application in Job applications.</Empty>
       ) : (
         <div className="space-y-2.5">
           {workers.map((w) => (

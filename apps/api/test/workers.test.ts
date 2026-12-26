@@ -137,6 +137,25 @@ describe('till operators and marketing workers', () => {
     expect((await req('POST', `/api/admin/jobs/${sa}/approve-worker`, { token: owner })).json().reason).toBe('not_worker_job');
   });
 
+  it('the owner adds a worker by phone number without an application', async () => {
+    const w = await player('+263771700001');
+    const r = await req('POST', '/api/admin/workers', { token: owner, body: { phone: '0771 700 001', position: 'marketing' } });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json()).toMatchObject({ phone: '+263771700001', position: 'marketing', name: 'Rudo Banda' });
+    expect(r.json().code).toMatch(/^[A-Z2-9]{9}$/);
+    const dash = (await req('GET', '/api/v1/worker', { token: w.token })).json();
+    expect(dash.worker.position).toBe('marketing');
+    expect(dash.targets.length).toBeGreaterThan(0);
+    // Twice in the same job: refused. Unknown phone or job: refused. Only the owner may add.
+    expect((await req('POST', '/api/admin/workers', { token: owner, body: { phone: '+263771700001', position: 'marketing' } })).json().reason).toBe('already_worker');
+    expect((await req('POST', '/api/admin/workers', { token: owner, body: { phone: '0779999999', position: 'till' } })).json().reason).toBe('no_player');
+    expect((await req('POST', '/api/admin/workers', { token: owner, body: { phone: '+263771700001', position: 'cashier' } })).json().reason).toBe('bad_position');
+    expect((await req('POST', '/api/admin/workers', { token: w.token, body: { phone: '+263771700001', position: 'till' } })).statusCode).toBe(401);
+    // Moving them to the other job keeps the same link.
+    const moved = await req('POST', '/api/admin/workers', { token: owner, body: { phone: '+263771700001', position: 'till', name: 'Rudo B.' } });
+    expect(moved.json()).toMatchObject({ code: r.json().code, position: 'till', name: 'Rudo B.' });
+  });
+
   it('month end locks the pay, Monday 08:00 pays it once into the balance', async () => {
     // Small targets so a test can reach them.
     const plans = {

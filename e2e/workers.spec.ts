@@ -129,6 +129,22 @@ test('the owner sees workers and can change the targets', async ({ page }) => {
   await expect(row).toContainText('Till operator');
   await expect(row).toContainText('1 customers');
 
+  // Add a worker by hand: no application needed.
+  await withDb(async (h) => {
+    await h.sql`select purge_player(id) from users where phone = '+263771239801'`;
+    await h.sql`insert into users (phone, country_code, full_name, password_hash, status, phone_verified_at) values ('+263771239801', 'ZW', 'Chipo Marketer', 'x', 'active', now())`;
+  });
+  const add = page.getByRole('form', { name: 'Add a worker' });
+  await add.getByLabel("Player's phone number").fill('0771 239 801');
+  await add.getByLabel('Job').selectOption('marketing');
+  await add.getByRole('button', { name: 'Add worker' }).click();
+  await expect(add.getByRole('status')).toContainText('Chipo Marketer (+263771239801) is now a marketing worker');
+  await expect(page.getByTestId('worker-row').filter({ hasText: 'Chipo Marketer' })).toContainText('Marketing');
+  await add.getByLabel("Player's phone number").fill('0779 000 111');
+  await add.getByRole('button', { name: 'Add worker' }).click();
+  await expect(add.getByRole('alert')).toContainText('Ask them to register on the website first');
+  await withDb((h) => h.sql`select purge_player(id) from users where phone = '+263771239801'`);
+
   const form = page.getByRole('form', { name: 'Worker targets' });
   await form.getByLabel('Target 1 level 1 goal').first().fill('25');
   await form.getByLabel('Target 1 level 1 pay').first().fill('15');

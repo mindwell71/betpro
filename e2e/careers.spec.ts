@@ -1,3 +1,4 @@
+import sharp from '../apps/api/node_modules/sharp';
 import { expect, test, type Page } from '@playwright/test';
 import { adminUsers, users } from '@betpro/db';
 import { hashPassword, PLAYER_SCRYPT_N } from '../apps/api/src/common/password';
@@ -75,6 +76,14 @@ test('a player applies for work with CV, ID and a picture', async ({ page }) => 
   await expect(form.getByRole('group', { name: 'Passport' }).getByRole('alert')).toContainText('Send a PDF, or a JPG, PNG or WebP picture');
   await form.getByLabel('Upload Pictures of you').setInputFiles({ name: 'me.jpg', mimeType: 'image/jpeg', buffer: jpeg });
   await expect(form.getByRole('group', { name: 'Pictures of you' }).getByText('me.jpg')).toBeVisible();
+  // A big phone photo (over 5 MB) is made smaller on the phone, then sent.
+  const noise = Buffer.alloc(1800 * 1400 * 3);
+  for (let i = 0; i < noise.length; i++) noise[i] = (i * 2654435761) >>> 24;
+  const big = await sharp(noise, { raw: { width: 1800, height: 1400, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer();
+  expect(big.length).toBeGreaterThan(5 * 1024 * 1024);
+  await form.getByLabel('Upload Pictures of you').setInputFiles({ name: 'big-photo.png', mimeType: 'image/png', buffer: big });
+  await expect(form.getByRole('group', { name: 'Pictures of you' }).getByText('big-photo.png')).toBeVisible();
+  await expect(form.getByRole('group', { name: 'Pictures of you' }).getByText('Sent ✓')).toHaveCount(2);
 
   await form.getByLabel(/My details and documents are true/).check();
   await form.getByRole('button', { name: 'Send my application' }).click();
@@ -97,7 +106,7 @@ test('the owner reviews the documents and approves with chosen sections', async 
   await expect(page.getByRole('heading', { name: 'Rudo Applicant' })).toBeVisible();
   await expect(page.getByText('Have heard about BetProStar', { exact: false }).or(page.getByText('Yes, I have heard about BetProStar'))).toBeVisible();
   await expect(page.getByText('about 12,000 followers')).toBeVisible();
-  await expect(page.getByTestId('job-file')).toHaveCount(4);
+  await expect(page.getByTestId('job-file')).toHaveCount(5);
   const img = page.getByRole('img', { name: 'National ID of Rudo Applicant' }).first();
   await expect(img).toBeVisible();
   expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);

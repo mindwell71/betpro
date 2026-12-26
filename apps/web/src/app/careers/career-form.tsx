@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import { EXPERIENCE_LEVELS, JOB_FILE_KINDS, JOB_POSITIONS, KNOWS_US, SALARY_BANDS, ZIM_PROVINCES } from '@betpro/shared';
 import { FileText, ImageIcon, Loader2, Upload, X } from 'lucide-react';
+import { shrinkImage } from '@/lib/shrink-image';
 import { applyForWorkAction, type CareerFormState } from './actions';
 
 const input = 'w-full rounded-lg border border-line bg-white px-3 py-2.5 text-base text-ink outline-none focus:border-brand-600 dark:bg-white/5';
@@ -35,15 +36,19 @@ function Documents({ kind, label, max, required, files, onAdd, onRemove }: { kin
     if (!list?.length) return;
     setError('');
     setBusy(true);
-    for (const file of Array.from(list).slice(0, max - mine.length)) {
+    for (const original of Array.from(list).slice(0, max - mine.length)) {
+      // Phone photos are often 3-10 MB (or HEIC on iPhone): make them a normal-size JPEG first.
+      const file = await shrinkImage(original);
       if (file.size > 5 * 1024 * 1024) {
-        setError(`${file.name} is larger than 5 MB`);
+        setError(`${original.name} is larger than 5 MB. Send a smaller PDF, or a photo instead.`);
         continue;
       }
       const res = await fetch(`/careers/upload?kind=${kind}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: file }).catch(() => null);
       const data = res ? await res.json().catch(() => ({})) : {};
-      if (!res?.ok) setError(data.message ?? 'Could not send that file. Try again.');
-      else onAdd({ id: data.id, kind, name: file.name, mime: data.mime });
+      if (!res) setError('No connection. Check your internet and try again.');
+      else if (res.status === 413) setError(`${original.name} is too large. Send a smaller file.`);
+      else if (!res.ok) setError(data.message ?? 'Could not send that file. Try again.');
+      else onAdd({ id: data.id, kind, name: original.name, mime: data.mime });
     }
     setBusy(false);
   };
@@ -76,7 +81,7 @@ function Documents({ kind, label, max, required, files, onAdd, onRemove }: { kin
             type="file"
             className="sr-only"
             multiple={max > 1}
-            accept={kind === 'photo' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png,image/webp'}
+            accept={kind === 'photo' ? 'image/*' : 'application/pdf,image/*'}
             onChange={(e) => {
               void pick(e.target.files);
               e.target.value = '';

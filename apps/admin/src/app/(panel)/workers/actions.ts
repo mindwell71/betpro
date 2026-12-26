@@ -16,6 +16,19 @@ function message(err: unknown, fallback: string) {
 }
 const cents = (v: string) => Math.round(Number(v) * 100);
 
+export async function addWorkerAction(_prev: WorkerState, form: FormData): Promise<WorkerState> {
+  const get = (k: string) => String(form.get(k) ?? '').trim();
+  let r: { phone: string; name: string; position: string };
+  try {
+    r = await apiRequest('/workers', { method: 'POST', body: { phone: get('phone'), position: get('position'), name: get('name') || undefined } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: message(err, 'Could not add the worker') };
+  }
+  revalidatePath('/workers');
+  return { ok: `${r.name} (${r.phone}) is now a ${r.position === 'till' ? 'till operator' : 'marketing worker'}. Their link and targets are on their Worker dashboard.` };
+}
+
 /** Reads the targets editor: `${position}_${i}_metric`, `_min`, `_id`, and per level `_t${k}` / `_r${k}`. */
 export async function saveWorkerPlansAction(_prev: WorkerState, form: FormData): Promise<WorkerState> {
   const get = (k: string) => String(form.get(k) ?? '').trim();

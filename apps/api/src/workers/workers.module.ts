@@ -9,6 +9,7 @@ import {
   monthBounds,
   monthKey,
   nextTier,
+  normalizePhone,
   previousMonthKey,
   tierReward,
   WORKER_METRICS,
@@ -97,7 +98,7 @@ export class WorkersService {
   }
 
   /** Called inside the job application's transaction. Returns the worker, or null if the job is not a worker job. */
-  async createForApplication(tx: Tx, a: { userId: number; applicationId: number; position: string; fullName: string }) {
+  async createForApplication(tx: Tx, a: { userId: number; applicationId: number | null; position: string; fullName: string }) {
     if (!isWorkerPosition(a.position)) return null;
     const [existing] = await tx.select().from(workers).where(eq(workers.userId, a.userId)).limit(1);
     if (existing) {
@@ -113,6 +114,27 @@ export class WorkersService {
       .values({ userId: a.userId, applicationId: a.applicationId, position: a.position, displayName: a.fullName, code: await this.uniqueCode(tx) })
       .returning();
     return row!;
+  }
+
+  /** The owner adds a worker without an application: any registered player, found by phone number. */
+  async addManually(input: { phone: string; position: string; name?: string }) {
+    if (!isWorkerPosition(input.position)) throw new BadRequestException({ message: 'Choose Till operator or Marketing', reason: 'bad_position' });
+    const parsed = normalizePhone(input.phone, 'ZW');
+    if (!parsed) throw new BadRequestException({ message: 'Enter a valid phone number', reason: 'bad_phone' });
+    const [player] = await this.db
+      .select({ id: users.id, fullName: users.fullName, deletedAt: users.deletedAt })
+      .from(users)
+      .where(eq(users.phone, parsed.e164))
+      .limit(1);
+    if (!player || player.deletedAt)
+      throw new NotFoundException({ message: `No player account with ${parsed.e164}. Ask them to register on the website first, then add them here.`, reason: 'no_player' });
+    const [already] = await this.db.select({ id: workers.id, active: workers.active, position: workers.position }).from(workers).where(eq(workers.userId, player.id)).limit(1);
+    if (already?.active && already.position === input.position)
+      throw new BadRequestException({ message: 'This player is already a worker in that job', reason: 'already_worker' });
+    const name = input.name?.trim() || player.fullName || parsed.e164;
+    const worker = await this.db.transaction((tx) => this.createForApplication(tx, { userId: player.id, applicationId: null, position: input.position, fullName: name }));
+    await this.welcome(player.id, input.position);
+    return { id: worker!.id, code: worker!.code, position: worker!.position, phone: parsed.e164, name };
   }
 
   async welcome(userId: number, position: WorkerPosition) {
@@ -400,6 +422,14 @@ export class AdminWorkersController {
     await this.svc.savePlans(plans, admin.id);
     await this.audit.record({ adminId: admin.id, action: 'workers.plans', entity: 'settings', entityId: 0, details: plans, ip });
     return { plans };
+  }
+
+  @Post()
+  async add(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const input = parse(z.object({ phone: z.string().trim().min(4).max(40), position: z.string(), name: z.string().trim().max(120).optional() }), body);
+    const r = await this.svc.addManually(input);
+    await this.audit.record({ adminId: admin.id, action: 'workers.add', entity: 'worker', entityId: r.id, details: { phone: r.phone, position: r.position }, ip });
+    return r;
   }
 
   @Post(':id/active')

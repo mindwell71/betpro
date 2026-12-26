@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { ActionButton } from '@/components/action-button';
 import { FormMessages, inputCls } from '@/components/form-bits';
-import { saveWorkerPlansAction, setWorkerActiveAction, type WorkerState } from './actions';
+import { addWorkerAction, saveWorkerPlansAction, setWorkerActiveAction, type WorkerState } from './actions';
 
 export interface Tier {
   target: number;
@@ -113,6 +113,33 @@ export function PlansForm({ plans }: { plans: Plans }) {
       <p className="text-xs text-muted">Each target pays the highest level reached in the month; leave a level empty to skip it. The pay is locked when the month ends and paid into the worker's balance on Monday at 08:00, automatically.</p>
       <div className="flex items-center gap-3">
         <ActionButton variant="primary">Save targets</ActionButton>
+        <FormMessages state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function AddWorkerForm() {
+  const [state, action] = useActionState<WorkerState, FormData>(addWorkerAction, {});
+  return (
+    <form action={action} aria-label="Add a worker" className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
+      <label className="text-sm font-semibold">
+        Player's phone number
+        <input name="phone" required inputMode="tel" placeholder="077 123 4567" className={inputCls} />
+      </label>
+      <label className="text-sm font-semibold">
+        Name <span className="font-normal text-muted">(optional)</span>
+        <input name="name" maxLength={120} placeholder="Uses their account name" className={inputCls} />
+      </label>
+      <label className="text-sm font-semibold">
+        Job
+        <select name="position" className={inputCls} defaultValue="till">
+          <option value="till">Till operator</option>
+          <option value="marketing">Marketing</option>
+        </select>
+      </label>
+      <ActionButton variant="primary">Add worker</ActionButton>
+      <div className="sm:col-span-4">
         <FormMessages state={state} />
       </div>
     </form>

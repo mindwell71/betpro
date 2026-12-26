@@ -43,6 +43,14 @@ if [[ -f "$SITE" ]] && ! grep -q 'text/x-component' "$SITE"; then
   if nginx -t 2>/dev/null; then systemctl reload nginx; else cp /tmp/betpro-site.bak "$SITE"; echo "   (kept the previous web server settings)"; fi
 fi
 
+# Job application documents: allow up to 6 MB (phone photos), like chat pictures.
+if [[ -f "$SITE" ]] && grep -q 'location = /chat/upload {' "$SITE" && ! grep -q 'location = /careers/upload' "$SITE"; then
+  echo "==> Allowing job application documents up to 5 MB"
+  cp "$SITE" /tmp/betpro-site.bak
+  sed -i 's#^\(\s*\)location = /chat/upload {#\1location = /careers/upload {\n\1    client_max_body_size 6m;\n\1    proxy_pass http://betpro_web;\n\1    proxy_http_version 1.1;\n\1    proxy_set_header Host $host;\n\1    proxy_set_header X-Real-IP $remote_addr;\n\1    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n\1    proxy_set_header X-Forwarded-Proto $scheme;\n\1    proxy_set_header Connection "";\n\1}\n\n\1location = /chat/upload {#' "$SITE"
+  if nginx -t 2>/dev/null; then systemctl reload nginx; else cp /tmp/betpro-site.bak "$SITE"; echo "   (kept the previous web server settings)"; fi
+fi
+
 # Agent link domain (set with scripts/setup-link-domain.sh): keep its web server settings in place.
 LINK_DOMAIN="$(grep -E '^LINK_DOMAIN=' .env.production | cut -d= -f2- || true)"
 if [[ -n "$LINK_DOMAIN" && ! -e /etc/nginx/sites-enabled/betpro-link ]]; then
