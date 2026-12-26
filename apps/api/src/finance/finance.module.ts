@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { and, asc, businessEntries, businessPartners, desc, eq, partnerPackages, sql, users, type DbHandle } from '@betpro/db';
+import { and, asc, bankChecks, businessEntries, businessPartners, desc, eq, partnerPackages, sql, users, type DbHandle } from '@betpro/db';
 import { normalizePhone, PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -212,6 +212,64 @@ export class FinanceService {
   }
 
   /**
+   * Money in the bank: the latest amount the owner typed, plus what happened since then, day by day.
+   * Added: players' deposits and money invested. Taken off: withdrawals sent to players, expenses
+   * and payments to partners (profit shares and capital returned).
+   */
+  async bank() {
+    const tz = this.config.REPORTS_TIMEZONE;
+    const [check] = await this.db.select().from(bankChecks).orderBy(desc(bankChecks.createdAt), desc(bankChecks.id)).limit(1);
+    const history = await this.db.select().from(bankChecks).orderBy(desc(bankChecks.createdAt), desc(bankChecks.id)).limit(10);
+    if (!check) return { check: null, balanceCents: null, since: null, days: [], history: [] };
+    const since = check.createdAt.toISOString();
+    const rows = await this.db.execute<{ day: string; deposits: string; withdrawals: string; expenses: string; partners: string; invested: string }>(sql`
+      with moves as (
+        select (t.created_at at time zone ${tz})::date as day, e.amount_cents as deposits, 0::bigint as withdrawals, 0::bigint as expenses, 0::bigint as partners, 0::bigint as invested
+          from ledger_entries e join ledger_transactions t on t.id = e.transaction_id join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
+          where t.kind = 'deposit' and t.created_at > ${since}::timestamptz
+        union all
+        select (decided_at at time zone ${tz})::date, 0, amount_cents, 0, 0, 0 from withdrawals where status = 'paid' and decided_at > ${since}::timestamptz
+        union all
+        select (created_at at time zone ${tz})::date, 0, 0,
+          case when kind = 'expense' then amount_cents else 0 end,
+          case when kind in ('distribution', 'capital_return') then amount_cents else 0 end,
+          case when kind = 'investment' then amount_cents else 0 end
+          from business_entries where created_at > ${since}::timestamptz
+      )
+      select day::text, sum(deposits) as deposits, sum(withdrawals) as withdrawals, sum(expenses) as expenses, sum(partners) as partners, sum(invested) as invested
+      from moves group by day order by day`);
+    let running = check.amountCents;
+    const days = rows.map((r) => {
+      const d = { day: r.day, depositsCents: n(r.deposits), investedCents: n(r.invested), withdrawalsCents: n(r.withdrawals), expensesCents: n(r.expenses), partnersCents: n(r.partners) };
+      const change = d.depositsCents + d.investedCents - d.withdrawalsCents - d.expensesCents - d.partnersCents;
+      running += change;
+      return { ...d, changeCents: change, balanceCents: running };
+    });
+    const total = (k: 'depositsCents' | 'investedCents' | 'withdrawalsCents' | 'expensesCents' | 'partnersCents') => days.reduce((a, d) => a + d[k], 0);
+    const profit = await this.analytics.report(check.createdAt, null);
+    return {
+      check: { id: check.id, amountCents: check.amountCents, note: check.note, at: since },
+      balanceCents: running,
+      since: {
+        depositsCents: total('depositsCents'),
+        investedCents: total('investedCents'),
+        withdrawalsCents: total('withdrawalsCents'),
+        expensesCents: total('expensesCents'),
+        partnersCents: total('partnersCents'),
+        siteProfitCents: profit.profit.siteProfitCents,
+      },
+      days: days.reverse().slice(0, 120),
+      history: history.map((h) => ({ id: h.id, amountCents: h.amountCents, note: h.note, at: h.createdAt.toISOString() })),
+    };
+  }
+
+  /** The owner types what is in the bank now: it becomes the new starting point. */
+  async setBank(amountCents: number, note: string | undefined, adminId: number) {
+    const [row] = await this.db.insert(bankChecks).values({ amountCents, note: note || null, adminId }).returning();
+    return row!;
+  }
+
+  /**
    * The business's cash, all time: money that came in (capital invested by the owner and partners,
    * players' deposits) minus money that went out (players' withdrawals, expenses, payments to
    * partners). Withdrawals and expenses are taken off automatically.
@@ -347,6 +405,20 @@ export class AdminFinanceController {
   @Get('cash')
   cash() {
     return this.finance.cash();
+  }
+
+  @Get('bank')
+  bank() {
+    return this.finance.bank();
+  }
+
+  @Post('bank')
+  @HttpCode(201)
+  async setBank(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ amountCents: z.number().int().min(0).max(100_000_000_000), note: z.string().trim().max(300).optional() }), body);
+    const row = await this.finance.setBank(v.amountCents, v.note, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'finance.bank_set', entity: 'bank_check', entityId: row.id, details: v, ip });
+    return this.finance.bank();
   }
 
   @Get()

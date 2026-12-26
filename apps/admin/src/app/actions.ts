@@ -1059,6 +1059,25 @@ export async function bulkBonusAction(_prev: SimpleState, form: FormData): Promi
 
 /* ---------------- business finance (owner only) ---------------- */
 
+/** The owner types the money in the bank now; the site keeps it up to date from then on. */
+export async function setBankAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const raw = String(form.get('amountUsd') ?? '').replace(/[,$\s]/g, '');
+  const usd = Number(raw);
+  if (!raw || !Number.isFinite(usd) || usd < 0) return { error: 'Type the amount in the bank, for example 2500.00' };
+  try {
+    await apiRequest('/finance/bank', {
+      method: 'POST',
+      body: { amountCents: Math.round(usd * 100), note: String(form.get('note') ?? '').trim().slice(0, 300) || undefined },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the bank amount') };
+  }
+  revalidatePath('/');
+  revalidatePath('/finance');
+  return { ok: `Saved: ${formatUsd(Math.round(usd * 100))} in the business now. Recording starts from here: deposits and money invested are added; withdrawals, expenses and partner payments are taken off.` };
+}
+
 export async function addBusinessEntryAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
   const k = form.get('kind');
   const kind = k === 'investment' || k === 'distribution' ? k : 'expense';

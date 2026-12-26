@@ -24,6 +24,7 @@ import {
 } from "@/lib/api";
 import { SyncPanel, type SyncStatus } from "./sync-panel";
 import { TicketSearch } from "./ticket-search";
+import { BankCard, type Bank } from "@/components/bank-card";
 import { Card, PageHeader } from "@/components/ui";
 import { LocalTime } from "@/components/local-time";
 
@@ -117,6 +118,7 @@ export default async function Dashboard() {
   const isStaff = me.role === "staff";
   // The business's cash and partners' money: only the owner sees these.
   const cashP: Promise<Cash | null> = me.role === "owner" ? apiRequest<Cash>("/finance/cash").catch(() => null) : Promise.resolve(null);
+  const bankP: Promise<Bank | null> = me.role === "owner" ? apiRequest<Bank>("/finance/bank").catch(() => null) : Promise.resolve(null);
   const part = (k: string) =>
     !isStaff || staffAllowed(me.permissions, k, "view");
   const can = part;
@@ -334,12 +336,13 @@ export default async function Dashboard() {
     !showTodo &&
     !sync;
 
-  const cash = await cashP;
+  const [cash, bank] = await Promise.all([cashP, bankP]);
   return (
     <>
       <PageHeader title="Dashboard" subtitle="Overview of the sportsbook" />
 
       {(!isStaff || can("bets")) && <TicketSearch />}
+      {bank && <BankCard bank={bank} showLink />}
       {cash && <CashCard c={cash} />}
 
       {nothing && (

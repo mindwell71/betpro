@@ -421,6 +421,13 @@
       "when": 1798266224029,
       "tag": "0059_workers",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798285493551,
+      "tag": "0060_bank_checks",
+      "breakpoints": true
     }
   ]
 }

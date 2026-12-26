@@ -1030,6 +1030,23 @@ export const withdrawals = pgTable(
   ],
 );
 
+/**
+ * The money the owner says is in the business bank (or EcoCash) account at a moment. The latest one
+ * is the starting point: the site then adds players' deposits and new investments and takes off
+ * withdrawals sent, expenses and payments to partners made after it.
+ */
+export const bankChecks = pgTable(
+  'bank_checks',
+  {
+    id: serial('id').primaryKey(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    note: varchar('note', { length: 300 }),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('bank_checks_created_idx').on(t.createdAt), check('bank_checks_amount', sql`${t.amountCents} >= 0`)],
+);
+
 /* ---------------- bonus account and free spins ---------------- */
 
 export const bonusGrantStatus = pgEnum('bonus_grant_status', ['active', 'used', 'expired', 'cancelled', 'converted']);

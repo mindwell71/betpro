@@ -1,4 +1,5 @@
 import { apiRequest, type Me } from '@/lib/api';
+import { BankCard, type Bank } from '@/components/bank-card';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { PeriodNav, readPeriod } from '@/components/period-nav';
@@ -63,6 +64,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const p = readPeriod({ ...sp, period: sp.period ?? 'this_month' });
   const qs = new URLSearchParams({ period: p.period, ...(p.from && { from: p.from }), ...(p.to && { to: p.to }) });
+  const bank = await apiRequest<Bank>('/finance/bank');
   const f = p.needsDates ? null : await apiRequest<Finance>(`/finance?${qs}`);
   const partnerList = f?.partners ?? (await apiRequest<Finance>('/finance?period=today')).partners;
   const partnerName = (pid: number | null) => partnerList.find((x) => x.id === pid)?.name;
@@ -73,6 +75,46 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         title="Business finance"
         subtitle="Your own books: money you invest into the business, and business expenses. Expenses are taken off the betting profit to give your real (net) profit. Player wallets are never touched. Only you (the owner) can see this page."
       />
+      <div id="bank">
+        <BankCard bank={bank} />
+      </div>
+      {bank.days.length > 0 && (
+        <Card className="mb-4 overflow-x-auto">
+          <h2 className="border-b border-line px-4 py-3 font-bold">Bank, day by day</h2>
+          <table className="w-full text-sm" aria-label="Bank day by day">
+            <thead className="text-left text-xs text-muted">
+              <tr>
+                <th className="px-4 py-2 font-medium">Day</th>
+                <th className="px-2 py-2 font-medium">+ Deposits</th>
+                <th className="px-2 py-2 font-medium">+ Invested</th>
+                <th className="px-2 py-2 font-medium">− Withdrawals</th>
+                <th className="px-2 py-2 font-medium">− Expenses</th>
+                <th className="px-2 py-2 font-medium">− Partners</th>
+                <th className="px-4 py-2 font-medium">Bank at end of day</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line tabular-nums">
+              {bank.days.map((d) => (
+                <tr key={d.day}>
+                  <td className="px-4 py-2 font-semibold">{d.day}</td>
+                  <td className="px-2 py-2 text-green-700">{formatUsd(d.depositsCents)}</td>
+                  <td className="px-2 py-2 text-green-700">{formatUsd(d.investedCents)}</td>
+                  <td className="px-2 py-2 text-red-600">{formatUsd(d.withdrawalsCents)}</td>
+                  <td className="px-2 py-2 text-red-600">{formatUsd(d.expensesCents)}</td>
+                  <td className="px-2 py-2 text-red-600">{formatUsd(d.partnersCents)}</td>
+                  <td className={`px-4 py-2 font-bold ${d.balanceCents < 0 ? 'text-red-600' : ''}`}>{formatUsd(d.balanceCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+      {bank.history.length > 1 && (
+        <p className="mb-4 text-xs text-muted">
+          Earlier bank amounts you typed: {bank.history.slice(1).map((h) => `${formatUsd(h.amountCents)} (${new Date(h.at).toLocaleDateString('en-GB')})`).join(' · ')}
+        </p>
+      )}
+
       <Card className="mb-4 p-4">
         <h2 className="mb-3 font-bold">Add money in or an expense</h2>
         <EntryForm partners={partnerList.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))} />

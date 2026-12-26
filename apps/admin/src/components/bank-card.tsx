@@ -1,0 +1,58 @@
+import Link from 'next/link';
+import { formatUsd } from '@/lib/money';
+import { Card } from '@/components/ui';
+import { LocalTime } from '@/components/local-time';
+import { BankForm } from './bank-form';
+
+export type Bank = {
+  check: { id: number; amountCents: number; note: string | null; at: string } | null;
+  balanceCents: number | null;
+  since: { depositsCents: number; investedCents: number; withdrawalsCents: number; expensesCents: number; partnersCents: number; siteProfitCents: number } | null;
+  days: { day: string; depositsCents: number; investedCents: number; withdrawalsCents: number; expensesCents: number; partnersCents: number; changeCents: number; balanceCents: number }[];
+  history: { id: number; amountCents: number; note: string | null; at: string }[];
+};
+
+/** Money in the bank: the amount the owner typed, kept up to date by the site. */
+export function BankCard({ bank, showLink = false }: { bank: Bank; showLink?: boolean }) {
+  const s = bank.since;
+  return (
+    <section aria-label="Money in the business" className="mb-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-bold">Money in the business (bank, EcoCash, cash)</h2>
+          {showLink && <Link href="/finance#bank" className="text-sm font-semibold text-brand-600">Day by day</Link>}
+        </div>
+        {bank.check && s && bank.balanceCents !== null ? (
+          <>
+            <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-surface px-4 py-3">
+              <span className="font-bold">Money in the business now</span>
+              <span className={`text-2xl font-black tabular-nums ${bank.balanceCents < 0 ? 'text-red-600' : 'text-green-700'}`} data-testid="bank-now">
+                {formatUsd(bank.balanceCents)}
+              </span>
+            </p>
+            <ul className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+              <li className="flex justify-between"><span className="text-muted">You typed (<LocalTime iso={bank.check.at} />)</span><b className="tabular-nums">{formatUsd(bank.check.amountCents)}</b></li>
+              <li className="flex justify-between"><span className="text-muted">+ Players&apos; deposits since</span><b className="tabular-nums text-green-700" data-testid="bank-deposits">+ {formatUsd(s.depositsCents)}</b></li>
+              <li className="flex justify-between"><span className="text-muted">+ Money invested since</span><b className="tabular-nums text-green-700">+ {formatUsd(s.investedCents)}</b></li>
+              <li className="flex justify-between"><span className="text-muted">− Withdrawals sent since</span><b className="tabular-nums text-red-600" data-testid="bank-withdrawals">− {formatUsd(s.withdrawalsCents)}</b></li>
+              <li className="flex justify-between"><span className="text-muted">− Expenses since</span><b className="tabular-nums text-red-600" data-testid="bank-expenses">− {formatUsd(s.expensesCents)}</b></li>
+              <li className="flex justify-between"><span className="text-muted">− Paid to partners since</span><b className="tabular-nums text-red-600">− {formatUsd(s.partnersCents)}</b></li>
+            </ul>
+            <p className="mt-2 text-xs text-muted">
+              Site profit since you typed it: <b className={s.siteProfitCents < 0 ? 'text-red-600' : 'text-green-700'}>{formatUsd(s.siteProfitCents)}</b>. Profit is already inside the money above
+              (deposits in, withdrawals out), so it is shown, not added twice. Count your real money from time to time and correct the amount below.
+            </p>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-muted">
+            Type the total money now in the business (bank, EcoCash and cash together). The site starts recording from that moment: it adds players&apos; deposits and money invested, and takes
+            off withdrawals sent, expenses and partner payments by itself.
+          </p>
+        )}
+        <div className="mt-3 border-t border-line pt-3">
+          <BankForm hasBalance={Boolean(bank.check)} />
+        </div>
+      </Card>
+    </section>
+  );
+}

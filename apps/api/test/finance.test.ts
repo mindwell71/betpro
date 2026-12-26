@@ -29,7 +29,7 @@ afterAll(async () => {
   await handle?.close();
 });
 beforeEach(async () => {
-  await handle.sql`truncate business_entries, business_partners, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
+  await handle.sql`truncate bank_checks, business_entries, business_partners, ticket_selections, tickets, ledger_entries, ledger_transactions, wallet_accounts, user_sessions, users, admin_audit_log, admin_sessions, admin_users,
     selections, markets, events, teams, competitions, sports restart identity cascade`;
   const pw = await hashPassword('owner-pass-123456');
   await handle.db.insert(adminUsers).values([{ email: 'owner@example.com', passwordHash: pw, role: 'owner' }, { email: 'ops@example.com', passwordHash: pw, role: 'admin' }]);
@@ -108,6 +108,42 @@ describe('business finance', () => {
       netProfitCents: -2_500,
     });
     expect((await req('GET', '/api/admin/finance/cash', { token: admin })).statusCode).toBe(403);
+  });
+
+  it('money in the business: starts from the amount typed, then adds deposits and investments and takes off withdrawals sent, expenses and partner payments', async () => {
+    const token = (await req('POST', '/api/v1/auth/register', { body: { phone: '+263771900019', password: 'goodpass123', acceptTerms: true, fullName: 'Bank Player' } })).json().token as string;
+    const pid = (await req('GET', '/api/v1/me', { token })).json().id as number;
+    const dep = (usd: number) => req('POST', `/api/admin/players/${pid}/wallet`, { token: owner, body: { type: 'deposit', amountUsd: usd, note: 'cash', requestId: `req-${Date.now()}-${++seq}` } });
+    expect((await req('GET', '/api/admin/finance/bank', { token: owner })).json()).toMatchObject({ check: null, balanceCents: null });
+    await dep(20); // before the amount was typed: already inside it, not counted again
+
+    const set = await req('POST', '/api/admin/finance/bank', { token: owner, body: { amountCents: 250_000, note: 'bank + EcoCash + cash' } });
+    expect(set.statusCode, set.body).toBe(201);
+    expect(set.json()).toMatchObject({ balanceCents: 250_000 });
+
+    await dep(50);
+    await handle.sql`insert into withdrawals (user_id, full_name, ecocash_number, amount_cents, status, client_request_id, decided_at) values
+      (${pid}, 'Bank Player', '+263771900019', 1000, 'paid', 'b1', now()), (${pid}, 'Bank Player', '+263771900019', 700, 'pending', 'b2', null), (${pid}, 'Bank Player', '+263771900019', 400, 'rejected', 'b3', now())`;
+    const add = (body: object) => req('POST', '/api/admin/finance/entries', { token: owner, body: { occurredOn: today(), ...body } });
+    const partner = (await req('POST', '/api/admin/finance/partners', { token: owner, body: { name: 'Rudo', ownershipPercent: 20 } })).json();
+    expect((await add({ kind: 'investment', category: 'Partner capital', amountCents: 10_000, partnerId: partner.id })).statusCode).toBe(201);
+    expect((await add({ kind: 'expense', category: 'Rent', amountCents: 2_500 })).statusCode).toBe(201);
+    expect((await add({ kind: 'distribution', category: 'Profit share', amountCents: 1_500, partnerId: partner.id })).statusCode).toBe(201);
+
+    const b = (await req('GET', '/api/admin/finance/bank', { token: owner })).json();
+    expect(b.since).toMatchObject({ depositsCents: 5_000, investedCents: 10_000, withdrawalsCents: 1_000, expensesCents: 2_500, partnersCents: 1_500 });
+    expect(b.balanceCents).toBe(250_000 + 5_000 + 10_000 - 1_000 - 2_500 - 1_500);
+    expect(b.days).toHaveLength(1);
+    expect(b.days[0]).toMatchObject({ changeCents: 10_000, balanceCents: 260_000 });
+
+    // Correcting it starts again from the new amount; earlier amounts are kept.
+    const again = (await req('POST', '/api/admin/finance/bank', { token: owner, body: { amountCents: 255_000 } })).json();
+    expect(again).toMatchObject({ balanceCents: 255_000, days: [] });
+    expect(again.history.map((h: { amountCents: number }) => h.amountCents)).toEqual([255_000, 250_000]);
+    // Only the owner.
+    expect((await req('GET', '/api/admin/finance/bank', { token: admin })).statusCode).toBe(403);
+    expect((await req('POST', '/api/admin/finance/bank', { token: admin, body: { amountCents: 1 } })).statusCode).toBe(403);
+    expect((await req('POST', '/api/admin/finance/bank', { token: owner, body: { amountCents: -5 } })).statusCode).toBe(400);
   });
 
   it('partners: ownership up to 100%, profit share, distributions and what is still owed', async () => {

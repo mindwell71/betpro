@@ -237,6 +237,23 @@ test('the owner sees business cash and site profit on the Dashboard, and can fin
   await expect(cash.getByTestId('cash-out')).toHaveText(/^− -?\$[\d,]+\.\d\d$/);
   await expect(cash.getByTestId('cash-now')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
   await expect(cash.getByTestId('profit-net')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
+  // Money in the business: type the total now; recording starts from there.
+  await withDb((h) => h.sql`delete from bank_checks`);
+  await page.reload();
+  const bank = page.getByRole('region', { name: 'Money in the business' });
+  const form = bank.getByRole('form', { name: 'Total money in the business' });
+  await form.getByLabel('Total money in the business now ($)').fill('2,500.75');
+  await form.getByLabel(/What it includes/).fill('bank + EcoCash + cash');
+  await form.getByRole('button', { name: 'Start recording from this amount' }).click();
+  await expect(form.getByRole('status')).toContainText('Saved: $2,500.75 in the business now');
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Money in the business' }).getByTestId('bank-now')).toHaveText('$2,500.75');
+  await page.getByRole('link', { name: 'Day by day' }).click();
+  await expect(page).toHaveURL(/\/finance/);
+  await expect(page.getByRole('region', { name: 'Money in the business' }).getByTestId('bank-now')).toHaveText('$2,500.75');
+  await withDb((h) => h.sql`delete from bank_checks`);
+  await page.goto(`${ADMIN}/`);
+
   // Ticket search: a number that doesn't exist says so.
   const search = page.getByRole('search', { name: 'Find a ticket' });
   await search.getByLabel('Ticket number').fill('#987654321');
