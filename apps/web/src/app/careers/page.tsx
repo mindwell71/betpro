@@ -57,7 +57,11 @@ export default async function CareersPage() {
               <div role="status" data-testid="application-status" className={`mb-5 rounded-xl border p-4 text-ink dark:bg-white/5 ${STATUS[app.status]!.tone}`}>
                 <p className="text-lg font-bold">{STATUS[app.status]!.title}</p>
                 <p className="mt-1 text-sm">{labelOf(JOB_POSITIONS, app.position)} · sent {new Date(app.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                <p className="mt-1 text-sm">{STATUS[app.status]!.text}</p>
+                <p className="mt-1 text-sm">
+                  {app.status === 'approved' && (app.position === 'till' || app.position === 'marketing')
+                    ? 'Your application is approved. Your link and your monthly targets are on your Worker dashboard.'
+                    : STATUS[app.status]!.text}
+                </p>
                 {app.status === 'rejected' && app.reason && <p className="mt-1 text-sm">Reason: {app.reason}</p>}
                 {app.status === 'approved' && (app.position === 'till' || app.position === 'marketing') && (
                   <Link href="/worker" className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-black text-white">Open your Worker dashboard</Link>

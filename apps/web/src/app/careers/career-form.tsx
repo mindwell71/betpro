@@ -105,7 +105,7 @@ export function CareerForm({ name }: { name?: string }) {
   const missing = JOB_FILE_KINDS.filter((k) => k.required && !files.some((f) => f.kind === k.key));
   return (
     <form action={action} className="space-y-4" aria-label="Job application">
-      <Field label="Job you are applying for" hint="Till operator and Marketing start at once: you get your own link and monthly targets with pay levels on your Worker dashboard.">
+      <Field label="Job you are applying for" hint="Till operator and Marketing: once we approve your documents you get your own link and monthly targets with pay levels on your Worker dashboard.">
         <select name="position" required defaultValue={v.position ?? 'support'} className={input}>
           {JOB_POSITIONS.map((p) => (
             <option key={p.key} value={p.key}>{p.label}</option>

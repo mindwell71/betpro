@@ -41,12 +41,12 @@ async function playerLogin(page: Page, local: string, password: string, next = '
 
 let link = '';
 
-test('applying as till operator starts at once, with a link and targets', async ({ page }) => {
+test('a till operator applies, the owner checks the documents and approves, then they get a link and targets', async ({ page, browser }) => {
   await playerLogin(page, LOCAL, 'tillpass12', '/careers');
   await page.waitForURL(/\/careers/);
   const form = page.getByRole('form', { name: 'Job application' });
   await form.getByLabel('Job you are applying for').selectOption('till');
-  await expect(form.getByText('Till operator and Marketing start at once')).toBeVisible();
+  await expect(form.getByText('once we approve your documents')).toBeVisible();
   await form.getByLabel('Email').fill('tafadzwa@example.com');
   await form.getByLabel('Province').selectOption('Harare');
   await form.getByLabel('Town or city').fill('Budiriro');
@@ -63,7 +63,27 @@ test('applying as till operator starts at once, with a link and targets', async 
   await form.getByLabel(/My details and documents are true/).check();
   await form.getByRole('button', { name: 'Send my application' }).click();
 
-  // Straight to the Worker dashboard: no waiting for review.
+  // Waits for the owner's review.
+  await expect(page.getByText('Thank you, your application is sent')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('application-status')).toContainText('Till operator');
+  await page.goto('/worker');
+  await expect(page).toHaveURL(/\/careers/);
+
+  const admin = await browser.newPage();
+  await admin.goto(`${ADMIN}/login`);
+  await admin.getByLabel('Email').fill('workers-boss@betpro.test');
+  await admin.getByLabel('Password').fill('boss-pass-12345');
+  await admin.getByRole('button', { name: 'Sign in' }).click();
+  await admin.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /Job applications/ }).click();
+  await admin.getByTestId('job-application').filter({ hasText: 'Tafadzwa Till' }).click();
+  await expect(admin.getByRole('form', { name: 'Approve' })).toHaveCount(0); // no staff login for workers
+  await admin.getByRole('form', { name: 'Approve as worker' }).getByRole('button', { name: 'Approve as worker' }).click();
+  await expect(admin.getByText('Approved: they are now a worker')).toBeVisible();
+  await admin.close();
+
+  await page.goto('/careers');
+  await page.getByRole('link', { name: 'Open your Worker dashboard' }).click();
   await page.waitForURL(/\/worker/);
   await expect(page.getByTestId('worker-position')).toContainText('Till operator');
   await expect(page.getByTestId('worker-target')).toHaveCount(2);

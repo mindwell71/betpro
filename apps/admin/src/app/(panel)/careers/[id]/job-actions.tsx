@@ -5,7 +5,7 @@ import { Card } from '@/components/ui';
 import { ActionButton } from '@/components/action-button';
 import { FormMessages, inputCls } from '@/components/form-bits';
 import { PermissionsPicker } from '@/components/permissions-picker';
-import { approveJobAction, saveJobNoteAction, setJobStatusAction, type JobState } from '../actions';
+import { approveJobAction, approveWorkerAction, saveJobNoteAction, setJobStatusAction, type JobState } from '../actions';
 
 export function NewLogin({ state }: { state: JobState }) {
   if (!state.password) return null;
@@ -18,17 +18,20 @@ export function NewLogin({ state }: { state: JobState }) {
   );
 }
 
-export function JobDecision({ id, status, email, fullName }: { id: number; status: string; email: string; fullName: string }) {
+export function JobDecision({ id, status, email, fullName, position }: { id: number; status: string; email: string; fullName: string; position?: string }) {
+  const worker = position === 'till' || position === 'marketing';
   const [shortState, shortlist] = useActionState<JobState, FormData>(setJobStatusAction.bind(null, id, 'shortlisted'), {});
   const [newState, reopen] = useActionState<JobState, FormData>(setJobStatusAction.bind(null, id, 'new'), {});
   const [rejState, reject] = useActionState<JobState, FormData>(setJobStatusAction.bind(null, id, 'rejected'), {});
   const [appState, approve] = useActionState<JobState, FormData>(approveJobAction.bind(null, id), {});
+  const [workerState, approveWorker] = useActionState<JobState, FormData>(approveWorkerAction.bind(null, id), {});
   if (status === 'approved')
     return (
       <Card className="space-y-2 p-4">
         <h2 className="font-bold">Approved ✓</h2>
         <NewLogin state={appState} />
-        <p className="text-sm text-muted">Change what this person can use on the Staff & roles page.</p>
+        <FormMessages state={workerState} />
+        <p className="text-sm text-muted">{worker ? 'They are a worker now: see their progress and pay on the Workers page.' : 'Change what this person can use on the Staff & roles page.'}</p>
       </Card>
     );
   return (
@@ -60,7 +63,17 @@ export function JobDecision({ id, status, email, fullName }: { id: number; statu
           </>
         )}
       </Card>
-      {status !== 'rejected' && (
+      {status !== 'rejected' && worker && (
+        <Card className="p-4">
+          <h2 className="mb-1 font-bold">Approve as {position === 'till' ? 'Till operator' : 'Marketing'} worker</h2>
+          <p className="mb-3 text-sm text-muted">Check the CV and ID first. Approving gives them their own link and the monthly targets set on the Workers page. No admin login is created.</p>
+          <form action={approveWorker} aria-label="Approve as worker">
+            <ActionButton variant="primary">Approve as worker</ActionButton>
+            <FormMessages state={workerState} />
+          </form>
+        </Card>
+      )}
+      {status !== 'rejected' && !worker && (
         <Card className="p-4">
           <h2 className="mb-1 font-bold">Approve and create staff login</h2>
           <p className="mb-3 text-sm text-muted">Choose exactly what they may see or change. You can change it any time on Staff & roles.</p>

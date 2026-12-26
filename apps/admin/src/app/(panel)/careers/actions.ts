@@ -64,6 +64,19 @@ export async function approveJobAction(appId: number, _prev: JobState, form: For
   return { ok: 'Approved: the staff login is ready.', email: r.email, password: r.temporaryPassword ?? undefined };
 }
 
+export async function approveWorkerAction(appId: number, _prev: JobState, _form: FormData): Promise<JobState> {
+  try {
+    await apiRequest(`/jobs/${id(appId)}/approve-worker`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not approve the application') };
+  }
+  revalidatePath('/careers');
+  revalidatePath(`/careers/${id(appId)}`);
+  revalidatePath('/workers');
+  return { ok: 'Approved: they are now a worker, with their own link and monthly targets.' };
+}
+
 export async function createStaffAction(_prev: JobState, form: FormData): Promise<JobState> {
   const role = text(form, 'role') || 'staff';
   let r: { email: string; temporaryPassword: string | null };

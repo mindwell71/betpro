@@ -95,11 +95,17 @@ describe('worker pay levels', () => {
 });
 
 describe('till operators and marketing workers', () => {
-  it('a till operator starts at once, gets a link, and their customers count', async () => {
+  it('the owner reviews the application; once approved the till operator gets a link and their customers count', async () => {
     const w = await player('+263771500001');
     const r = await applyAs(w.token, 'till');
     expect(r.statusCode, r.body).toBe(201);
-    expect(r.json()).toMatchObject({ status: 'approved', worker: true });
+    expect(r.json()).toMatchObject({ status: 'new' });
+    // Waits for the owner: not a worker yet.
+    expect((await req('GET', '/api/v1/me', { token: w.token })).json().isWorker).toBe(false);
+    expect((await req('GET', '/api/v1/worker', { token: w.token })).statusCode).toBe(404);
+    const ok = await req('POST', `/api/admin/jobs/${r.json().id}/approve-worker`, { token: owner });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect((await req('POST', `/api/admin/jobs/${r.json().id}/approve-worker`, { token: owner })).statusCode).toBe(400); // once
     expect((await req('GET', '/api/v1/me', { token: w.token })).json().isWorker).toBe(true);
 
     const dash = (await req('GET', '/api/v1/worker', { token: w.token })).json();
@@ -120,10 +126,15 @@ describe('till operators and marketing workers', () => {
     expect(after.targets.find((t: { id: string }) => t.id === 'till-deposits').value).toBe(6500);
     expect(after.targets[0].next).toMatchObject({ target: 30, toGo: 28 });
 
-    // A support application still waits for review.
-    const s = await player('+263771500005');
-    expect((await applyAs(s.token, 'support')).json()).toMatchObject({ status: 'new', worker: false });
-    expect((await req('GET', '/api/v1/worker', { token: s.token })).statusCode).toBe(404);
+    // A rejected application never becomes a worker; other jobs can't be approved as workers.
+    const x = await player('+263771500005');
+    const xa = (await applyAs(x.token, 'marketing')).json().id;
+    expect((await req('POST', `/api/admin/jobs/${xa}/status`, { token: owner, body: { status: 'rejected', reason: 'No ID shown' } })).statusCode).toBe(201);
+    expect((await req('POST', `/api/admin/jobs/${xa}/approve-worker`, { token: owner })).statusCode).toBe(400);
+    expect((await req('GET', '/api/v1/worker', { token: x.token })).statusCode).toBe(404);
+    const s = await player('+263771500006');
+    const sa = (await applyAs(s.token, 'support')).json().id;
+    expect((await req('POST', `/api/admin/jobs/${sa}/approve-worker`, { token: owner })).json().reason).toBe('not_worker_job');
   });
 
   it('month end locks the pay, Monday 08:00 pays it once into the balance', async () => {
@@ -138,7 +149,8 @@ describe('till operators and marketing workers', () => {
     };
     expect((await req('PUT', '/api/admin/workers/plans', { token: owner, body: plans })).statusCode).toBe(200);
     const w = await player('+263771600001');
-    expect((await applyAs(w.token, 'marketing')).json()).toMatchObject({ status: 'approved', worker: true });
+    const appId = (await applyAs(w.token, 'marketing')).json().id;
+    expect((await req('POST', `/api/admin/jobs/${appId}/approve-worker`, { token: owner })).statusCode).toBe(201);
     const code = (await req('GET', '/api/v1/worker', { token: w.token })).json().worker.code;
     const a = await player('+263771600002', code);
     const b = await player('+263771600003', code);

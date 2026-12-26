@@ -91,7 +91,7 @@ export default async function JobApplicationPage({ params }: { params: Promise<{
           </Card>
         </div>
         <div className="space-y-4">
-          <JobDecision id={a.id} status={a.status} email={a.email} fullName={a.fullName} />
+          <JobDecision id={a.id} status={a.status} email={a.email} fullName={a.fullName} position={a.position} />
           <JobNote id={a.id} note={a.staffNote ?? ''} />
         </div>
       </div>

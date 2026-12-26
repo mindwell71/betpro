@@ -233,16 +233,7 @@ export class JobsService {
         })
         .returning();
       await tx.update(jobApplicationFiles).set({ applicationId: app!.id }).where(inArray(jobApplicationFiles.id, ids));
-      // Till operators and marketing workers start at once: no review needed.
-      const worker = await this.workers.createForApplication(tx, { userId: player.id, applicationId: app!.id, position: input.position, fullName: input.fullName });
-      if (worker) {
-        await tx.update(jobApplications).set({ status: 'approved', decidedAt: new Date(), updatedAt: new Date() }).where(eq(jobApplications.id, app!.id));
-        return { id: app!.id, status: 'approved' as const, worker: true, position: worker.position as string };
-      }
-      return { id: app!.id, status: app!.status, worker: false, position: null as string | null };
-    }).then(async (r) => {
-      if (r.worker && r.position && isWorkerPosition(r.position)) await this.workers.welcome(player.id, r.position);
-      return r;
+      return { id: app!.id, status: app!.status };
     });
   }
 
@@ -335,6 +326,28 @@ export class JobsService {
       '/careers',
     );
     return { staffId: created.id, email: v.email, temporaryPassword: v.password ? null : password };
+  }
+
+  /**
+   * Approves a Till operator or Marketing application after the owner checked the documents: the
+   * player becomes a worker with their own link and the monthly targets of the job.
+   */
+  async approveWorker(id: number, admin: AdminIdentity, ip: string) {
+    const app = await this.get(id);
+    if (!isWorkerPosition(app.position)) throw new BadRequestException({ message: 'Only Till operator and Marketing applications become workers', reason: 'not_worker_job' });
+    if (app.status === 'approved') throw new BadRequestException({ message: 'This application is already approved', reason: 'approved' });
+    if (app.status === 'rejected') throw new BadRequestException({ message: 'Move the application back to "New" before approving it', reason: 'rejected' });
+    const worker = await this.db.transaction(async (tx) => {
+      const w = await this.workers.createForApplication(tx, { userId: app.userId, applicationId: app.id, position: app.position, fullName: app.fullName });
+      await tx
+        .update(jobApplications)
+        .set({ status: 'approved', decidedBy: admin.id, decidedAt: new Date(), updatedAt: new Date() })
+        .where(eq(jobApplications.id, id));
+      return w!;
+    });
+    await this.audit.record({ adminId: admin.id, action: 'jobs.approved_worker', entity: 'job_application', entityId: id, details: { workerId: worker.id, position: worker.position }, ip });
+    await this.workers.welcome(app.userId, app.position);
+    return { workerId: worker.id, code: worker.code, position: worker.position };
   }
 
   /* ---------- Staff accounts ---------- */
@@ -473,6 +486,11 @@ export class AdminJobsController {
   @Post(':id/note')
   note(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
     return this.jobs.saveNote(id, parse(noteSchema, body).note, a, ip);
+  }
+
+  @Post(':id/approve-worker')
+  approveWorker(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() a: AdminIdentity, @ClientIp() ip: string) {
+    return this.jobs.approveWorker(id, a, ip);
   }
 
   @Post(':id/approve')
