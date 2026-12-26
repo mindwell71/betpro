@@ -52,7 +52,11 @@ export class AnalyticsService {
         coalesce(sum(e.amount_cents) filter (where t.kind = 'refund'), 0) as refunds,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'bonus'), 0) as bonuses,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'adjustment'), 0) as adjustments,
-        coalesce(-sum(e.amount_cents) filter (where t.kind::text in ('casino_bet', 'casino_win', 'casino_refund')), 0) as casino
+        coalesce(-sum(e.amount_cents) filter (where t.kind::text in ('casino_bet', 'casino_win', 'casino_refund')), 0) as casino,
+        coalesce(-sum(e.amount_cents) filter (where t.kind::text = 'casino_bet'), 0) as casino_bets,
+        coalesce(sum(e.amount_cents) filter (where t.kind::text = 'casino_win'), 0) as casino_wins,
+        coalesce(sum(e.amount_cents) filter (where t.kind::text = 'casino_refund'), 0) as casino_refunds,
+        count(distinct w.user_id) filter (where t.kind::text = 'casino_bet') as casino_players
       from ledger_entries e
       join ledger_transactions t on t.id = e.transaction_id
       join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
@@ -170,6 +174,15 @@ export class AnalyticsService {
         marginBp: stakes - refunds > 0 ? Math.round((sportsbookProfit / (stakes - refunds)) * 10_000) : 0,
         freeBetWinningsCents: n(fb!.free_bet_winnings),
       },
+      // Casino games: money staked (bets), won and refunded, through players' main balance.
+      casino: {
+        stakesCents: n(money!.casino_bets),
+        winsCents: n(money!.casino_wins),
+        refundsCents: n(money!.casino_refunds),
+        players: n(money!.casino_players),
+      },
+      /** Everything staked: sports tickets and casino bets, minus refunds of each. */
+      totalStakesCents: stakes - refunds + n(money!.casino_bets) - n(money!.casino_refunds),
       tickets: {
         placed: n(tix!.placed),
         realMoney: n(tix!.real_money),

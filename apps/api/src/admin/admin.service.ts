@@ -360,7 +360,11 @@ export class AdminService {
         (select coalesce(sum(amount_cents), 0) from payments where user_id = ${id} and status = 'paid') as gateway_deposited,
         (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'paid') as withdrawn,
         (select count(*) from withdrawals where user_id = ${id} and status = 'paid') as withdrawal_count,
-        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'pending') as pending_withdrawals`);
+        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'pending') as pending_withdrawals,
+        (select coalesce(-sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = ${id} and w.kind = 'player' and t.kind in ('stake', 'refund')) as sports_staked,
+        (select coalesce(-sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
+          join wallet_accounts w on w.id = e.account_id where w.user_id = ${id} and w.kind = 'player' and t.kind::text in ('casino_bet', 'casino_refund')) as casino_staked`);
     const bp = await gatewayFeeBp(this.db);
     const num = (k: string) => Number(m?.[k] ?? 0);
     const money = {
@@ -372,6 +376,10 @@ export class AdminService {
       withdrawnCents: num('withdrawn'),
       withdrawalCount: num('withdrawal_count'),
       pendingWithdrawalsCents: num('pending_withdrawals'),
+      /** Staked with their own money, after refunds: sports tickets and casino bets. */
+      sportsStakedCents: num('sports_staked'),
+      casinoStakedCents: num('casino_staked'),
+      totalStakedCents: num('sports_staked') + num('casino_staked'),
       /** Deposited minus withdrawn: what the player has put in, net. */
       netCents: num('deposited') - num('withdrawn'),
     };

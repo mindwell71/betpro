@@ -222,6 +222,12 @@ describe('HZURA casino', () => {
     expect(byRound['R-AV1']).toMatchObject({ stakeCents: 0, result: 'refused' });
     expect(h.data[0].round).toBe('R-AV2'); // newest activity first
     expect((await req('GET', `/api/admin/casino/players/${p.id}/history`, { token: adminToken })).json().total).toBe(4);
+    // Casino bets count as staked: in the reports and on the player's page ($2 + $9 + $10 = $21).
+    const rep = (await req('GET', '/api/admin/analytics?period=today', { token: adminToken })).json();
+    expect(rep.casino).toMatchObject({ stakesCents: 2_100, winsCents: 600, refundsCents: 0, players: 1 });
+    expect(rep.totalStakesCents).toBe(rep.sportsbook.stakesCents - rep.sportsbook.refundsCents + 2_100);
+    const pl = (await req('GET', `/api/admin/players/${p.id}`, { token: adminToken })).json();
+    expect(pl.money).toMatchObject({ casinoStakedCents: 2_100, sportsStakedCents: 0, totalStakedCents: 2_100 });
     expect((await req('GET', '/api/v1/casino/history')).statusCode).toBe(401);
   });
 

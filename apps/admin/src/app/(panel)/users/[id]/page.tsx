@@ -50,7 +50,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         </div>
       )}
       {player.money && (
-        <section aria-label="Player money" className="mb-4 grid grid-cols-2 gap-2.5 md:grid-cols-4">
+        <section aria-label="Player money" className="mb-4 grid grid-cols-2 gap-2.5 md:grid-cols-5">
           <Card className="p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total deposits</p>
             <p className="mt-1 text-xl font-black tabular-nums text-green-700" data-testid="player-deposited">{formatUsd(player.money.depositedCents)}</p>
@@ -61,6 +61,13 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
             <p className="mt-1 text-xl font-black tabular-nums text-red-600" data-testid="player-withdrawn">{formatUsd(player.money.withdrawnCents)}</p>
             <p className="text-xs text-muted">
               {player.money.withdrawalCount} sent{player.money.pendingWithdrawalsCents > 0 ? ` · ${formatUsd(player.money.pendingWithdrawalsCents)} waiting` : ''}
+            </p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total staked</p>
+            <p className="mt-1 text-xl font-black tabular-nums" data-testid="player-staked">{formatUsd(player.money.totalStakedCents ?? 0)}</p>
+            <p className="text-xs text-muted">
+              Sports {formatUsd(player.money.sportsStakedCents ?? 0)} · Casino {formatUsd(player.money.casinoStakedCents ?? 0)}
             </p>
           </Card>
           <Card className="p-3">

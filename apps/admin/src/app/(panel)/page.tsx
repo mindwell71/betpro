@@ -49,6 +49,8 @@ interface DayReport {
     netDepositsCents: number;
   };
   sportsbook: { stakesCents: number; marginBp: number };
+  casino?: { stakesCents: number };
+  totalStakesCents?: number;
   profit: { sportsbookProfitCents: number; siteProfitCents: number };
   tickets: { placed: number; bettors: number };
   players: { newPlayers: number; firstDepositors: number };
@@ -206,9 +208,14 @@ export default async function Dashboard() {
     today && yesterday
       ? [
           {
-            label: "Stakes today",
-            v: formatUsd(today.sportsbook.stakesCents),
-            y: formatUsd(yesterday.sportsbook.stakesCents),
+            label: "Stakes today (sports + casino)",
+            v: formatUsd(today.totalStakesCents ?? today.sportsbook.stakesCents),
+            y: formatUsd(yesterday.totalStakesCents ?? yesterday.sportsbook.stakesCents),
+          },
+          {
+            label: "Casino stakes",
+            v: formatUsd(today.casino?.stakesCents ?? 0),
+            y: formatUsd(yesterday.casino?.stakesCents ?? 0),
           },
           {
             label: "Sportsbook profit (GGR)",
