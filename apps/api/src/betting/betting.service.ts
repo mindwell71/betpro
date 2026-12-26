@@ -793,7 +793,7 @@ export class BettingService {
             // No result from the feed STUCK_HOURS after kick-off (it stopped during the match).
             and(eq(events.status, 'live'), lt(events.startsAt, new Date(Date.now() - STUCK_HOURS * 3_600_000))),
           ),
-          sql`exists (select 1 from ticket_selections ts join selections s on s.id = ts.selection_id where s.market_id = "markets"."id" and ts.result = 'pending')`,
+          sql`exists (select 1 from ticket_selections ts join selections s on s.id = ts.selection_id join tickets t on t.id = ts.ticket_id where s.market_id = "markets"."id" and ts.result = 'pending' and t.status = 'open')`,
         ),
       )
       .orderBy(events.startsAt, markets.id)
@@ -807,7 +807,7 @@ export class BettingService {
             name: selections.name,
             odds: selections.odds,
             staffResult: selections.staffResult,
-            pending: sql<number>`(select count(*)::int from ticket_selections ts where ts.selection_id = "selections"."id" and ts.result = 'pending')`,
+            pending: sql<number>`(select count(*)::int from ticket_selections ts join tickets t on t.id = ts.ticket_id where ts.selection_id = "selections"."id" and ts.result = 'pending' and t.status = 'open')`,
           })
           .from(selections)
           .where(inArray(selections.marketId, ids))

@@ -20,6 +20,7 @@ import { PaymentsService } from './payments/payments.service';
 import { BonusService } from './wallet/bonus.service';
 import { MaintenanceService } from './sports-data/maintenance.service';
 import { AgentAccountService } from './agent-account/agent-account.module';
+import { WorkersService } from './workers/workers.module';
 import { RewardsService } from './rewards/rewards.module';
 import { PartnerInvestmentsService } from './finance/partner-investments.module';
 import { ZoomService } from './zoom/zoom.service';
@@ -54,6 +55,7 @@ async function main() {
   const paymentsSvc = app.get(PaymentsService);
   const bonusSvc = app.get(BonusService);
   const agentAccounts = app.get(AgentAccountService);
+  const workerPay = app.get(WorkersService);
   const zoom = app.get(ZoomService);
   const rewards = app.get(RewardsService);
   const partnerInvestments = app.get(PartnerInvestmentsService);
@@ -73,7 +75,7 @@ async function main() {
   // and leagues daily. API requests are made only from 02:00 to midnight Zimbabwe time, 15% of the
   // daily quota is never used, and the budget planner pauses any job that gets ahead of its share.
   // Each job: how often it runs, when it first runs after start-up, and its time limit.
-  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom' | 'rewards' | 'partner-earnings'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
+  const jobs: { name: SyncJob | 'settle' | 'promotions' | 'competitions' | 'cleanup' | 'payments' | 'bonuses' | 'agent-payouts' | 'zoom' | 'rewards' | 'partner-earnings' | 'worker-months' | 'worker-salaries'; seconds: number; firstAfter: number; timeoutSec?: number; run: () => Promise<unknown> }[] = [
     // Stale, frozen and old matches, old logs and expired sessions.
     // Bonus money and free spins past their expiry are removed.
     // Bonuses expire after a few hours: removed within a minute of their expiry time.
@@ -85,6 +87,9 @@ async function main() {
     { name: 'promotions', seconds: 600, firstAfter: 90, run: () => promos.runScheduled() },
     // Locked agent commission is released into agents' wallets every Wednesday at 12:00 (within a minute).
     { name: 'agent-payouts', seconds: 60, firstAfter: 45, run: () => agentAccounts.releaseDue() },
+    // Worker pay: each month's targets are worked out once it ends; locked pay is paid every Monday 08:00.
+    { name: 'worker-months', seconds: 600, firstAfter: 50, run: () => workerPay.closeMonths() },
+    { name: 'worker-salaries', seconds: 60, firstAfter: 55, run: () => workerPay.releaseDue() },
     // Zoom Football: keep the next rounds scheduled and settle rounds at full time, around the clock.
     { name: 'zoom', seconds: 5, firstAfter: 10, timeoutSec: 60, run: () => zoom.tick() },
     { name: 'rewards', seconds: 300, firstAfter: 60, run: () => rewards.payVipWeek() },

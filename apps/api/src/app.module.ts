@@ -18,6 +18,7 @@ import { FinanceModule } from './finance/finance.module';
 import { PartnerInvestmentsModule } from './finance/partner-investments.module';
 import { PartnersModule } from './partners/partners.module';
 import { JobsModule } from './jobs/jobs.module';
+import { WorkersModule } from './workers/workers.module';
 import { CasinoModule } from './casino/casino.module';
 import { ZoomModule } from './zoom/zoom.module';
 import { SettingsModule } from './settings/settings.module';
@@ -56,6 +57,7 @@ export class AppModule {
         PartnerInvestmentsModule,
         PartnersModule,
         JobsModule,
+        WorkersModule,
         CasinoModule,
         ZoomModule,
         ChatModule,

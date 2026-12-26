@@ -132,6 +132,12 @@ describe('cash out', () => {
     // The match ends later: nothing more is paid.
     await finish(m.eventId, 1, 0);
     expect((await wallet.balanceCents(p.id)) - before).toBe(900);
+    // It stays cashed out and out of the open list, but still shows how the match finished.
+    const after = (await req('GET', `/api/v1/tickets/${t.id}`, { token: p.token })).json();
+    expect(after).toMatchObject({ status: 'cashed_out', payoutCents: 900 });
+    expect(after.selections[0].result).toBe('won');
+    expect((await req('GET', '/api/v1/tickets?status=open', { token: p.token })).json().data).toHaveLength(0);
+    expect((await req('GET', '/api/v1/tickets?status=cashed_out', { token: p.token })).json().data.map((x: { id: number }) => x.id)).toEqual([t.id]);
     expect(await wallet.ledgerIsBalanced()).toBe(true);
     const titles = (await req('GET', '/api/v1/notifications', { token: p.token })).json().data.map((n: { title: string }) => n.title);
     expect(titles).toContain(`Ticket #${t.id} cashed out`);

@@ -291,6 +291,8 @@ export const users = pgTable(
     status: userStatus('status').notNull().default('pending'),
     /** The agent whose referral link the player signed up through (never changes afterwards). */
     referredByAgentId: integer('referred_by_agent_id'),
+    /** Till operator or marketing worker whose link the player signed up through. */
+    referredByWorkerId: integer('referred_by_worker_id'),
     phoneVerifiedAt: timestamp('phone_verified_at', { withTimezone: true }),
     failedLogins: smallint('failed_logins').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
@@ -316,6 +318,7 @@ export const users = pgTable(
     index('users_signup_ip_idx').on(t.signupIp, t.createdAt),
     index('users_created_idx').on(t.createdAt),
     index('users_referred_by_idx').on(t.referredByAgentId, t.createdAt),
+    index('users_referred_by_worker_idx').on(t.referredByWorkerId, t.createdAt),
   ],
 );
 
@@ -475,7 +478,7 @@ export const walletAccounts = pgTable(
   ],
 );
 
-export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction', 'agent_payout', 'casino_bet', 'casino_win', 'casino_refund']);
+export const ledgerTxnKind = pgEnum('ledger_txn_kind', ['deposit', 'withdrawal', 'stake', 'payout', 'refund', 'adjustment', 'commission', 'bonus', 'cashout', 'bonus_stake', 'bonus_refund', 'bonus_expired', 'correction', 'agent_payout', 'casino_bet', 'casino_win', 'casino_refund', 'worker_salary']);
 
 /** One money movement. `reference` makes every movement idempotent (e.g. "stake:ticket:42"). */
 export const ledgerTransactions = pgTable(
@@ -1702,4 +1705,58 @@ export const jobApplicationFiles = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('job_files_user_idx').on(t.userId, t.createdAt), index('job_files_app_idx').on(t.applicationId)],
+);
+
+/**
+ * Till operators and marketing workers. A player who applies for one of these jobs becomes one at
+ * once, with their own referral link; their pay comes from monthly targets set per job type.
+ */
+export const workers = pgTable(
+  'workers',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    applicationId: integer('application_id').references(() => jobApplications.id, { onDelete: 'set null' }),
+    /** 'till' or 'marketing'. */
+    position: varchar('position', { length: 20 }).notNull(),
+    displayName: varchar('display_name', { length: 120 }).notNull(),
+    /** Used in the referral link: /r/<code> */
+    code: varchar('code', { length: 20 }).notNull().unique(),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index('workers_position_idx').on(t.position)],
+);
+
+/**
+ * What a worker earned for one target in one month (the highest pay level reached). Locked until the
+ * first Monday 08:00 after it was worked out, then paid into the worker's main balance once.
+ */
+export const workerEarnings = pgTable(
+  'worker_earnings',
+  {
+    id: serial('id').primaryKey(),
+    workerId: integer('worker_id')
+      .notNull()
+      .references(() => workers.id, { onDelete: 'cascade' }),
+    /** "YYYY-MM" in the reports time zone. */
+    month: varchar('month', { length: 7 }).notNull(),
+    targetId: varchar('target_id', { length: 40 }).notNull(),
+    metric: varchar('metric', { length: 30 }).notNull(),
+    value: bigint('value', { mode: 'number' }).notNull(),
+    level: integer('level').notNull(),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** Set when paid into the main balance (the ledger reference). */
+    releasedAt: timestamp('released_at', { withTimezone: true }),
+    reference: varchar('reference', { length: 100 }).unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('worker_earnings_once').on(t.workerId, t.month, t.targetId),
+    index('worker_earnings_locked_idx').on(t.releasedAt, t.createdAt),
+    check('worker_earnings_amount', sql`${t.amountCents} >= 0`),
+  ],
 );

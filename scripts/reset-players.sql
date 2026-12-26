@@ -34,8 +34,13 @@ BEGIN
   -- Agents and players last: they point at each other, and business partners may point at players.
   UPDATE users SET referred_by_agent_id = NULL WHERE referred_by_agent_id IS NOT NULL;
   DELETE FROM agents;
+  -- Workers and their pay go with their player accounts (ON DELETE CASCADE).
   DELETE FROM users;
   PERFORM setval(pg_get_serial_sequence('agents', 'id'), 1, false);
+  IF to_regclass('public.workers') IS NOT NULL THEN
+    PERFORM setval(pg_get_serial_sequence('workers', 'id'), 1, false);
+    PERFORM setval(pg_get_serial_sequence('worker_earnings', 'id'), 1, false);
+  END IF;
   PERFORM setval(pg_get_serial_sequence('users', 'id'), 1, false);
 END $$;
 

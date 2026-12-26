@@ -130,12 +130,14 @@ export function SideMenu({
   signedIn,
   isAgent = false,
   isPartner = false,
+  isWorker = false,
   balanceCents = 0,
 }: {
   sports: Sport[];
   signedIn: boolean;
   isAgent?: boolean;
   isPartner?: boolean;
+  isWorker?: boolean;
   balanceCents?: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -164,7 +166,7 @@ export function SideMenu({
     { href: '/responsible-gambling', label: 'Responsible gambling', icon: <ShieldCheck className="size-5.5" /> },
     isAgent ? { href: '/agent', label: 'Agent dashboard', icon: <LayoutDashboard className="size-5.5" /> } : { href: '/agent/apply', label: 'Become an agent', icon: <Megaphone className="size-5.5" /> },
     ...(isPartner ? [{ href: '/partner', label: 'Partner dashboard', icon: <LayoutDashboard className="size-5.5" /> }] : []),
-    { href: '/careers', label: 'Apply for work at BetProStar', icon: <Briefcase className="size-5.5" /> },
+    isWorker ? { href: '/worker', label: 'Worker dashboard', icon: <Briefcase className="size-5.5" /> } : { href: '/careers', label: 'Apply for work at BetProStar', icon: <Briefcase className="size-5.5" /> },
   ];
 
   return (

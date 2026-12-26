@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Crown, Gift, Handshake, Headphones, LayoutDashboard, MonitorPlay, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
+import { Briefcase, Crown, Gift, Handshake, Headphones, LayoutDashboard, MonitorPlay, Receipt, ScrollText, Spade, Ticket, Zap } from 'lucide-react';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 import { Logo } from './logo';
@@ -13,7 +13,7 @@ const heading = 'px-3 pb-1.5 pt-5 text-xs font-bold uppercase tracking-[0.12em] 
  * Desktop menu: a full-height column on the left with the logo on top, then sports, games and
  * the rest of the site. Phones use the bottom bar and the slide-in menu instead.
  */
-export function DesktopSidebar({ sports, signedIn, isAgent, isPartner = false }: { sports: Sport[]; signedIn: boolean; isAgent: boolean; isPartner?: boolean }) {
+export function DesktopSidebar({ sports, signedIn, isAgent, isPartner = false, isWorker = false }: { sports: Sport[]; signedIn: boolean; isAgent: boolean; isPartner?: boolean; isWorker?: boolean }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col border-r border-line bg-white lg:flex 2xl:w-[280px]">
       <div className="flex h-16 shrink-0 items-center border-b border-line px-5">
@@ -80,6 +80,11 @@ export function DesktopSidebar({ sports, signedIn, isAgent, isPartner = false }:
           {isAgent && (
             <Link href="/agent" className={row}>
               <LayoutDashboard className="size-5 text-brand-600" aria-hidden /> Agent dashboard
+            </Link>
+          )}
+          {isWorker && (
+            <Link href="/worker" className={row}>
+              <Briefcase className="size-5 text-brand-600" aria-hidden /> Worker dashboard
             </Link>
           )}
           {isPartner && (

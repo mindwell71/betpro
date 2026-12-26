@@ -10,7 +10,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { agents, and, businessPartners, eq, gt, isNull, sql, userSessions, users, type DbHandle } from '@betpro/db';
+import { agents, and, businessPartners, eq, gt, isNull, sql, userSessions, users, workers, type DbHandle } from '@betpro/db';
 import { normalizePhone } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -101,7 +101,7 @@ export class PlayersService {
     } else {
       await this.db.insert(users).values({ phone: phone.e164, countryCode: phone.country, fullName, passwordHash, signupIp: ip.slice(0, 64) }).onConflictDoNothing();
     }
-    if (referralCode) await this.attributeToAgent(phone.e164, referralCode);
+    if (referralCode && !(await this.attributeToAgent(phone.e164, referralCode))) await this.attributeToWorker(phone.e164, referralCode);
     const [user] = await this.db
       .update(users)
       .set({ status: 'active', phoneVerifiedAt: new Date(), lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null })
@@ -123,22 +123,39 @@ export class PlayersService {
       .from(agents)
       .where(and(eq(agents.code, code.toUpperCase()), eq(agents.status, 'active')))
       .limit(1);
-    if (!agent) return;
+    if (!agent) return false;
     await this.db
       .update(users)
       .set({ referredByAgentId: agent.id })
       .where(and(eq(users.phone, phone), isNull(users.referredByAgentId), eq(users.status, 'pending'), sql`${users.id} <> ${agent.userId}`));
+    return true;
+  }
+
+  /** Till operator or marketing worker links (9-character codes). */
+  private async attributeToWorker(phone: string, code: string) {
+    const [w] = await this.db
+      .select({ id: workers.id, userId: workers.userId })
+      .from(workers)
+      .where(and(eq(workers.code, code.toUpperCase()), eq(workers.active, true)))
+      .limit(1);
+    if (!w) return false;
+    await this.db
+      .update(users)
+      .set({ referredByWorkerId: w.id })
+      .where(and(eq(users.phone, phone), isNull(users.referredByWorkerId), isNull(users.referredByAgentId), eq(users.status, 'pending'), sql`${users.id} <> ${w.userId}`));
+    return true;
   }
 
   async profile(userId: number) {
     const [row] = await this.db
-      .select({ fullName: users.fullName, agentId: agents.id, frozenAt: users.frozenAt, partnerId: businessPartners.id })
+      .select({ fullName: users.fullName, agentId: agents.id, frozenAt: users.frozenAt, partnerId: businessPartners.id, workerId: workers.id })
       .from(users)
       .leftJoin(agents, eq(agents.userId, users.id))
       .leftJoin(businessPartners, and(eq(businessPartners.userId, users.id), eq(businessPartners.active, true)))
+      .leftJoin(workers, eq(workers.userId, users.id))
       .where(eq(users.id, userId))
       .limit(1);
-    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId), isPartner: Boolean(row?.partnerId), frozen: Boolean(row?.frozenAt) };
+    return { fullName: row?.fullName ?? null, isAgent: Boolean(row?.agentId), isPartner: Boolean(row?.partnerId), isWorker: Boolean(row?.workerId), frozen: Boolean(row?.frozenAt) };
   }
 
   /* ---------------- login ---------------- */

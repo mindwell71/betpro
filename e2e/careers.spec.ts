@@ -48,7 +48,7 @@ test('a player applies for work with CV, ID and a picture', async ({ page }) => 
   await page.waitForURL(/\/careers/);
 
   const form = page.getByRole('form', { name: 'Job application' });
-  await form.getByLabel('Job you are applying for').selectOption('marketing');
+  await form.getByLabel('Job you are applying for').selectOption('support');
   await expect(form.getByLabel('Full name')).toHaveValue('Rudo Applicant');
   await form.getByLabel('Email').fill('rudo@example.com');
   await form.getByLabel('Province').selectOption('Bulawayo');
@@ -88,7 +88,7 @@ test('the owner reviews the documents and approves with chosen sections', async 
   await adminLogin(page, 'jobs-boss@betpro.test', 'boss-pass-12345');
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: /Job applications/ }).click();
   const card = page.getByTestId('job-application').filter({ hasText: 'Rudo Applicant' });
-  await expect(card).toContainText('Marketing & social media');
+  await expect(card).toContainText('Customer support (chat & WhatsApp)');
   await expect(card).toContainText('Bulawayo');
   await expect(card).toContainText('$300 – $500 a month');
   await expect(card).toContainText('4 WhatsApp channels');

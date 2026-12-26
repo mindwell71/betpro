@@ -59,6 +59,9 @@ export default async function CareersPage() {
                 <p className="mt-1 text-sm">{labelOf(JOB_POSITIONS, app.position)} · sent {new Date(app.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                 <p className="mt-1 text-sm">{STATUS[app.status]!.text}</p>
                 {app.status === 'rejected' && app.reason && <p className="mt-1 text-sm">Reason: {app.reason}</p>}
+                {app.status === 'approved' && (app.position === 'till' || app.position === 'marketing') && (
+                  <Link href="/worker" className="mt-2 inline-block rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-black text-white">Open your Worker dashboard</Link>
+                )}
                 {state?.reapplyAt && <p className="mt-1 text-sm">You can apply again from {new Date(state.reapplyAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.</p>}
               </div>
             )}

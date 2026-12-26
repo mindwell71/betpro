@@ -32,7 +32,7 @@ export class ReferralsController {
   @HttpCode(200)
   async click(@Body() body: unknown, @ClientIp() ip: string) {
     const { code } = parse(z.object({ code: referralCode }), body);
-    if (!(await this.agents.recordClick(code, ip))) throw new NotFoundException({ message: 'Unknown referral code', reason: 'unknown_code' });
+    if (!(await this.agents.recordClick(code, ip)) && !(await this.agents.isWorkerCode(code))) throw new NotFoundException({ message: 'Unknown referral code', reason: 'unknown_code' });
     return { ok: true };
   }
 }

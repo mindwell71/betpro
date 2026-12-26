@@ -18,7 +18,7 @@ import { DB } from '../db/db.module';
 export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 /** Called inside the ledger transaction for every movement on a player's main account. */
 export type PlayerMovementHook = (tx: Tx, e: { userId: number; amountCents: number; kind: TxnKind; reference: string }) => Promise<void>;
-export type TxnKind = 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired' | 'correction' | 'agent_payout' | 'casino_bet' | 'casino_win' | 'casino_refund';
+export type TxnKind = 'worker_salary' | 'deposit' | 'withdrawal' | 'stake' | 'payout' | 'refund' | 'adjustment' | 'commission' | 'bonus' | 'cashout' | 'bonus_stake' | 'bonus_refund' | 'bonus_expired' | 'correction' | 'agent_payout' | 'casino_bet' | 'casino_win' | 'casino_refund';
 export type SystemAccount = 'house' | 'cash_in' | 'adjustments' | 'promotions' | 'paynow' | 'withdrawals_pending' | 'cash_out' | 'casino';
 
 export class InsufficientFunds extends BadRequestException {

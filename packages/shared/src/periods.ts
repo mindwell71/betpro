@@ -186,17 +186,46 @@ export const AGENT_RELEASE = { weekday: 3, hour: 12 } as const;
  * Commission earned before `last` can be withdrawn; anything newer stays locked until `next`.
  */
 export function agentReleaseTimes(timeZone: string, now: Date = new Date()): { last: Date; next: Date } {
+  return weeklyReleaseTimes(timeZone, AGENT_RELEASE, now);
+}
+
+/** Workers' locked salary is released weekly on this local day and hour (Monday 08:00). */
+export const WORKER_RELEASE = { weekday: 1, hour: 8 } as const;
+export function workerReleaseTimes(timeZone: string, now: Date = new Date()): { last: Date; next: Date } {
+  return weeklyReleaseTimes(timeZone, WORKER_RELEASE, now);
+}
+
+/** The most recent weekly moment (local day and hour) at or before `now`, and the next one. */
+export function weeklyReleaseTimes(timeZone: string, at: { weekday: number; hour: number }, now: Date = new Date()): { last: Date; next: Date } {
   const t = localToday(now, timeZone);
-  const back = (t.weekday - AGENT_RELEASE.weekday + 7) % 7;
-  const at = (daysBack: number) => {
+  const back = (t.weekday - at.weekday + 7) % 7;
+  const moment = (daysBack: number) => {
     const d = addDays(t.y, t.m, t.d, -daysBack);
-    return new Date(zonedMidnight(d.y, d.m, d.d, timeZone).getTime() + AGENT_RELEASE.hour * 3_600_000);
+    return new Date(zonedMidnight(d.y, d.m, d.d, timeZone).getTime() + at.hour * 3_600_000);
   };
-  let last = at(back);
-  if (last > now) last = at(back + 7);
+  let last = moment(back);
+  if (last > now) last = moment(back + 7);
   const n = addDays(...(ymdParts(last, timeZone)), 7);
-  const next = new Date(zonedMidnight(n.y, n.m, n.d, timeZone).getTime() + AGENT_RELEASE.hour * 3_600_000);
+  const next = new Date(zonedMidnight(n.y, n.m, n.d, timeZone).getTime() + at.hour * 3_600_000);
   return { last, next };
+}
+
+/** "2026-12" for the local month of `now`. */
+export function monthKey(timeZone: string, now: Date = new Date()): string {
+  const t = localToday(now, timeZone);
+  return `${t.y}-${String(t.m).padStart(2, '0')}`;
+}
+/** Start (inclusive) and end (exclusive) of a "YYYY-MM" month in the time zone. */
+export function monthBounds(timeZone: string, key: string): { from: Date; to: Date } {
+  const [y, m] = key.split('-').map(Number) as [number, number];
+  const ny = m === 12 ? y + 1 : y;
+  const nm = m === 12 ? 1 : m + 1;
+  return { from: zonedMidnight(y, m, 1, timeZone), to: zonedMidnight(ny, nm, 1, timeZone) };
+}
+/** The month before a "YYYY-MM" month. */
+export function previousMonthKey(key: string): string {
+  const [y, m] = key.split('-').map(Number) as [number, number];
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
 function ymdParts(d: Date, timeZone: string): [number, number, number] {

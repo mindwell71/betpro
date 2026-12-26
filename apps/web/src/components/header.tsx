@@ -6,13 +6,13 @@ import { SupportHeaderIcon } from './chat/chat-icons';
 import { ThemeToggle } from './theme-toggle';
 import { SideMenu } from './side-menu';
 
-export function Header({ sports, phone, isAgent = false, isPartner = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; isPartner?: boolean; balanceCents?: number; unread?: number }) {
+export function Header({ sports, phone, isAgent = false, isPartner = false, isWorker = false, balanceCents = 0, unread = 0 }: { sports: Sport[]; phone: string | null; isAgent?: boolean; isPartner?: boolean; isWorker?: boolean; balanceCents?: number; unread?: number }) {
   const balance = formatUsd(balanceCents);
   return (
     <header data-hide-in-game className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur lg:pl-[260px] 2xl:pl-[280px]">
       <div className="flex h-14 w-full items-center gap-1.5 px-2 min-[380px]:gap-2 min-[380px]:px-3 sm:gap-3 sm:px-4 lg:h-16 lg:px-5 2xl:px-8">
         {/* Phones: menu button in the top-left corner, then the logo. On desktop the logo sits at the top of the left menu. */}
-        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} isPartner={isPartner} balanceCents={balanceCents} />
+        <SideMenu sports={sports} signedIn={Boolean(phone)} isAgent={isAgent} isPartner={isPartner} isWorker={isWorker} balanceCents={balanceCents} />
         {/* On very narrow phones the logo gives way (clipped at worst) so the account buttons always stay on screen. */}
         <span className="min-w-0 shrink overflow-hidden lg:hidden">
           <Logo />

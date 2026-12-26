@@ -29,6 +29,7 @@ import {
   JOB_FILE_KINDS,
   JOB_FILE_MAX_BYTES,
   JOB_POSITIONS,
+  isWorkerPosition,
   jobApplicationSchema,
   staffPermissionsSchema,
   type JobApplicationInput,
@@ -36,6 +37,7 @@ import {
 } from '@betpro/shared';
 import { adminSessions, adminUsers, and, count, desc, eq, gte, ilike, inArray, isNull, jobApplicationFiles, jobApplications, or, sql, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
+import { WorkersModule, WorkersService } from '../workers/workers.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { parse } from '../common/validation';
 import { hashPassword } from '../common/password';
@@ -99,6 +101,7 @@ export class JobsService {
     @Inject(APP_CONFIG) config: AppConfig,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(WorkersService) private readonly workers: WorkersService,
   ) {
     this.dir = path.resolve(config.JOB_UPLOAD_DIR);
   }
@@ -230,7 +233,16 @@ export class JobsService {
         })
         .returning();
       await tx.update(jobApplicationFiles).set({ applicationId: app!.id }).where(inArray(jobApplicationFiles.id, ids));
-      return { id: app!.id, status: app!.status };
+      // Till operators and marketing workers start at once: no review needed.
+      const worker = await this.workers.createForApplication(tx, { userId: player.id, applicationId: app!.id, position: input.position, fullName: input.fullName });
+      if (worker) {
+        await tx.update(jobApplications).set({ status: 'approved', decidedAt: new Date(), updatedAt: new Date() }).where(eq(jobApplications.id, app!.id));
+        return { id: app!.id, status: 'approved' as const, worker: true, position: worker.position as string };
+      }
+      return { id: app!.id, status: app!.status, worker: false, position: null as string | null };
+    }).then(async (r) => {
+      if (r.worker && r.position && isWorkerPosition(r.position)) await this.workers.welcome(player.id, r.position);
+      return r;
     });
   }
 
@@ -498,7 +510,7 @@ export class AdminStaffController {
 }
 
 @Module({
-  imports: [AdminModule, AuthModule, NotificationsModule],
+  imports: [AdminModule, AuthModule, NotificationsModule, WorkersModule],
   controllers: [JobsController, AdminJobsController, AdminStaffController],
   providers: [JobsService],
 })

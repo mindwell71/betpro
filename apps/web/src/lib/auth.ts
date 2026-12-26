@@ -23,6 +23,8 @@ export interface Player {
   isAgent: boolean;
   /** A business partner: sees the Partner dashboard. */
   isPartner?: boolean;
+  /** A till operator or marketing worker: sees the Worker dashboard. */
+  isWorker?: boolean;
   /** Under anti-fraud review: no betting, withdrawals or offers until staff clear it. */
   frozen?: boolean;
   /** Staff opened this session from the admin panel ("Log in as player"): look-only. */

@@ -414,6 +414,13 @@
       "when": 1798146431332,
       "tag": "0058_purge_player",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798266224029,
+      "tag": "0059_workers",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { createHmac, randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { agents, and, count, desc, eq, gt, gte, lt, referralClicks, sql, users, type DbHandle } from '@betpro/db';
+import { agents, and, count, desc, eq, gt, gte, lt, referralClicks, sql, users, workers, type DbHandle } from '@betpro/db';
 import { maskPhone, PeriodError, resolvePeriod, type PeriodPreset, type ResolvedPeriod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -48,6 +48,16 @@ export class AgentsService {
       .where(and(eq(agents.code, code.toUpperCase()), eq(agents.status, 'active')))
       .limit(1);
     return a ?? null;
+  }
+
+  /** A till operator's or marketing worker's link (they have their own 9-character codes). */
+  async isWorkerCode(code: string): Promise<boolean> {
+    const [w] = await this.db
+      .select({ id: workers.id })
+      .from(workers)
+      .where(and(eq(workers.code, code.toUpperCase()), eq(workers.active, true)))
+      .limit(1);
+    return Boolean(w);
   }
 
   async recordClick(code: string, ip: string): Promise<boolean> {
