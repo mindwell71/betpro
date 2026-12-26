@@ -17,7 +17,7 @@ let adminToken: string;
 let wallet: WalletService;
 let seq = 0;
 
-const req = (method: 'GET' | 'POST' | 'PUT', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 
 async function player(phone: string) {
@@ -192,6 +192,15 @@ describe('HZURA casino', () => {
     const p = await player('+263771500009');
     await handle.sql`update users set status = 'active' where id = ${p.id}`;
     await fund(p.id, 50);
+    // VIP and the daily streak are on: casino bets count for both.
+    const rw = await req('PATCH', '/api/admin/rewards', {
+      token: adminToken,
+      body: {
+        vip: { enabled: true, reward: 'cash', freeBetMinOdds: 1.5, freeBetExpiryDays: 7, levels: [{ name: 'Bronze', minWeeklyStakeUsd: 10, cashbackPercent: 1, maxCashbackUsd: 0 }] },
+        streak: { enabled: true, minStakeUsd: 0.5, dayRewardsUsd: [0, 0.1], freeBetMinOdds: 1.5, freeBetExpiryDays: 2 },
+      },
+    });
+    expect(rw.statusCode, rw.body).toBe(200);
     const pid = `bps-${p.id}`;
     expect((await req('GET', '/api/admin/casino/limits', { token: adminToken })).json()).toEqual({ aviatorMaxBetCents: 0 });
     const set = await req('PUT', '/api/admin/casino/limits', { token: adminToken, body: { aviatorMaxBetCents: 200 } });
@@ -228,6 +237,9 @@ describe('HZURA casino', () => {
     expect(rep.totalStakesCents).toBe(rep.sportsbook.stakesCents - rep.sportsbook.refundsCents + 2_100);
     const pl = (await req('GET', `/api/admin/players/${p.id}`, { token: adminToken })).json();
     expect(pl.money).toMatchObject({ casinoStakedCents: 2_100, sportsStakedCents: 0, totalStakedCents: 2_100 });
+    // VIP: this week's stakes include casino bets ($21 → Bronze); the casino bet started a daily streak.
+    expect((await req('GET', '/api/v1/rewards', { token: p.token })).json().vip).toMatchObject({ level: 'Bronze', weekStakesCents: 2_100 });
+    await expect.poll(async () => (await handle.sql`select streak_day from streak_days where user_id = ${p.id}`).length).toBe(1);
     expect((await req('GET', '/api/v1/casino/history')).statusCode).toBe(401);
   });
 

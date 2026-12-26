@@ -171,10 +171,16 @@ export class FraudService {
           .select({ staked: sql<string>`coalesce(sum(${tickets.stakeCents}), 0)` })
           .from(tickets)
           .where(and(eq(tickets.userId, userId), gt(tickets.placedAt, new Date(dep.at)), sql`${tickets.freeBetId} is null`, sql`not ${tickets.bonusStake}`));
+        // Casino bets (after refunds) and Zoom / Virtual bets count as staked too.
+        const [other] = await this.db.execute<{ casino: string; zoom: string }>(sql`
+          select
+            (select coalesce(sum(case when operation = 'debit' then amount_cents when operation = 'rollback' then -amount_cents else 0 end), 0)
+              from casino_transactions where user_id = ${userId} and status = 'applied' and created_at > ${new Date(dep.at).toISOString()}::timestamptz) as casino,
+            (select coalesce(sum(stake_cents), 0) from zoom_bets where user_id = ${userId} and placed_at > ${new Date(dep.at).toISOString()}::timestamptz) as zoom`);
         const needed = Math.ceil((Number(dep.amount) * s.quickWithdrawal.minStakePercent) / 100);
-        const staked = Number(st?.staked ?? 0);
+        const staked = Number(st?.staked ?? 0) + Math.max(0, Number(other?.casino ?? 0)) + Number(other?.zoom ?? 0);
         if (staked < needed) {
-          const details = `Withdrawal of $${(amountCents / 100).toFixed(2)} after staking $${(staked / 100).toFixed(2)} of a $${(Number(dep.amount) / 100).toFixed(2)} deposit (needs ${s.quickWithdrawal.minStakePercent}%)`;
+          const details = `Withdrawal of $${(amountCents / 100).toFixed(2)} after staking $${(staked / 100).toFixed(2)} (sports, casino and Zoom) of a $${(Number(dep.amount) / 100).toFixed(2)} deposit (needs ${s.quickWithdrawal.minStakePercent}%)`;
           blocked = (await this.hit('quickWithdrawal', s.quickWithdrawal.action, [userId], details, `quickwd:${userId}:${new Date(dep.at).getTime()}`)) || blocked;
         }
       }

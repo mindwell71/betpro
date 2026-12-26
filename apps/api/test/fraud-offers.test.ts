@@ -96,6 +96,17 @@ describe('anti-fraud', () => {
     expect((await bet(b.token, sel.id)).statusCode).toBe(201);
   });
 
+  it('casino and Zoom bets count as staked: no "withdrew without betting" alert after playing the deposit in the casino', async () => {
+    const c = await player('0771000009');
+    await deposit(c.id, 10);
+    // $11 staked in casino games, $1 of it refunded, since the deposit: $10 counts, the whole deposit (the default rule).
+    await handle.sql`insert into casino_transactions (provider, txn_id, user_id, operation, amount_cents, currency, status, created_at) values
+      ('hzura', 'FQ1', ${c.id}, 'debit', 1100, 'USD', 'applied', now()), ('hzura', 'FQ2', ${c.id}, 'rollback', 100, 'USD', 'applied', now())`;
+    expect((await withdraw(c.token, '0771999990')).statusCode).toBe(201);
+    const alerts = (await req('GET', '/api/admin/fraud/alerts?status=open', { token: adminToken })).json();
+    expect(alerts.data.filter((x: { rule: string; userId: number }) => x.rule === 'quickWithdrawal' && x.userId === c.id)).toHaveLength(0);
+  });
+
   it('confirming fraud suspends the account and signs the player out', async () => {
     const a = await player('0771000003');
     await handle.sql`update users set frozen_at = now() where id = ${a.id}`;

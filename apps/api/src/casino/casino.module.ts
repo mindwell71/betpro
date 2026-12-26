@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Put, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException, ParseIntPipe } from '@nestjs/common';
+import { RewardsModule } from '../rewards/rewards.module';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
@@ -208,7 +209,7 @@ export class AdminCasinoController {
 }
 
 @Module({
-  imports: [AdminModule, AuthModule, WalletModule],
+  imports: [AdminModule, AuthModule, WalletModule, RewardsModule],
   controllers: [CasinoController, HzuraWalletController, AdminCasinoController],
   providers: [CasinoService, { provide: HZURA_FETCH, useValue: (...a: Parameters<typeof fetch>) => fetch(...a) }],
   exports: [CasinoService],

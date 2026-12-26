@@ -6,6 +6,7 @@ import { APP_CONFIG, type AppConfig } from '../config';
 import { SecretsService } from '../secrets/secrets.service';
 import { InsufficientFunds, WalletService } from '../wallet/wallet.service';
 import { FraudService } from '../fraud/fraud.service';
+import { RewardsService } from '../rewards/rewards.module';
 import { HZURA_BASE, HZURA_SANDBOX_BASE, HzuraClient, HzuraError, type GamePage, type HzuraProvider, type HzuraGame } from './hzura.client';
 
 export const HZURA_FETCH = Symbol('HZURA_FETCH');
@@ -202,6 +203,7 @@ export class CasinoService {
     @Inject(SecretsService) private readonly secrets: SecretsService,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(FraudService) private readonly fraud: FraudService,
+    @Inject(RewardsService) private readonly rewards: RewardsService,
     @Inject(HZURA_FETCH) private readonly fetchFn: typeof fetch,
   ) {}
 
@@ -509,6 +511,8 @@ export class CasinoService {
         return row.id;
       });
       if (id === null) return this.walletCall({ operation: 'DEBIT', player_id: hzuraPlayerId(c.userId), transaction_id: c.txnId, amount: centsToAmount(c.amountCents), currency: c.currency });
+      // A casino bet counts for the daily streak like a ticket (never delays or fails the bet).
+      void this.rewards.onRealMoneyBet(c.userId, c.amountCents);
       return this.ok(c.userId, id);
     } catch (err) {
       // Not enough money, or money from deposits still being checked (the ledger hook refuses those for casino games).

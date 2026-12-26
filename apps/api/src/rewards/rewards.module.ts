@@ -92,14 +92,14 @@ export class RewardsService {
     return fb!.id;
   }
 
-  /** Own-money stakes (minus refunds) per player between two instants. */
+  /** Own-money stakes (minus refunds) per player between two instants: sports and Zoom tickets and casino bets. */
   private async stakesBetween(from: Date, to: Date, userId?: number) {
     return this.db.execute<{ user_id: number; stakes: string }>(sql`
       select a.user_id, -sum(e.amount_cents) as stakes
       from ledger_entries e
       join ledger_transactions t on t.id = e.transaction_id
       join wallet_accounts a on a.id = e.account_id and a.kind = 'player'
-      where t.kind in ('stake', 'refund') and t.created_at >= ${from.toISOString()} and t.created_at < ${to.toISOString()}
+      where t.kind in ('stake', 'refund', 'casino_bet', 'casino_refund') and t.created_at >= ${from.toISOString()} and t.created_at < ${to.toISOString()}
         ${userId ? sql`and a.user_id = ${userId}` : sql``}
       group by a.user_id`).then(async (rows) => {
       // Stakes paid with EcoCash deposits that were not confirmed (yet) earn no cashback.
@@ -173,7 +173,7 @@ export class RewardsService {
 
   /* ---------------- daily streak ---------------- */
 
-  /** Called after every real-money ticket or Zoom bet. Never throws. */
+  /** Called after every real-money ticket, Zoom bet or casino bet. Never throws. */
   async onRealMoneyBet(userId: number, stakeCents: number, now = new Date()): Promise<void> {
     try {
       const s = await this.settings();
