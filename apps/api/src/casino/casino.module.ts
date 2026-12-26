@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, Inject, Module, Param, Post, Put, Query, Req, Res, UseGuards, type RawBodyRequest, NotFoundException } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
@@ -150,6 +150,20 @@ export class AdminCasinoController {
   @Get()
   report() {
     return this.casino.report();
+  }
+
+  @Get('limits')
+  limits() {
+    return this.casino.limits();
+  }
+
+  /** The biggest bet allowed on Spribe Aviator; 0 = no limit. */
+  @Put('limits')
+  async setLimits(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ aviatorMaxBetCents: z.number().int().min(0).max(100_000_000) }), body);
+    const r = await this.casino.setLimits(v, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'casino.limits', entity: 'settings', entityId: 0, details: v, ip });
+    return r;
   }
 
   /** The casino dashboard for a period (today, yesterday, this month, this year, all time, custom). */

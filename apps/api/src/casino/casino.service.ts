@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { and, casinoTransactions, desc, eq, gte, sql, users, type DbHandle } from '@betpro/db';
+import { and, appSettings, casinoTransactions, desc, eq, gte, sql, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { SecretsService } from '../secrets/secrets.service';
@@ -179,9 +179,18 @@ export const FEATURED = {
 } as const;
 export type FeaturedGame = keyof typeof FEATURED;
 
+/** Casino limits the owner sets: the biggest bet allowed on Spribe Aviator (0 = no limit). */
+export interface CasinoLimits {
+  aviatorMaxBetCents: number;
+}
+const LIMITS_KEY = 'casino_limits';
+/** HZURA game ids look like "SPB-aviator": Spribe's Aviator. */
+export const isAviatorGame = (gameId: string | null) => Boolean(gameId && /(^|[-_:])aviator($|[-_])/i.test(gameId));
+
 @Injectable()
 export class CasinoService {
   private readonly logger = new Logger(CasinoService.name);
+  private limitsCache: { at: number; value: CasinoLimits } | null = null;
   private providersCache: { at: number; value: HzuraProvider[] } | null = null;
   private readonly gamesCache = new Map<string, { at: number; value: GamePage }>();
   /** The account the cached catalogue came from; switching key or Sandbox/Live empties the cache. */
@@ -397,6 +406,24 @@ export class CasinoService {
     return { status: 200, body: ourId === undefined ? { balance } : { balance, transaction_id: `bps-${ourId}` } };
   }
 
+  async limits(): Promise<CasinoLimits> {
+    if (this.limitsCache && Date.now() - this.limitsCache.at < 30_000) return this.limitsCache.value;
+    const [row] = await this.db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, LIMITS_KEY));
+    const v = (row?.value ?? {}) as Partial<CasinoLimits>;
+    const value = { aviatorMaxBetCents: Number.isInteger(v.aviatorMaxBetCents) && v.aviatorMaxBetCents! > 0 ? v.aviatorMaxBetCents! : 0 };
+    this.limitsCache = { at: Date.now(), value };
+    return value;
+  }
+
+  async setLimits(v: CasinoLimits, adminId: number): Promise<CasinoLimits> {
+    await this.db
+      .insert(appSettings)
+      .values({ key: LIMITS_KEY, value: v, updatedByAdminId: adminId })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value: v, updatedByAdminId: adminId, updatedAt: new Date() } });
+    this.limitsCache = null;
+    return this.limits();
+  }
+
   /** Records a call we refused, so a repeat gets the same refusal. */
   private async recordRefusal(c: CallRow, operation: 'debit', error: Refusal): Promise<WalletAnswer> {
     await this.db
@@ -411,6 +438,9 @@ export class CasinoService {
     const [refunded] = await this.db.select({ id: casinoTransactions.id }).from(casinoTransactions).where(and(eq(casinoTransactions.provider, PROVIDER), eq(casinoTransactions.refTxnId, c.txnId)));
     if (refunded) return this.recordRefusal(c, 'debit', 'invalid_request');
     if (userStatus !== 'active' || (await this.fraud.isFrozen(c.userId))) return this.recordRefusal(c, 'debit', 'player_blocked');
+    // Aviator: bets above the owner's maximum are refused before the round (the game shows "The bet is refused").
+    const { aviatorMaxBetCents } = await this.limits();
+    if (aviatorMaxBetCents > 0 && c.amountCents > aviatorMaxBetCents && isAviatorGame(c.gameId)) return this.recordRefusal(c, 'debit', 'invalid_request');
     try {
       const id = await this.db.transaction(async (tx) => {
         const [row] = await tx

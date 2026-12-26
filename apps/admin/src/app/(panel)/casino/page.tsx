@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { formatUsd } from '@betpro/shared/commission';
-import { apiRequest } from '@/lib/api';
+import { staffAllowed } from '@betpro/shared';
+import { apiRequest, canWrite, type Me } from '@/lib/api';
 import { Card, Empty, PageHeader } from '@/components/ui';
+import { AviatorLimitForm } from './limits-form';
 import { PeriodNav, readPeriod } from '@/components/period-nav';
 import { ProfitChart } from '../analytics/profit-chart';
 
@@ -157,7 +159,13 @@ function PlayerTable({ title, rows, empty, note }: { title: string; rows: Player
 export default async function CasinoAdminPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const p = readPeriod(await searchParams);
   const qs = new URLSearchParams({ period: p.period, ...(p.from && { from: p.from }), ...(p.to && { to: p.to }) });
-  const [r, d] = await Promise.all([apiRequest<Report>('/casino'), p.needsDates ? null : apiRequest<Dashboard>(`/casino/dashboard?${qs}`)]);
+  const [r, d, me, limits] = await Promise.all([
+    apiRequest<Report>('/casino'),
+    p.needsDates ? null : apiRequest<Dashboard>(`/casino/dashboard?${qs}`),
+    apiRequest<Me>('/me'),
+    apiRequest<{ aviatorMaxBetCents: number }>('/casino/limits'),
+  ]);
+  const writable = me.role === 'staff' ? staffAllowed(me.permissions, 'casino', 'manage') : canWrite(me.role);
   const h = await headers();
   const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'YOUR-DOMAIN';
   const walletUrl = `https://${host.replace(/:\d+$/, '')}/api/casino/hzura/wallet`;
@@ -166,6 +174,14 @@ export default async function CasinoAdminPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader title="Casino" subtitle="HZURA casino games: profit, players and games. Bets and wins go through players’ main balance." />
+      <Card className="mb-4 p-4">
+        <h2 className="mb-1 font-bold">Aviator limit</h2>
+        <p className="mb-3 text-sm text-muted">
+          Bets above this amount on Spribe Aviator are refused before the round starts (the player sees &ldquo;The bet is refused&rdquo; and can bet less). It limits what one round can cost
+          you. Where the plane flies away is decided by Spribe&apos;s game, not by us.
+        </p>
+        <AviatorLimitForm maxBetCents={limits.aviatorMaxBetCents} writable={writable} />
+      </Card>
       <Card className="mb-4 p-4 text-sm">
         <p>
           <span className="font-semibold">Status: </span>

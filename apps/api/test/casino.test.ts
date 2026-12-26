@@ -17,7 +17,7 @@ let adminToken: string;
 let wallet: WalletService;
 let seq = 0;
 
-const req = (method: 'GET' | 'POST', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PUT', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 
 async function player(phone: string) {
@@ -186,6 +186,31 @@ describe('HZURA casino', () => {
     expect((await req('GET', '/api/v1/casino/games')).json()).toEqual({ games: [], page: 1, totalPages: 1, total: 0 });
     expect((await req('GET', '/api/v1/casino/aviator')).json()).toEqual({ game: null });
     expect((await req('GET', '/api/v1/casino/featured/navigator')).json()).toEqual({ game: null });
+  });
+
+  it('Aviator maximum bet: bigger Aviator bets are refused before the round; other games and smaller bets are not', async () => {
+    const p = await player('+263771500009');
+    await handle.sql`update users set status = 'active' where id = ${p.id}`;
+    await fund(p.id, 50);
+    const pid = `bps-${p.id}`;
+    expect((await req('GET', '/api/admin/casino/limits', { token: adminToken })).json()).toEqual({ aviatorMaxBetCents: 0 });
+    const set = await req('PUT', '/api/admin/casino/limits', { token: adminToken, body: { aviatorMaxBetCents: 200 } });
+    expect(set.statusCode, set.body).toBe(200);
+    expect(set.json()).toEqual({ aviatorMaxBetCents: 200 });
+
+    const bet = (id: string, amount: string, game: string) => hz({ operation: 'DEBIT', player_id: pid, currency: 'USD', transaction_id: id, amount, reason: 'BET', round_id: `R-${id}`, game_id: game, round_completed: false });
+    const big = await bet('AV1', '2.50', 'SPB-aviator');
+    expect(big.statusCode).toBe(400);
+    expect(big.json()).toMatchObject({ error: 'invalid_request' });
+    expect((await bet('AV1', '2.50', 'SPB-aviator')).json()).toMatchObject({ error: 'invalid_request' }); // a retry gets the same answer
+    expect(await wallet.balanceCents(p.id)).toBe(5000);
+    expect((await bet('AV2', '2.00', 'SPB-aviator')).statusCode).toBe(200); // exactly the maximum
+    expect((await bet('NV1', '9.00', 'SPB-navigator')).statusCode).toBe(200); // other games: no Aviator limit
+    expect(await wallet.balanceCents(p.id)).toBe(5000 - 200 - 900);
+    // 0 removes the limit.
+    await req('PUT', '/api/admin/casino/limits', { token: adminToken, body: { aviatorMaxBetCents: 0 } });
+    expect((await bet('AV3', '10.00', 'SPB-aviator')).statusCode).toBe(200);
+    expect((await req('PUT', '/api/admin/casino/limits', { token: adminToken, body: { aviatorMaxBetCents: -1 } })).statusCode).toBe(400);
   });
 
   it('seamless wallet: signed calls only; bets, wins and refunds move the main balance exactly once', async () => {
