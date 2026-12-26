@@ -200,13 +200,8 @@ export function rulesPlaceholders(s: BettingSettings): Record<string, string> {
     bonusMinTotalOdds: (s.bonusMinTotalOddsMilli / 1000).toFixed(2),
     bonusMaxWin: s.bonusMaxWinCents > 0 ? formatUsd(s.bonusMaxWinCents) : 'no limit',
     bonusExpiry: expiryText(s.bonusExpiryHours),
-    withdrawalFeeRule:
-      s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0
-        ? `if you received free bets since your last withdrawal, bet at least ${pct(s.withdrawalTurnoverBp)} of what you deposited with your own money before you withdraw. Withdrawals made before that have a ${pct(s.withdrawalFeeBp)} fee. Without free bets there is no fee.`
-        : 'no withdrawal fee.',
-    freeBetWithdrawalRule: s.withdrawalForfeitsFreeBets
-      ? 'When you request a withdrawal, your unused free bets are cancelled and money won with free bets since your last withdrawal is taken back.'
-      : 'Money won with free bets can be withdrawn like any other winnings.',
+    withdrawalFeeRule: 'no withdrawal fee.',
+    freeBetWithdrawalRule: 'When you request a withdrawal, your unused free bets are cancelled and money won with free bets since your last withdrawal is taken back.',
     // Older rules text used "{bonusExpiryDays} days".
     bonusExpiryDays: String(Math.round((s.bonusExpiryHours / 24) * 100) / 100),
     wagering: `${s.depositBonusWagering}x`,

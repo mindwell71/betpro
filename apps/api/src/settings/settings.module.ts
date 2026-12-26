@@ -98,7 +98,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       minWithdrawalCents: 100,
       maxWithdrawalCents: 50_000,
       withdrawalTurnoverBp: 5000,
-      withdrawalFeeBp: 2500,
+      withdrawalFeeBp: 0,
       withdrawalForfeitsFreeBets: true,
       freeBetMaxSelections: 30,
       freeBetMinTotalOddsMilli: 1000,
@@ -370,8 +370,9 @@ export class AdminSettingsController {
     if (v.minWithdrawalUsd !== undefined) changes.minWithdrawalCents = cents(v.minWithdrawalUsd);
     if (v.maxWithdrawalUsd !== undefined) changes.maxWithdrawalCents = cents(v.maxWithdrawalUsd);
     if (v.withdrawalTurnoverPercent !== undefined) changes.withdrawalTurnoverBp = Math.round(v.withdrawalTurnoverPercent * 100);
-    if (v.withdrawalFeePercent !== undefined) changes.withdrawalFeeBp = Math.round(v.withdrawalFeePercent * 100);
-    if (v.withdrawalForfeitsFreeBets !== undefined) changes.withdrawalForfeitsFreeBets = v.withdrawalForfeitsFreeBets;
+    // Withdrawals never have a fee: an old saved fee is ignored and reset.
+    if (v.withdrawalFeePercent !== undefined) changes.withdrawalFeeBp = 0;
+    if (v.withdrawalForfeitsFreeBets !== undefined) changes.withdrawalForfeitsFreeBets = true; // always on
     if (v.freeBetMinTotalOdds !== undefined) changes.freeBetMinTotalOddsMilli = Math.round(v.freeBetMinTotalOdds * 1000);
     for (const k of ['freeBetMaxSelections', 'bonusBettingEnabled', 'freeSpinsEnabled', 'bonusMinSelections', 'bonusMaxSelections', 'bonusExpiryHours', 'depositBonusWagering', 'freeSpinMaxSpins', 'freeSpinExpiryDays'] as const) if (v[k] !== undefined) (changes as Record<string, unknown>)[k] = v[k];
     if (v.bonusMinSelectionOdds !== undefined) changes.bonusMinSelectionOddsMilli = Math.round(v.bonusMinSelectionOdds * 1000);

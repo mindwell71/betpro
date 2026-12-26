@@ -63,3 +63,11 @@ describe('betting settings', () => {
     expect(text).not.toMatch(/\{refund\w+\}/);
   });
 });
+
+describe('withdrawals', () => {
+  it('the rules always say there is no withdrawal fee, even if an old fee is saved', () => {
+    const text = renderRules(DEFAULT_BETTING_RULES, { ...S, withdrawalFeeBp: 2500, withdrawalTurnoverBp: 5000 });
+    expect(text).toContain('Withdrawals: no withdrawal fee.');
+    expect(text).not.toMatch(/25% fee/);
+  });
+});

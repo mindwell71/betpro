@@ -432,15 +432,14 @@ export class PaymentsService {
     const depositsCents = Number(m!.deposits);
     const stakedCents = Math.max(0, Number(m!.staked));
     const balanceCents = Number(m!.balance ?? 0);
-    const [got] = await db.select({ n: count() }).from(freeBets).where(and(eq(freeBets.userId, userId), sql`${freeBets.createdAt} > ${since}`));
-    const gotFreeBets = Number(got?.n ?? 0) > 0;
-    const neededCents = gotFreeBets && s.withdrawalTurnoverBp > 0 && s.withdrawalFeeBp > 0 && depositsCents > 0 ? Math.ceil((depositsCents * s.withdrawalTurnoverBp) / 10_000) : 0;
-    const feeApplies = stakedCents < neededCents;
+    // No withdrawal fee is ever charged, so there is no amount to bet first.
+    const neededCents = 0;
 
     let freeBetIds: number[] = [];
     let freeBetsCents = 0;
     let winnings: { ticketId: number; cents: number }[] = [];
-    if (s.withdrawalForfeitsFreeBets) {
+    // Always: a withdrawal cancels unused free bets and takes back free-bet winnings since the last withdrawal.
+    {
       const fb = await db.select({ id: freeBets.id, amountCents: freeBets.amountCents }).from(freeBets).where(and(eq(freeBets.userId, userId), eq(freeBets.status, 'available')));
       freeBetIds = fb.map((f) => f.id);
       freeBetsCents = fb.reduce((a, f) => a + f.amountCents, 0);
@@ -474,7 +473,7 @@ export class PaymentsService {
       stakedCents,
       neededCents,
       leftToBetCents: Math.max(0, neededCents - stakedCents),
-      feeBp: feeApplies ? s.withdrawalFeeBp : 0,
+      feeBp: 0,
       turnoverBp: s.withdrawalTurnoverBp,
       freeBetIds,
       freeBetsCents,

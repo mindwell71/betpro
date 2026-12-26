@@ -105,29 +105,24 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(page.getByLabel('EcoCash number')).toHaveValue('077 123 9980');
   await page.getByLabel('Amount (USD)').fill('25');
   await expect(page.getByText('This is more than your balance')).toBeVisible();
-  // The player received free bets (already used) and has bet nothing: a 25% fee, which they must accept.
+  // Even after free bets (already used) and with nothing bet: no withdrawal fee, the full amount is sent.
   await withDb((h) => h.sql`insert into free_bets (user_id, amount_cents, status, expires_at, source) select id, 100, 'used', now() + interval '1 day', 'Promotion: deposit free bets' from users where phone = ${PHONE}`);
   await page.goto('/deposit?tab=withdraw');
   await page.getByLabel('Amount (USD)').fill('7.50');
-  const terms = page.getByTestId('withdraw-terms');
-  await expect(terms).toContainText('You received free bets and have bet $0.00 of the $10.00 needed (50% of your deposits)');
-  await expect(terms).toContainText('25% fee of $1.88: you receive $5.62');
-  await expect(page.getByText('Tick the box to accept the withdrawal conditions')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Submit' })).toBeDisabled();
-  await terms.getByLabel('I understand and want to withdraw').check();
+  await expect(page.getByTestId('withdraw-terms')).toHaveCount(0);
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toContainText('Withdrawals take 2 to 5 minutes once approved.');
-  await expect(page.getByRole('status')).toContainText('Withdrawal fee: $1.88');
+  await expect(page.getByText(/Withdrawal fee/)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Balance $12.50' })).toBeVisible(); // held until staff decide
   await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('Waiting for approval');
 
   const admin = await browser.newPage();
   await adminLogin(admin);
   await admin.goto(`${ADMIN}/payments`);
-  await expect(admin.getByText('1 waiting for approval, $5.62 in total')).toBeVisible();
+  await expect(admin.getByText('1 waiting for approval, $7.50 in total')).toBeVisible();
   const row = admin.getByRole('row', { name: /Tendai Moyo/ });
   await expect(row).toContainText('0771239980');
-  await expect(row).toContainText('fee $1.88 kept');
+  await expect(row).not.toContainText('fee');
   await row.getByRole('button', { name: 'Approve' }).click();
   await row.getByLabel(/EcoCash reference/).fill('MP241202.1530.A12345');
   await row.getByRole('button', { name: 'I have sent it' }).click();

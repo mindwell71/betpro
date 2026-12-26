@@ -106,11 +106,8 @@ export function SettingsForm({ s, d, disabled }: { s: BettingSettings; d: Bettin
         </div>
         {num('minWithdrawalUsd', 'Minimum withdrawal ($)', usd(s.minWithdrawalCents), usd(d.minWithdrawalCents), { min: 0.01, step: 0.01 })}
         {num('maxWithdrawalUsd', 'Maximum withdrawal ($)', usd(s.maxWithdrawalCents), usd(d.maxWithdrawalCents), { min: 0.01, step: 0.01 })}
-        {num('withdrawalTurnoverPercent', 'Players who got free bets: bet at least (% of deposits) for a free withdrawal; 0 = off', s.withdrawalTurnoverBp / 100, d.withdrawalTurnoverBp / 100, { min: 0, max: 1000, step: 0.01 })}
-        {num('withdrawalFeePercent', 'Withdrawal fee before that (%)', s.withdrawalFeeBp / 100, d.withdrawalFeeBp / 100, { min: 0, max: 90, step: 0.01 })}
-        <label className="col-span-full flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" name="withdrawalForfeitsFreeBets" defaultChecked={s.withdrawalForfeitsFreeBets} disabled={disabled} className="size-4" /> A withdrawal cancels unused free bets and takes back free-bet winnings since the last withdrawal
-        </label>
+        <p className="col-span-full text-sm text-muted">Withdrawals have no fee: players always receive the full amount.</p>
+        <p className="col-span-full text-sm text-muted">A withdrawal always cancels unused free bets and takes back money won with free bets since the last withdrawal.</p>
       </fieldset>
       <fieldset className="col-span-full grid gap-4 rounded-lg border border-line p-3 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="px-1 text-sm font-semibold">Free-bet tickets</legend>
