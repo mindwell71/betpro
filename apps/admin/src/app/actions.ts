@@ -546,6 +546,7 @@ export async function createCompetitionAction(_prev: SimpleState, form: FormData
         endsAt,
         tiers,
         ...(metric === 'depositing_signups' ? { minDepositCents: cents(form, 'minDepositUsd') } : {}),
+        ...targetFrom(form, metric === 'deposit_volume' || metric === 'stake_volume'),
       },
     });
   } catch (err) {
@@ -554,6 +555,26 @@ export async function createCompetitionAction(_prev: SimpleState, form: FormData
   }
   revalidatePath('/agent-competitions');
   return { ok: 'Competition created.' };
+}
+
+/** The "Target to beat" fields: money metrics in $, counts as whole numbers; empty = none. */
+function targetFrom(form: FormData, money: boolean) {
+  const raw = String(form.get('targetToBeat') ?? '').trim();
+  const n = Number(raw);
+  const targetToBeat = raw && Number.isFinite(n) && n > 0 ? (money ? Math.round(n * 100) : Math.round(n)) : null;
+  return { targetToBeat, targetRequired: Boolean(targetToBeat) && form.get('targetRequired') === 'on' };
+}
+
+export async function setCompetitionTargetAction(competitionId: number, money: boolean, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    await apiRequest(`/agent-competitions/${id(competitionId)}`, { method: 'PATCH', body: targetFrom(form, money) });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the target') };
+  }
+  revalidatePath('/agent-competitions');
+  revalidatePath(`/agent-competitions/${id(competitionId)}`);
+  return { ok: 'Saved. Agents see it on their leaderboard.' };
 }
 
 export async function setCompetitionRunning(competitionId: number, active: boolean) {

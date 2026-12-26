@@ -7,6 +7,8 @@ export interface AgentCompetitionView {
   tiers: { level: number; target: number; rewardCents: number; reached: boolean }[];
   myProgress: number; myRank: number | null; agents: number; earnedCents: number;
   leaderboard: { rank: number; progress: number; isMe: boolean }[];
+  /** The owner's "Target to beat" (not an agent). */
+  target?: { value: number; required: boolean; reached: boolean; toGo: number } | null;
 }
 
 const UNIT = { signups: 'sign ups', first_deposits: 'first deposits', deposit_volume: 'customer deposits', stake_volume: 'customer stakes', depositing_signups: 'sign ups who deposited' } as const;
@@ -52,14 +54,39 @@ export function AgentCompetitions({ items }: { items: AgentCompetitionView[] }) 
             {next && c.status === 'running' && (
               <p className="mt-2 text-xs text-muted">{fmt(Math.max(0, next.target - c.myProgress))} more {UNIT[c.metric]} to earn {formatUsd(next.rewardCents)}.</p>
             )}
-            {c.leaderboard.length > 0 && c.status !== 'upcoming' && (
-              <ol className="mt-3 divide-y divide-line rounded-xl ring-1 ring-line text-sm">
-                {c.leaderboard.map((r) => (
-                  <li key={r.rank} className={`flex justify-between px-3 py-1.5 ${r.isMe ? 'bg-brand-50 font-bold' : ''}`}>
-                    <span>{r.rank}. {r.isMe ? 'You' : `Agent ${r.rank}`}</span>
-                    <span className="tabular-nums">{fmt(r.progress)}</span>
-                  </li>
-                ))}
+            {c.target && c.status !== 'ended' && (
+              <p className={`mt-2 rounded-lg px-3 py-2 text-sm ${c.target.reached ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900'}`} data-testid="comp-target-note">
+                {c.target.reached ? (
+                  <>✓ You passed the target to beat ({fmt(c.target.value)}).</>
+                ) : (
+                  <>
+                    🎯 Target to beat: <b>{fmt(c.target.value)}</b> {UNIT[c.metric]} · {fmt(c.target.toGo)} more to go.
+                    {c.target.required && ' Prizes are only paid to agents who reach it.'}
+                  </>
+                )}
+              </p>
+            )}
+            {(c.leaderboard.length > 0 || c.target) && c.status !== 'upcoming' && (
+              <ol className="mt-3 divide-y divide-line rounded-xl ring-1 ring-line text-sm" aria-label={`Leaderboard: ${c.name}`}>
+                {/* The target sits where its number places it among the agents. It is not an agent and has no position. */}
+                {[
+                  ...c.leaderboard.map((r) => ({ kind: 'agent' as const, ...r })),
+                  ...(c.target ? [{ kind: 'target' as const, rank: 0, progress: c.target.value, isMe: false }] : []),
+                ]
+                  .sort((a, b) => b.progress - a.progress || (a.kind === 'target' ? -1 : 1))
+                  .map((r) =>
+                    r.kind === 'target' ? (
+                      <li key="target" data-testid="comp-target" className="flex justify-between bg-amber-50 px-3 py-1.5 font-bold text-amber-900">
+                        <span>🎯 Target to beat</span>
+                        <span className="tabular-nums">{fmt(r.progress)}</span>
+                      </li>
+                    ) : (
+                      <li key={r.rank} className={`flex justify-between px-3 py-1.5 ${r.isMe ? 'bg-brand-50 font-bold' : ''}`}>
+                        <span>{r.rank}. {r.isMe ? 'You' : `Agent ${r.rank}`}</span>
+                        <span className="tabular-nums">{fmt(r.progress)}</span>
+                      </li>
+                    ),
+                  )}
               </ol>
             )}
           </article>

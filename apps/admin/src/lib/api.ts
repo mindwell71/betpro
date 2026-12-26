@@ -132,6 +132,7 @@ export interface AdminFreeBet {
 export interface FreeBetsPage extends Paged<AdminFreeBet> { summary: Partial<Record<FreeBetStatus, { count: number; amountCents: number }>> }
 export type CompetitionMetric = 'signups' | 'first_deposits' | 'deposit_volume' | 'stake_volume' | 'depositing_signups';
 export interface AgentCompetition {
+  targetToBeat?: number | null; targetRequired?: boolean;
   id: number; name: string; description: string | null; metric: CompetitionMetric; startsAt: string; endsAt: string; active: boolean;
   tiers: { target: number; rewardCents: number }[]; bonusesPaid: number; bonusCents: number; minDepositCents?: number;
 }

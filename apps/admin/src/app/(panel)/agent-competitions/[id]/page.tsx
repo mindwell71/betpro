@@ -5,6 +5,7 @@ import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { formatProgress, METRIC_LABEL } from '../metric';
+import { TargetForm } from './target-form';
 
 export const metadata = { title: 'Competition standings' };
 
@@ -24,6 +25,16 @@ export default async function CompetitionBoardPage({ params }: { params: Promise
       <Link href="/agent-competitions" className="text-sm text-brand-700 hover:underline">← All competitions</Link>
       <PageHeader title={c.name} subtitle={`${METRIC_LABEL[c.metric]} · levels: ${c.tiers.map((t) => `${formatProgress(c.metric, t.target)} → ${formatUsd(t.rewardCents)}`).join(', ')}`} />
       <p className="-mt-3 mb-4 text-xs text-muted"><LocalTime iso={c.startsAt} /> – <LocalTime iso={c.endsAt} /></p>
+      <Card className="mb-4 p-4">
+        <TargetForm
+          competitionId={c.id}
+          money={c.metric === 'deposit_volume' || c.metric === 'stake_volume'}
+          unit={METRIC_LABEL[c.metric].toLowerCase()}
+          target={c.targetToBeat ?? null}
+          required={Boolean(c.targetRequired)}
+        />
+        <p className="mt-2 text-xs text-muted">Agents see it as a marked &ldquo;🎯 Target to beat&rdquo; row on their leaderboard, not as an agent. Real agents keep their real positions.</p>
+      </Card>
       <Card className="overflow-x-auto">
         {board.data.length === 0 ? (
           <Empty>No active agents.</Empty>

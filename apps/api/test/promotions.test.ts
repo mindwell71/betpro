@@ -423,6 +423,44 @@ describe('agent competitions', () => {
     expect(list.find((x: { name: string }) => x.name === 'Depositing sign-ups').minDepositCents).toBe(1000);
   });
 
+  it('a "Target to beat" shows on the agents\' leaderboard (not as an agent); prizes can require reaching it', async () => {
+    const ag = await player('+263771200031');
+    const a = (await req('POST', '/api/admin/agents', { token: adminToken, body: { phone: '+263771200031', displayName: 'Agent T' } })).json();
+    const res = await req('POST', '/api/admin/agent-competitions', {
+      token: adminToken,
+      body: {
+        name: 'Target race',
+        metric: 'signups',
+        startsAt: new Date(Date.now() - 3_600_000).toISOString(),
+        endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        tiers: [{ target: 1, rewardCents: 500 }],
+        targetToBeat: 3,
+        targetRequired: true,
+      },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ targetToBeat: 3, targetRequired: true });
+    await player('+263771200032', a.code);
+    const view = async () => (await req('GET', '/api/v1/agent/competitions', { token: ag.token })).json().data.find((c: { name: string }) => c.name === 'Target race');
+    let v = await view();
+    expect(v.target).toEqual({ value: 3, required: true, reached: false, toGo: 2 });
+    // Real agents keep their real positions; the target is not one of them.
+    expect(v.myRank).toBe(1);
+    expect(v.leaderboard).toEqual([{ rank: 1, progress: 1, isMe: true }]);
+    // Level 1 reached, but the target is required: nothing paid yet.
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 0 });
+    await player('+263771200033', a.code);
+    await player('+263771200034', a.code);
+    v = await view();
+    expect(v.target).toMatchObject({ reached: true, toGo: 0 });
+    expect(await comps.evaluateAll()).toMatchObject({ bonusesPaid: 1 });
+    // The owner can change or remove it later.
+    const upd = await req('PATCH', `/api/admin/agent-competitions/${res.json().id}`, { token: adminToken, body: { targetToBeat: null } });
+    expect(upd.statusCode, upd.body).toBe(200);
+    expect(upd.json()).toMatchObject({ targetToBeat: null, targetRequired: false });
+    expect((await view()).target).toBeNull();
+  });
+
   it('validates increasing targets', async () => {
     const r = await req('POST', '/api/admin/agent-competitions', {
       token: adminToken,

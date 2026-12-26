@@ -37,6 +37,14 @@ export function CompetitionForm({ disabled }: { disabled: boolean }) {
       <DateTimeField name="startsAt" label="Starts" required />
       <DateTimeField name="endsAt" label="Ends" required />
       <label className="text-sm font-semibold sm:col-span-2">Description (optional)<input name="description" maxLength={300} className={inputCls} /></label>
+      <label className="text-sm font-semibold sm:col-span-2">
+        🎯 Target to beat ({money ? '$' : METRICS[metric].unit}, optional)
+        <input name="targetToBeat" type="number" min={money ? 0.01 : 1} step={money ? 0.01 : 1} className={inputCls} />
+        <span className="mt-0.5 block text-xs font-normal text-muted">Shown at the top of the agents&apos; leaderboard as &ldquo;Target to beat&rdquo;. It is your target, not an agent.</span>
+      </label>
+      <label className="flex items-center gap-2 self-end text-sm font-semibold sm:col-span-2">
+        <input type="checkbox" name="targetRequired" className="size-4" /> Pay prizes only to agents who reach the target
+      </label>
       <fieldset className="col-span-full rounded-lg border border-line p-3">
         <legend className="px-1 text-sm font-semibold">Targets and bonuses (each level is paid once, when reached)</legend>
         <div className="grid gap-2">

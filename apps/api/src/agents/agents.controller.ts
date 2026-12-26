@@ -210,6 +210,10 @@ const competitionSchema = z.object({
   tiers: z.array(z.object({ target: z.number(), rewardCents: z.number() })),
   /** depositing_signups only: the minimum each sign-up must deposit during the competition. */
   minDepositCents: z.number().int().min(0).max(100_000_000).optional(),
+  /** "Target to beat" shown on the agents' leaderboard (same unit as the tiers); null = none. */
+  targetToBeat: z.number().int().min(1).max(100_000_000_000).nullable().optional(),
+  /** Prizes only for agents who reach the target to beat. */
+  targetRequired: z.boolean().optional(),
 });
 
 @Controller('admin/agent-competitions')
@@ -242,9 +246,13 @@ export class AdminCompetitionsController {
   @Patch(':id')
   @Roles('owner', 'admin')
   async update(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const { active } = parse(z.object({ active: z.boolean() }), body);
-    const row = await this.comps.setActive(id, active);
-    await this.audit.record({ adminId: admin.id, action: 'competition.update', entity: 'competition', entityId: id, details: { active }, ip });
+    const v = parse(
+      z.object({ active: z.boolean().optional(), targetToBeat: z.number().int().min(1).max(100_000_000_000).nullable().optional(), targetRequired: z.boolean().optional() }),
+      body,
+    );
+    let row = v.active !== undefined ? await this.comps.setActive(id, v.active) : null;
+    if (v.targetToBeat !== undefined || v.targetRequired !== undefined) row = await this.comps.setTarget(id, v.targetToBeat, v.targetRequired);
+    await this.audit.record({ adminId: admin.id, action: 'competition.update', entity: 'competition', entityId: id, details: v, ip });
     return row;
   }
 

@@ -757,6 +757,13 @@ export const agentCompetitions = pgTable('agent_competitions', {
   tiers: jsonb('tiers').notNull(),
   /** depositing_signups: a sign-up counts once they have deposited at least this much in the competition. */
   minDepositCents: integer('min_deposit_cents').notNull().default(0),
+  /**
+   * A clearly marked "Target to beat" row on the agents' leaderboard (same unit as the tiers).
+   * Not an agent: agents see it as the owner's target. Null = none.
+   */
+  targetToBeat: bigint('target_to_beat', { mode: 'number' }),
+  /** Prizes are paid only to agents who passed the target to beat. */
+  targetRequired: boolean('target_required').notNull().default(false),
   createdByAdminId: integer('created_by_admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
   ...timestamps,
 });

@@ -259,3 +259,21 @@ test('staff add money to and take money off an agent account; the agent sees why
   form = page.getByRole('form', { name: /^Agent account of/ });
   await withDb((h) => h.sql`delete from agent_adjustments`);
 });
+
+test('competitions: agents see the owner\'s "Target to beat" as a marked row, not as an agent', async ({ page }) => {
+  await withDb(async (h) => {
+    await h.sql`delete from agent_competitions where name = 'E2E target race'`;
+    await h.sql`insert into agent_competitions (name, metric, starts_at, ends_at, tiers, target_to_beat, target_required)
+      values ('E2E target race', 'signups', now() - interval '1 hour', now() + interval '1 day', '[{"target": 50, "rewardCents": 1000}]'::jsonb, 40, true)`;
+  });
+  await loginPlayer(page, AGENT_LOCAL, 'agentpass1');
+  await page.goto('/agent');
+  const board = page.getByRole('list', { name: 'Leaderboard: E2E target race' });
+  await expect(board.getByTestId('comp-target')).toContainText('🎯 Target to beat');
+  await expect(board.getByTestId('comp-target')).toContainText('40');
+  // The target is the top row; the agent keeps their real position 1.
+  await expect(board.locator('li').first()).toHaveAttribute('data-testid', 'comp-target');
+  await expect(board.locator('li').nth(1)).toContainText('1. You');
+  await expect(page.getByTestId('comp-target-note').first()).toContainText('Prizes are only paid to agents who reach it.');
+  await withDb((h) => h.sql`delete from agent_competitions where name = 'E2E target race'`);
+});

@@ -24,13 +24,27 @@ export class CompetitionsService {
     return r.data;
   }
 
-  async create(input: { name: string; description?: string; metric: CompetitionMetric; startsAt: Date; endsAt: Date; tiers: unknown; minDepositCents?: number }, adminId: number) {
+  async create(
+    input: { name: string; description?: string; metric: CompetitionMetric; startsAt: Date; endsAt: Date; tiers: unknown; minDepositCents?: number; targetToBeat?: number | null; targetRequired?: boolean },
+    adminId: number,
+  ) {
     if (input.endsAt <= input.startsAt) throw new BadRequestException({ message: 'The end must be after the start', reason: 'invalid_dates' });
     const minDepositCents = input.metric === 'depositing_signups' ? (input.minDepositCents ?? 0) : 0;
     if (input.metric === 'depositing_signups' && minDepositCents < 1) throw new BadRequestException({ message: 'Set the minimum deposit', reason: 'invalid_min_deposit' });
     const [row] = await this.db
       .insert(agentCompetitions)
-      .values({ name: input.name, description: input.description ?? null, metric: input.metric, startsAt: input.startsAt, endsAt: input.endsAt, tiers: this.parseTiers(input.tiers), minDepositCents, createdByAdminId: adminId })
+      .values({
+        name: input.name,
+        description: input.description ?? null,
+        metric: input.metric,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        tiers: this.parseTiers(input.tiers),
+        minDepositCents,
+        targetToBeat: input.targetToBeat ?? null,
+        targetRequired: Boolean(input.targetToBeat) && Boolean(input.targetRequired),
+        createdByAdminId: adminId,
+      })
       .returning();
     return row!;
   }
@@ -75,6 +89,19 @@ export class CompetitionsService {
     const [row] = await this.db.delete(agentCompetitions).where(eq(agentCompetitions.id, id)).returning({ id: agentCompetitions.id, name: agentCompetitions.name });
     if (!row) throw new NotFoundException('Competition not found');
     return row;
+  }
+
+  /** The "Target to beat" on the leaderboard, and whether prizes need it reached. */
+  async setTarget(id: number, targetToBeat: number | null | undefined, targetRequired: boolean | undefined) {
+    const [cur] = await this.db.select().from(agentCompetitions).where(eq(agentCompetitions.id, id));
+    if (!cur) throw new NotFoundException('Competition not found');
+    const target = targetToBeat === undefined ? cur.targetToBeat : targetToBeat;
+    const [row] = await this.db
+      .update(agentCompetitions)
+      .set({ targetToBeat: target, targetRequired: Boolean(target) && (targetRequired ?? cur.targetRequired), updatedAt: new Date() })
+      .where(eq(agentCompetitions.id, id))
+      .returning();
+    return row!;
   }
 
   async setActive(id: number, active: boolean) {
@@ -149,6 +176,8 @@ export class CompetitionsService {
     for (const c of comps) {
       const tiers = c.tiers as CompetitionTier[];
       for (const p of await this.progress(c.id)) {
+        // When the owner requires it, prizes are only for agents who reached the target to beat.
+        if (c.targetRequired && c.targetToBeat && p.progress < c.targetToBeat) continue;
         for (const t of reachedTiers(tiers, p.progress)) {
           const rows = await this.db
             .insert(agentCommissions)
@@ -207,6 +236,8 @@ export class CompetitionsService {
         earnedCents: earned.reduce((a, e) => a + Number(e.amount), 0),
         // Other agents stay anonymous: only positions and their numbers are shown.
         leaderboard: board.slice(0, 10).map((b, i) => ({ rank: i + 1, progress: b.progress, isMe: b.agentId === agentId })),
+        // The owner's "Target to beat" (not an agent): shown as its own marked row, without a rank.
+        target: c.targetToBeat ? { value: c.targetToBeat, required: c.targetRequired, reached: mine >= c.targetToBeat, toGo: Math.max(0, c.targetToBeat - mine) } : null,
       });
     }
     return out;
