@@ -4,6 +4,7 @@ import { BarChart3, CheckCircle2, ChevronRight, LogOut, Phone, ShieldCheck, User
 import { getPlayer } from '@/lib/auth';
 import { logoutAction } from '../auth/actions';
 import { AppControls } from '@/components/app/app-controls';
+import { DownloadAppButton } from '@/components/app/download-app';
 import { PRIVATE_PAGE } from '@/lib/site';
 
 export const metadata = { title: 'My account', robots: PRIVATE_PAGE };
@@ -33,6 +34,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <li className="flex items-center gap-3"><span className="w-5 text-center" aria-hidden>📅</span><span className="flex-1">Member since</span><span className="font-semibold">{since}</span></li>
         </ul>
       </div>
+      <DownloadAppButton />
       {!player.isAgent && (
         <Link href="/agent/apply" className="flex items-center gap-3 rounded-3xl border border-line bg-white p-5 hover:bg-surface">
           <BarChart3 className="size-6 text-go-600" aria-hidden />

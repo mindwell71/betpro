@@ -65,7 +65,7 @@ test('players see the unread badge, read the message, and the badge clears', asy
   const list = page.getByRole('list', { name: 'Notifications' });
   await expect(list).toContainText('Weekend special');
   await expect(list).toContainText('Double cashback on all football this weekend.');
-  await expect(page.getByRole('region', { name: 'BetProStar app' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'BetProStar app', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible(); // marked read
   await list.getByRole('link', { name: /Weekend special/ }).click();
   await expect(page).toHaveURL(/\/promotions$/);
@@ -77,4 +77,18 @@ test('signed-in players are invited to set up the app; the invitation can be dis
   await page.getByRole('button', { name: 'Dismiss' }).click();
   await page.reload();
   await expect(page.getByText('Get the BetProStar app and notifications')).toHaveCount(0);
+});
+
+test('My account has a Download app button; where the browser cannot install by itself it shows the steps', async ({ page }) => {
+  await playerLogin(page);
+  await page.goto('/account');
+  const card = page.getByRole('region', { name: 'Download the BetProStar app' });
+  await expect(card).toBeVisible();
+  // The test browser offers no install prompt, so the button shows how to add the app.
+  await card.getByRole('button', { name: 'Download app' }).click();
+  const steps = page.getByRole('region', { name: 'How to install' });
+  await expect(steps).toBeVisible();
+  await expect(steps).toContainText(/Add to Home (S|s)creen/);
+  await steps.getByRole('button', { name: 'Close' }).click();
+  await expect(steps).toHaveCount(0);
 });
