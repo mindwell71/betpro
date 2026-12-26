@@ -358,7 +358,7 @@ export class AdminService {
         (select count(*) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
           join wallet_accounts w on w.id = e.account_id where w.user_id = ${id} and w.kind = 'player' and t.kind = 'deposit' and e.amount_cents > 0) as deposit_count,
         (select coalesce(sum(amount_cents), 0) from payments where user_id = ${id} and status = 'paid') as gateway_deposited,
-        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'paid') as withdrawn,
+        (select coalesce(sum(coalesce(sent_cents, amount_cents)), 0) from withdrawals where user_id = ${id} and status = 'paid') as withdrawn,
         (select count(*) from withdrawals where user_id = ${id} and status = 'paid') as withdrawal_count,
         (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = ${id} and status = 'pending') as pending_withdrawals,
         (select coalesce(-sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
@@ -399,7 +399,7 @@ export class AdminService {
         (select coalesce(sum(balance_cents), 0) from wallet_accounts where user_id = u.id and kind = 'player_bonus') as bonus,
         (select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
           join wallet_accounts w on w.id = e.account_id where w.user_id = u.id and w.kind = 'player' and t.kind = 'deposit') as deposited,
-        (select coalesce(sum(amount_cents), 0) from withdrawals where user_id = u.id and status = 'paid') as withdrawn,
+        (select coalesce(sum(coalesce(sent_cents, amount_cents)), 0) from withdrawals where user_id = u.id and status = 'paid') as withdrawn,
         (select count(*) from tickets where user_id = u.id) as tickets,
         (select count(*) from tickets where user_id = u.id and status = 'open') as open_tickets,
         (select count(*) from withdrawals where user_id = u.id and status = 'pending') as pending_withdrawals,

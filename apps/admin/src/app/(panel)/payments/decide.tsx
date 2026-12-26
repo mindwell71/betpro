@@ -4,7 +4,12 @@ import { useActionState, useState, useTransition } from 'react';
 import { checkDepositAction, decideWithdrawalAction, type SimpleState } from '../../actions';
 
 /** Approve (after sending the money on EcoCash) or reject (money returned to the player). */
-export function DecideWithdrawal({ id, amount, number }: { id: number; amount: string; number: string }) {
+export function DecideWithdrawal({ id, amount, amountCents, number }: { id: number; amount: string; amountCents: number; number: string }) {
+  // EcoCash has no cents: suggest the whole dollars; the rest goes back to the player.
+  const whole = Math.max(1, Math.floor(amountCents / 100));
+  const [sent, setSent] = useState(String(whole));
+  const sentCents = Math.round(Number(sent) * 100);
+  const back = Number.isFinite(sentCents) && sentCents > 0 && sentCents <= amountCents ? amountCents - sentCents : null;
   const [mode, setMode] = useState<'approve' | 'reject' | null>(null);
   const [approveState, approve, approving] = useActionState<SimpleState, FormData>(decideWithdrawalAction.bind(null, id, 'approve'), {});
   const [rejectState, reject, rejecting] = useActionState<SimpleState, FormData>(decideWithdrawalAction.bind(null, id, 'reject'), {});
@@ -20,7 +25,21 @@ export function DecideWithdrawal({ id, amount, number }: { id: number; amount: s
     <form action={mode === 'approve' ? approve : reject} className="flex w-56 flex-col gap-1.5">
       {mode === 'approve' ? (
         <>
-          <p className="text-xs text-muted">Send {amount} to EcoCash {number} first, then confirm.</p>
+          <p className="text-xs text-muted">Asked: {amount}. Send to EcoCash {number}, then type what you sent.</p>
+          <label className="text-xs font-semibold">
+            Amount sent ($)
+            <input
+              name="sentUsd"
+              value={sent}
+              onChange={(e) => setSent(e.target.value)}
+              inputMode="decimal"
+              required
+              aria-label={`Amount sent for withdrawal ${id}`}
+              className="mt-0.5 block w-full rounded border border-line px-2 py-1 text-sm font-bold"
+            />
+          </label>
+          {back !== null && back > 0 && <p className="text-xs font-semibold text-green-700" data-testid="withdrawal-back">${(back / 100).toFixed(2)} goes back to the player&apos;s balance.</p>}
+          {back === null && sent !== '' && <p className="text-xs font-semibold text-red-600">Must be more than $0 and at most {amount}.</p>}
           <input name="note" maxLength={200} placeholder="EcoCash reference (optional)" aria-label={`EcoCash reference for withdrawal ${id}`} className="rounded border border-line px-2 py-1 text-xs" />
         </>
       ) : (

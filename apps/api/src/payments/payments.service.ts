@@ -42,7 +42,7 @@ type PaymentRow = typeof payments.$inferSelect;
  * creation time as well as its id, so ids reused after a database restore can't collide.
  */
 const depositRef = (p: Pick<PaymentRow, 'id' | 'createdAt'>) => `deposit:dischub:${p.id}-${p.createdAt.getTime()}`;
-const withdrawalRef = (step: 'hold' | 'paid' | 'rejected', w: Pick<WithdrawalRow, 'id' | 'createdAt'>) => `withdrawal:${step}:${w.id}-${w.createdAt.getTime()}`;
+const withdrawalRef = (step: 'hold' | 'paid' | 'rejected' | 'returned', w: Pick<WithdrawalRow, 'id' | 'createdAt'>) => `withdrawal:${step}:${w.id}-${w.createdAt.getTime()}`;
 
 /**
  * Deposits through Dischub (EcoCash, InnBucks, card) and EcoCash withdrawal requests.
@@ -399,6 +399,8 @@ export class PaymentsService {
       fullName: w.fullName,
       ecocashNumber: w.ecocashNumber,
       amountCents: w.amountCents,
+      /** What was actually sent (less than asked when staff rounded down; the rest went back). */
+      sentCents: w.status === 'paid' ? (w.sentCents ?? w.amountCents) : null,
       feeCents: w.feeCents,
       forfeitedCents: w.forfeitedCents,
       status: w.status,
@@ -619,23 +621,44 @@ export class PaymentsService {
    * Staff decision. Approve once the money was sent to the player's EcoCash (the held amount is
    * paid out); reject to give the held amount back to the player's balance.
    */
-  async decideWithdrawal(id: number, adminId: number, decision: 'approve' | 'reject', note: string | null) {
+  /**
+   * Staff approve (after sending it) or reject a withdrawal. When approving, staff may send less than
+   * asked (EcoCash has no cents): `sentCents`. The rest goes straight back to the player's balance.
+   */
+  async decideWithdrawal(id: number, adminId: number, decision: 'approve' | 'reject', note: string | null, sentCents?: number) {
     const result = await this.db.transaction(async (tx) => {
       const [w] = await tx.select().from(withdrawals).where(eq(withdrawals.id, id)).for('update');
       if (!w) throw new NotFoundException('Withdrawal not found');
       if (w.status !== 'pending') throw new ConflictException({ message: `This withdrawal was already ${w.status === 'paid' ? 'approved' : 'rejected'}`, reason: 'already_decided' });
       const held = await this.wallet.systemAccountId('withdrawals_pending', tx);
+      let sent: number | null = null;
       if (decision === 'approve') {
+        sent = sentCents ?? w.amountCents;
+        if (sent < 1 || sent > w.amountCents)
+          throw new BadRequestException({ message: `The amount sent must be between $0.01 and ${formatUsd(w.amountCents)}`, reason: 'bad_sent_amount' });
         await this.mustPost(tx, {
           kind: 'adjustment',
           reference: withdrawalRef('paid', w),
-          description: `Withdrawal #${w.id} sent to EcoCash`,
+          description: `Withdrawal #${w.id} sent to EcoCash${sent < w.amountCents ? ` (${formatUsd(sent)} of ${formatUsd(w.amountCents)})` : ''}`,
           adminId,
           legs: [
-            { accountId: held, amountCents: -w.amountCents },
-            { accountId: await this.wallet.systemAccountId('cash_out', tx), amountCents: w.amountCents },
+            { accountId: held, amountCents: -sent },
+            { accountId: await this.wallet.systemAccountId('cash_out', tx), amountCents: sent },
           ],
         });
+        // The part not sent (cents EcoCash can't send) goes back to the player's balance.
+        if (sent < w.amountCents) {
+          await this.mustPost(tx, {
+            kind: 'withdrawal',
+            reference: withdrawalRef('returned', w),
+            description: `Withdrawal #${w.id}: ${formatUsd(w.amountCents - sent)} not sent, back in your balance`,
+            adminId,
+            legs: [
+              { accountId: held, amountCents: -(w.amountCents - sent) },
+              { accountId: await this.wallet.playerAccountId(w.userId, tx), amountCents: w.amountCents - sent },
+            ],
+          });
+        }
       } else {
         await this.mustPost(tx, {
           kind: 'withdrawal',
@@ -652,13 +675,22 @@ export class PaymentsService {
       }
       const [saved] = await tx
         .update(withdrawals)
-        .set({ status: decision === 'approve' ? 'paid' : 'rejected', adminId, adminNote: note, decidedAt: new Date(), updatedAt: new Date() })
+        .set({ status: decision === 'approve' ? 'paid' : 'rejected', adminId, adminNote: note, sentCents: sent !== null && sent < w.amountCents ? sent : null, decidedAt: new Date(), updatedAt: new Date() })
         .where(eq(withdrawals.id, w.id))
         .returning();
       return saved!;
     });
-    if (decision === 'approve')
-      await this.notifications.notifyUser(result.userId, 'withdrawal', 'Withdrawal sent', `${formatUsd(result.amountCents)} has been sent to your EcoCash.`, '/deposit?tab=withdraw');
+    if (decision === 'approve') {
+      const sentNow = result.sentCents ?? result.amountCents;
+      const back = result.amountCents - sentNow;
+      await this.notifications.notifyUser(
+        result.userId,
+        'withdrawal',
+        'Withdrawal sent',
+        `${formatUsd(sentNow)} has been sent to your EcoCash.${back > 0 ? ` The other ${formatUsd(back)} is back in your balance.` : ''}`,
+        '/deposit?tab=withdraw',
+      );
+    }
     else
       await this.notifications.notifyUser(result.userId, 'withdrawal', 'Withdrawal not approved', `${formatUsd(result.amountCents)} is back in your balance.${note ? ` Reason: ${note}` : ''}`, '/deposit?tab=withdraw');
     return result;

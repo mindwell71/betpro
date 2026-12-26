@@ -1,0 +1,1 @@
+ALTER TABLE "withdrawals" ADD COLUMN "sent_cents" bigint;

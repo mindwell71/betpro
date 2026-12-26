@@ -132,18 +132,25 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(row).toContainText('0771239980');
   await expect(row).not.toContainText('fee');
   await row.getByRole('button', { name: 'Approve' }).click();
+  // EcoCash has no cents: whole dollars are suggested; the rest goes back to the player.
+  await expect(row.getByLabel(/Amount sent for withdrawal/)).toHaveValue('7');
+  await expect(row.getByTestId('withdrawal-back')).toHaveText("$0.50 goes back to the player's balance.");
   await row.getByLabel(/EcoCash reference/).fill('MP241202.1530.A12345');
   await row.getByRole('button', { name: 'I have sent it' }).click();
   await expect(admin.getByText('0 waiting for approval')).toBeVisible();
+  await admin.goto(`${ADMIN}/withdrawals?status=paid`);
+  await expect(admin.getByTestId('withdrawal-sent').first()).toContainText('sent $7.00 · $0.50 back to player');
 
   await page.goto('/deposit?tab=withdraw');
   await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('Sent to EcoCash');
+  await expect(page.getByRole('region', { name: 'My withdrawals' })).toContainText('$7.00 sent · $0.50 back in balance');
+  await expect(page.getByRole('link', { name: 'Balance $13.00' })).toBeVisible();
 
   // A second request (nothing deposited since the last withdrawal: no fee), rejected: the money comes back.
   await page.getByLabel('Amount (USD)').fill('5');
   await expect(page.getByTestId('withdraw-terms')).toHaveCount(0);
   await page.getByRole('button', { name: 'Submit' }).click();
-  await expect(page.getByRole('link', { name: 'Balance $7.50' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Balance $8.00' })).toBeVisible();
   await admin.goto(`${ADMIN}/payments`);
   const row2 = admin.getByRole('row', { name: /Tendai Moyo/ });
   await row2.getByRole('button', { name: 'Reject' }).click();
@@ -151,7 +158,7 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await row2.getByRole('button', { name: 'Reject & return money' }).click();
   await expect(admin.getByText('0 waiting for approval')).toBeVisible();
   await page.goto('/deposit?tab=withdraw');
-  await expect(page.getByRole('link', { name: 'Balance $12.50' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Balance $13.00' })).toBeVisible();
   const mine = page.getByRole('region', { name: 'My withdrawals' });
   await expect(mine).toContainText('Not approved');
   await expect(mine).toContainText('Name does not match EcoCash');

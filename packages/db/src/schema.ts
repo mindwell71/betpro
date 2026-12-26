@@ -1028,6 +1028,8 @@ export const withdrawals = pgTable(
     adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
     /** EcoCash transaction reference when paid, or the reason when rejected. */
     adminNote: varchar('admin_note', { length: 200 }),
+    /** What staff actually sent (whole dollars, no cents on EcoCash); the rest went back to the player. Null = the full amount. */
+    sentCents: bigint('sent_cents', { mode: 'number' }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     ...timestamps,
   },

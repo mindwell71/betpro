@@ -248,7 +248,7 @@ export class FinanceService {
           from ledger_entries e join ledger_transactions t on t.id = e.transaction_id join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
           where t.kind = 'deposit' and t.created_at > ${since}::timestamptz
         union all
-        select (decided_at at time zone ${tz})::date, 0, amount_cents, 0, 0, 0, 0 from withdrawals where status = 'paid' and decided_at > ${since}::timestamptz
+        select (decided_at at time zone ${tz})::date, 0, coalesce(sent_cents, amount_cents), 0, 0, 0, 0 from withdrawals where status = 'paid' and decided_at > ${since}::timestamptz
         union all
         select (paid_at at time zone ${tz})::date, 0, 0, 0, round(amount_cents * ${bp}::numeric / 10000)::bigint, 0, 0
           from payments where status = 'paid' and paid_at > ${since}::timestamptz and ${bp}::int > 0
@@ -326,7 +326,7 @@ export class FinanceService {
     const depositsCents = all.money.depositsCents;
     // Withdrawals actually sent to players (approved); ones still waiting are listed apart.
     const [wd] = await this.db.execute<{ paid: string; pending: string }>(sql`
-      select coalesce(sum(amount_cents) filter (where status = 'paid'), 0) as paid, coalesce(sum(amount_cents) filter (where status = 'pending'), 0) as pending from withdrawals`);
+      select coalesce(sum(coalesce(sent_cents, amount_cents)) filter (where status = 'paid'), 0) as paid, coalesce(sum(amount_cents) filter (where status = 'pending'), 0) as pending from withdrawals`);
     const withdrawalsCents = n(wd!.paid);
     const pendingWithdrawalsCents = n(wd!.pending);
     const cashInCents = partnersInvestedCents + ownerInvestedCents + depositsCents;

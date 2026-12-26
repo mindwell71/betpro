@@ -404,6 +404,32 @@ describe('EcoCash withdrawals', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
+  it('staff type the amount they sent (EcoCash has no cents); the rest goes straight back to the player', async () => {
+    const p = await player('+263771500003');
+    await deposit(p.id, 30);
+    const r = await withdraw(p.token, { fullName: 'Tendai Moyo', ecocash: '0771234567', amountUsd: 12.75 });
+    expect(await wallet.balanceCents(p.id)).toBe(1725);
+    const id = r.json().id;
+    // More than asked, or nothing, is refused.
+    expect((await req('POST', `/api/admin/payments/withdrawals/${id}/approve`, { token: adminToken, body: { sentCents: 1300 } })).json().reason).toBe('bad_sent_amount');
+    expect((await req('POST', `/api/admin/payments/withdrawals/${id}/approve`, { token: adminToken, body: { sentCents: 0 } })).statusCode).toBe(400);
+    const ok = await req('POST', `/api/admin/payments/withdrawals/${id}/approve`, { token: adminToken, body: { sentCents: 1200, note: 'MP1' } });
+    expect(ok.json()).toMatchObject({ status: 'paid', amountCents: 1275, sentCents: 1200 });
+    expect(await wallet.balanceCents(p.id)).toBe(1725 + 75); // 75c back
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+    const [n] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'withdrawal' order by id desc limit 1`;
+    expect(n!.body).toBe('$12.00 has been sent to your EcoCash. The other $0.75 is back in your balance.');
+    const mine = (await req('GET', '/api/v1/payments/withdrawals', { token: p.token })).json();
+    expect(mine[0]).toMatchObject({ status: 'paid', amountCents: 1275, sentCents: 1200 });
+    // Reports and the player's totals count what was really sent.
+    expect((await req('GET', `/api/admin/players/${p.id}`, { token: adminToken })).json().money.withdrawnCents).toBe(1200);
+    const rep = (await req('GET', '/api/admin/analytics?period=today', { token: adminToken })).json();
+    expect(rep.money.withdrawalsCents).toBe(1200);
+    // Without an amount, the full amount counts as sent (as before).
+    const r2 = await withdraw(p.token, { fullName: 'Tendai Moyo', ecocash: '0771234567', amountUsd: 5 });
+    expect((await req('POST', `/api/admin/payments/withdrawals/${r2.json().id}/approve`, { token: adminToken, body: {} })).json()).toMatchObject({ sentCents: 500 });
+  });
+
   it('refuses more than the balance, non-EcoCash numbers and amounts outside the limits; a double tap makes one request', async () => {
     const p = await player('+263771500002');
     await deposit(p.id, 10);

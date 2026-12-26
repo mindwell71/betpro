@@ -756,7 +756,15 @@ function MyWithdrawals({ list }: { list: WithdrawalView[] }) {
         {list.map((w) => (
           <li key={w.id} className="flex items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
-              <p className="font-bold tabular-nums">{formatUsd(w.amountCents)}</p>
+              <p className="font-bold tabular-nums">
+                {w.status === 'paid' && w.sentCents != null && w.sentCents < w.amountCents ? (
+                  <>
+                    {formatUsd(w.sentCents)} sent <span className="text-xs font-semibold text-muted">· {formatUsd(w.amountCents - w.sentCents)} back in balance</span>
+                  </>
+                ) : (
+                  formatUsd(w.amountCents)
+                )}
+              </p>
               <p className="truncate text-xs text-muted">
                 EcoCash {w.ecocashNumber.replace(/^\+263/, '0')} · {new Date(w.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
               </p>

@@ -27,6 +27,8 @@ export interface WithdrawalView {
   ecocashNumber: string;
   /** What is sent to EcoCash (after any fee). */
   amountCents: number;
+  /** Paid: what was actually sent (the rest went back to the balance). */
+  sentCents?: number | null;
   feeCents: number;
   forfeitedCents: number;
   status: 'pending' | 'paid' | 'rejected';

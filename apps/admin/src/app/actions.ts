@@ -859,8 +859,16 @@ export async function decideWithdrawalAction(withdrawalId: number, decision: 'ap
   if (decision !== 'approve' && decision !== 'reject') return { error: 'Unknown action' };
   const note = String(form.get('note') ?? '').trim().slice(0, 200);
   if (decision === 'reject' && note.length < 3) return { error: 'Say why it is not approved (the player sees this)' };
+  // Approving: the amount actually sent on EcoCash (no cents); the rest goes back to the player.
+  let sentCents: number | undefined;
+  if (decision === 'approve') {
+    const raw = String(form.get('sentUsd') ?? '').replace(/[,\s]/g, '').replace(/^\$/, '');
+    const usd = Number(raw);
+    if (!raw || !Number.isFinite(usd) || usd <= 0) return { error: 'Type the amount you sent, e.g. 12' };
+    sentCents = Math.round(usd * 100);
+  }
   try {
-    await apiRequest(`/payments/withdrawals/${id(withdrawalId)}/${decision}`, { method: 'POST', body: note ? { note } : {} });
+    await apiRequest(`/payments/withdrawals/${id(withdrawalId)}/${decision}`, { method: 'POST', body: { ...(note ? { note } : {}), ...(sentCents ? { sentCents } : {}) } });
   } catch (err) {
     unstable_rethrow(err);
     return { error: errorMessage(err, 'Could not save the decision') };

@@ -120,10 +120,10 @@ export class AdminPaymentsController {
   @Roles('owner', 'admin')
   async decide(@Param('id', ParseIntPipe) id: number, @Param('decision') decision: string, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     if (decision !== 'approve' && decision !== 'reject') return { error: 'Unknown action' };
-    const { note } = parse(decisionSchema, body ?? {});
-    const w = await this.payments.decideWithdrawal(id, admin.id, decision, note || null);
-    await this.audit.record({ adminId: admin.id, action: `withdrawal.${decision}`, entity: 'withdrawal', entityId: id, details: { amountCents: w.amountCents, note: note ?? null }, ip });
-    return { id: w.id, status: w.status };
+    const { note, sentCents } = parse(decisionSchema.extend({ sentCents: z.number().int().min(1).max(100_000_000).optional() }), body ?? {});
+    const w = await this.payments.decideWithdrawal(id, admin.id, decision, note || null, decision === 'approve' ? sentCents : undefined);
+    await this.audit.record({ adminId: admin.id, action: `withdrawal.${decision}`, entity: 'withdrawal', entityId: id, details: { amountCents: w.amountCents, sentCents: w.sentCents ?? null, note: note ?? null }, ip });
+    return { id: w.id, status: w.status, amountCents: w.amountCents, sentCents: w.sentCents ?? w.amountCents };
   }
 }
 

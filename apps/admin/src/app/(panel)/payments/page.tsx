@@ -9,7 +9,7 @@ export const metadata = { title: 'Payments' };
 
 interface Withdrawal {
   id: number; userId: number; playerName: string | null; playerPhone: string; fullName: string; ecocashNumber: string;
-  amountCents: number; feeCents: number; forfeitedCents: number; status: 'pending' | 'paid' | 'rejected'; adminNote: string | null; createdAt: string; decidedAt: string | null;
+  amountCents: number; sentCents?: number | null; feeCents: number; forfeitedCents: number; status: 'pending' | 'paid' | 'rejected'; adminNote: string | null; createdAt: string; decidedAt: string | null;
 }
 interface Deposit {
   id: number; userId: number; playerName: string | null; playerPhone: string; method: string; amountCents: number; currency?: 'USD' | 'ZWG'; chargedCents?: number; zigPerUsd?: number | null; phone: string | null; provider: string;
@@ -86,6 +86,11 @@ async function Withdrawals({ qs, writable, pageHref }: { qs: URLSearchParams; wr
                   <td className="px-4 py-2.5 font-mono tabular-nums">{local(w.ecocashNumber)}</td>
                   <td className="px-4 py-2.5 text-base font-bold tabular-nums">
                     {formatUsd(w.amountCents)}
+                    {w.status === 'paid' && w.sentCents != null && w.sentCents < w.amountCents && (
+                      <span className="block text-xs font-semibold text-green-700" data-testid="withdrawal-sent">
+                        sent {formatUsd(w.sentCents)} · {formatUsd(w.amountCents - w.sentCents)} back to player
+                      </span>
+                    )}
                     {w.feeCents > 0 && <span className="block text-xs font-normal text-muted">fee {formatUsd(w.feeCents)} kept</span>}
                     {w.forfeitedCents > 0 && <span className="block text-xs font-normal text-muted">free-bet winnings {formatUsd(w.forfeitedCents)} taken back</span>}
                   </td>
@@ -93,7 +98,7 @@ async function Withdrawals({ qs, writable, pageHref }: { qs: URLSearchParams; wr
                     <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${W_CLS[w.status]}`}>{w.status === 'pending' ? 'waiting' : w.status === 'paid' ? 'sent' : 'rejected'}</span>
                     {w.adminNote && <span className="mt-1 block max-w-48 text-xs text-muted">{w.adminNote}</span>}
                   </td>
-                  <td className="px-4 py-2.5">{w.status === 'pending' && writable && <DecideWithdrawal id={w.id} amount={formatUsd(w.amountCents)} number={local(w.ecocashNumber)} />}</td>
+                  <td className="px-4 py-2.5">{w.status === 'pending' && writable && <DecideWithdrawal id={w.id} amount={formatUsd(w.amountCents)} amountCents={w.amountCents} number={local(w.ecocashNumber)} />}</td>
                 </tr>
               ))}
             </tbody>
