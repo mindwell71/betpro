@@ -8,6 +8,7 @@ import { LocalTime } from '@/components/local-time';
 import { RequestRow, type AgentRequest } from './requests';
 import { AgentLevelsForm, type AgentLevelsValue } from './levels-form';
 import { AgentAdjustForm } from './adjust-form';
+import { AgentSignupsForm } from './signups-form';
 
 export const metadata = { title: 'Agents' };
 
@@ -84,7 +85,7 @@ export default async function AgentsPage() {
                     </form>
                   </td>
                   <td className="px-4 py-2.5 tabular-nums">{a.clicks}</td>
-                  <td className="px-4 py-2.5 tabular-nums">{a.signups}</td>
+                  <td className="px-4 py-2.5 align-top"><AgentSignupsForm agentId={a.id} name={a.displayName} signups={a.signups} disabled={!writable} /></td>
                   <td className="px-4 py-2.5">
                     <form action={setAgentPlan.bind(null, a.id)} className="grid grid-cols-[auto_auto] items-center gap-x-1.5 gap-y-1 whitespace-nowrap text-xs">
                       <span className="text-muted">1st deposit</span>

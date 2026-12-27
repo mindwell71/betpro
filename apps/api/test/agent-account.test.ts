@@ -116,6 +116,31 @@ describe('staff add money to or take money off an agent account', () => {
     expect(ids.indexOf(low)).toBeLessThan(ids.indexOf(none));
   });
 
+  it('staff edit an agent\'s sign-ups: the count, dashboard, level and competitions follow; never below 0', async () => {
+    const p = await player('+263771800041');
+    await req('POST', '/api/v1/agent/apply', { token: p.token, body: { displayName: 'Agent S' } });
+    const agentId = (await req('GET', '/api/v1/agent', { token: p.token })).json().id as number;
+    const comp = await req('POST', '/api/admin/agent-competitions', {
+      token: adminToken,
+      body: { name: 'Sign-up race', metric: 'signups', startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 86_400_000).toISOString(), tiers: [{ target: 5, rewardCents: 100 }] },
+    });
+    let r = await req('POST', `/api/admin/agents/${agentId}/signups`, { token: adminToken, body: { delta: 7, reason: 'Customers registered at the till' } });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toEqual({ signups: 7, changed: 7 });
+    const listed = (await req('GET', '/api/admin/agents', { token: adminToken })).json().data.find((x: { id: number }) => x.id === agentId);
+    expect(listed.signups).toBe(7);
+    expect((await req('GET', '/api/v1/agent/stats?period=today', { token: p.token })).json().signups.value).toBe(7);
+    const board = (await req('GET', `/api/admin/agent-competitions/${comp.json().id}`, { token: adminToken })).json().data;
+    expect(board.find((x: { agentId: number }) => x.agentId === agentId).progress).toBe(7);
+    // Taking off more than there are stops at 0; a reason is required; only staff can do it.
+    r = await req('POST', `/api/admin/agents/${agentId}/signups`, { token: adminToken, body: { delta: -20, reason: 'Duplicates removed' } });
+    expect(r.json()).toEqual({ signups: 0, changed: -7 });
+    expect((await req('POST', `/api/admin/agents/${agentId}/signups`, { token: adminToken, body: { delta: 2, reason: '' } })).statusCode).toBe(400);
+    expect((await req('POST', `/api/admin/agents/${agentId}/signups`, { token: p.token, body: { delta: 2, reason: 'x y z' } })).statusCode).toBe(401);
+    const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((x: { action: string }) => x.action);
+    expect(audit).toContain('agent.signups_adjust');
+  });
+
   it('adjustments join the locked account, are released on Wednesday, and cannot go below zero', async () => {
     const a = await player('+263771800021');
     await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Agent B' } });

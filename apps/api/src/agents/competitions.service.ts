@@ -136,9 +136,11 @@ export class CompetitionsService {
     if (!c) throw new NotFoundException('Competition not found');
     const from = c.startsAt.toISOString();
     const to = new Date(Math.min(c.endsAt.getTime(), Date.now())).toISOString();
+    // Sign-ups the owner added or took off by hand during the competition.
+    const adjIn = sql`coalesce((select sum(sa.delta) from agent_signup_adjustments sa where sa.agent_id = a.id and sa.created_at >= ${from} and sa.created_at < ${to}), 0)`;
     const metricSql = {
       // Customers referred by the agent who verified their phone during the competition.
-      signups: sql`(select count(*) from users u where u.referred_by_agent_id = a.id and u.phone_verified_at >= ${from} and u.phone_verified_at < ${to})`,
+      signups: sql`greatest(0, (select count(*) from users u where u.referred_by_agent_id = a.id and u.phone_verified_at >= ${from} and u.phone_verified_at < ${to}) + ${adjIn})`,
       // Referred customers whose very first deposit fell inside the competition.
       first_deposits: sql`(select count(*) from users u where u.referred_by_agent_id = a.id and (
           select min(t.created_at) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
@@ -155,10 +157,10 @@ export class CompetitionsService {
           where u.referred_by_agent_id = a.id and k.free_bet_id is null and not k.bonus_stake and k.status <> 'void' and k.placed_at >= ${from} and k.placed_at < ${to})`,
       // Customers who signed up (verified their phone) during the competition and deposited at least
       // the minimum in total during it.
-      depositing_signups: sql`(select count(*) from users u where u.referred_by_agent_id = a.id and u.phone_verified_at >= ${from} and u.phone_verified_at < ${to}
+      depositing_signups: sql`greatest(0, ${adjIn} + (select count(*) from users u where u.referred_by_agent_id = a.id and u.phone_verified_at >= ${from} and u.phone_verified_at < ${to}
           and (select coalesce(sum(e.amount_cents), 0) from ledger_entries e join ledger_transactions t on t.id = e.transaction_id
                join wallet_accounts w on w.id = e.account_id
-               where w.user_id = u.id and w.kind = 'player' and t.kind = 'deposit' and e.amount_cents > 0 and t.created_at >= ${from} and t.created_at < ${to}) >= ${c.minDepositCents})`,
+               where w.user_id = u.id and w.kind = 'player' and t.kind = 'deposit' and e.amount_cents > 0 and t.created_at >= ${from} and t.created_at < ${to}) >= ${c.minDepositCents}))`,
     }[c.metric];
     const rows = await this.db.execute<{ id: number; display_name: string; progress: string }>(
       sql`select a.id, a.display_name, ${metricSql} as progress from agents a where a.status = 'active' order by progress desc, a.id`,

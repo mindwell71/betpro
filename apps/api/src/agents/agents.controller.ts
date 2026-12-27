@@ -159,6 +159,17 @@ export class AdminAgentsController {
     return row;
   }
 
+  /** Add sign-ups to (or take them off) an agent's count by hand; counts for their level, dashboard and competitions. */
+  @Post(':id/signups')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async adjustSignups(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ delta: z.number().int().min(-100_000).max(100_000).refine((n) => n !== 0, 'Type a number other than 0'), reason: z.string().trim().min(3).max(300) }), body);
+    const r = await this.agents.adjustSignups(id, v.delta, v.reason, admin.id);
+    await this.audit.record({ adminId: admin.id, action: 'agent.signups_adjust', entity: 'agent', entityId: id, details: { ...v, total: r.signups }, ip });
+    return r;
+  }
+
   @Post(':id/new-link')
   @Roles('owner', 'admin')
   async newLink(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {

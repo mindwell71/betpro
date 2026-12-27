@@ -45,7 +45,9 @@ export class AgentLevelsService {
                                 where a.user_id = u.id and t.kind = 'deposit' and e.amount_cents > 0)`
              : sql``
          }`);
-    return Number(row?.n ?? 0);
+    // Plus sign-ups the owner added or took off by hand.
+    const [adj] = await this.handle.db.execute<{ n: string }>(sql`select coalesce(sum(delta), 0) as n from agent_signup_adjustments where agent_id = ${agentId}`);
+    return Math.max(0, Number(row?.n ?? 0) + Number(adj?.n ?? 0));
   }
 
   /** The commission plan an agent earns right now: their unlocked level, or their own plan when levels are off. */

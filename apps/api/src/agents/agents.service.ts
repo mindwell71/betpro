@@ -1,6 +1,6 @@
 import { createHmac, randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { agents, and, count, desc, eq, gt, gte, lt, referralClicks, sql, users, workers, type DbHandle } from '@betpro/db';
+import { agents, agentSignupAdjustments, and, count, desc, eq, gt, gte, lt, referralClicks, sql, users, workers, type DbHandle } from '@betpro/db';
 import { maskPhone, PeriodError, resolvePeriod, type PeriodPreset, type ResolvedPeriod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -108,6 +108,13 @@ export class AgentsService {
         .where(and(eq(users.referredByAgentId, agentId), this.inPeriod(users.createdAt, p))),
       this.db.select({ n: count() }).from(users).where(and(eq(users.referredByAgentId, agentId), sql`${users.phoneVerifiedAt} is not null`)),
     ]);
+    // Sign-ups the owner added or took off by hand: in the period, and in total.
+    const [adj] = await this.db.execute<{ period: string; total: string }>(sql`
+      select coalesce(sum(delta) filter (where ${p.from ? sql`created_at >= ${p.from.toISOString()}::timestamptz` : sql`true`} and ${p.to ? sql`created_at < ${p.to.toISOString()}::timestamptz` : sql`true`}), 0) as period,
+             coalesce(sum(delta), 0) as total
+      from agent_signup_adjustments where agent_id = ${agentId}`);
+    const adjPeriod = Number(adj?.period ?? 0);
+    const adjTotal = Number(adj?.total ?? 0);
     const range = (col: string) =>
       sql.raw(
         [p.from ? `${col} >= '${p.from.toISOString()}'` : 'true', p.to ? `${col} < '${p.to.toISOString()}'` : 'true'].join(' and '),
@@ -132,9 +139,9 @@ export class AgentsService {
       period: { preset: p.preset, fromDate: p.fromDate, toDate: p.toDate, timeZone: this.config.REPORTS_TIMEZONE },
       clicks: { value: Number(clicks!.total), available: true },
       uniqueVisitors: { value: Number(clicks!.unique), available: true },
-      signups: { value: Number(signups!.verified), available: true },
+      signups: { value: Math.max(0, Number(signups!.verified) + adjPeriod), available: true },
       unverifiedSignups: { value: Number(signups!.total) - Number(signups!.verified), available: true },
-      totalCustomers: { value: Number(customers!.n), available: true },
+      totalCustomers: { value: Math.max(0, Number(customers!.n) + adjTotal), available: true },
       deposited: { value: Number(money!.deposited), available: FEATURES.deposits },
       commission: { value: inPeriod.total, available: moneyLive },
       commissionFirstDeposit: { value: inPeriod.firstDeposit, available: FEATURES.deposits },
@@ -212,6 +219,24 @@ export class AgentsService {
 
   /* ---------------- admin ---------------- */
 
+  /** Add (or take off) sign-ups by hand. The total never goes below 0. */
+  async adjustSignups(agentId: number, delta: number, reason: string, adminId: number) {
+    const [a] = await this.db.select({ id: agents.id }).from(agents).where(eq(agents.id, agentId));
+    if (!a) throw new NotFoundException('Agent not found');
+    const current = async () => {
+      const [row] = await this.db.execute<{ n: string }>(sql`
+        select greatest(0, (select count(*) from users u where u.referred_by_agent_id = ${agentId} and u.phone_verified_at is not null)
+          + (select coalesce(sum(delta), 0) from agent_signup_adjustments where agent_id = ${agentId})) as n`);
+      return Number(row?.n ?? 0);
+    };
+    const before = await current();
+    // Taking off more than there are would leave a negative count: take off only what is there.
+    const d = Math.max(delta, -before);
+    if (d === 0) throw new BadRequestException({ message: 'This agent has no sign-ups to take off', reason: 'nothing_to_take' });
+    await this.db.insert(agentSignupAdjustments).values({ agentId, delta: d, reason, adminId });
+    return { signups: await current(), changed: d };
+  }
+
   async list() {
     const rows = await this.db
       .select({
@@ -227,7 +252,8 @@ export class AgentsService {
         userId: agents.userId,
         phone: users.phone,
         clicks: sql<number>`(select count(*)::int from referral_clicks rc where rc.agent_id = "agents"."id")`,
-        signups: sql<number>`(select count(*)::int from users u where u.referred_by_agent_id = "agents"."id" and u.phone_verified_at is not null)`,
+        // Real sign-ups plus any the owner added or took off by hand (never below 0).
+        signups: sql<number>`greatest(0, (select count(*)::int from users u where u.referred_by_agent_id = "agents"."id" and u.phone_verified_at is not null) + (select coalesce(sum(sa.delta), 0)::int from agent_signup_adjustments sa where sa.agent_id = "agents"."id"))::int`,
         commissionCents: sql<number>`(select coalesce(sum(c.amount_cents), 0)::bigint from agent_commissions c where c.agent_id = "agents"."id" and c.status = 'earned')`,
         lockedCents: sql<number>`greatest(0, (select coalesce(sum(c.amount_cents), 0) from agent_commissions c where c.agent_id = "agents"."id" and c.status = 'earned') + (select coalesce(sum(j.amount_cents), 0) from agent_adjustments j where j.agent_id = "agents"."id") - (select coalesce(sum(p.amount_cents), 0) from agent_payouts p where p.agent_id = "agents"."id"))::bigint`,
       })

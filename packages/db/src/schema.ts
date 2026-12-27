@@ -1344,6 +1344,25 @@ export const agentPayouts = pgTable(
  * Money staff add to (positive) or take off (negative) an agent's locked account. It joins the
  * agent's commission in the locked account and is released with it on Wednesday 12:00.
  */
+/**
+ * Sign-ups the owner adds to (or takes off) an agent's count by hand, with a reason for the audit
+ * log (the agent is not told). They count for the agent's level, dashboard and competitions.
+ */
+export const agentSignupAdjustments = pgTable(
+  'agent_signup_adjustments',
+  {
+    id: serial('id').primaryKey(),
+    agentId: integer('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    delta: integer('delta').notNull(),
+    reason: varchar('reason', { length: 300 }).notNull(),
+    adminId: integer('admin_id').references(() => adminUsers.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agent_signup_adj_agent_idx').on(t.agentId, t.createdAt), check('agent_signup_adj_delta', sql`${t.delta} <> 0`)],
+);
+
 export const agentAdjustments = pgTable(
   'agent_adjustments',
   {

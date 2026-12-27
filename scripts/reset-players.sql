@@ -14,7 +14,7 @@ DECLARE
     'payments', 'withdrawals', 'manual_deposits', 'manual_deposit_allocations',
     'bonus_grants', 'promotion_grants', 'free_bets', 'free_spins', 'streak_days', 'vip_payouts',
     'casino_transactions', 'zoom_bets', 'zoom_bet_legs',
-    'agent_applications', 'agent_commissions', 'agent_payouts', 'agent_adjustments', 'referral_clicks',
+    'agent_applications', 'agent_commissions', 'agent_payouts', 'agent_adjustments', 'agent_signup_adjustments', 'referral_clicks',
     'chat_conversations', 'chat_messages', 'chat_reads', 'chat_images', 'chat_blocks', 'chat_reports',
     'fraud_alerts', 'job_applications', 'job_application_files', 'partner_enquiries',
     'admin_audit_log'];

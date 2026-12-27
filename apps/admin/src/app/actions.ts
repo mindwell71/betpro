@@ -1476,3 +1476,20 @@ export async function messagePlayerAction(playerId: number): Promise<void> {
   const r = await apiRequest<{ conversationId: number }>(`/chat/players/${id(playerId)}/support`, { method: 'POST', body: {} });
   redirect(`/support/${id(r.conversationId)}`);
 }
+
+/** Add sign-ups to (or take them off) an agent's count. Kept in the audit log; the agent is not told. */
+export async function adjustAgentSignupsAction(agentId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const n = Math.trunc(Number(form.get('count') ?? 0));
+  const direction = form.get('direction') === 'subtract' ? -1 : 1;
+  const reason = String(form.get('reason') ?? '').trim().slice(0, 300);
+  if (!Number.isFinite(n) || n < 1 || n > 100_000) return { error: 'Type how many sign-ups, e.g. 5' };
+  if (reason.length < 3) return { error: 'Write a short reason (kept in the audit log)' };
+  try {
+    const r = await apiRequest<{ signups: number; changed: number }>(`/agents/${id(agentId)}/signups`, { method: 'POST', body: { delta: direction * n, reason } });
+    revalidatePath('/agents');
+    return { ok: `Saved: ${r.changed > 0 ? '+' : ''}${r.changed}. Sign-ups now ${r.signups}.` };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not change the sign-ups') };
+  }
+}
