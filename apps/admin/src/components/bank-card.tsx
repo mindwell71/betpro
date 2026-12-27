@@ -26,26 +26,30 @@ export function BankCard({ bank, showLink = false }: { bank: Bank; showLink?: bo
         </div>
         {bank.check && s && bank.balanceCents !== null ? (
           <>
-            <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-surface px-4 py-3">
-              <span className="font-bold">Money in the business now</span>
-              <span className={`text-2xl font-black tabular-nums ${bank.balanceCents < 0 ? 'text-red-600' : 'text-green-700'}`} data-testid="bank-now">
-                {formatUsd(bank.balanceCents)}
+            {/* The business's money: what is held minus what belongs to players (it is not the business's). */}
+            <p className="mt-2 flex flex-wrap items-baseline justify-between gap-2 rounded-xl border-2 border-green-600 bg-surface px-4 py-3">
+              <span>
+                <span className="block font-bold">Money in the business now</span>
+                <span className="block text-xs text-muted">Players&apos; money already taken off. Goes up when players lose, down when they win.</span>
+              </span>
+              <span className={`text-2xl font-black tabular-nums ${(bank.ownCents ?? bank.balanceCents) < 0 ? 'text-red-600' : 'text-green-700'}`} data-testid="bank-own">
+                {formatUsd(bank.ownCents ?? bank.balanceCents)}
               </span>
             </p>
-            {bank.owed && bank.ownCents !== undefined && (
+            {bank.owed && (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl border border-line px-4 py-2.5">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">Belongs to players, agents and workers</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total held (bank, EcoCash, cash)</p>
+                  <p className="text-lg font-black tabular-nums" data-testid="bank-now">{formatUsd(bank.balanceCents)}</p>
+                  <p className="text-xs text-muted">Everything you hold, players&apos; money included.</p>
+                </div>
+                <div className="rounded-xl border border-line px-4 py-2.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">− Players&apos; money (not the business&apos;s)</p>
                   <p className="text-lg font-black tabular-nums text-amber-700" data-testid="bank-owed">{formatUsd(bank.owed.totalCents)}</p>
                   <p className="text-xs text-muted">
                     Balances {formatUsd(bank.owed.playersCents)} · withdrawals waiting {formatUsd(bank.owed.pendingWithdrawalsCents)} · agents {formatUsd(bank.owed.agentsCents)} · workers{' '}
                     {formatUsd(bank.owed.workersCents)}
                   </p>
-                </div>
-                <div className="rounded-xl border-2 border-green-600 px-4 py-2.5">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">The business&apos;s own money</p>
-                  <p className={`text-lg font-black tabular-nums ${bank.ownCents < 0 ? 'text-red-600' : 'text-green-700'}`} data-testid="bank-own">{formatUsd(bank.ownCents)}</p>
-                  <p className="text-xs text-muted">Goes up when players lose, down when they win.</p>
                 </div>
               </div>
             )}

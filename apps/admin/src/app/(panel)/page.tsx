@@ -272,9 +272,11 @@ export default async function Dashboard() {
         <Section title="Money" more={{ href: "/finance#bank", label: "Business finance" }}>
           {bank.check && bank.balanceCents !== null ? (
             <>
-              <Big label="Money in the business" value={formatUsd(bank.balanceCents)} tone="brand" testid="bank-now" />
-              <Big label="Belongs to players" value={formatUsd(bank.owed?.totalCents ?? 0)} testid="bank-owed" />
-              <Big label="Your own money" value={formatUsd(bank.ownCents ?? 0)} tone={(bank.ownCents ?? 0) < 0 ? "bad" : "good"} testid="bank-own" />
+              <Big label="Money in the business" value={formatUsd(bank.ownCents ?? bank.balanceCents)} tone={(bank.ownCents ?? bank.balanceCents) < 0 ? "bad" : "good"} testid="bank-own">
+                <span className="block text-xs text-muted">Players&apos; money taken off</span>
+              </Big>
+              <Big label="Players' money (not yours)" value={formatUsd(bank.owed?.totalCents ?? 0)} testid="bank-owed" />
+              <Big label="Total held (incl. players)" value={formatUsd(bank.balanceCents)} testid="bank-now" />
               {cash && <Big label="Profit after expenses (all time)" value={formatUsd(cash.netProfitCents)} tone={cash.netProfitCents < 0 ? "bad" : "good"} testid="money-profit" />}
             </>
           ) : (
