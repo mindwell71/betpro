@@ -517,7 +517,7 @@ export class PaymentsService {
     if (amountCents < s.minWithdrawalCents) throw new BadRequestException({ message: `The minimum withdrawal is ${formatUsd(s.minWithdrawalCents)}`, reason: 'amount_too_low' });
     if (amountCents > s.maxWithdrawalCents) throw new BadRequestException({ message: `The maximum withdrawal is ${formatUsd(s.maxWithdrawalCents)}`, reason: 'amount_too_high' });
     const number = mobileMoneyNumber(input.ecocash, 'ecocash');
-    if (!number) throw new BadRequestException({ message: 'Enter a valid EcoCash number (077… or 078…)', reason: 'bad_phone' });
+    if (!number) throw new BadRequestException({ message: 'Enter a valid EcoCash number (077…, 078… or 079…)', reason: 'bad_phone' });
     const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, userId));
     if (u?.status !== 'active') throw new BadRequestException({ message: 'Your account must be verified before you can withdraw', reason: 'not_active' });
 

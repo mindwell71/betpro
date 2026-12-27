@@ -11,8 +11,8 @@ export const PAYMENT_METHOD_INFO: Record<PaymentMethod, { name: string; short: s
   card: { name: 'Visa / Mastercard', short: '••', speed: '1–2 min', mobile: false },
 };
 
-/** Zimbabwe mobile prefixes per network (after +263): Econet 77/78 (EcoCash), NetOne 71 (OneMoney). */
-const PREFIXES: Partial<Record<PaymentMethod, string[]>> = { ecocash: ['77', '78'], onemoney: ['71'] };
+/** Zimbabwe mobile prefixes per network (after +263): Econet 77/78/79 (EcoCash), NetOne 71 (OneMoney). */
+const PREFIXES: Partial<Record<PaymentMethod, string[]>> = { ecocash: ['77', '78', '79'], onemoney: ['71'] };
 
 /**
  * A Zimbabwe mobile money number from what the player typed ("0771 234 567" or "+263 77 123 4567"),

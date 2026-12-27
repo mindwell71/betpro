@@ -30,3 +30,17 @@ describe('helpers', () => {
     expect(playerPasswordProblem('goodpass1')).toBeNull();
   });
 });
+
+describe('Zimbabwe mobile money numbers', () => {
+  it('Econet 077, 078 and the new 079 numbers are EcoCash numbers; others are not', async () => {
+    const { mobileMoneyNumber } = await import('./payments');
+    expect(mobileMoneyNumber('0791 234 567', 'ecocash')).toEqual({ e164: '+263791234567', local: '0791234567' });
+    expect(mobileMoneyNumber('+263 78 123 4567', 'ecocash')).toEqual({ e164: '+263781234567', local: '0781234567' });
+    expect(mobileMoneyNumber('0771234567', 'ecocash')).toEqual({ e164: '+263771234567', local: '0771234567' });
+    expect(mobileMoneyNumber('0711234567', 'ecocash')).toBeNull();
+    expect(mobileMoneyNumber('0731234567', 'ecocash')).toBeNull();
+  });
+  it('079 numbers can be used for an account', () => {
+    expect(normalizePhone('0791 234 567', 'ZW')).toEqual({ e164: '+263791234567', country: 'ZW' });
+  });
+});

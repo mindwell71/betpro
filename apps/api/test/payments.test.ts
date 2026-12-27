@@ -377,6 +377,18 @@ describe('EcoCash withdrawals', () => {
     await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalDays: [0, 1, 2, 3, 4, 5, 6] } });
   });
 
+  it('a new Econet 079 number registers and withdraws to EcoCash', async () => {
+    const p = await player('+263791500001');
+    expect((await req('GET', '/api/v1/me', { token: p.token })).json().phone).toBe('+263791500001');
+    await deposit(p.id, 10);
+    const r = await withdraw(p.token, { fullName: 'Tendai Moyo', ecocash: '079 150 0001', amountUsd: 5 });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json()).toMatchObject({ ecocashNumber: '+263791500001' });
+    // NetOne numbers are still not EcoCash.
+    const bad = await withdraw(p.token, { fullName: 'Tendai Moyo', ecocash: '0711234567', amountUsd: 1 });
+    expect(bad.json()).toMatchObject({ reason: 'bad_phone', message: 'Enter a valid EcoCash number (077…, 078… or 079…)' });
+  });
+
   it('the amount is held at once; staff approve after sending it, or reject and it comes back', async () => {
     const p = await player('+263771500001');
     await deposit(p.id, 30);

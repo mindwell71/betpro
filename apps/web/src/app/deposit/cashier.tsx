@@ -332,7 +332,7 @@ function DepositTab({ options, phone }: { options: CashierOptions | null; phone:
                 placeholder="077 123 4567"
                 className="mt-1.5 h-12 w-full rounded-xl border border-black/15 bg-white px-4 text-lg tracking-wide outline-none focus:border-brand-600"
               />
-              {!numberOk && number.length > 6 && <span className="mt-1 block text-xs font-normal text-red-700">Enter a valid EcoCash number (077 or 078)</span>}
+              {!numberOk && number.length > 6 && <span className="mt-1 block text-xs font-normal text-red-700">Enter a valid EcoCash number (077, 078 or 079)</span>}
             </label>
           )}
 
@@ -601,7 +601,7 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
     name.trim().length < 3
       ? 'Enter your full name'
       : !mobileMoneyNumber(ecocash, 'ecocash')
-        ? 'Enter a valid EcoCash number (077… or 078…)'
+        ? 'Enter a valid EcoCash number (077…, 078… or 079…)'
         : !amount || cents <= 0
           ? 'Enter an amount'
           : cents < options.minWithdrawalCents
