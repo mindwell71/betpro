@@ -22,6 +22,19 @@ export const WHATSAPP_GROUP_URL = /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{1
  * The clean group link from what staff paste: links copied from WhatsApp often carry extra text
  * after the code (?s=cl&p=a…) or lack "https://". Returns null if it is not a group invite link.
  */
+const TELEGRAM_KEY = 'telegramGroupUrl';
+/** A Telegram group or channel link: https://t.me/name, https://t.me/+invite or https://t.me/joinchat/invite. */
+export const TELEGRAM_GROUP_URL = /^https:\/\/t\.me\/(?:\+[A-Za-z0-9_-]{10,64}|joinchat\/[A-Za-z0-9_-]{10,64}|[A-Za-z][A-Za-z0-9_]{4,31})$/;
+
+/** Accepts t.me / telegram.me links with or without https://, with extra text after them. */
+export function cleanTelegramGroupUrl(input: string): string | null {
+  const text = input.trim();
+  const m = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(\+[A-Za-z0-9_-]{10,64}|joinchat\/[A-Za-z0-9_-]{10,64}|[A-Za-z][A-Za-z0-9_]{4,31})(?:[/?#].*)?$/i.exec(text);
+  if (!m) return null;
+  const url = `https://t.me/${m[1]}`;
+  return TELEGRAM_GROUP_URL.test(url) ? url : null;
+}
+
 export function cleanWhatsappGroupUrl(input: string): string | null {
   const text = input.trim();
   const m = /^(?:https?:\/\/)?chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,40})(?:[/?#].*)?$/i.exec(text);
@@ -132,15 +145,32 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
     const next: Partial<BettingSettings> = {};
     let rules: typeof this.rules = { text: DEFAULT_BETTING_RULES, updatedAt: null };
     let whatsapp: string | null = null;
+    let telegram: string | null = null;
     for (const r of rows) {
       if (r.key === RULES_KEY && typeof r.value === 'string') rules = { text: r.value, updatedAt: r.updatedAt.toISOString() };
       else if (r.key === WHATSAPP_KEY && typeof r.value === 'string' && WHATSAPP_GROUP_URL.test(r.value)) whatsapp = r.value;
+      else if (r.key === TELEGRAM_KEY && typeof r.value === 'string' && TELEGRAM_GROUP_URL.test(r.value)) telegram = r.value;
       else if ((BETTING_SETTING_KEYS as readonly string[]).includes(r.key)) (next as Record<string, unknown>)[r.key] = r.value;
     }
     // Ignore a stored combination that is no longer valid (e.g. env defaults changed since).
     this.overrides = bettingSettingsSchema.safeParse({ ...this.defaults, ...next }).success ? next : {};
     this.rules = rules;
     this.whatsappGroupUrl = whatsapp;
+    this.telegramGroupUrl = telegram;
+  }
+
+  /** The Telegram group players can join (null = no button on the site). */
+  telegramGroupUrl: string | null = null;
+
+  async setTelegramGroupUrl(url: string | null, adminId: number) {
+    if (url === null) await this.handle.db.delete(appSettings).where(inArray(appSettings.key, [TELEGRAM_KEY]));
+    else
+      await this.handle.db
+        .insert(appSettings)
+        .values({ key: TELEGRAM_KEY, value: url, updatedByAdminId: adminId })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value: url, updatedByAdminId: adminId, updatedAt: new Date() } });
+    await this.refresh();
+    return { telegramGroupUrl: this.telegramGroupUrl };
   }
 
   /** The WhatsApp group players can join (null = no button on the site). */
@@ -215,6 +245,7 @@ export class PublicSiteController {
     return {
       maintenance: m.enabled ? { message: m.message, endsAt: m.endsAt } : null,
       whatsappGroupUrl: this.settings.whatsappGroupUrl,
+      telegramGroupUrl: this.settings.telegramGroupUrl,
       // The AI assistant answers in the support chat (players are told so).
       supportAssistant: this.secrets.get('GEMINI_SUPPORT') === 'on' && Boolean(this.secrets.get('GEMINI_API_KEY')),
     };
@@ -306,7 +337,7 @@ export class AdminSettingsController {
   @Get()
   async get() {
     await this.settings.refresh();
-    return { betting: this.settings.betting, defaults: this.settings.defaults, rules: this.settings.rulesSource(), defaultRules: DEFAULT_BETTING_RULES, whatsappGroupUrl: this.settings.whatsappGroupUrl };
+    return { betting: this.settings.betting, defaults: this.settings.defaults, rules: this.settings.rulesSource(), defaultRules: DEFAULT_BETTING_RULES, whatsappGroupUrl: this.settings.whatsappGroupUrl, telegramGroupUrl: this.settings.telegramGroupUrl };
   }
 
   /** The WhatsApp group link behind the "WhatsApp group" button (null removes the button). */
@@ -329,6 +360,29 @@ export class AdminSettingsController {
     );
     const r = await this.settings.setWhatsappGroupUrl(url, admin.id);
     await this.audit.record({ adminId: admin.id, action: url === null ? 'settings.whatsapp_removed' : 'settings.whatsapp', details: { url }, ip });
+    return r;
+  }
+
+  /** The Telegram group link behind the "Telegram group" button (null removes the button). */
+  @Put('telegram')
+  @Roles('owner', 'admin')
+  async telegram(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const { url } = parse(
+      z.object({
+        url: z
+          .string()
+          .max(500)
+          .transform((v, ctx) => {
+            const clean = cleanTelegramGroupUrl(v);
+            if (!clean) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Paste a Telegram group link: https://t.me/…' });
+            return clean ?? '';
+          })
+          .nullable(),
+      }),
+      body,
+    );
+    const r = await this.settings.setTelegramGroupUrl(url, admin.id);
+    await this.audit.record({ adminId: admin.id, action: url === null ? 'settings.telegram_removed' : 'settings.telegram', details: { url }, ip });
     return r;
   }
 

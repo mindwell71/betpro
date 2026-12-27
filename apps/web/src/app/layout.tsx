@@ -6,6 +6,7 @@ import { StaffViewBanner } from '@/components/staff-view-banner';
 import { Splash } from '@/components/splash';
 import { PageLoader } from '@/components/page-loader';
 import { WhatsappButton } from '@/components/whatsapp-button';
+import { TelegramButton } from '@/components/telegram-button';
 import { MaintenancePage } from '@/components/maintenance-page';
 import { Preloader } from '@/components/preloader';
 import { Suspense } from 'react';
@@ -56,7 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     getPlayer(),
     apiCall<BetLimits>('/betting/limits'),
     apiCall<{ enabled: boolean; publicKey: string | null }>('/push/config'),
-    apiCall<{ whatsappGroupUrl: string | null; maintenance: { message: string; endsAt: string | null } | null }>('/site'),
+    apiCall<{ whatsappGroupUrl: string | null; telegramGroupUrl?: string | null; maintenance: { message: string; endsAt: string | null } | null }>('/site'),
   ]);
   // Maintenance mode: players only see the "back soon" page.
   if (site.ok && site.data.maintenance) {
@@ -64,7 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     return (
       <html lang="en" className={dark ? 'dark' : undefined}>
         <body>
-          <MaintenancePage message={site.data.maintenance.message} endsAt={site.data.maintenance.endsAt} whatsappUrl={site.data.whatsappGroupUrl} />
+          <MaintenancePage message={site.data.maintenance.message} endsAt={site.data.maintenance.endsAt} whatsappUrl={site.data.whatsappGroupUrl} telegramUrl={site.data.telegramGroupUrl ?? null} />
         </body>
       </html>
     );
@@ -111,6 +112,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Preloader signedIn={Boolean(player)} />
           {player && <ChatButton />}
           {site.ok && site.data.whatsappGroupUrl && <WhatsappButton url={site.data.whatsappGroupUrl} />}
+          {site.ok && site.data.telegramGroupUrl && <TelegramButton url={site.data.telegramGroupUrl} aboveWhatsapp={Boolean(site.data.whatsappGroupUrl)} />}
         </BetSlipProvider>
         </ChatProvider>
         </PwaProvider>

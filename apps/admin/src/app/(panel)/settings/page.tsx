@@ -6,6 +6,7 @@ import { LocalTime } from '@/components/local-time';
 import { SettingsForm } from './settings-form';
 import { RulesForm } from './rules-form';
 import { WhatsappForm } from './whatsapp-form';
+import { TelegramForm } from './telegram-form';
 import { MaintenanceForm, type MaintenanceValue } from './maintenance-form';
 
 export const metadata = { title: 'Betting settings' };
@@ -35,6 +36,10 @@ export default async function SettingsPage() {
       <Card className="mb-4 p-4">
         <h2 className="mb-3 font-bold">WhatsApp group</h2>
         <WhatsappForm url={s.whatsappGroupUrl ?? null} disabled={!writable} />
+      </Card>
+      <Card className="mb-4 p-4">
+        <h2 className="mb-3 font-bold">Telegram group</h2>
+        <TelegramForm url={s.telegramGroupUrl ?? null} disabled={!writable} />
       </Card>
       <Card className="p-4">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">

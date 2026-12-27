@@ -228,6 +228,30 @@ test('staff save a WhatsApp group link: a floating "WhatsApp group" button opens
   await site.close();
 });
 
+test('staff save a Telegram group link: a "Telegram group" button opens it on every page', async ({ page, browser }) => {
+  await signIn(page, OWNER);
+  await page.goto(`${ADMIN}/settings`);
+  const form = page.getByRole('form', { name: 'Telegram group' });
+  await form.getByLabel('Telegram group link').fill('https://example.com/group');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toContainText('t.me');
+  await form.getByLabel('Telegram group link').fill('t.me/BetProStarZW');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toContainText('now shows on the site');
+  const site = await browser.newPage();
+  await site.goto('http://localhost:3100/');
+  const button = site.getByRole('link', { name: 'Telegram group' });
+  await expect(button).toHaveAttribute('href', 'https://t.me/BetProStarZW');
+  await expect(button).toHaveAttribute('target', '_blank');
+  // Removing it hides the button.
+  await form.getByLabel('Telegram group link').fill('');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('status')).toContainText('no longer shows');
+  await site.reload();
+  await expect(site.getByRole('link', { name: 'Telegram group' })).toHaveCount(0);
+  await site.close();
+});
+
 test('the owner sees business cash and site profit on the Dashboard, and can find a ticket by number', async ({ page }) => {
   await signIn(page, OWNER);
   const cash = page.getByRole('region', { name: 'Business cash' });
