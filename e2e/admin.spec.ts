@@ -55,11 +55,15 @@ test('dashboard shows live numbers and the session cookie is locked down', async
   // Money, risk and what needs doing, at a glance.
   await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
   const today = page.getByRole('region', { name: 'Today' });
-  await expect(today).toContainText('Sportsbook profit (GGR)');
-  await expect(today).toContainText('Margin (hold)');
+  await expect(today).toContainText('Money in (deposits)');
+  await expect(today).toContainText('Money out (withdrawals sent)');
+  await expect(today).toContainText('Profit');
   await expect(today).toContainText('Yesterday');
+  await expect(page.getByRole('region', { name: 'Open bets' }).getByTestId('dash-liability')).toHaveText(/^\$[\d,]+\.\d\d$/);
+  // The details (risk, data feed, activity) are in "More details", closed until opened.
+  await expect(page.getByRole('heading', { name: 'Open bets (risk)' })).toBeHidden();
+  await page.getByText('More details').click();
   await expect(page.getByRole('heading', { name: 'Open bets (risk)' })).toBeVisible();
-  await expect(page.getByTestId('dash-liability')).toHaveText(/^\$[\d,]+\.\d\d$/);
   await expect(page.getByRole('heading', { name: 'Money held for players' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sportsbook profit, last 7 days' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Matches with the most money at risk' })).toBeVisible();
@@ -254,6 +258,7 @@ test('staff save a Telegram group link: a "Telegram group" button opens it on ev
 
 test('the owner sees business cash and site profit on the Dashboard, and can find a ticket by number', async ({ page }) => {
   await signIn(page, OWNER);
+  await page.getByText('More details').click();
   const cash = page.getByRole('region', { name: 'Business cash' });
   await expect(cash).toBeVisible();
   await expect(cash.getByText('Invested by partners')).toBeVisible();
@@ -261,9 +266,11 @@ test('the owner sees business cash and site profit on the Dashboard, and can fin
   await expect(cash.getByTestId('cash-out')).toHaveText(/^− -?\$[\d,]+\.\d\d$/);
   await expect(cash.getByTestId('cash-now')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
   await expect(cash.getByTestId('profit-net')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
-  // Money in the business: type the total now; recording starts from there.
+  // Money in the business: not set yet, the Dashboard says where to set it (Business finance).
   await withDb((h) => h.sql`delete from bank_checks`);
   await page.reload();
+  await page.getByRole('region', { name: 'Money' }).getByRole('link', { name: 'Set it in Business finance' }).click();
+  await expect(page).toHaveURL(/\/finance/);
   const bank = page.getByRole('region', { name: 'Money in the business' });
   const form = bank.getByRole('form', { name: 'Total money in the business' });
   await form.getByLabel('Total money in the business now ($)').fill('2,500.75');
@@ -272,9 +279,9 @@ test('the owner sees business cash and site profit on the Dashboard, and can fin
   await expect(form.getByRole('status')).toContainText('Saved: $2,500.75 in the business now');
   await page.reload();
   await expect(page.getByRole('region', { name: 'Money in the business' }).getByTestId('bank-now')).toHaveText('$2,500.75');
-  await page.getByRole('link', { name: 'Day by day' }).click();
-  await expect(page).toHaveURL(/\/finance/);
-  await expect(page.getByRole('region', { name: 'Money in the business' }).getByTestId('bank-now')).toHaveText('$2,500.75');
+  // The Dashboard shows it in its "Money" section.
+  await page.goto(`${ADMIN}/`);
+  await expect(page.getByRole('region', { name: 'Money' }).getByTestId('bank-now')).toHaveText('$2,500.75');
   await withDb((h) => h.sql`delete from bank_checks`);
   await page.goto(`${ADMIN}/`);
 

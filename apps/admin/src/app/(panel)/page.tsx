@@ -1,17 +1,5 @@
 import Link from "next/link";
-import {
-  Activity,
-  AlertTriangle,
-  CalendarClock,
-  CheckCircle2,
-  Radio,
-  Star,
-  Trophy,
-  Store,
-  ShieldCheck,
-  Users,
-  UserPlus,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { staffAllowed } from "@betpro/shared";
 import { formatUsd } from "@/lib/money";
 import {
@@ -24,7 +12,7 @@ import {
 } from "@/lib/api";
 import { SyncPanel, type SyncStatus } from "./sync-panel";
 import { TicketSearch } from "./ticket-search";
-import { BankCard, type Bank } from "@/components/bank-card";
+import { type Bank } from "@/components/bank-card";
 import { Card, PageHeader } from "@/components/ui";
 import { LocalTime } from "@/components/local-time";
 
@@ -108,7 +96,6 @@ interface Overview {
   last7Days: { day: string; stakesCents: number; profitCents: number }[];
 }
 
-const pct = (bp: number) => `${(bp / 100).toFixed(1)}%`;
 const who = (r: { name: string | null; phone: string }) => r.name ?? r.phone;
 
 export default async function Dashboard() {
@@ -205,397 +192,189 @@ export default async function Dashboard() {
     },
   ].filter((t) => t.n > 0 && can(t.section));
   const showTodo = ["payments", "bets", "fraud", "support"].some(can);
-  const kpis =
-    today && yesterday
-      ? [
-          {
-            label: "Stakes today (sports + casino)",
-            v: formatUsd(today.totalStakesCents ?? today.sportsbook.stakesCents),
-            y: formatUsd(yesterday.totalStakesCents ?? yesterday.sportsbook.stakesCents),
-          },
-          {
-            label: "Casino stakes",
-            v: formatUsd(today.casino?.stakesCents ?? 0),
-            y: formatUsd(yesterday.casino?.stakesCents ?? 0),
-          },
-          {
-            label: "Sportsbook profit (GGR)",
-            v: formatUsd(today.profit.sportsbookProfitCents),
-            y: formatUsd(yesterday.profit.sportsbookProfitCents),
-            bad: today.profit.sportsbookProfitCents < 0,
-          },
-          {
-            label: "Margin (hold)",
-            v: pct(today.sportsbook.marginBp),
-            y: pct(yesterday.sportsbook.marginBp),
-            bad: today.sportsbook.marginBp < 0,
-          },
-          {
-            label: "Site profit (after bonuses, agents)",
-            v: formatUsd(today.profit.siteProfitCents),
-            y: formatUsd(yesterday.profit.siteProfitCents),
-            bad: today.profit.siteProfitCents < 0,
-          },
-          {
-            label: "Deposits (after gateway fee)",
-            v: formatUsd(today.money.depositsAfterFeesCents ?? today.money.depositsCents),
-            y: formatUsd(yesterday.money.depositsAfterFeesCents ?? yesterday.money.depositsCents),
-          },
-          {
-            label: "Withdrawals paid",
-            v: formatUsd(today.money.withdrawalsCents),
-            y: formatUsd(yesterday.money.withdrawalsCents),
-          },
-          {
-            label: "Net deposits",
-            v: formatUsd(today.money.netDepositsCents),
-            y: formatUsd(yesterday.money.netDepositsCents),
-            bad: today.money.netDepositsCents < 0,
-          },
-          {
-            label: "Tickets / bettors",
-            v: `${today.tickets.placed} / ${today.tickets.bettors}`,
-            y: `${yesterday.tickets.placed} / ${yesterday.tickets.bettors}`,
-          },
-          {
-            label: "New players / first deposits",
-            v: `${today.players.newPlayers} / ${today.players.firstDepositors}`,
-            y: `${yesterday.players.newPlayers} / ${yesterday.players.firstDepositors}`,
-          },
-        ]
-      : [];
   const matchTiles = [
-    {
-      label: "Live now",
-      value: stats.events.live,
-      icon: Radio,
-      tone: "text-red-600 bg-red-50",
-      href: "/matches?status=live",
-    },
-    {
-      label: "Upcoming matches",
-      value: stats.events.scheduled,
-      icon: CalendarClock,
-      tone: "text-blue-600 bg-blue-50",
-      href: "/matches?status=scheduled",
-    },
-    {
-      label: "Top matches",
-      value: stats.featuredEvents,
-      icon: Star,
-      tone: "text-amber-600 bg-amber-50",
-      href: "/matches",
-    },
-    {
-      label: "Open markets",
-      value: stats.openMarkets,
-      icon: Store,
-      tone: "text-green-700 bg-green-50",
-      href: "/matches",
-    },
-  ];
-  const playerTiles = [
-    {
-      label: "Players",
-      value: stats.players,
-      icon: Users,
-      tone: "text-indigo-600 bg-indigo-50",
-      href: "/users",
-    },
-    {
-      label: "New players (24h)",
-      value: stats.newPlayers24h,
-      icon: UserPlus,
-      tone: "text-pink-600 bg-pink-50",
-      href: "/users",
-    },
+    { label: "Live now", value: stats.events.live, href: "/matches?status=live" },
+    { label: "Upcoming matches", value: stats.events.scheduled, href: "/matches?status=scheduled" },
   ];
   const leagueTiles = [
-    {
-      label: "Active sports",
-      value: stats.activeSports,
-      icon: Trophy,
-      tone: "text-violet-600 bg-violet-50",
-      href: "/sports",
-    },
-    {
-      label: "Active leagues",
-      value: stats.activeCompetitions,
-      icon: Activity,
-      tone: "text-cyan-700 bg-cyan-50",
-      href: "/competitions",
-    },
-  ];
-  const tiles = [
-    ...(part("dash_matches") ? matchTiles : []),
-    ...(part("dash_players") ? playerTiles : []),
-    ...(part("dash_matches") ? leagueTiles : []),
+    { label: "Active sports", value: stats.activeSports, href: "/sports" },
+    { label: "Active leagues", value: stats.activeCompetitions, href: "/competitions" },
   ];
   const up = h?.status === "ok";
-  const nothing =
-    isStaff &&
-    ![
-      "dash_players",
-      "dash_money",
-      "dash_risk",
-      "dash_matches",
-      "dash_activity",
-    ].some(part) &&
-    !showTodo &&
-    !sync;
-
+  const nothing = isStaff && !["dash_players", "dash_money", "dash_risk", "dash_matches", "dash_activity"].some(part) && !showTodo && !sync;
+  const yest = (v: string) => <span className="block text-xs text-muted">Yesterday {v}</span>;
   const [cash, bank] = await Promise.all([cashP, bankP]);
+  const o = ov?.openBets;
+
   return (
     <>
-      <PageHeader title="Dashboard" subtitle="Overview of the sportsbook" />
+      <PageHeader title="Dashboard" subtitle="Today at a glance. Details are in each section of the menu." />
 
       {(!isStaff || can("bets")) && <TicketSearch />}
-      {bank && <BankCard bank={bank} showLink />}
-      {cash && <CashCard c={cash} />}
 
       {nothing && (
         <Card className="mb-4 p-4 text-sm text-muted" data-testid="dash-empty">
-          Nothing has been chosen for your Dashboard yet. Use the menu to open
-          your sections.
+          Nothing has been chosen for your Dashboard yet. Use the menu to open your sections.
         </Card>
       )}
 
-      {part("dash_players") && (
-        <section aria-label="Players" className="mb-4 grid grid-cols-3 gap-2.5">
-          <Link
-            href="/users"
-            className="rounded-xl bg-brand-600 p-3 text-white shadow-sm hover:bg-brand-700"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-              Registered players
-            </p>
-            <p
-              className="mt-1 text-2xl font-black tabular-nums"
-              data-testid="dash-registered"
-            >
-              {stats.registeredPlayers.toLocaleString("en-US")}
-            </p>
-          </Link>
-          <Link
-            href="/users"
-            className="rounded-xl bg-green-600 p-3 text-white shadow-sm hover:bg-green-700"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-              New today
-            </p>
-            <p
-              className="mt-1 text-2xl font-black tabular-nums"
-              data-testid="dash-new-today"
-            >
-              {stats.newPlayersToday.toLocaleString("en-US")}
-            </p>
-          </Link>
-          <Link
-            href="/users"
-            className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-line hover:ring-brand-600"
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Players&apos; balances
-            </p>
-            <p
-              className="mt-1 text-2xl font-black tabular-nums text-green-700"
-              data-testid="dash-balances"
-            >
-              {formatUsd(stats.playersBalanceCents)}
-            </p>
-          </Link>
-        </section>
-      )}
-
+      {/* 1. What is waiting for someone */}
       {showTodo && (
-        <Card
-          className={`mb-4 p-4 ${todo.length ? "border-amber-300 bg-amber-50" : ""}`}
-        >
+        <Card className={`mb-5 p-4 ${todo.length ? "border-amber-300 bg-amber-50" : ""}`}>
           <h2 className="flex items-center gap-2 font-bold">
-            {todo.length ? (
-              <AlertTriangle className="size-5 text-amber-600" aria-hidden />
-            ) : (
-              <CheckCircle2 className="size-5 text-green-600" aria-hidden />
-            )}{" "}
-            Needs attention
+            {todo.length ? <AlertTriangle className="size-5 text-amber-600" aria-hidden /> : <CheckCircle2 className="size-5 text-green-600" aria-hidden />} Needs attention
           </h2>
           {todo.length ? (
-            <ul
-              className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2"
-              data-testid="dash-todo"
-            >
+            <ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2" data-testid="dash-todo">
               {todo.map((t) => (
                 <li key={t.href}>
-                  <Link
-                    href={t.href}
-                    className="font-semibold text-brand-600 hover:underline"
-                  >
+                  <Link href={t.href} className="font-semibold text-brand-600 hover:underline">
                     <b className="tabular-nums">{t.n}</b> {t.text}
                   </Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm text-muted">
-              All clear: nothing is waiting for you.
-            </p>
+            <p className="mt-1 text-sm text-muted">All clear: nothing is waiting.</p>
           )}
         </Card>
       )}
 
-      {kpis.length > 0 && (
-        <section aria-label="Today" className="mb-4">
-          <div className="mb-2 flex items-baseline justify-between">
-            <h2 className="font-bold">Today</h2>
-            {can("analytics") && (
-              <Link
-                href="/analytics"
-                className="text-sm font-semibold text-brand-600"
-              >
-                Full analytics
-              </Link>
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            {kpis.map((k) => (
-              <Card key={k.label} className="p-3">
-                <span className="block text-xs text-muted">{k.label}</span>
-                <span
-                  className={`block text-xl font-bold tabular-nums ${k.bad ? "text-red-600" : ""}`}
-                  data-testid={`kpi-${k.label}`}
-                >
-                  {k.v}
-                </span>
-                <span className="block text-xs text-muted">
-                  Yesterday {k.y}
-                </span>
-              </Card>
-            ))}
-          </div>
-        </section>
+      {/* 2. Today's money */}
+      {today && yesterday && (
+        <Section title="Today" more={can("analytics") ? { href: "/analytics", label: "Full analytics" } : undefined}>
+          <Big label="Money in (deposits)" value={formatUsd(today.money.depositsAfterFeesCents ?? today.money.depositsCents)} testid="kpi-in">
+            {yest(formatUsd(yesterday.money.depositsAfterFeesCents ?? yesterday.money.depositsCents))}
+          </Big>
+          <Big label="Money out (withdrawals sent)" value={formatUsd(today.money.withdrawalsCents)} testid="kpi-out">
+            {yest(formatUsd(yesterday.money.withdrawalsCents))}
+          </Big>
+          <Big label="Staked (sports + casino)" value={formatUsd(today.totalStakesCents ?? today.sportsbook.stakesCents)} testid="kpi-staked">
+            {yest(formatUsd(yesterday.totalStakesCents ?? yesterday.sportsbook.stakesCents))}
+          </Big>
+          <Big label="Profit" value={formatUsd(today.profit.siteProfitCents)} tone={today.profit.siteProfitCents < 0 ? "bad" : "good"} testid="kpi-profit">
+            {yest(formatUsd(yesterday.profit.siteProfitCents))}
+          </Big>
+        </Section>
       )}
 
-      {ov && <RiskAndFunds ov={ov} />}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {tiles.map((t) => (
-          <Link key={t.label} href={t.href}>
-            <Card className="flex items-center gap-3 p-4 hover:border-brand-500">
-              <span
-                className={`grid size-10 place-items-center rounded-lg ${t.tone}`}
-              >
-                <t.icon className="size-5" aria-hidden />
-              </span>
-              <span>
-                <span className="block text-2xl font-bold tabular-nums">
-                  {t.value}
-                </span>
-                <span className="block text-xs text-muted">{t.label}</span>
-              </span>
+      {/* 3. The business's money (owner) */}
+      {bank && (
+        <Section title="Money" more={{ href: "/finance#bank", label: "Business finance" }}>
+          {bank.check && bank.balanceCents !== null ? (
+            <>
+              <Big label="Money in the business" value={formatUsd(bank.balanceCents)} tone="brand" testid="bank-now" />
+              <Big label="Belongs to players" value={formatUsd(bank.owed?.totalCents ?? 0)} testid="bank-owed" />
+              <Big label="Your own money" value={formatUsd(bank.ownCents ?? 0)} tone={(bank.ownCents ?? 0) < 0 ? "bad" : "good"} testid="bank-own" />
+              {cash && <Big label="Profit after expenses (all time)" value={formatUsd(cash.netProfitCents)} tone={cash.netProfitCents < 0 ? "bad" : "good"} testid="money-profit" />}
+            </>
+          ) : (
+            <Card className="col-span-full p-4 text-sm">
+              Type the money in the business once (bank, EcoCash and cash) and the site keeps it up to date.{" "}
+              <Link href="/finance#bank" className="font-bold text-brand-600 underline">Set it in Business finance</Link>
             </Card>
-          </Link>
-        ))}
-      </div>
+          )}
+        </Section>
+      )}
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-3">
-        {sync && (
-          <SyncPanel
-            s={sync}
-            writable={
-              isStaff
-                ? staffAllowed(me.permissions, "matches", "manage")
-                : canWrite(me.role)
-            }
-          />
-        )}
-        {part("dash_activity") && (
-          <Card className="p-4">
-            <h2 className="font-bold">System status</h2>
-            <ul className="mt-3 space-y-2 text-sm">
-              <li className="flex justify-between">
-                <span>API</span>
-                <span
-                  className={
-                    up
-                      ? "font-semibold text-green-700"
-                      : "font-semibold text-red-600"
-                  }
-                >
-                  {h ? (up ? "Online" : "Degraded") : "Unreachable"}
-                </span>
-              </li>
-              <li className="flex justify-between">
-                <span>Database</span>
-                <span
-                  className={
-                    h?.db === "up"
-                      ? "font-semibold text-green-700"
-                      : "font-semibold text-red-600"
-                  }
-                >
-                  {h?.db === "up" ? "Online" : "Down"}
-                </span>
-              </li>
-              {sync && (
-                <li className="flex justify-between">
-                  <span>Sports data feed</span>
-                  <span
-                    className={`font-semibold ${sync.configured ? "text-green-700" : "text-amber-700"}`}
-                  >
-                    {sync.configured ? "Connected" : "Not connected"}
-                  </span>
-                </li>
+      {/* 4. Players */}
+      {part("dash_players") && (
+        <Section title="Players" more={can("players") ? { href: "/users", label: "All players" } : undefined}>
+          <Big label="Registered" value={stats.registeredPlayers.toLocaleString("en-US")} testid="dash-registered" />
+          <Big label="New today" value={stats.newPlayersToday.toLocaleString("en-US")} testid="dash-new-today" />
+          <Big label="Their balances" value={formatUsd(stats.playersBalanceCents)} testid="dash-balances" />
+        </Section>
+      )}
+
+      {/* 5. Open bets */}
+      {o && (
+        <Section title="Open bets" more={can("bets") ? { href: "/bets?status=open", label: "See them" } : undefined}>
+          <Big label="Open tickets" value={String(o.tickets)} />
+          <Big label="Staked on them" value={formatUsd(o.stakesCents)} />
+          <Big label="Most we could pay" value={formatUsd(o.liabilityCents)} tone={o.liabilityCents > 0 ? "bad" : undefined} testid="dash-liability" />
+        </Section>
+      )}
+
+      {/* 6. Matches */}
+      {part("dash_matches") && (
+        <Section title="Matches" more={can("matches") ? { href: "/matches", label: "All matches" } : undefined}>
+          {[...matchTiles.slice(0, 2), ...leagueTiles].map((t) => (
+            <Link key={t.label} href={t.href} className="rounded-xl bg-white p-3 ring-1 ring-line hover:ring-brand-500">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">{t.label}</p>
+              <p className="mt-1 text-2xl font-black tabular-nums">{t.value}</p>
+            </Link>
+          ))}
+        </Section>
+      )}
+
+      {/* Everything else, closed until opened. */}
+      {(ov || sync || part("dash_activity") || cash) && (
+        <details className="mt-6 rounded-2xl border border-line bg-white" data-testid="dash-more">
+          <summary className="cursor-pointer select-none px-4 py-3 font-bold">More details</summary>
+          <div className="space-y-4 border-t border-line p-4">
+            {ov && <RiskAndFunds ov={ov} />}
+            {cash && <CashCard c={cash} />}
+            <div className="grid gap-4 lg:grid-cols-3">
+              {sync && <SyncPanel s={sync} writable={isStaff ? staffAllowed(me.permissions, "matches", "manage") : canWrite(me.role)} />}
+              {part("dash_activity") && (
+                <Card className="p-4">
+                  <h2 className="font-bold">System status</h2>
+                  <ul className="mt-3 space-y-2 text-sm">
+                    <li className="flex justify-between"><span>API</span><span className={up ? "font-semibold text-green-700" : "font-semibold text-red-600"}>{h ? (up ? "Online" : "Degraded") : "Unreachable"}</span></li>
+                    <li className="flex justify-between"><span>Database</span><span className={h?.db === "up" ? "font-semibold text-green-700" : "font-semibold text-red-600"}>{h?.db === "up" ? "Online" : "Down"}</span></li>
+                    {sync && <li className="flex justify-between"><span>Sports data feed</span><span className={`font-semibold ${sync.configured ? "text-green-700" : "text-amber-700"}`}>{sync.configured ? "Connected" : "Not connected"}</span></li>}
+                    <li className="flex justify-between"><span>Active admins</span><span className="font-semibold">{stats.activeAdmins}</span></li>
+                  </ul>
+                </Card>
               )}
-              <li className="flex justify-between">
-                <span>Active admins</span>
-                <span className="font-semibold">{stats.activeAdmins}</span>
-              </li>
-            </ul>
-            <p className="mt-3 flex items-start gap-1.5 text-xs text-muted">
-              <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />{" "}
-              Fixtures, odds and results are imported automatically by the
-              worker.
-            </p>
-          </Card>
-        )}
-
-        {part("dash_activity") && (
-          <Card className="lg:col-span-2">
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <h2 className="font-bold">Recent activity</h2>
-              {can("audit") && (
-                <Link
-                  href="/audit"
-                  className="text-sm font-semibold text-brand-600"
-                >
-                  View all
-                </Link>
+              {part("dash_activity") && (
+                <Card className="lg:col-span-2">
+                  <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                    <h2 className="font-bold">Recent activity</h2>
+                    {can("audit") && <Link href="/audit" className="text-sm font-semibold text-brand-600">View all</Link>}
+                  </div>
+                  <ul className="divide-y divide-line text-sm">
+                    {audit.data.map((r) => (
+                      <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5">
+                        <span className="font-mono text-xs text-muted"><LocalTime iso={r.createdAt} /></span>
+                        <span className="font-semibold">{r.action}</span>
+                        {r.entity && <span className="text-muted">{r.entity} #{r.entityId}</span>}
+                        <span className="ml-auto text-xs text-muted">{r.adminEmail ?? "unknown"}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
               )}
             </div>
-            <ul className="divide-y divide-line text-sm">
-              {audit.data.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5"
-                >
-                  <span className="font-mono text-xs text-muted">
-                    <LocalTime iso={r.createdAt} />
-                  </span>
-                  <span className="font-semibold">{r.action}</span>
-                  {r.entity && (
-                    <span className="text-muted">
-                      {r.entity} #{r.entityId}
-                    </span>
-                  )}
-                  <span className="ml-auto text-xs text-muted">
-                    {r.adminEmail ?? "unknown"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
-      </div>
+          </div>
+        </details>
+      )}
     </>
+  );
+}
+
+/** A titled group of big numbers. */
+function Section({ title, more, children }: { title: string; more?: { href: string; label: string }; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="mb-5">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h2 className="text-sm font-black uppercase tracking-wide text-muted">{title}</h2>
+        {more && <Link href={more.href} className="text-sm font-semibold text-brand-600">{more.label} →</Link>}
+      </div>
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">{children}</div>
+    </section>
+  );
+}
+
+/** One big, plainly labelled number. */
+function Big({ label, value, tone, testid, children }: { label: string; value: string; tone?: "good" | "bad" | "brand"; testid?: string; children?: React.ReactNode }) {
+  const color = tone === "good" ? "text-green-700" : tone === "bad" ? "text-red-600" : tone === "brand" ? "text-brand-700" : "text-ink";
+  return (
+    <div className="rounded-xl bg-white p-3 ring-1 ring-line">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <p className={`mt-1 text-2xl font-black tabular-nums ${color}`} data-testid={testid}>{value}</p>
+      {children}
+    </div>
   );
 }
 
@@ -622,7 +401,7 @@ function RiskAndFunds({ ov }: { ov: Overview }) {
             <span>Most we could pay (if all win)</span>
             <b
               className={`tabular-nums ${o.liabilityCents > 0 ? "text-red-600" : ""}`}
-              data-testid="dash-liability"
+              data-testid="more-liability"
             >
               {formatUsd(o.liabilityCents)}
             </b>
