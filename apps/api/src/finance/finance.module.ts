@@ -9,7 +9,7 @@ import { AdminModule } from '../admin/admin.module';
 import { AdminGuard, ClientIp, CurrentAdmin, Roles } from '../admin/admin.guard';
 import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
-import { GATEWAY_FEE_KEY, gatewayFeeBp, gatewayFeesCents } from './gateway-fees';
+import { GATEWAY_FEE_KEY, gatewayFeeBp, gatewayFeeSettings, gatewayFeesCents } from './gateway-fees';
 import { AnalyticsModule, AnalyticsService } from '../analytics/analytics.module';
 
 type Kind = 'investment' | 'expense' | 'distribution' | 'capital_return';
@@ -241,7 +241,7 @@ export class FinanceService {
     const history = await this.db.select().from(bankChecks).orderBy(desc(bankChecks.createdAt), desc(bankChecks.id)).limit(10);
     if (!check) return { check: null, balanceCents: null, since: null, days: [], history: [] };
     const since = check.createdAt.toISOString();
-    const bp = await gatewayFeeBp(this.db);
+    const { bp, since: feeSince } = await gatewayFeeSettings(this.db);
     const rows = await this.db.execute<{ day: string; deposits: string; withdrawals: string; expenses: string; fees: string; partners: string; invested: string }>(sql`
       with moves as (
         select (t.created_at at time zone ${tz})::date as day, e.amount_cents as deposits, 0::bigint as withdrawals, 0::bigint as expenses, 0::bigint as fees, 0::bigint as partners, 0::bigint as invested
@@ -251,7 +251,7 @@ export class FinanceService {
         select (decided_at at time zone ${tz})::date, 0, coalesce(sent_cents, amount_cents), 0, 0, 0, 0 from withdrawals where status = 'paid' and decided_at > ${since}::timestamptz
         union all
         select (paid_at at time zone ${tz})::date, 0, 0, 0, round(amount_cents * ${bp}::numeric / 10000)::bigint, 0, 0
-          from payments where status = 'paid' and paid_at > ${since}::timestamptz and ${bp}::int > 0
+          from payments where status = 'paid' and paid_at > ${since}::timestamptz and ${bp}::int > 0 and (paid_at at time zone ${tz})::date >= ${feeSince}::date
         union all
         select (created_at at time zone ${tz})::date, 0, 0,
           case when kind = 'expense' then amount_cents else 0 end,
@@ -449,19 +449,22 @@ export class AdminFinanceController {
 
   @Get('gateway-fee')
   async gatewayFee() {
-    return { percent: (await gatewayFeeBp(this.finance.database)) / 100 };
+    const s = await gatewayFeeSettings(this.finance.database);
+    return { percent: s.bp / 100, since: s.since };
   }
 
   @Put('gateway-fee')
   async setGatewayFee(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
-    const v = parse(z.object({ percent: z.number().min(0).max(20).multipleOf(0.01) }), body);
+    const v = parse(z.object({ percent: z.number().min(0).max(20).multipleOf(0.01), since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), body);
     const bp = Math.round(v.percent * 100);
+    const since = v.since ?? (await gatewayFeeSettings(this.finance.database)).since;
+    const value = { bp, since };
     await this.finance.database
       .insert(appSettings)
-      .values({ key: GATEWAY_FEE_KEY, value: { bp }, updatedByAdminId: admin.id })
-      .onConflictDoUpdate({ target: appSettings.key, set: { value: { bp }, updatedByAdminId: admin.id, updatedAt: new Date() } });
+      .values({ key: GATEWAY_FEE_KEY, value, updatedByAdminId: admin.id })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedByAdminId: admin.id, updatedAt: new Date() } });
     await this.audit.record({ adminId: admin.id, action: 'finance.gateway_fee', entity: 'settings', entityId: 0, details: v, ip });
-    return { percent: bp / 100 };
+    return { percent: bp / 100, since };
   }
 
   @Get('bank')

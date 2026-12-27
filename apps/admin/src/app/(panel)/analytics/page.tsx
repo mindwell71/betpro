@@ -8,7 +8,7 @@ export const metadata = { title: 'Analytics' };
 
 interface Analytics {
   period: { preset: string; fromDate: string | null; toDate: string | null; timeZone: string };
-  money: { depositsCents: number; depositCount: number; depositors: number; withdrawalsCents: number; withdrawalCount: number; netDepositsCents: number; averageDepositCents: number };
+  money: { depositsCents: number; depositsAfterFeesCents?: number; gatewayFeesCents?: number; gatewayFeeBp?: number; depositCount: number; depositors: number; withdrawalsCents: number; withdrawalCount: number; netDepositsCents: number; averageDepositCents: number };
   profit: { siteProfitCents: number; sportsbookProfitCents: number; casinoProfitCents: number; casinoAvailable: boolean; bonusesCents: number; agentCommissionCents: number; adjustmentsCents: number };
   sportsbook: { stakesCents: number; payoutsCents: number; refundsCents: number; paidToPlayersCents: number; marginBp: number; freeBetWinningsCents: number };
   casino?: { stakesCents: number; winsCents: number; refundsCents: number; players: number };
@@ -65,7 +65,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <>
           <p className="mb-3 text-xs text-muted">{range} · days follow {a.period.timeZone.replace('_', ' ')} time</p>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Total deposits" value={formatUsd(a.money.depositsCents)} note={`${a.money.depositCount} deposits · ${a.money.depositors} players`} />
+            <Tile
+              label="Total deposits"
+              value={formatUsd(a.money.depositsAfterFeesCents ?? a.money.depositsCents)}
+              note={`After the ${(a.money.gatewayFeeBp ?? 200) / 100}% gateway fee (${formatUsd(a.money.gatewayFeesCents ?? 0)}) · ${formatUsd(a.money.depositsCents)} paid in · ${a.money.depositCount} deposits · ${a.money.depositors} players`}
+            />
             <Tile label="Total withdrawals" value={formatUsd(a.money.withdrawalsCents)} note={`${a.money.withdrawalCount} withdrawals`} />
             <Tile label="Net deposits" value={signed(a.money.netDepositsCents)} note="Deposits − withdrawals" />
             <Tile label="Site profit" value={signed(a.profit.siteProfitCents)} note="After bonuses and agent commission" strong />

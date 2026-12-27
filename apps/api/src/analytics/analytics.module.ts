@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Inject, Injectable, Module, Query, UseGuards } from '@nestjs/common';
+import { gatewayFeeSettings, gatewayFeesCents } from '../finance/gateway-fees';
 import { CasinoModule } from '../casino/casino.module';
 import { CasinoService } from '../casino/casino.service';
 import { z } from 'zod';
@@ -143,12 +144,19 @@ export class AnalyticsService {
     const agentCommission = n(agentsRow!.total);
     const adjustments = n(money!.adjustments);
     const deposits = n(money!.deposits);
+    const feeSettings = await gatewayFeeSettings(this.handle.db);
+    const gatewayFees = await gatewayFeesCents(this.handle.db, feeSettings.bp, { from, to, tz });
     const withdrawals = n(money!.withdrawals);
     const settled = n(tix!.won) + n(tix!.lost);
 
     return {
       money: {
         depositsCents: deposits,
+        // The payment gateway keeps a share of each deposit made through it (from the day it is counted).
+        gatewayFeesCents: gatewayFees,
+        gatewayFeeBp: feeSettings.bp,
+        /** Deposits after the gateway fee: what actually reaches the business (matches the gateway). */
+        depositsAfterFeesCents: deposits - gatewayFees,
         depositCount: n(money!.deposit_count),
         depositors: n(money!.depositors),
         withdrawalsCents: withdrawals,

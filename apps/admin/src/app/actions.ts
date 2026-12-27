@@ -1098,14 +1098,15 @@ export async function setGatewayFeeAction(_prev: SimpleState, form: FormData): P
   const percent = Math.round(Number(String(form.get('percent') ?? '').replace(',', '.')) * 100) / 100;
   if (!Number.isFinite(percent) || percent < 0 || percent > 20) return { error: 'Type a percentage between 0 and 20.' };
   try {
-    await apiRequest('/finance/gateway-fee', { method: 'PUT', body: { percent } });
+    const since = String(form.get('since') ?? '');
+    await apiRequest('/finance/gateway-fee', { method: 'PUT', body: { percent, ...(/^\d{4}-\d{2}-\d{2}$/.test(since) ? { since } : {}) } });
   } catch (err) {
     unstable_rethrow(err);
     return { error: errorMessage(err, 'Could not save the gateway fee') };
   }
   revalidatePath('/');
   revalidatePath('/finance');
-  return { ok: `Saved: the gateway takes ${percent}% of every deposit made through it.` };
+  return { ok: `Saved: the gateway takes ${percent}% of every deposit made through it, counted from ${String(form.get('since') ?? 'today')}.` };
 }
 
 /** The owner types the money in the bank now; the site keeps it up to date from then on. */

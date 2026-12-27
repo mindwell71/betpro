@@ -65,7 +65,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const p = readPeriod({ ...sp, period: sp.period ?? 'this_month' });
   const qs = new URLSearchParams({ period: p.period, ...(p.from && { from: p.from }), ...(p.to && { to: p.to }) });
-  const [bank, fee] = await Promise.all([apiRequest<Bank>('/finance/bank'), apiRequest<{ percent: number }>('/finance/gateway-fee')]);
+  const [bank, fee] = await Promise.all([apiRequest<Bank>('/finance/bank'), apiRequest<{ percent: number; since: string }>('/finance/gateway-fee')]);
   const f = p.needsDates ? null : await apiRequest<Finance>(`/finance?${qs}`);
   const partnerList = f?.partners ?? (await apiRequest<Finance>('/finance?period=today')).partners;
   const partnerName = (pid: number | null) => partnerList.find((x) => x.id === pid)?.name;
@@ -83,9 +83,9 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <h2 className="mb-1 font-bold">Payment gateway fee</h2>
         <p className="mb-3 text-sm text-muted">
           The payment gateway keeps this share of every deposit made through it. Players still get the full amount on their balance; the fee is counted automatically as a business
-          cost: it comes off the money in the business, the profit after expenses and partners&apos; profit. Deposits staff add by hand are not charged.
+          cost: it comes off the money in the business, the profit after expenses and partners&apos; profit. Deposits staff add by hand are not charged. Only deposits paid from the &ldquo;Counting from&rdquo; day are counted, so your totals match the gateway from that day on.
         </p>
-        <GatewayFeeForm percent={fee.percent} />
+        <GatewayFeeForm percent={fee.percent} since={fee.since} />
       </Card>
       {bank.days.length > 0 && (
         <Card className="mb-4 overflow-x-auto">

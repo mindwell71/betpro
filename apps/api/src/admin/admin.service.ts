@@ -371,11 +371,13 @@ export class AdminService {
       depositedCents: num('deposited'),
       depositCount: num('deposit_count'),
       gatewayDepositedCents: num('gateway_deposited'),
-      gatewayFeesCents: await gatewayFeesCents(this.db, bp, { userId: id }),
+      gatewayFeesCents: await gatewayFeesCents(this.db, bp, { userId: id, tz: this.config.REPORTS_TIMEZONE }),
       gatewayFeeBp: bp,
       withdrawnCents: num('withdrawn'),
       withdrawalCount: num('withdrawal_count'),
       pendingWithdrawalsCents: num('pending_withdrawals'),
+      /** Deposits minus the gateway's fee: what actually reached the business. */
+      depositedAfterFeesCents: 0,
       /** Staked with their own money, after refunds: sports tickets and casino bets. */
       sportsStakedCents: num('sports_staked'),
       casinoStakedCents: num('casino_staked'),
@@ -383,6 +385,7 @@ export class AdminService {
       /** Deposited minus withdrawn: what the player has put in, net. */
       netCents: num('deposited') - num('withdrawn'),
     };
+    money.depositedAfterFeesCents = money.depositedCents - money.gatewayFeesCents;
     return { ...r, money, phoneVerifiedAt: iso(r.phoneVerifiedAt), lastLoginAt: iso(r.lastLoginAt), lockedUntil: iso(r.lockedUntil), frozenAt: iso(r.frozenAt), createdAt: r.createdAt.toISOString() };
   }
 

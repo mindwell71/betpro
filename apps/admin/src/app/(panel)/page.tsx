@@ -45,6 +45,7 @@ async function health(): Promise<{ status: string; db: string } | null> {
 interface DayReport {
   money: {
     depositsCents: number;
+    depositsAfterFeesCents?: number;
     withdrawalsCents: number;
     netDepositsCents: number;
   };
@@ -236,9 +237,9 @@ export default async function Dashboard() {
             bad: today.profit.siteProfitCents < 0,
           },
           {
-            label: "Deposits",
-            v: formatUsd(today.money.depositsCents),
-            y: formatUsd(yesterday.money.depositsCents),
+            label: "Deposits (after gateway fee)",
+            v: formatUsd(today.money.depositsAfterFeesCents ?? today.money.depositsCents),
+            y: formatUsd(yesterday.money.depositsAfterFeesCents ?? yesterday.money.depositsCents),
           },
           {
             label: "Withdrawals paid",

@@ -153,10 +153,21 @@ describe('business finance', () => {
     const pl = (await req('GET', `/api/admin/players/${pid}`, { token: owner })).json();
     expect(pl.money).toMatchObject({ depositedCents: 7_000, depositCount: 2, gatewayDepositedCents: 10_000, gatewayFeesCents: 200, withdrawnCents: 1_000, withdrawalCount: 1, pendingWithdrawalsCents: 700, netCents: 6_000 });
     // The owner can change the fee; 0% removes it.
-    expect((await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2.5 } })).json()).toEqual({ percent: 2.5 });
+    expect((await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2.5 } })).json()).toEqual({ percent: 2.5, since: '2026-12-27' });
     expect((await req('GET', '/api/admin/finance/cash', { token: owner })).json().gatewayFeesCents).toBe(250);
     expect((await req('PUT', '/api/admin/finance/gateway-fee', { token: admin, body: { percent: 0 } })).statusCode).toBe(403);
     await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2 } });
+    // The fee only counts from the start day: a deposit paid before it is not charged.
+    await handle.sql`insert into payments (user_id, method, amount_cents, status, reference, paid_at) values (${pid}, 'ecocash', 20000, 'paid', 'BPSDOLD1', '2026-12-20T10:00:00Z')`;
+    expect((await req('GET', `/api/admin/players/${pid}`, { token: owner })).json().money).toMatchObject({ gatewayFeesCents: 200 });
+    // Moving the start day earlier counts it too ($200 × 2% = $4).
+    expect((await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2, since: '2026-12-01' } })).json()).toEqual({ percent: 2, since: '2026-12-01' });
+    expect((await req('GET', `/api/admin/players/${pid}`, { token: owner })).json().money).toMatchObject({ gatewayFeesCents: 600 });
+    // Reports: deposits after the fee.
+    const rep = (await req('GET', '/api/admin/analytics?period=all_time', { token: owner })).json();
+    expect(rep.money).toMatchObject({ gatewayFeesCents: 600, gatewayFeeBp: 200 });
+    expect(rep.money.depositsAfterFeesCents).toBe(rep.money.depositsCents - 600);
+    await req('PUT', '/api/admin/finance/gateway-fee', { token: owner, body: { percent: 2, since: '2026-12-27' } });
 
     // Correcting it starts again from the new amount; earlier amounts are kept.
     const again = (await req('POST', '/api/admin/finance/bank', { token: owner, body: { amountCents: 255_000 } })).json();

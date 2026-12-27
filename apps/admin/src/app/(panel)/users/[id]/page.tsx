@@ -53,8 +53,10 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
         <section aria-label="Player money" className="mb-4 grid grid-cols-2 gap-2.5 md:grid-cols-5">
           <Card className="p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total deposits</p>
-            <p className="mt-1 text-xl font-black tabular-nums text-green-700" data-testid="player-deposited">{formatUsd(player.money.depositedCents)}</p>
-            <p className="text-xs text-muted">{player.money.depositCount} deposit{player.money.depositCount === 1 ? '' : 's'}</p>
+            <p className="mt-1 text-xl font-black tabular-nums text-green-700" data-testid="player-deposited">{formatUsd(player.money.depositedAfterFeesCents ?? player.money.depositedCents)}</p>
+            <p className="text-xs text-muted">
+              After gateway fee · {formatUsd(player.money.depositedCents)} paid in · {player.money.depositCount} deposit{player.money.depositCount === 1 ? '' : 's'}
+            </p>
           </Card>
           <Card className="p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total withdrawn</p>
