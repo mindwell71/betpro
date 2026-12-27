@@ -153,9 +153,17 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
 test('staff see the ticket on the Bets page; there is no company commission page', async ({ page }) => {
   await adminLogin(page);
   await page.goto(`${ADMIN}/bets`);
-  await expect(page.locator('table')).toContainText('Sample United');
+  // The list shows one small circle per match (green ✓ won); team names are inside the ticket.
+  const legs = page.getByTestId('ticket-legs').first();
+  await expect(legs).toHaveAccessibleName('1 match: 1 won');
+  await expect(legs).toContainText('✓');
+  await expect(page.locator('table')).not.toContainText('Sample United');
   await expect(page.locator('table')).toContainText('won');
   await expect(page.locator('table')).toContainText('$11.50');
+  await legs.click();
+  await expect(page).toHaveURL(/\/bets\/\d+$/);
+  await expect(page.locator('main')).toContainText('Sample United');
+  await page.goto(`${ADMIN}/bets`);
   await expect(page.locator('table')).not.toContainText(/commission/i);
   await expect(page.getByRole('link', { name: 'Company commission' })).toHaveCount(0);
   expect((await page.goto(`${ADMIN}/commission`))?.status()).toBe(404);

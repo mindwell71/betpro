@@ -26,6 +26,19 @@ interface Ticket {
 
 const STATUS_CLS = { open: 'bg-blue-100 text-blue-700', won: 'bg-green-100 text-green-800', lost: 'bg-red-100 text-red-700', void: 'bg-gray-100 text-gray-700', cashed_out: 'bg-amber-100 text-amber-800' } as const;
 const STATUSES = ['', 'open', 'won', 'lost', 'void', 'cashed_out'];
+/** The small circle for each match on a ticket. */
+const LEG_CLS: Record<string, string> = {
+  won: 'bg-green-600 text-white',
+  lost: 'bg-red-600 text-white',
+  void: 'bg-gray-300 text-gray-700',
+  pending: 'bg-white ring-2 ring-gray-300',
+};
+const LEG_MARK: Record<string, string> = { won: '✓', lost: '✗', void: '–' };
+const legSummary = (legs: { result: string }[]) => {
+  const n = (r: string) => legs.filter((l) => l.result === r).length;
+  const open = legs.length - n('won') - n('lost') - n('void');
+  return [n('won') && `${n('won')} won`, n('lost') && `${n('lost')} lost`, open && `${open} open`, n('void') && `${n('void')} void`].filter(Boolean).join(', ');
+};
 
 export default async function BetsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -57,7 +70,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Ticket</th><th className="px-4 py-2.5">Selections</th><th className="px-4 py-2.5">Stake</th><th className="px-4 py-2.5">Odds</th><th className="px-4 py-2.5">Return</th><th className="px-4 py-2.5">Status</th></tr>
+              <tr><th className="px-4 py-2.5">Ticket</th><th className="px-4 py-2.5">Matches</th><th className="px-4 py-2.5">Stake</th><th className="px-4 py-2.5">Odds</th><th className="px-4 py-2.5">Return</th><th className="px-4 py-2.5">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {list.data.map((t) => (
@@ -68,12 +81,19 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
                     <span className="block text-xs text-muted"><LocalTime iso={t.placedAt} /></span>
                   </td>
                   <td className="px-4 py-2.5">
-                    {t.selections.map((s, i) => (
-                      <span key={i} className="block text-xs">
-                        <span className="font-semibold">{s.selectionName}</span> @ {s.odds.toFixed(2)} · <span className="text-muted">{s.eventName}</span> ·{' '}
-                        <span className={s.result === 'won' ? 'text-green-700' : s.result === 'lost' ? 'text-red-600' : 'text-muted'}>{s.result}</span>
-                      </span>
-                    ))}
+                    {/* One small circle per match: green ✓ won, red ✗ lost, grey open; open the ticket for the teams. */}
+                    <Link href={`/bets/${t.id}`} className="flex max-w-[11rem] flex-wrap gap-1" aria-label={`${t.selections.length} match${t.selections.length === 1 ? '' : 'es'}: ${legSummary(t.selections)}`} data-testid="ticket-legs">
+                      {t.selections.map((s, i) => (
+                        <span
+                          key={i}
+                          title={`${s.selectionName} @ ${s.odds.toFixed(2)} · ${s.eventName} · ${s.result}`}
+                          className={`grid size-5 place-items-center rounded-full text-[11px] font-black leading-none ${LEG_CLS[s.result] ?? LEG_CLS.pending}`}
+                        >
+                          {LEG_MARK[s.result] ?? ''}
+                        </span>
+                      ))}
+                    </Link>
+                    <span className="mt-1 block text-[11px] text-muted">{t.selections.length} match{t.selections.length === 1 ? '' : 'es'}</span>
                   </td>
                   <td className="px-4 py-2.5 tabular-nums">
                     {formatUsd(t.stakeCents)}
