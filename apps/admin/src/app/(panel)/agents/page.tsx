@@ -63,17 +63,19 @@ export default async function AgentsPage() {
         </div>
         <AgentLevelsForm initial={levels} disabled={!writable} />
       </Card>
+      <p className="mb-2 text-xs text-muted">Strongest first: highest agent account balance, then most earned, then most sign-ups.</p>
       <Card className="overflow-x-auto">
         {data.length === 0 ? (
           <Empty>No agents yet.</Empty>
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">{levels.enabled ? 'Own plan (not used while levels are on)' : 'Plan'}</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5">Agent account</th><th className="px-4 py-2.5 text-right">Status</th></tr>
+              <tr><th className="px-3 py-2.5">#</th><th className="px-4 py-2.5">Agent</th><th className="px-4 py-2.5">Link code</th><th className="px-4 py-2.5">Clicks</th><th className="px-4 py-2.5">Sign ups</th><th className="px-4 py-2.5">{levels.enabled ? 'Own plan (not used while levels are on)' : 'Plan'}</th><th className="px-4 py-2.5">Earned</th><th className="px-4 py-2.5">Agent account</th><th className="px-4 py-2.5 text-right">Status</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {data.map((a) => (
-                <tr key={a.id}>
+              {data.map((a, i) => (
+                <tr key={a.id} data-testid="agent-row">
+                  <td className="px-3 py-2.5 align-top font-black tabular-nums text-muted">{i + 1}</td>
                   <td className="px-4 py-2.5"><span className="block font-semibold">{a.displayName}</span><span className="block text-xs tabular-nums text-muted">{a.phone}</span><span className="block text-xs text-muted">Since <LocalTime iso={a.createdAt} /></span>{a.userId && <Link href={`/users/${a.userId}`} className="text-xs font-semibold text-brand-600 hover:underline">Wallet &amp; account</Link>}</td>
                   <td className="px-4 py-2.5">
                     <form action={newAgentLink.bind(null, a.id)} className="flex items-center gap-2">

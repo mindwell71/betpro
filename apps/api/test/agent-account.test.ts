@@ -100,6 +100,22 @@ describe('locked agent account, released automatically on Wednesday 12:00', () =
 });
 
 describe('staff add money to or take money off an agent account', () => {
+  it('the admin agents list puts the strongest first: highest balance, then most earned', async () => {
+    const mk = async (phone: string, name: string) => {
+      const p = await player(phone);
+      await req('POST', '/api/v1/agent/apply', { token: p.token, body: { displayName: name } });
+      return (await req('GET', '/api/v1/agent', { token: p.token })).json().id as number;
+    };
+    const low = await mk('+263771800031', 'Agent Low');
+    const high = await mk('+263771800032', 'Agent High');
+    const none = await mk('+263771800033', 'Agent None');
+    await req('POST', `/api/admin/agents/${low}/adjust`, { token: adminToken, body: { direction: 'add', amountUsd: 3, reason: 'test' } });
+    await req('POST', `/api/admin/agents/${high}/adjust`, { token: adminToken, body: { direction: 'add', amountUsd: 30, reason: 'test' } });
+    const ids = (await req('GET', '/api/admin/agents', { token: adminToken })).json().data.map((x: { id: number }) => x.id);
+    expect(ids.indexOf(high)).toBeLessThan(ids.indexOf(low));
+    expect(ids.indexOf(low)).toBeLessThan(ids.indexOf(none));
+  });
+
   it('adjustments join the locked account, are released on Wednesday, and cannot go below zero', async () => {
     const a = await player('+263771800021');
     await req('POST', '/api/v1/agent/apply', { token: a.token, body: { displayName: 'Agent B' } });

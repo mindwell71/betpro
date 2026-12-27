@@ -234,7 +234,10 @@ export class AgentsService {
       .from(agents)
       .innerJoin(users, eq(users.id, agents.userId))
       .orderBy(desc(agents.id));
-    return rows.map((r) => ({ ...r, commissionCents: Number(r.commissionCents), lockedCents: Number(r.lockedCents), createdAt: r.createdAt.toISOString() }));
+    // Strongest first: highest agent account balance, then most earned, then most sign-ups and clicks.
+    return rows
+      .map((r) => ({ ...r, commissionCents: Number(r.commissionCents), lockedCents: Number(r.lockedCents), createdAt: r.createdAt.toISOString() }))
+      .sort((a, b) => b.lockedCents - a.lockedCents || b.commissionCents - a.commissionCents || Number(b.signups) - Number(a.signups) || Number(b.clicks ?? 0) - Number(a.clicks ?? 0) || b.id - a.id);
   }
 
   /**
