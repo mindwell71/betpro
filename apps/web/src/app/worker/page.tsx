@@ -74,12 +74,20 @@ function TargetCard({ t }: { t: TargetView }) {
       </div>
       <ol className="mt-3 grid grid-cols-3 gap-1.5 text-center text-xs">
         {t.tiers.map((x, i) => {
-          const reached = t.value >= x.target;
+          // Only the highest level reached pays. Levels below it are passed: locked, they pay nothing more.
+          const current = i + 1 === t.level;
+          const passed = i + 1 < t.level;
           return (
-            <li key={i} className={`rounded-lg px-1.5 py-1.5 ring-1 ${reached ? 'bg-go-600 text-white ring-go-600' : 'bg-surface ring-line'}`}>
-              <span className="block font-black">Level {i + 1}</span>
+            <li
+              key={i}
+              data-testid={current ? 'level-current' : passed ? 'level-passed' : 'level-open'}
+              className={`rounded-lg px-1.5 py-1.5 ring-1 ${current ? 'bg-go-600 text-white ring-go-600' : passed ? 'bg-surface text-muted ring-line' : 'bg-surface ring-line'}`}
+            >
+              <span className="block font-black">{passed ? '🔐 ' : ''}Level {i + 1}</span>
               <span className="block tabular-nums">{show(t.metric, x.target)}</span>
-              <span className="block font-black tabular-nums">{formatUsd(x.rewardCents)}</span>
+              <span className={`block font-black tabular-nums ${passed ? 'line-through' : ''}`}>{formatUsd(x.rewardCents)}</span>
+              {current && <span className="block text-[10px] font-bold uppercase">You earn this</span>}
+              {passed && <span className="block text-[10px] font-bold uppercase">Passed</span>}
             </li>
           );
         })}
@@ -146,7 +154,7 @@ export default async function WorkerPage() {
           <CalendarClock className="size-4 text-brand-600" aria-hidden /> How you are paid
         </h2>
         <ul className="list-disc space-y-1 pl-5 text-muted">
-          <li>Each target pays the highest level you reach in the month. Below level 1 it pays nothing.</li>
+          <li>Each target pays only the highest level you reach in the month, not every level: levels you pass are locked 🔐 and replaced by the higher one. Below level 1 it pays nothing.</li>
           <li>When the month ends, your pay goes into your <b>locked salary</b> automatically.</li>
           <li>Locked salary is paid into your main balance every <b>Monday at 08:00</b>. You can then withdraw it.</li>
           <li>Only customers who sign up with your link and verify their phone count.</li>
