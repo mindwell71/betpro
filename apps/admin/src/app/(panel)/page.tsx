@@ -210,6 +210,15 @@ export default async function Dashboard() {
     <>
       <PageHeader title="Dashboard" subtitle="Today at a glance. Details are in each section of the menu." />
 
+      {/* Players first: registered (blue) and new today (green). */}
+      {part("dash_players") && (
+        <Section title="Players" more={can("players") ? { href: "/users", label: "All players" } : undefined}>
+          <Big label="Registered players" value={stats.registeredPlayers.toLocaleString("en-US")} tone="solid-blue" testid="dash-registered" />
+          <Big label="New players today" value={stats.newPlayersToday.toLocaleString("en-US")} tone="solid-green" testid="dash-new-today" />
+          <Big label="Their balances" value={formatUsd(stats.playersBalanceCents)} testid="dash-balances" />
+        </Section>
+      )}
+
       {(!isStaff || can("bets")) && <TicketSearch />}
 
       {nothing && (
@@ -277,14 +286,6 @@ export default async function Dashboard() {
         </Section>
       )}
 
-      {/* 4. Players */}
-      {part("dash_players") && (
-        <Section title="Players" more={can("players") ? { href: "/users", label: "All players" } : undefined}>
-          <Big label="Registered" value={stats.registeredPlayers.toLocaleString("en-US")} testid="dash-registered" />
-          <Big label="New today" value={stats.newPlayersToday.toLocaleString("en-US")} testid="dash-new-today" />
-          <Big label="Their balances" value={formatUsd(stats.playersBalanceCents)} testid="dash-balances" />
-        </Section>
-      )}
 
       {/* 5. Open bets */}
       {o && (
@@ -367,11 +368,12 @@ function Section({ title, more, children }: { title: string; more?: { href: stri
 }
 
 /** One big, plainly labelled number. */
-function Big({ label, value, tone, testid, children }: { label: string; value: string; tone?: "good" | "bad" | "brand"; testid?: string; children?: React.ReactNode }) {
-  const color = tone === "good" ? "text-green-700" : tone === "bad" ? "text-red-600" : tone === "brand" ? "text-brand-700" : "text-ink";
+function Big({ label, value, tone, testid, children }: { label: string; value: string; tone?: "good" | "bad" | "brand" | "solid-blue" | "solid-green"; testid?: string; children?: React.ReactNode }) {
+  const solid = tone === "solid-blue" ? "bg-brand-600" : tone === "solid-green" ? "bg-green-600" : null;
+  const color = solid ? "text-white" : tone === "good" ? "text-green-700" : tone === "bad" ? "text-red-600" : tone === "brand" ? "text-brand-700" : "text-ink";
   return (
-    <div className="rounded-xl bg-white p-3 ring-1 ring-line">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+    <div className={`rounded-xl p-3 ${solid ? `${solid} shadow-sm` : "bg-white ring-1 ring-line"}`}>
+      <p className={`text-xs font-semibold uppercase tracking-wide ${solid ? "text-white/85" : "text-muted"}`}>{label}</p>
       <p className={`mt-1 text-2xl font-black tabular-nums ${color}`} data-testid={testid}>{value}</p>
       {children}
     </div>
