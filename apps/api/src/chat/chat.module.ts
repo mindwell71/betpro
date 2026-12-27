@@ -182,6 +182,16 @@ export class AdminChatController {
     return { data: await this.chat.supportInbox(v.status, v.page, v.pageSize), page: v.page, pageSize: v.pageSize };
   }
 
+  /** Open (or start) the support chat with a player, from their admin page, to message them first. */
+  @Post('players/:userId/support')
+  @HttpCode(200)
+  async openSupportWith(@Param('userId', ParseIntPipe) userId: number) {
+    const [u] = await this.chat.playerExists(userId);
+    if (!u) throw new NotFoundException('Player not found');
+    const c = await this.chat.supportConversation(userId);
+    return { conversationId: c.id };
+  }
+
   private async supportConv(id: number) {
     const c = await this.chat.conversation(id);
     if (c.kind !== 'support') throw new NotFoundException('Chat not found');

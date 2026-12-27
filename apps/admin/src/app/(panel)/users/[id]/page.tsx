@@ -8,7 +8,8 @@ import { Card, PageHeader } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
 import { MoneyForm } from './money-form';
 import { PasswordForm, ProfileForm, StaffViewButton } from './account-tools';
-import { setPlayerFrozenAction } from '../../../actions';
+import { messagePlayerAction, setPlayerFrozenAction } from '../../../actions';
+import { staffAllowed } from '@betpro/shared';
 import { ActionButton } from '@/components/action-button';
 
 export const metadata = { title: 'Player' };
@@ -37,6 +38,11 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
     <>
       <Link href="/users" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink"><ChevronLeft className="size-4" /> Players</Link>
       <PageHeader title={player.fullName ?? `Player #${id}`} subtitle={`${player.phone} · ${player.status}`}>
+        {(me.role !== 'staff' || staffAllowed(me.permissions, 'support', 'view')) && (
+          <form action={messagePlayerAction.bind(null, Number(id))}>
+            <ActionButton variant="primary">💬 Message this player</ActionButton>
+          </form>
+        )}
         <Link href={`/bets?player=${id}`} className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm font-semibold">View tickets</Link>
       </PageHeader>
       {player.frozenAt && player.status !== 'suspended' && (

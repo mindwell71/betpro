@@ -294,6 +294,11 @@ test('the owner sees business cash and site profit on the Dashboard, and can fin
     return Number(u!.id);
   });
   await page.goto(`${ADMIN}/users/${pid}`);
+  // Message this player: opens their support chat, ready to write.
+  await page.getByRole('button', { name: '💬 Message this player' }).click();
+  await expect(page).toHaveURL(/\/support\/\d+$/);
+  await expect(page.getByLabel('Reply')).toBeVisible();
+  await page.goto(`${ADMIN}/users/${pid}`);
   const money = page.getByRole('region', { name: 'Player money' });
   await expect(money.getByText('Total deposits')).toBeVisible();
   await expect(money.getByTestId('player-withdrawn')).toHaveText('$12.00');

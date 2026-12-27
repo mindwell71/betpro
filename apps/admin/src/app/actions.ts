@@ -1470,3 +1470,9 @@ export async function approvePartnerRequestAction(enquiryId: number, _prev: Simp
   // The request leaves the list, so the result is shown at the top of the page.
   redirect(`/partner-investments?approved=${r.renewed ? 'renewed' : 'added'}${r.linked ? '' : '&unlinked=1'}`);
 }
+
+/** Open (or start) the support chat with a player and go to it, to message them. */
+export async function messagePlayerAction(playerId: number): Promise<void> {
+  const r = await apiRequest<{ conversationId: number }>(`/chat/players/${id(playerId)}/support`, { method: 'POST', body: {} });
+  redirect(`/support/${id(r.conversationId)}`);
+}

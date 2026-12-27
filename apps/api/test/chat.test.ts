@@ -252,6 +252,21 @@ describe('pictures', () => {
 });
 
 describe('support chat', () => {
+  it('staff message a player first from their account page; the player sees it in their support chat', async () => {
+    const p = await named('+263771200091', 'Chipo Dube');
+    const open = await req('POST', `/api/admin/chat/players/${p.id}/support`, { token: adminToken, body: {} });
+    expect(open.statusCode, open.body).toBe(200);
+    const conv = open.json().conversationId as number;
+    // Opening again gives the same chat.
+    expect((await req('POST', `/api/admin/chat/players/${p.id}/support`, { token: adminToken, body: {} })).json().conversationId).toBe(conv);
+    expect((await req('POST', '/api/admin/chat/players/999999/support', { token: adminToken, body: {} })).statusCode).toBe(404);
+    const sent = await req('POST', `/api/admin/chat/support/${conv}/messages`, { token: adminToken, body: { body: 'Hello Chipo, your withdrawal is ready.' } });
+    expect(sent.statusCode, sent.body).toBe(201);
+    const mine = (await req('GET', '/api/v1/chat/support', { token: p.token })).json();
+    expect(mine.data.at(-1)).toMatchObject({ body: 'Hello Chipo, your withdrawal is ready.', sender: { kind: 'staff' } });
+    expect((await req('GET', '/api/v1/chat/summary', { token: p.token })).json().unread.support).toBe(1);
+  });
+
   it('the player writes to support; staff see it in the inbox, reply with text and a picture; the player is notified', async () => {
     const a = await named('+263771200001', 'Tendai Moyo');
     await subscribe(a.token, FCM('a'));

@@ -89,6 +89,10 @@ export class ChatService {
     });
   }
 
+  playerExists(userId: number) {
+    return this.db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), isNull(users.deletedAt)));
+  }
+
   async supportConversation(userId: number): Promise<Conversation> {
     await this.db.insert(chatConversations).values({ kind: 'support', supportUserId: userId, supportStatus: 'open' }).onConflictDoNothing();
     const [row] = await this.db.select().from(chatConversations).where(eq(chatConversations.supportUserId, userId));
