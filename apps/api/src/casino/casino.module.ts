@@ -29,8 +29,8 @@ const gameId = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/);
 /** HZURA's errors as players should see them (never the raw provider text for config problems). */
 function playerError(err: unknown): never {
   if (err instanceof HzuraError) {
-    const own = ['login', 'not_active', 'frozen', 'not_configured', 'launch_unavailable', 'launch_failed'];
-    const status = err.code === 'login' ? 401 : err.code === 'not_active' || err.code === 'frozen' ? 403 : err.code === 'not_configured' ? 503 : 502;
+    const own = ['login', 'not_active', 'frozen', 'not_configured', 'launch_unavailable', 'launch_failed', 'not_found'];
+    const status = err.code === 'login' ? 401 : err.code === 'not_active' || err.code === 'frozen' ? 403 : err.code === 'not_configured' ? 503 : err.code === 'not_found' ? 404 : 502;
     throw new HttpException({ message: err.code && own.includes(err.code) ? err.message : 'This game could not be opened. Please try again later.', reason: err.code ?? 'casino_error' }, status);
   }
   throw err;
@@ -71,7 +71,7 @@ export class CasinoController {
     return this.casino.history(p.id, v.page, v.pageSize);
   }
 
-  /** Spribe's Aviator, for the Aviator button (null when it is not available). */
+  /** Aviator Studio's Aviator, for the Aviator button (null when it is not available). */
   @Get('aviator')
   async aviator() {
     return { game: await this.casino.aviator() };
@@ -173,7 +173,7 @@ export class AdminCasinoController {
     return this.casino.limits();
   }
 
-  /** The biggest bet allowed on Spribe Aviator; 0 = no limit. */
+  /** The biggest bet allowed on Aviator; 0 = no limit. */
   @Put('limits')
   async setLimits(@Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     const v = parse(z.object({ aviatorMaxBetCents: z.number().int().min(0).max(100_000_000) }), body);

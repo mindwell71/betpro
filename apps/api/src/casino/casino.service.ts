@@ -173,19 +173,23 @@ export function maskWinner(phone: string): string {
   return d.length < 7 ? '***' : `${d.slice(0, 3)}***${d.slice(-3)}`;
 }
 
-/** Games with their own button on the site. */
+/** Games kept off the site entirely: not listed, not found by search, cannot be opened. Spribe's Aviator: the site uses Aviator Studio's. */
+export const HIDDEN_GAME_IDS = new Set(['spb-aviator']);
+export const isHiddenGame = (gameId: string | null | undefined) => Boolean(gameId && HIDDEN_GAME_IDS.has(gameId.toLowerCase()));
+
+/** Games with their own button on the site. Aviator is Aviator Studio's (provider AVR). */
 export const FEATURED = {
-  aviator: { search: 'Aviator', provider: /spribe/i, exact: /^aviator$/i, loose: /aviator/i },
+  aviator: { search: 'Aviator', provider: /^AVR\b|aviator studio/i, exact: /^aviator$/i, loose: /aviator/i },
   navigator: { search: 'Navigator', provider: null, exact: /^navigator$/i, loose: /navigator/i },
 } as const;
 export type FeaturedGame = keyof typeof FEATURED;
 
-/** Casino limits the owner sets: the biggest bet allowed on Spribe Aviator (0 = no limit). */
+/** Casino limits the owner sets: the biggest bet allowed on Aviator (0 = no limit). */
 export interface CasinoLimits {
   aviatorMaxBetCents: number;
 }
 const LIMITS_KEY = 'casino_limits';
-/** HZURA game ids look like "SPB-aviator": Spribe's Aviator. */
+/** HZURA game ids look like "AVR-aviator" (Aviator Studio) or "SPB-aviator" (Spribe): any Aviator. */
 export const isAviatorGame = (gameId: string | null) => Boolean(gameId && /(^|[-_:])aviator($|[-_])/i.test(gameId));
 
 @Injectable()
@@ -252,14 +256,17 @@ export class CasinoService {
     const key = JSON.stringify(query);
     const hit = this.gamesCache.get(key);
     if (hit && Date.now() - hit.at < CATALOGUE_TTL_MS) return hit.value;
-    const value = await c.games(query);
+    const raw = await c.games(query);
+    // Hidden games never reach the site (lobby, search, collections, buttons).
+    const kept = raw.games.filter((g) => !isHiddenGame(g.id));
+    const value = { ...raw, games: kept, total: Math.max(0, raw.total - (raw.games.length - kept.length)) };
     if (this.gamesCache.size > 500) this.gamesCache.clear();
     this.gamesCache.set(key, { at: Date.now(), value });
     return value;
   }
 
   /**
-   * Spribe's Aviator from the HZURA catalogue (for the Aviator button), with the picture HZURA
+   * Aviator Studio's Aviator from the HZURA catalogue (for the Aviator button), with the picture HZURA
    * supplies for it. Null until HZURA is connected or if the game is not on the account.
    */
   /**
@@ -305,7 +312,7 @@ export class CasinoService {
   }
 
   /**
-   * A game behind one of the site's game buttons: Aviator (Spribe's only) or Navigator (from
+   * A game behind one of the site's game buttons: Aviator (Aviator Studio's only) or Navigator (from
    * whichever provider has it). An exact name wins over a longer one ("Navigator Deluxe").
    */
   async featured(key: FeaturedGame): Promise<HzuraGame | null> {
@@ -324,6 +331,7 @@ export class CasinoService {
   async launch(gameId: string, input: { mode: 'real' | 'demo'; device: 'desktop' | 'mobile'; userId: number | null; returnUrl: string }): Promise<{ url: string }> {
     const c = this.client();
     if (!c) throw new HzuraError('Casino games are not available yet.', 503, 'not_configured');
+    if (isHiddenGame(gameId)) throw new HzuraError('This game is not available.', 404, 'not_found');
     if (input.mode === 'real') {
       if (!input.userId) throw new HzuraError('Log in to play for real money.', 401, 'login');
       if (!this.secrets.get('HZURA_SIGNING_SECRET')) throw new HzuraError('Real-money casino games are not available yet. Try the demo.', 503, 'not_configured');

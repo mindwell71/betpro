@@ -6,7 +6,7 @@ import { apiRequest, ApiError } from '@/lib/api';
 
 export type LimitState = { error?: string; ok?: string };
 
-/** The biggest bet allowed on Spribe Aviator (empty or 0 = no limit). */
+/** The biggest bet allowed on Aviator (empty or 0 = no limit). */
 export async function setAviatorMaxBetAction(_prev: LimitState, form: FormData): Promise<LimitState> {
   const raw = String(form.get('maxBetUsd') ?? '')
     .replace(/[,\s]/g, '')

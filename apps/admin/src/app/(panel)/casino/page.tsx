@@ -177,8 +177,8 @@ export default async function CasinoAdminPage({ searchParams }: { searchParams: 
       <Card className="mb-4 p-4">
         <h2 className="mb-1 font-bold">Aviator limit</h2>
         <p className="mb-3 text-sm text-muted">
-          Bets above this amount on Spribe Aviator are refused before the round starts (the player sees &ldquo;The bet is refused&rdquo; and can bet less). It limits what one round can cost
-          you. Where the plane flies away is decided by Spribe&apos;s game, not by us.
+          Bets above this amount on Aviator are refused before the round starts (the player sees &ldquo;The bet is refused&rdquo; and can bet less). It limits what one round can cost
+          you. Where the plane flies away is decided by the game maker (Aviator Studio), not by us.
         </p>
         <AviatorLimitForm maxBetCents={limits.aviatorMaxBetCents} writable={writable} />
       </Card>

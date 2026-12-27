@@ -42,7 +42,7 @@ export function GameIcon({ game: key, className, fallback }: { game: Key; classN
   );
 }
 
-/** The Aviator button picture: Spribe's Aviator picture once available, else a red plane tile. */
+/** The Aviator button picture: Aviator Studio's Aviator picture once available, else a red plane tile. */
 export function AviatorIcon({ className, planeClassName }: { className: string; planeClassName: string }) {
   return <GameIcon game="aviator" className={className} fallback={{ bg: 'bg-red-600', icon: <Plane className={`${planeClassName} -rotate-45`} /> }} />;
 }

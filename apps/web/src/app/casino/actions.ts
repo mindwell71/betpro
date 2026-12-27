@@ -4,7 +4,7 @@ import { apiCall, getToken } from '@/lib/auth';
 
 export interface AviatorGame { id: string; name: string; image: string | null; demo: boolean }
 
-/** Spribe's Aviator from the casino catalogue, or null while it is not available. */
+/** Aviator Studio's Aviator from the casino catalogue, or null while it is not available. */
 export async function aviatorGameAction(): Promise<AviatorGame | null> {
   return featuredGameAction('aviator');
 }

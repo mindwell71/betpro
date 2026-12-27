@@ -49,9 +49,11 @@ class FakeHzura {
       return json(200, {
         data: [
           { id: 'PP-sweetbonanza', name: 'Sweet Bonanza', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/SLOT', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/sb.png' }], demo_support: true, supported_devices: ['desktop', 'mobile'], rtp: 96.5, popularity_rank: 0 },
-          { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [], demo_support: false, supported_devices: ['mobile'], rtp: '97', popularity_rank: null },
+          { id: 'AVR-aviator', name: 'Aviator', provider_id: 'AVR', provider_name: 'Aviator Studio', category: 'CASINO/CRASH', images: [], demo_support: false, supported_devices: ['mobile'], rtp: '97', popularity_rank: null },
+          // Spribe's Aviator: kept off the site.
+          { id: 'SPB-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [], demo_support: false, supported_devices: ['mobile'], rtp: '97', popularity_rank: 1 },
         ],
-        pagination: { page: 1, limit: 48, total: 2, total_pages: 1 },
+        pagination: { page: 1, limit: 48, total: 3, total_pages: 1 },
       });
     if (/\/api\/v1\/casino\/games\/[^/]+\/launch$/.test(url)) return this.launchStatus === 200 ? json(200, { url: `https://games.hzura.test/play?mode=${body?.mode}` }) : json(this.launchStatus, { error: 'launch_unavailable', message: 'x' });
     return json(404, { error: 'not_found' });
@@ -136,7 +138,11 @@ describe('HZURA casino', () => {
     ]);
     const games = (await req('GET', '/api/v1/casino/games?provider=pragmatic&search=sweet&device=mobile')).json();
     expect(games.games[0]).toMatchObject({ id: 'PP-sweetbonanza', name: 'Sweet Bonanza', providerName: 'Pragmatic Play', image: 'https://cdn.hzura.test/sb.png', demo: true, mobile: true, rtp: 96.5 });
-    expect(games.games[1]).toMatchObject({ id: 'SP-aviator', image: null, demo: false, rtp: 97 });
+    expect(games.games[1]).toMatchObject({ id: 'AVR-aviator', image: null, demo: false, rtp: 97 });
+    // Spribe's Aviator is never listed, found or opened.
+    expect(games.games.map((g: { id: string }) => g.id)).not.toContain('SPB-aviator');
+    expect(games.total).toBe(2);
+    expect((await req('POST', '/api/v1/casino/games/SPB-aviator/demo', { body: { device: 'mobile' } })).statusCode).toBe(404);
     const sent = fake.calls.find((c) => c.url.includes('/games?'))!;
     expect(sent.url).toContain('provider=pragmatic');
     expect(sent.url).toContain('currency=USD');
@@ -149,16 +155,16 @@ describe('HZURA casino', () => {
     await keys({ HZURA_MODE: 'live' });
 
     // Demo: no login needed.
-    // The Aviator button finds Spribe's Aviator in the catalogue.
-    expect((await req('GET', '/api/v1/casino/aviator')).json().game).toMatchObject({ id: 'SP-aviator', name: 'Aviator', providerName: 'Spribe' });
-    expect((await req('GET', '/api/v1/casino/featured/aviator')).json().game).toMatchObject({ id: 'SP-aviator' });
+    // The Aviator button finds Aviator Studio's Aviator (never Spribe's).
+    expect((await req('GET', '/api/v1/casino/aviator')).json().game).toMatchObject({ id: 'AVR-aviator', name: 'Aviator', providerName: 'Aviator Studio' });
+    expect((await req('GET', '/api/v1/casino/featured/aviator')).json().game).toMatchObject({ id: 'AVR-aviator' });
     // Navigator: from any provider; this catalogue has none, so the button keeps its own tile.
     expect((await req('GET', '/api/v1/casino/featured/navigator')).json()).toEqual({ game: null });
     expect((await req('GET', '/api/v1/casino/featured/other')).statusCode).toBe(404);
     // Collections: crash & flying games (Aviator), fast games, nothing else.
     const crash = (await req('GET', '/api/v1/casino/collections/crash')).json();
     expect(crash.label).toBe('Crash & flying games');
-    expect(crash.games.map((g: { id: string }) => g.id)).toEqual(['SP-aviator']);
+    expect(crash.games.map((g: { id: string }) => g.id)).toEqual(['AVR-aviator']);
     expect((await req('GET', '/api/v1/casino/collections/fast')).json().games).toEqual([]);
     expect((await req('GET', '/api/v1/casino/collections/roulette')).json()).toMatchObject({ label: 'Roulette', games: [] });
     expect((await req('GET', '/api/v1/casino/collections/other')).statusCode).toBe(404);

@@ -13,7 +13,7 @@ export const metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function AviatorPage() {
-  // Spribe's Aviator through the casino provider (HZURA), once it is connected.
+  // Aviator Studio's Aviator through the casino provider (HZURA), once it is connected.
   const r = await apiCall<{ game: AviatorGame | null }>('/casino/aviator');
   const game = r.ok ? r.data.game : null;
   const href = (demo: boolean) => `/casino/play/${encodeURIComponent(game!.id)}?name=${encodeURIComponent(game!.name)}${demo ? '&mode=demo' : ''}`;
@@ -27,7 +27,7 @@ export default async function AviatorPage() {
         <div className="relative">
           {game?.image ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={game.image} alt={`${game.name} by Spribe`} className="h-24 w-auto rounded-2xl shadow-lg shadow-black/40" />
+            <img src={game.image} alt={`${game.name} by Aviator Studio`} className="h-24 w-auto rounded-2xl shadow-lg shadow-black/40" />
           ) : (
             <span className="inline-grid size-14 place-items-center rounded-full bg-red-600 shadow-lg shadow-red-900/40">
               <Plane className="size-8 -rotate-45" aria-hidden />

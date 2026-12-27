@@ -40,7 +40,8 @@ test.beforeAll(async ({ request }, info) => {
         const all = [
           { id: 'PP-sweetbonanza', name: 'Sweet Bonanza', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/SLOT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'XX-navigator', name: 'Navigator', provider_id: 'pragmatic', provider_name: 'Pragmatic Play', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/navigator.png' }], demo_support: true, supported_devices: ['desktop', 'mobile'] },
-          { id: 'SP-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/aviator.png' }], demo_support: false, supported_devices: ['desktop', 'mobile'] },
+          { id: 'AVR-aviator', name: 'Aviator', provider_id: 'AVR', provider_name: 'Aviator Studio', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/aviator.png' }], demo_support: false, supported_devices: ['desktop', 'mobile'] },
+          { id: 'SPB-aviator', name: 'Aviator', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/CRASH', images: [{ type: 'thumbnail', url: 'https://cdn.hzura.test/spribe.png' }], demo_support: false, supported_devices: ['desktop', 'mobile'] },
           { id: 'IO-chickenroad', name: 'Chicken Road', provider_id: 'inout', provider_name: 'InOut Games', category: 'CASINO/RUSH', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
           { id: 'SP-mines', name: 'Mines', provider_id: 'spribe', provider_name: 'Spribe', category: 'CASINO/INSTANT', images: [], demo_support: true, supported_devices: ['desktop', 'mobile'] },
         ];
@@ -145,15 +146,17 @@ test('casino lobby: search, providers, real money with the balance (no demo); st
   // Provider filter and search.
   await page.getByLabel('Game provider').selectOption('spribe');
   await expect(page).toHaveURL(/provider=spribe/);
-  await expect(grid.getByTestId('casino-game')).toHaveCount(2);
-  await expect(grid).toContainText('Aviator');
+  // Spribe's Aviator is hidden: only their other games show.
+  await expect(grid.getByTestId('casino-game')).toHaveCount(1);
+  await expect(grid).toContainText('Mines');
+  await expect(grid).not.toContainText('Aviator');
 
-  // The Aviator button shows Spribe's Aviator picture and opens the game.
+  // The Aviator button shows Aviator Studio's Aviator picture and opens the game.
   // 1×1 red pixel: stands in for the Aviator picture HZURA's CDN serves.
   await page.route('https://cdn.hzura.test/**', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64') }));
   await page.goto('/aviator');
-  await expect(page.getByRole('img', { name: 'Aviator by Spribe' })).toHaveAttribute('src', 'https://cdn.hzura.test/aviator.png');
-  await expect(page.getByRole('link', { name: 'Play Aviator' })).toHaveAttribute('href', '/casino/play/SP-aviator?name=Aviator');
+  await expect(page.getByRole('img', { name: 'Aviator by Aviator Studio' })).toHaveAttribute('src', 'https://cdn.hzura.test/aviator.png');
+  await expect(page.getByRole('link', { name: 'Play Aviator' })).toHaveAttribute('href', '/casino/play/AVR-aviator?name=Aviator');
   await expect(page.getByRole('link', { name: 'Try the demo' })).toHaveCount(0);
   await expect(page.getByTestId('aviator-game-image').first()).toHaveAttribute('src', 'https://cdn.hzura.test/aviator.png');
   // Navigator: the game's picture on its button and page, with Play only.
