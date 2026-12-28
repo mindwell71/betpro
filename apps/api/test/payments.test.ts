@@ -377,6 +377,21 @@ describe('EcoCash withdrawals', () => {
     await req('PATCH', '/api/admin/settings/betting', { token: adminToken, body: { withdrawalDays: [0, 1, 2, 3, 4, 5, 6] } });
   });
 
+  it('admin transactions: every money movement, newest first, with the player\'s name and phone; filters by type and search', async () => {
+    const p = await player('+263771500077');
+    await handle.sql`update users set full_name = 'Chipo Dube' where id = ${p.id}`;
+    await deposit(p.id, 20);
+    await withdraw(p.token, { fullName: 'Chipo Dube', ecocash: '0771500077', amountUsd: 5 });
+    const all = (await req('GET', '/api/admin/transactions?search=Chipo', { token: adminToken })).json();
+    expect(all.total).toBe(2);
+    expect(all.data[0]).toMatchObject({ kind: 'withdrawal', amountCents: -500, player: { id: p.id, name: 'Chipo Dube', phone: '+263771500077' } });
+    expect(all.data[1]).toMatchObject({ kind: 'deposit', amountCents: 2000 });
+    expect(all).toMatchObject({ inCents: 2000, outCents: 500 });
+    const deps = (await req('GET', '/api/admin/transactions?kind=deposit&search=0771500077', { token: adminToken })).json();
+    expect(deps.data.map((t: { kind: string }) => t.kind)).toEqual(['deposit']);
+    expect((await req('GET', '/api/admin/transactions', { token: p.token })).statusCode).toBe(401);
+  });
+
   it('a new Econet 079 number registers and withdraws to EcoCash', async () => {
     const p = await player('+263791500001');
     expect((await req('GET', '/api/v1/me', { token: p.token })).json().phone).toBe('+263791500001');

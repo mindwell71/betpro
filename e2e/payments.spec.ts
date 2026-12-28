@@ -128,6 +128,13 @@ test('withdraw: full name, EcoCash number and amount; waits for approval; staff 
   await expect(admin).toHaveURL(`${ADMIN}/withdrawals`);
   await expect(admin.getByRole('heading', { name: 'Withdrawals' })).toBeVisible();
   await expect(admin.getByText('1 waiting for approval, $7.50 in total')).toBeVisible();
+  // Transactions: every money movement, newest first, with the player's name and number.
+  await admin.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Transactions' }).click();
+  await expect(admin.getByRole('heading', { name: 'Transactions' })).toBeVisible();
+  const first = admin.getByTestId('tx-row').first();
+  await expect(first).toContainText('Withdrawal');
+  await expect(first).toContainText('+263771239980');
+  await admin.goto(`${ADMIN}/withdrawals`);
   const row = admin.getByRole('row', { name: /Tendai Moyo/ });
   await expect(row).toContainText('0771239980');
   await expect(row).not.toContainText('fee');
