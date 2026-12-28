@@ -28,8 +28,10 @@ export interface PartnerRules {
   minWithdrawalCents: number;
   /** Earnings can be asked for only on this day of the month (1–28); 0 = any day. */
   earningsWithdrawalDay: number;
+  /** The admin login that approves (pays or rejects) partner withdrawals. */
+  approverEmail: string;
 }
-export const DEFAULT_PARTNER_RULES: PartnerRules = { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 24 };
+export const DEFAULT_PARTNER_RULES: PartnerRules = { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 24, approverEmail: 'betprostar@gmail.com' };
 /** At most this many days are worked out per partner in one run (catching up after downtime). */
 const DAYS_PER_RUN = 120;
 /** A partner's revenue share for one day: their % of the day's profit, up to their daily maximum; nothing on a loss. */
@@ -437,7 +439,7 @@ export class PartnerInvestmentsService {
     const [packages, withdrawals, earnings, partners, enquiries] = await Promise.all([
       this.packages(false),
       this.db
-        .select({ w: partnerWithdrawals, name: businessPartners.name, phone: users.phone })
+        .select({ w: partnerWithdrawals, name: businessPartners.name, phone: users.phone, decidedBy: sql<string | null>`(select email from admin_users au where au.id = ${partnerWithdrawals.decidedByAdminId})` })
         .from(partnerWithdrawals)
         .innerJoin(businessPartners, eq(businessPartners.id, partnerWithdrawals.partnerId))
         .leftJoin(users, eq(users.id, businessPartners.userId))
@@ -505,7 +507,8 @@ export class PartnerInvestmentsService {
         owedCents: partnerRows.reduce((a, r) => a + Math.max(0, r.earnedCents - r.paidOutCents), 0),
         pendingRequests: withdrawals.filter((w) => w.w.status === 'pending').length,
       },
-      withdrawals: withdrawals.map(({ w, name, phone }) => ({
+      withdrawals: withdrawals.map(({ w, name, phone, decidedBy }) => ({
+        decidedBy,
         id: w.id,
         partnerId: w.partnerId,
         partnerName: name,
@@ -523,6 +526,18 @@ export class PartnerInvestmentsService {
       earnings: earnings.map(({ e, name }) => ({ partnerId: e.partnerId, partnerName: name, month: e.month, netProfitCents: e.netProfitCents, lossBroughtCents: e.lossBroughtCents, activeDays: e.activeDays, shareCents: e.shareCents, earnedCents: e.earnedCents })),
       packageRequests: enquiries.map(({ q, packageName }) => ({ id: q.id, fullName: q.fullName, phone: q.phone, packageId: q.packageId, packageName, message: q.message, status: q.status, createdAt: q.createdAt.toISOString() })),
     };
+  }
+
+  /**
+   * Only the approver login (betprostar@gmail.com by default) pays or rejects partner withdrawals.
+   * If no admin login has that email yet, any owner can (so nobody is ever locked out).
+   */
+  async assertApprover(adminEmail: string) {
+    const { approverEmail } = await this.rules();
+    const want = (approverEmail || '').toLowerCase();
+    if (!want || adminEmail.toLowerCase() === want) return;
+    const [exists] = await this.db.execute<{ n: string }>(sql`select count(*) as n from admin_users where lower(email) = ${want} and active`);
+    if (Number(exists?.n ?? 0) > 0) throw new ForbiddenException({ message: `Only ${approverEmail} can approve partner withdrawals.`, reason: 'not_approver' });
   }
 
   async pendingCount() {
@@ -649,6 +664,7 @@ type PackageInput = z.infer<typeof packageSchema>;
 const rulesSchema = z.object({
   earningsWithdrawalsPerMonth: z.number().int().min(1).max(31),
   earningsWithdrawalDay: z.number().int().min(0).max(28).default(24),
+  approverEmail: z.string().trim().toLowerCase().email().max(200).default('betprostar@gmail.com'),
   capitalLockMonths: z.number().int().min(0).max(120),
   capitalNoticeDays: z.number().int().min(0).max(365),
   minWithdrawalCents: z.number().int().min(100).max(100_000_000),
@@ -744,6 +760,7 @@ export class AdminPartnerInvestmentsController {
   @Post('withdrawals/:id/paid')
   @HttpCode(200)
   async paid(@Param('id', ParseIntPipe) id: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    await this.svc.assertApprover(admin.email);
     const r = await this.svc.markPaid(id, admin.id);
     await this.audit.record({ adminId: admin.id, action: 'partner.withdrawal_paid', entity: 'partner_withdrawal', entityId: id, details: {}, ip });
     return r;
@@ -753,6 +770,7 @@ export class AdminPartnerInvestmentsController {
   @HttpCode(200)
   async reject(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
     const v = parse(rejectSchema, body);
+    await this.svc.assertApprover(admin.email);
     const r = await this.svc.reject(id, v.reason, admin.id);
     await this.audit.record({ adminId: admin.id, action: 'partner.withdrawal_reject', entity: 'partner_withdrawal', entityId: id, details: v, ip });
     return r;

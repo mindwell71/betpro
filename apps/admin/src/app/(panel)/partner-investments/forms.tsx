@@ -3,6 +3,7 @@
 import { useActionState } from 'react';
 import {
   approvePartnerRequestAction,
+  payPartnerWithdrawalAction,
   rejectPartnerWithdrawalAction,
   runPartnerEarningsAction,
   savePartnerPackageAction,
@@ -23,7 +24,7 @@ export interface PartnerPackage {
   active: boolean;
   sortOrder: number;
 }
-export interface PartnerRules { earningsWithdrawalsPerMonth: number; capitalLockMonths: number; capitalNoticeDays: number; minWithdrawalCents: number; earningsWithdrawalDay?: number }
+export interface PartnerRules { earningsWithdrawalsPerMonth: number; capitalLockMonths: number; capitalNoticeDays: number; minWithdrawalCents: number; earningsWithdrawalDay?: number; approverEmail?: string }
 
 const btn = 'rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50';
 
@@ -56,10 +57,11 @@ export function PackageForm({ pkg }: { pkg?: PartnerPackage }) {
 export function RulesForm({ rules }: { rules: PartnerRules }) {
   const [state, action, pending] = useActionState<SimpleState, FormData>(savePartnerRulesAction, {});
   return (
-    <form action={action} className="grid gap-2 sm:grid-cols-6 sm:items-end">
+    <form action={action} className="grid gap-2 sm:grid-cols-4 lg:grid-cols-7 sm:items-end">
       <FormMessages state={state} />
       <label className="text-sm font-semibold">Earnings withdrawals per month<input name="earningsWithdrawalsPerMonth" type="number" min={1} max={31} required defaultValue={rules.earningsWithdrawalsPerMonth} className={inputCls} /></label>
       <label className="text-sm font-semibold">Earnings withdrawal day of the month (0 = any day)<input name="earningsWithdrawalDay" type="number" min={0} max={28} required defaultValue={rules.earningsWithdrawalDay ?? 24} className={inputCls} /></label>
+      <label className="text-sm font-semibold">Approves withdrawals (admin email)<input name="approverEmail" type="email" required defaultValue={rules.approverEmail ?? 'betprostar@gmail.com'} className={inputCls} /></label>
       <label className="text-sm font-semibold">Capital locked (months)<input name="capitalLockMonths" type="number" min={0} max={120} required defaultValue={rules.capitalLockMonths} className={inputCls} /></label>
       <label className="text-sm font-semibold">Notice for capital (days)<input name="capitalNoticeDays" type="number" min={0} max={365} required defaultValue={rules.capitalNoticeDays} className={inputCls} /></label>
       <label className="text-sm font-semibold">Smallest withdrawal ($)<input name="minWithdrawal" type="number" min={1} step={0.01} required defaultValue={rules.minWithdrawalCents / 100} className={inputCls} /></label>
@@ -99,6 +101,18 @@ export function ApproveForm({ enquiryId, investmentCents }: { enquiryId: number;
       <label className="text-sm font-semibold">Money received ($)<input name="investment" type="number" min={1} step={0.01} required defaultValue={investmentCents / 100} className={inputCls} /></label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="confirmed" required className="mt-0.5 size-4" /> The agreement is signed and I received this money.</label>
       <button disabled={pending} className={btn}>{pending ? 'Saving…' : 'Approve'}</button>
+    </form>
+  );
+}
+
+/** Mark a partner withdrawal paid (only the approver login may); shows why if refused. */
+export function PayForm({ withdrawalId }: { withdrawalId: number }) {
+  const [state, action, pending] = useActionState<SimpleState, FormData>(payPartnerWithdrawalAction.bind(null, withdrawalId), {});
+  if (state.ok) return <p role="status" className="text-xs font-semibold text-green-800">{state.ok}</p>;
+  return (
+    <form action={action} className="inline-flex flex-col items-end gap-1">
+      <button disabled={pending} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">{pending ? 'Saving…' : 'Mark paid'}</button>
+      {state.error && <span role="alert" className="max-w-[14rem] text-right text-xs text-red-600">{state.error}</span>}
     </form>
   );
 }

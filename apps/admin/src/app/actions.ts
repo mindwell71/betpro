@@ -1416,6 +1416,7 @@ export async function savePartnerRulesAction(_prev: SimpleState, form: FormData)
     capitalNoticeDays: Math.round(Number(form.get('capitalNoticeDays') ?? 0)),
     minWithdrawalCents: Math.round(Number(form.get('minWithdrawal') ?? 0) * 100),
     earningsWithdrawalDay: Math.max(0, Math.min(28, Math.round(Number(form.get('earningsWithdrawalDay') ?? 24)))),
+    approverEmail: String(form.get('approverEmail') ?? '').trim().toLowerCase().slice(0, 200) || 'betprostar@gmail.com',
   };
   try {
     await apiRequest('/partner-investments/rules', { method: 'PUT', body });
@@ -1438,9 +1439,16 @@ export async function runPartnerEarningsAction(_prev: SimpleState, _form: FormDa
   }
 }
 
-export async function payPartnerWithdrawalAction(withdrawalId: number) {
-  await apiRequest(`/partner-investments/withdrawals/${id(withdrawalId)}/paid`, { method: 'POST' });
+export async function payPartnerWithdrawalAction(withdrawalId: number, _prev?: SimpleState): Promise<SimpleState> {
+  try {
+    await apiRequest(`/partner-investments/withdrawals/${id(withdrawalId)}/paid`, { method: 'POST' });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not mark it paid') };
+  }
   revalidatePath('/partner-investments');
+  revalidatePath('/revenue-share');
+  return { ok: 'Marked paid.' };
 }
 
 export async function rejectPartnerWithdrawalAction(withdrawalId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
@@ -1451,6 +1459,7 @@ export async function rejectPartnerWithdrawalAction(withdrawalId: number, _prev:
     return { error: errorMessage(err, 'Could not reject the request') };
   }
   revalidatePath('/partner-investments');
+  revalidatePath('/revenue-share');
   return { ok: 'Rejected. The partner was told why.' };
 }
 

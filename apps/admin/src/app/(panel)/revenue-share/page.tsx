@@ -3,12 +3,13 @@ import { apiRequest, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader } from '@/components/ui';
 import { AutoRefresh } from '@/components/auto-refresh';
-import { RunEarnings } from '../partner-investments/forms';
+import { PayForm, RejectForm, RunEarnings } from '../partner-investments/forms';
 
 export const metadata = { title: 'Revenue share' };
 
 interface Overview {
-  rules: { earningsWithdrawalDay?: number };
+  rules: { earningsWithdrawalDay?: number; approverEmail?: string };
+  withdrawals: { id: number; partnerName: string; accountPhone: string | null; kind: 'earnings' | 'capital'; amountCents: number; status: 'pending' | 'paid' | 'rejected'; payableOn: string; rejectReason: string | null; createdAt: string; decidedBy?: string | null }[];
   today: { day: string; profitCents: number; partnersCents: number };
   partners: {
     id: number;
@@ -94,6 +95,45 @@ export default async function RevenueSharePage() {
                   <td className={`${thR} font-bold tabular-nums`}>{formatUsd(Math.max(0, p.earnedCents - p.paidOutCents))}</td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold">Withdrawal requests</h2>
+        <span className="text-xs text-muted">Partners ask on the {wd ? `${wd}th` : 'any day'} of the month · approved by {o.rules.approverEmail ?? 'betprostar@gmail.com'}</span>
+      </div>
+      <Card className="mb-6 overflow-x-auto p-3">
+        {o.withdrawals.filter((w) => w.kind === 'earnings').length === 0 ? (
+          <Empty>No withdrawal requests yet.</Empty>
+        ) : (
+          <table className="w-full min-w-[720px] text-sm" aria-label="Revenue share withdrawals">
+            <thead className="text-left text-xs uppercase tracking-wide text-muted">
+              <tr><th className={th}>Asked on</th><th className={th}>Partner</th><th className={thR}>Amount</th><th className={th}>Status</th><th /></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {o.withdrawals
+                .filter((w) => w.kind === 'earnings')
+                .map((w) => (
+                  <tr key={w.id} data-testid="rs-withdrawal">
+                    <td className={th}>{w.createdAt.slice(0, 10)}</td>
+                    <td className={th}><span className="font-semibold">{w.partnerName}</span>{w.accountPhone && <span className="block text-xs text-muted">{w.accountPhone}</span>}</td>
+                    <td className={`${thR} font-bold tabular-nums`}>{formatUsd(w.amountCents)}</td>
+                    <td className={th}>
+                      {w.status === 'pending' ? 'Waiting' : w.status === 'paid' ? 'Paid' : `Rejected: ${w.rejectReason}`}
+                      {w.status !== 'pending' && w.decidedBy && <span className="block text-xs text-muted">by {w.decidedBy}</span>}
+                    </td>
+                    <td className="py-2 text-right">
+                      {w.status === 'pending' && (
+                        <div className="flex flex-wrap items-start justify-end gap-2">
+                          <PayForm withdrawalId={w.id} />
+                          <RejectForm withdrawalId={w.id} />
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         )}

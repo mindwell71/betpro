@@ -123,7 +123,7 @@ describe('partner investments', () => {
       capitalAvailableCents: 0,
       nextUnlockOn: expect.any(String),
       earnedCents: 0,
-      rules: { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 24 },
+      rules: { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 24, approverEmail: 'betprostar@gmail.com' },
       withdrawalDay: 24,
       daily: [],
     });
@@ -204,6 +204,29 @@ describe('partner investments', () => {
     expect(n).toBe(2);
   });
 
+  it('only the approver login (betprostar@gmail.com) pays or rejects partner withdrawals', async () => {
+    const pkg = (await req('POST', '/api/admin/partner-investments/packages', { token: owner, body: pkgBody({ maxDailyEarningsCents: null }) })).json();
+    const token = await player('+263771900109');
+    const { partnerId } = await joinPackage(token, '+263771900109', pkg.id);
+    await handle.sql`insert into partner_daily_earnings (partner_id, day, profit_cents, share_bp, share_cents, earned_cents) values (${partnerId}, current_date - 1, 100000, 1000, 10000, 10000)`;
+    const rules = { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 0 };
+    await req('PUT', '/api/admin/partner-investments/rules', { token: owner, body: rules });
+    const w = (await req('POST', '/api/v1/partner/withdrawals', { token, body: { kind: 'earnings', amountCents: 5000 } })).json();
+    // The approver login exists: another owner is refused.
+    await handle.db.insert(adminUsers).values({ email: 'betprostar@gmail.com', passwordHash: await hashPassword('approver-pass-123456'), role: 'owner' });
+    const approver = (await req('POST', '/api/admin/auth/login', { body: { email: 'betprostar@gmail.com', password: 'approver-pass-123456' } })).json().token;
+    const refused = await req('POST', `/api/admin/partner-investments/withdrawals/${w.id}/paid`, { token: owner });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ reason: 'not_approver', message: 'Only betprostar@gmail.com can approve partner withdrawals.' });
+    expect((await req('POST', `/api/admin/partner-investments/withdrawals/${w.id}/paid`, { token: approver })).statusCode).toBe(200);
+    const ov = (await req('GET', '/api/admin/partner-investments', { token: approver })).json();
+    expect(ov.withdrawals.find((x: { id: number }) => x.id === w.id)).toMatchObject({ status: 'paid', decidedBy: 'betprostar@gmail.com' });
+    await handle.sql`delete from admin_sessions where admin_id in (select id from admin_users where email = 'betprostar@gmail.com')`;
+    await handle.sql`update partner_withdrawals set decided_by_admin_id = null`;
+    await handle.sql`delete from admin_audit_log where admin_id in (select id from admin_users where email = 'betprostar@gmail.com')`;
+    await handle.sql`delete from admin_users where email = 'betprostar@gmail.com'`;
+  });
+
   it('capital is not returned when the package says so', async () => {
     const pkg = (await req('POST', '/api/admin/partner-investments/packages', { token: owner, body: pkgBody({ capitalReturnable: false }) })).json();
     const token = await player('+263771900104');
@@ -237,7 +260,7 @@ describe('partner investments', () => {
   });
 
   it('rules can be changed by the owner only', async () => {
-    const body = { earningsWithdrawalsPerMonth: 2, capitalLockMonths: 3, capitalNoticeDays: 14, minWithdrawalCents: 2000, earningsWithdrawalDay: 24 };
+    const body = { earningsWithdrawalsPerMonth: 2, capitalLockMonths: 3, capitalNoticeDays: 14, minWithdrawalCents: 2000, earningsWithdrawalDay: 24, approverEmail: 'betprostar@gmail.com' };
     expect((await req('PUT', '/api/admin/partner-investments/rules', { token: admin, body })).statusCode).toBe(403);
     expect((await req('PUT', '/api/admin/partner-investments/rules', { token: owner, body })).statusCode).toBe(200);
     expect((await req('GET', '/api/admin/partner-investments', { token: owner })).json().rules).toEqual(body);

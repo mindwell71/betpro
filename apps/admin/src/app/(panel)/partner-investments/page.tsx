@@ -1,10 +1,9 @@
 import { apiRequest, type Me } from '@/lib/api';
 import { Card, Empty, PageHeader } from '@/components/ui';
-import { ActionButton } from '@/components/action-button';
 import { DeleteButton } from '@/components/delete-button';
 import { formatUsd } from '@/lib/money';
-import { deletePartnerPackageAction, payPartnerWithdrawalAction } from '../../actions';
-import { ApproveForm, PackageForm, RejectForm, RulesForm, RunEarnings, type PartnerPackage, type PartnerRules } from './forms';
+import { deletePartnerPackageAction } from '../../actions';
+import { ApproveForm, PackageForm, PayForm, RejectForm, RulesForm, RunEarnings, type PartnerPackage, type PartnerRules } from './forms';
 
 export const metadata = { title: 'Partner investments' };
 
@@ -124,7 +123,7 @@ export default async function PartnerInvestmentsPage({ searchParams }: { searchP
                     <td className="py-2">
                       {w.status === 'pending' && (
                         <div className="flex flex-wrap items-center justify-end gap-2">
-                          <form action={payPartnerWithdrawalAction.bind(null, w.id)}><ActionButton variant="primary">Mark paid</ActionButton></form>
+                          <PayForm withdrawalId={w.id} />
                           <RejectForm withdrawalId={w.id} />
                         </div>
                       )}
