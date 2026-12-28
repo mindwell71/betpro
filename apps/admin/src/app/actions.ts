@@ -1493,3 +1493,19 @@ export async function adjustAgentSignupsAction(agentId: number, _prev: SimpleSta
     return { error: errorMessage(err, 'Could not change the sign-ups') };
   }
 }
+
+/** Remove one manual change (money or sign-ups) of an agent, as if it was never made. */
+export async function removeAgentChangeAction(agentId: number, kind: 'money' | 'signups', changeId: number): Promise<void> {
+  const base = `/agents/${id(agentId)}/changes`;
+  let msg: string;
+  try {
+    await apiRequest(`/agents/${id(agentId)}/manual-changes/${kind === 'money' ? 'money' : 'signups'}/${id(changeId)}`, { method: 'DELETE' });
+    msg = `?ok=${encodeURIComponent('Removed. It no longer counts anywhere.')}`;
+  } catch (err) {
+    unstable_rethrow(err);
+    msg = `?error=${encodeURIComponent(errorMessage(err, 'Could not remove it'))}`;
+  }
+  revalidatePath('/agents');
+  revalidatePath(base);
+  redirect(base + msg);
+}

@@ -102,7 +102,10 @@ export default async function AgentsPage() {
                     </form>
                   </td>
                   <td className="px-4 py-2.5 font-semibold tabular-nums">{formatUsd(a.commissionCents)}</td>
-                  <td className="px-4 py-2.5 align-top"><AgentAdjustForm agentId={a.id} name={a.displayName} lockedCents={a.lockedCents} disabled={!writable} /></td>
+                  <td className="px-4 py-2.5 align-top">
+                    <AgentAdjustForm agentId={a.id} name={a.displayName} lockedCents={a.lockedCents} disabled={!writable} />
+                    <Link href={`/agents/${a.id}/changes`} className="mt-1 block text-xs font-semibold text-brand-600 hover:underline">Manual changes</Link>
+                  </td>
                   <td className="px-4 py-2.5 text-right">
                     <form action={setAgentStatus.bind(null, a.id, a.status === 'active' ? 'suspended' : 'active')} className="inline-flex items-center gap-2">
                       <span className={`text-xs font-semibold ${a.status === 'active' ? 'text-green-700' : 'text-red-600'}`}>{a.status === 'active' ? 'Active' : 'Suspended'}</span>

@@ -13,7 +13,7 @@ let app: NestFastifyApplication;
 let handle: DbHandle;
 let adminToken: string;
 
-const req = (method: 'GET' | 'POST' | 'PATCH', url: string, opts: { token?: string; body?: unknown } = {}) =>
+const req = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, opts: { token?: string; body?: unknown } = {}) =>
   app.inject({ method, url, payload: opts.body as object, headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {} });
 async function player(phone: string) {
   const token = (await req('POST', '/api/v1/auth/register', { body: { phone, password: 'goodpass123', acceptTerms: true, fullName: 'Test Player' } })).json().token as string;
@@ -139,6 +139,32 @@ describe('staff add money to or take money off an agent account', () => {
     expect((await req('POST', `/api/admin/agents/${agentId}/signups`, { token: p.token, body: { delta: 2, reason: 'x y z' } })).statusCode).toBe(401);
     const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((x: { action: string }) => x.action);
     expect(audit).toContain('agent.signups_adjust');
+  });
+
+  it('staff remove a manual change: money (still locked) and sign-ups are undone as if never made', async () => {
+    const p = await player('+263771800051');
+    await req('POST', '/api/v1/agent/apply', { token: p.token, body: { displayName: 'betprostar' } });
+    const agentId = (await req('GET', '/api/v1/agent', { token: p.token })).json().id as number;
+    await req('POST', `/api/admin/agents/${agentId}/adjust`, { token: adminToken, body: { direction: 'add', amountUsd: 50, reason: 'Mistake' } });
+    await req('POST', `/api/admin/agents/${agentId}/signups`, { token: adminToken, body: { delta: 9, reason: 'Mistake' } });
+    let ch = (await req('GET', `/api/admin/agents/${agentId}/manual-changes`, { token: adminToken })).json();
+    expect(ch.money).toEqual([expect.objectContaining({ amountCents: 5000, reason: 'Mistake', released: false })]);
+    expect(ch.signups).toEqual([expect.objectContaining({ delta: 9 })]);
+    expect((await req('DELETE', `/api/admin/agents/${agentId}/manual-changes/money/${ch.money[0].id}`, { token: adminToken })).statusCode).toBe(200);
+    expect((await req('DELETE', `/api/admin/agents/${agentId}/manual-changes/signups/${ch.signups[0].id}`, { token: adminToken })).statusCode).toBe(200);
+    ch = (await req('GET', `/api/admin/agents/${agentId}/manual-changes`, { token: adminToken })).json();
+    expect(ch).toEqual({ money: [], signups: [] });
+    const listed = (await req('GET', '/api/admin/agents', { token: adminToken })).json().data.find((x: { id: number }) => x.id === agentId);
+    expect(listed).toMatchObject({ lockedCents: 0, signups: 0 });
+    expect((await req('GET', '/api/v1/agent/account', { token: p.token })).json()).toMatchObject({ lockedCents: 0, adjustments: [] });
+    // A change already paid out with a Wednesday release cannot be removed.
+    await req('POST', `/api/admin/agents/${agentId}/adjust`, { token: adminToken, body: { direction: 'add', amountUsd: 5, reason: 'Old' } });
+    await handle.sql`update agent_adjustments set created_at = now() - interval '30 days' where agent_id = ${agentId}`;
+    const old = (await req('GET', `/api/admin/agents/${agentId}/manual-changes`, { token: adminToken })).json().money[0];
+    expect(old.released).toBe(true);
+    expect((await req('DELETE', `/api/admin/agents/${agentId}/manual-changes/money/${old.id}`, { token: adminToken })).json().reason).toBe('released');
+    const audit = (await req('GET', '/api/admin/audit', { token: adminToken })).json().data.map((x: { action: string }) => x.action);
+    expect(audit).toEqual(expect.arrayContaining(['agent.account_change_removed', 'agent.signups_change_removed']));
   });
 
   it('adjustments join the locked account, are released on Wednesday, and cannot go below zero', async () => {

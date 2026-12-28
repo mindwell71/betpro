@@ -1,6 +1,6 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { agentAdjustments, agentApplications, agentPayouts, agents, desc, eq, sql, users, type DbHandle } from '@betpro/db';
+import { agentAdjustments, agentApplications, agentPayouts, agents, agentSignupAdjustments, and, desc, eq, sql, users, type DbHandle } from '@betpro/db';
 import { agentReleaseTimes, formatUsd } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -193,6 +193,51 @@ export class AgentAccountService {
     return amount;
   }
 
+  /** Every manual change to an agent: money added or taken off, and sign-ups added or taken off. */
+  async manualChanges(agentId: number) {
+    const { last } = agentReleaseTimes(this.config.REPORTS_TIMEZONE);
+    const money = await this.db.select().from(agentAdjustments).where(eq(agentAdjustments.agentId, agentId)).orderBy(desc(agentAdjustments.id)).limit(200);
+    const signups = await this.db.select().from(agentSignupAdjustments).where(eq(agentSignupAdjustments.agentId, agentId)).orderBy(desc(agentSignupAdjustments.id)).limit(200);
+    return {
+      money: money.map((m) => ({
+        id: m.id,
+        amountCents: m.amountCents,
+        reason: m.reason,
+        createdAt: m.createdAt.toISOString(),
+        // Already paid out with a Wednesday release: it can no longer be removed.
+        released: m.createdAt < last,
+      })),
+      signups: signups.map((s) => ({ id: s.id, delta: s.delta, reason: s.reason, createdAt: s.createdAt.toISOString() })),
+    };
+  }
+
+  /**
+   * Removes a money change as if it had never been made. Only one still in the locked account (not
+   * yet released on Wednesday) can be removed, and never leaving the account below zero.
+   */
+  async removeMoneyChange(agentId: number, adjId: number) {
+    const { last } = agentReleaseTimes(this.config.REPORTS_TIMEZONE);
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`agent-payout:${agentId}`}))`);
+      const [row] = await tx.select().from(agentAdjustments).where(and(eq(agentAdjustments.id, adjId), eq(agentAdjustments.agentId, agentId)));
+      if (!row) throw new NotFoundException('Change not found');
+      if (row.createdAt < last) throw new ConflictException({ message: 'This change was already paid out with a Wednesday release and cannot be removed.', reason: 'released' });
+      const o = await this.sums(tx, agentId, last);
+      if (o.locked + o.released - o.paid - row.amountCents < 0) throw new ConflictException({ message: 'Removing it would leave the agent account below $0.', reason: 'below_zero' });
+      await tx.delete(agentAdjustments).where(eq(agentAdjustments.id, row.id));
+      return { amountCents: row.amountCents, reason: row.reason };
+    });
+  }
+
+  async removeSignupChange(agentId: number, adjId: number) {
+    const [row] = await this.db
+      .delete(agentSignupAdjustments)
+      .where(and(eq(agentSignupAdjustments.id, adjId), eq(agentSignupAdjustments.agentId, agentId)))
+      .returning();
+    if (!row) throw new NotFoundException('Change not found');
+    return { delta: row.delta, reason: row.reason };
+  }
+
   /**
    * Worker job (every minute): after each Wednesday 12:00, releases every active agent's locked
    * commission into their wallet. Safe to run again: nothing is paid twice.
@@ -308,6 +353,27 @@ export class AdminAgentAccountController {
     const r = await this.svc.adjust(id, cents, b.reason, admin.id);
     await this.audit.record({ adminId: admin.id, action: b.direction === 'add' ? 'agent.account_add' : 'agent.account_subtract', entity: 'agent', entityId: id, details: { amountCents: cents, reason: b.reason, lockedAfterCents: r.lockedCents }, ip });
     return r;
+  }
+
+  @Get(':id/manual-changes')
+  manualChanges(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.manualChanges(id);
+  }
+
+  @Delete(':id/manual-changes/money/:adjId')
+  @Roles('owner', 'admin')
+  async removeMoney(@Param('id', ParseIntPipe) id: number, @Param('adjId', ParseIntPipe) adjId: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.svc.removeMoneyChange(id, adjId);
+    await this.audit.record({ adminId: admin.id, action: 'agent.account_change_removed', entity: 'agent', entityId: id, details: { changeId: adjId, ...r }, ip });
+    return { ok: true };
+  }
+
+  @Delete(':id/manual-changes/signups/:adjId')
+  @Roles('owner', 'admin')
+  async removeSignups(@Param('id', ParseIntPipe) id: number, @Param('adjId', ParseIntPipe) adjId: number, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const r = await this.svc.removeSignupChange(id, adjId);
+    await this.audit.record({ adminId: admin.id, action: 'agent.signups_change_removed', entity: 'agent', entityId: id, details: { changeId: adjId, ...r }, ip });
+    return { ok: true };
   }
 }
 
