@@ -149,6 +149,9 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await page.goto('/wallet');
   await expect(page.getByText('Balance').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Transactions' })).toHaveCount(0);
+  // Only their bets show as history.
+  await expect(page.getByRole('heading', { name: 'Bet history' })).toBeVisible();
+  await expect(page.getByTestId('wallet-bet').first()).toContainText('Ticket #');
   await expect(page.getByText(/commission/i)).toHaveCount(0);
 });
 
