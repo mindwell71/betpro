@@ -57,3 +57,17 @@ export async function matchMarketsAction(matchId: number) {
   const r = await apiCall<import('@betpro/shared').MatchDetail>(`/matches/${Math.trunc(matchId)}`);
   return r.ok ? r.data : null;
 }
+
+/** Book bet: saves the slip's picks and returns a short code to share. */
+export async function bookSlipAction(slip: { selections: unknown[]; combos: unknown[] }): Promise<{ ok: true; code: string } | { ok: false; message: string }> {
+  const r = await apiCall<{ code: string }>('/betting/bookings', { method: 'POST', body: { selections: slip.selections.slice(0, 30), combos: slip.combos.slice(0, 30) } });
+  return r.ok ? { ok: true, code: r.data.code } : { ok: false, message: r.message || 'Could not book this slip' };
+}
+
+/** Loads a booking code with today's prices. */
+export async function loadBookingAction(code: string): Promise<{ ok: true; selections: unknown[]; combos: unknown[]; removed: number } | { ok: false; message: string }> {
+  const clean = String(code).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+  if (clean.length < 4) return { ok: false, message: 'Enter a booking code' };
+  const r = await apiCall<{ selections: unknown[]; combos: unknown[]; removed: number }>(`/betting/bookings/${clean}`);
+  return r.ok ? { ok: true, ...r.data } : { ok: false, message: r.status === 404 ? 'No booking with this code' : r.message || 'Could not load this code' };
+}

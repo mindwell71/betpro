@@ -1229,6 +1229,17 @@ export const partnerPackages = pgTable('partner_packages', {
  * Revenue share, day by day: each finished day a partner earns their percentage of that day's site
  * profit, up to their daily maximum. A day with a loss earns nothing. One row per partner per day.
  */
+/** A booked bet slip: picks saved under a short code anyone can load into their slip (prices are refreshed on load). */
+export const bookedSlips = pgTable('booked_slips', {
+  id: serial('id').primaryKey(),
+  code: varchar('code', { length: 12 }).notNull().unique(),
+  /** { selections: SlipSelection[], combos: SlipCombo[] } as the slip had them. */
+  slip: jsonb('slip').notNull(),
+  userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+  loads: integer('loads').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const partnerDailyEarnings = pgTable(
   'partner_daily_earnings',
   {

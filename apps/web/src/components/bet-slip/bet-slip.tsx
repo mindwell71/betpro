@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { PlacedCashout } from './placed-cashout';
+import { BookBet, LoadBooking } from './booking';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { CheckCircle2, Gift, Info, ReceiptText, Trash2, X } from 'lucide-react';
@@ -161,6 +162,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
           </span>
           <p className="font-semibold">Your bet slip is empty</p>
           <p className="text-sm text-muted">Tap the odds on any match to add a selection.</p>
+          <LoadBooking />
         </div>
       ) : (
         <>
@@ -289,6 +291,7 @@ function SlipBody({ onClose }: { onClose?: () => void }) {
                 : 'Stake × odds, paid in full. Includes your stake.'}
             </p>
             {problem && <p className="text-sm text-amber-700">{problem}</p>}
+            <BookBet />
             {signedIn ? (
               <button
                 onClick={placeBet}

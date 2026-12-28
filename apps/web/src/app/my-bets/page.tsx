@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { apiCall, getPlayer, getToken } from '@/lib/auth';
+import { LoadBooking } from '@/components/bet-slip/booking';
 import { InfoPage } from '@/components/info-page';
 import { TicketCard, type TicketView } from '@/components/ticket-card';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -95,6 +96,9 @@ export default async function MyBetsPage({ searchParams }: { searchParams: Promi
     <div className="space-y-3 px-4 pt-4 lg:px-0 lg:pt-0">
       <h1 className="text-xl font-bold">My bets</h1>
       <Tabs status={status} />
+      <div className="rounded-2xl border border-line bg-white px-4 pb-3 [&>form]:mt-2 [&>form]:max-w-md">
+        <LoadBooking />
+      </div>
       {!r.ok ? (
         <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm text-red-700">{r.message}</p>
       ) : r.data.data.length === 0 ? (

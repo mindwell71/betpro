@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { agents, and, eq, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
@@ -40,6 +40,30 @@ const listSchema = z.object({
 @Controller({ path: 'betting', version: '1' })
 export class BettingInfoController {
   constructor(@Inject(BettingService) private readonly betting: BettingService) {}
+
+  /** Book bet: saves the slip's picks under a short code (no account needed). */
+  @Post('bookings')
+  @HttpCode(201)
+  book(@Body() body: unknown) {
+    const leg = z.object({ selectionId: z.number().int().positive(), odds: z.number().positive().max(100000) }).passthrough();
+    const v = parse(
+      z.object({
+        selections: z.array(leg.extend({ eventId: z.number().int().positive() })).max(30),
+        combos: z.array(z.object({ eventId: z.number().int().positive(), odds: z.number().positive(), legs: z.array(leg).min(2).max(3) }).passthrough()).max(30).default([]),
+      }),
+      body,
+    );
+    if (v.selections.length + v.combos.length === 0) throw new BadRequestException({ message: 'Add picks to your slip first', reason: 'empty_slip' });
+    if (JSON.stringify(v).length > 60_000) throw new BadRequestException({ message: 'This slip is too big to book', reason: 'too_big' });
+    return this.betting.bookSlip(v, null);
+  }
+
+  /** Loads a booking code into a slip, with today's prices. */
+  @Get('bookings/:code')
+  loadBooking(@Param('code') code: string) {
+    if (!/^[A-Za-z0-9]{4,12}$/.test(code)) throw new NotFoundException({ message: 'No booking with this code', reason: 'booking_not_found' });
+    return this.betting.loadBooking(code);
+  }
 
   /** The COMBINED price for some picks of one match (shown while the player builds it). */
   @Post('combined/quote')

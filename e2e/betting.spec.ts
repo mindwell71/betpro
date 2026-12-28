@@ -75,6 +75,25 @@ test('the player sees the balance, places a bet, and the balance drops', async (
   await expect(ticket).toContainText('$11.50');
 });
 
+test('book a bet: the slip gives a code; a shared link loads the same picks, even logged out', async ({ page, browser }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Demo City at 2.90' }).first().click();
+  const slip = page.locator('aside', { hasText: 'Bet slip' }).last();
+  await slip.getByRole('button', { name: 'Book bet' }).click();
+  const box = slip.getByTestId('booking-code');
+  await expect(box).toBeVisible();
+  const code = ((await box.locator('b').textContent()) ?? '').trim();
+  expect(code).toMatch(/^[A-Z2-9]{6}$/);
+
+  const other = await browser.newPage();
+  await other.goto(`/?book=${code}`);
+  const otherSlip = other.locator('aside', { hasText: 'Bet slip' }).last();
+  await expect(otherSlip).toContainText('Demo City');
+  await expect(otherSlip).toContainText('2.90');
+  await expect(other).not.toHaveURL(/book=/);
+  await other.close();
+});
+
 test('a bet larger than the balance is refused', async ({ page }) => {
   await playerLogin(page);
   await page.goto('/');

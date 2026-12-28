@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
+import { loadBookingAction } from '@/app/bets/actions';
 
 export interface SlipSelection {
   selectionId: number;
@@ -93,6 +94,8 @@ interface BetSlipValue {
   /** Selections on the slip (a COMBINED selection counts as one). */
   count: number;
   updateOdds: (changes: { selectionId: number; odds: number | null }[]) => void;
+  /** Replaces the slip with a booked one. */
+  loadSlip: (selections: SlipSelection[], combos: SlipCombo[]) => void;
 }
 
 export interface FreeBet {
@@ -185,6 +188,22 @@ export function BetSlipProvider({
     setHydrated(true);
   }, []);
 
+  // A shared link (?book=CODE) loads that booking into the slip and opens it.
+  useEffect(() => {
+    if (!hydrated) return;
+    const code = new URLSearchParams(window.location.search).get('book');
+    if (!code) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('book');
+    window.history.replaceState(null, '', url.toString());
+    void loadBookingAction(code).then((r) => {
+      if (!r.ok || r.selections.length + r.combos.length === 0) return;
+      dispatch({ type: 'hydrate', selections: (r.selections as SlipSelection[]).filter(isSlipSelection) });
+      setCombos((r.combos as SlipCombo[]).filter(isSlipCombo).slice(0, 20));
+      setOpen(true);
+    });
+  }, [hydrated]);
+
   useEffect(() => {
     if (!hydrated) return;
     try {
@@ -222,6 +241,10 @@ export function BetSlipProvider({
     setCombos([]);
   }, []);
   const updateOdds = useCallback((changes: { selectionId: number; odds: number | null }[]) => dispatch({ type: 'updateOdds', changes }), []);
+  const loadSlip = useCallback((sels: SlipSelection[], cs: SlipCombo[]) => {
+    dispatch({ type: 'hydrate', selections: sels.filter(isSlipSelection) });
+    setCombos(cs.slice(0, 20));
+  }, []);
 
   const value = useMemo<BetSlipValue>(
     () => ({
@@ -243,8 +266,9 @@ export function BetSlipProvider({
       updateCombos,
       count: selections.length + combos.length,
       updateOdds,
+      loadSlip,
     }),
-    [selections, combos, toggle, remove, clear, open, signedIn, balanceCents, bonusBalanceCents, limits, freeBets, addCombo, removeCombo, updateCombos, updateOdds],
+    [selections, combos, toggle, remove, clear, open, signedIn, balanceCents, bonusBalanceCents, limits, freeBets, addCombo, removeCombo, updateCombos, updateOdds, loadSlip],
   );
 
   return <BetSlipContext.Provider value={value}>{children}</BetSlipContext.Provider>;

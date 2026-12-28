@@ -89,6 +89,27 @@ beforeEach(async () => {
   adminToken = (await req('POST', '/api/admin/auth/login', { body: { email: 'ops@example.com', password: 'ops-pass-123456' } })).json().token;
 });
 
+describe('book a bet', () => {
+  it('saves a slip under a code anyone can load, with today\'s prices and closed picks left out', async () => {
+    const m1 = await match('Book1');
+    const m2 = await match('Book2');
+    const sel = (m: Awaited<ReturnType<typeof match>>, s: { id: number }, odds: number) => ({ selectionId: s.id, eventId: m.eventId, eventName: 'X v Y', marketName: 'Match result', label: '1', selectionName: 'Home', odds });
+    const booked = await req('POST', '/api/v1/betting/bookings', { body: { selections: [sel(m1, m1.home, 2), sel(m2, m2.over, 1.8)] } });
+    expect(booked.statusCode).toBe(201);
+    const { code } = booked.json();
+    expect(code).toMatch(/^[A-Z2-9]{6}$/);
+    // Prices move and one market closes before someone loads it.
+    await handle.sql`update selections set odds = '2.200' where id = ${m1.home.id}`;
+    await handle.sql`update markets set open = false where event_id = ${m2.eventId}`;
+    const loaded = (await req('GET', `/api/v1/betting/bookings/${code.toLowerCase()}`)).json();
+    expect(loaded).toMatchObject({ code, removed: 1, combos: [] });
+    expect(loaded.selections).toHaveLength(1);
+    expect(loaded.selections[0]).toMatchObject({ selectionId: m1.home.id, odds: 2.2, eventName: 'X v Y' });
+    expect((await req('GET', '/api/v1/betting/bookings/NOPE99')).statusCode).toBe(404);
+    expect((await req('POST', '/api/v1/betting/bookings', { body: { selections: [] } })).statusCode).toBe(400);
+  });
+});
+
 describe('wallet', () => {
   it('starts at $0.00, takes staff deposits, and keeps a double-entry ledger', async () => {
     const p = await player('+263771100001');

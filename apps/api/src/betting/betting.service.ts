@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   alias,
@@ -21,6 +22,7 @@ import {
   ticketSelections,
   settlementHistory,
   adminUsers,
+  bookedSlips,
   tickets,
   users,
   type DbHandle,
@@ -116,6 +118,47 @@ export class BettingService {
   /* ---------------- placing ---------------- */
 
   /** Everything needed to check selections (market, match state, teams). */
+  /** Saves a bet slip under a short code anyone can load (Book bet). */
+  async bookSlip(slip: { selections: { selectionId: number }[]; combos: { legs: { selectionId: number }[] }[] }, userId: number | null) {
+    const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let attempt = 0; attempt < 8; attempt++) {
+      let code = '';
+      for (let i = 0; i < 6; i++) code += ABC[randomInt(ABC.length)];
+      const [row] = await this.db.insert(bookedSlips).values({ code, slip, userId }).onConflictDoNothing().returning({ code: bookedSlips.code });
+      if (row) return { code: row.code };
+    }
+    throw new ConflictException('Could not make a booking code, try again');
+  }
+
+  /**
+   * A booked slip with today's prices. Picks that can no longer be bet on (match started, market closed...)
+   * are left out and counted in `removed`.
+   */
+  async loadBooking(codeIn: string) {
+    const code = codeIn.trim().toUpperCase();
+    const [b] = await this.db.select().from(bookedSlips).where(eq(bookedSlips.code, code)).limit(1);
+    if (!b) throw new NotFoundException({ message: 'No booking with this code', reason: 'booking_not_found' });
+    await this.db.update(bookedSlips).set({ loads: sql`${bookedSlips.loads} + 1` }).where(eq(bookedSlips.id, b.id));
+    type Sel = { selectionId: number; odds: number } & Record<string, unknown>;
+    type Combo = { eventId: number; odds: number; legs: ({ selectionId: number; odds: number } & Record<string, unknown>)[] } & Record<string, unknown>;
+    const slip = b.slip as { selections?: Sel[]; combos?: Combo[] };
+    const sels = slip.selections ?? [];
+    const combos = slip.combos ?? [];
+    const rows = await this.loadLegRows([...sels.map((x) => x.selectionId), ...combos.flatMap((c) => c.legs.map((l) => l.selectionId))]);
+    const byId = new Map(rows.map((r) => [r.selectionId, r]));
+    const now = Date.now();
+    const outSels = sels.flatMap((x) => {
+      const r = byId.get(x.selectionId);
+      return r && this.bettable(r, now) ? [{ ...x, odds: Number(r.odds) }] : [];
+    });
+    const outCombos: Combo[] = [];
+    for (const c of combos) {
+      const q = await this.quoteCombined(c.legs.map((l) => l.selectionId), rows.filter((r) => c.legs.some((l) => l.selectionId === r.selectionId)));
+      if (q.ok) outCombos.push({ ...c, odds: q.odds, legs: c.legs.map((l) => ({ ...l, odds: Number(byId.get(l.selectionId)?.odds ?? l.odds) })) });
+    }
+    return { code: b.code, selections: outSels, combos: outCombos, removed: sels.length + combos.length - outSels.length - outCombos.length };
+  }
+
   private async loadLegRows(ids: number[]) {
     const home = alias(teams, 'home');
     const away = alias(teams, 'away');
