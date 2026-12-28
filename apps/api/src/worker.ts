@@ -93,7 +93,7 @@ async function main() {
     // Zoom Football: keep the next rounds scheduled and settle rounds at full time, around the clock.
     { name: 'zoom', seconds: 5, firstAfter: 10, timeoutSec: 60, run: () => zoom.tick() },
     { name: 'rewards', seconds: 300, firstAfter: 60, run: () => rewards.payVipWeek() },
-    // Partners' share of last month's net profit, worked out once a month is over.
+    // Partners' revenue share: each finished day's profit, worked out automatically (hourly check).
     { name: 'partner-earnings', seconds: 3_600, firstAfter: 300, timeoutSec: 1800, run: () => partnerInvestments.runEarnings() },
     { name: 'competitions', seconds: 600, firstAfter: 120, run: () => comps.evaluateAll() },
     // Every country and its leagues, once a day (1 request). Checked hourly so a missing key or a

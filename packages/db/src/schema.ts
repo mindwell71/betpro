@@ -1225,6 +1225,29 @@ export const partnerPackages = pgTable('partner_packages', {
  * Worked out once a month is over; a loss month gives nothing and the loss is carried forward and
  * taken off later profits before the partner earns again.
  */
+/**
+ * Revenue share, day by day: each finished day a partner earns their percentage of that day's site
+ * profit, up to their daily maximum. A day with a loss earns nothing. One row per partner per day.
+ */
+export const partnerDailyEarnings = pgTable(
+  'partner_daily_earnings',
+  {
+    id: serial('id').primaryKey(),
+    partnerId: integer('partner_id')
+      .notNull()
+      .references(() => businessPartners.id, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }).notNull(),
+    /** The site's profit that day (can be negative). */
+    profitCents: bigint('profit_cents', { mode: 'number' }).notNull(),
+    shareBp: integer('share_bp').notNull(),
+    /** Their share before the daily maximum. */
+    shareCents: bigint('share_cents', { mode: 'number' }).notNull(),
+    earnedCents: bigint('earned_cents', { mode: 'number' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('partner_daily_earnings_uq').on(t.partnerId, t.day)],
+);
+
 export const partnerEarnings = pgTable(
   'partner_earnings',
   {

@@ -30,6 +30,7 @@ interface Overview {
     earningsAvailableCents: number;
   }[];
   withdrawals: { id: number; partnerName: string; accountPhone: string | null; kind: 'earnings' | 'capital'; amountCents: number; status: 'pending' | 'paid' | 'rejected'; payableOn: string; note: string | null; rejectReason: string | null; createdAt: string }[];
+  daily?: { partnerId: number; partnerName: string; day: string; profitCents: number; shareBp: number; shareCents: number; earnedCents: number }[];
   earnings: { partnerId: number; partnerName: string; month: string; netProfitCents: number; lossBroughtCents: number; activeDays: number; shareCents: number; earnedCents: number }[];
   packageRequests: { id: number; fullName: string; phone: string; packageId: number; packageName: string; message: string; createdAt: string }[];
 }
@@ -169,12 +170,39 @@ export default async function PartnerInvestmentsPage({ searchParams }: { searchP
 
       <section className="mb-6">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">Monthly earnings</h2>
+          <h2 className="text-lg font-bold">Daily earnings (revenue share)</h2>
           <RunEarnings />
         </div>
-        {o.earnings.length === 0 ? (
-          <Empty>No months worked out yet. Each month is worked out automatically once it is over.</Empty>
+        <p className="mb-2 text-xs text-muted">Worked out automatically each day once it is over: each partner&apos;s % of that day&apos;s site profit, up to their daily maximum. A day with a loss earns nothing.</p>
+        {!o.daily || o.daily.length === 0 ? (
+          <Empty>No days worked out yet.</Empty>
         ) : (
+          <Card className="overflow-x-auto p-3">
+            <table className="w-full min-w-[640px] text-sm" aria-label="Daily partner earnings">
+              <thead className="text-left text-xs uppercase tracking-wide text-muted">
+                <tr><th className={th}>Day</th><th className={th}>Partner</th><th className={thR}>Site profit</th><th className={thR}>Share %</th><th className={thR}>Share</th><th className={thR}>Earned (after daily max)</th></tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {o.daily.map((e) => (
+                  <tr key={`${e.partnerId}-${e.day}`}>
+                    <td className={th}>{e.day}</td>
+                    <td className={th}>{e.partnerName}</td>
+                    <td className={`${thR} tabular-nums ${e.profitCents < 0 ? 'text-red-700' : ''}`}>{formatUsd(e.profitCents)}</td>
+                    <td className={`${thR} tabular-nums`}>{(e.shareBp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%</td>
+                    <td className={`${thR} tabular-nums`}>{formatUsd(e.shareCents)}</td>
+                    <td className={`${thR} font-bold tabular-nums`}>{formatUsd(e.earnedCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+      </section>
+
+      {o.earnings.length > 0 && (
+      <section className="mb-6">
+        <h2 className="mb-2 text-lg font-bold">Earlier monthly earnings</h2>
+        {(
           <Card className="overflow-x-auto p-3">
             <table className="w-full min-w-[720px] text-sm" aria-label="Monthly partner earnings">
               <thead className="text-left text-xs uppercase tracking-wide text-muted">
@@ -197,6 +225,7 @@ export default async function PartnerInvestmentsPage({ searchParams }: { searchP
           </Card>
         )}
       </section>
+      )}
 
       <section className="mb-6">
         <h2 className="mb-2 text-lg font-bold">Packages</h2>

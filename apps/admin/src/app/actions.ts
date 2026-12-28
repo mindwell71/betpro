@@ -1415,6 +1415,7 @@ export async function savePartnerRulesAction(_prev: SimpleState, form: FormData)
     capitalLockMonths: Math.round(Number(form.get('capitalLockMonths') ?? 0)),
     capitalNoticeDays: Math.round(Number(form.get('capitalNoticeDays') ?? 0)),
     minWithdrawalCents: Math.round(Number(form.get('minWithdrawal') ?? 0) * 100),
+    earningsWithdrawalDay: Math.max(0, Math.min(28, Math.round(Number(form.get('earningsWithdrawalDay') ?? 24)))),
   };
   try {
     await apiRequest('/partner-investments/rules', { method: 'PUT', body });

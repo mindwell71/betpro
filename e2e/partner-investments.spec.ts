@@ -11,7 +11,7 @@ test.skip(({ isMobile }) => isMobile, 'Covered on desktop');
 
 const clean = () =>
   withDb(async (h) => {
-    await h.sql`truncate partner_withdrawals, partner_earnings, partner_enquiries, partner_packages, business_entries, business_partners restart identity cascade`;
+    await h.sql`truncate partner_withdrawals, partner_daily_earnings, partner_earnings, partner_enquiries, partner_packages, business_entries, business_partners restart identity cascade`;
     await h.sql`delete from app_settings where key = 'partner_rules'`;
   });
 
@@ -87,17 +87,28 @@ test('the owner adds a package; a player requests it and the owner approves it',
 
 test('the partner sees their dashboard, asks for earnings and the owner pays', async ({ page, browser }) => {
   // A finished month already worked out for them.
-  await withDb((h) => h.sql`insert into partner_earnings (partner_id, month, net_profit_cents, ownership_bp, active_days, share_cents, earned_cents) values (1, '2020-01', 200000, 500, 31, 10000, 10000)`);
+  await withDb(async (h) => {
+    await h.sql`insert into partner_earnings (partner_id, month, net_profit_cents, ownership_bp, active_days, share_cents, earned_cents) values (1, '2020-01', 200000, 500, 31, 10000, 10000)`;
+    // A finished day: 5% of $500 profit = $25, capped at their $20 daily maximum.
+    await h.sql`insert into partner_daily_earnings (partner_id, day, profit_cents, share_bp, share_cents, earned_cents) values (1, current_date - 1, 50000, 500, 2500, 2000)`;
+    // Earnings may be asked for on any day in this test (the default is the 24th).
+    await h.sql`insert into app_settings (key, value) values ('partner_rules', '{"earningsWithdrawalsPerMonth":1,"capitalLockMonths":6,"capitalNoticeDays":30,"minWithdrawalCents":1000,"earningsWithdrawalDay":0}'::jsonb) on conflict (key) do update set value = excluded.value`;
+  });
   await playerLogin(page);
   await page.getByRole('link', { name: 'Partner dashboard' }).first().click();
   await expect(page.getByRole('heading', { name: 'Partner dashboard' })).toBeVisible();
   await expect(page.getByTestId('partner-invested')).toContainText('$500.00');
   await expect(page.getByTestId('partner-invested')).toContainText('Not returned (your agreement)');
   await expect(page.getByTestId('partner-period')).toContainText('180 days left');
-  await expect(page.getByTestId('partner-available')).toContainText('$100.00');
+  await expect(page.getByTestId('partner-available')).toContainText('$120.00');
   await expect(page.getByTestId('partner-rules')).toContainText('Earnings can be asked for once a month');
   await expect(page.getByTestId('partner-rules')).toContainText('You earn at most $20.00 per day');
   await expect(page.getByRole('table', { name: 'Monthly earnings' })).toContainText('$100.00');
+  const daily = page.getByRole('table', { name: 'Daily earnings' });
+  await expect(daily.getByTestId('partner-day')).toHaveCount(1);
+  await expect(daily).toContainText('$500.00');
+  await expect(daily).toContainText('$20.00');
+  await expect(page.getByTestId('partner-today')).toBeVisible();
 
   // Below the $10 minimum the browser does not even send it.
   await expect(page.getByLabel('Amount ($)')).toHaveAttribute('min', '10');
@@ -105,7 +116,7 @@ test('the partner sees their dashboard, asks for earnings and the owner pays', a
   await page.getByRole('button', { name: 'Ask for withdrawal' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Request sent.' })).toBeVisible();
   await expect(page.getByTestId('partner-request-row')).toContainText('Waiting');
-  await expect(page.getByTestId('partner-available')).toContainText('$40.00');
+  await expect(page.getByTestId('partner-available')).toContainText('$60.00');
 
   const boss = await browser.newPage();
   await owner(boss, '/partner-investments');

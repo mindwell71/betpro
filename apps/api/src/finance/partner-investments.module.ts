@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Inject, Injectable, Module, NotFoundException, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { appSettings, asc, businessEntries, businessPartners, desc, eq, partnerEarnings, partnerEnquiries, partnerPackages, partnerWithdrawals, sql, users, type DbHandle } from '@betpro/db';
+import { appSettings, asc, businessEntries, businessPartners, desc, eq, partnerDailyEarnings, partnerEarnings, partnerEnquiries, partnerPackages, partnerWithdrawals, sql, users, type DbHandle } from '@betpro/db';
 import { normalizePhone, zonedMidnight } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
@@ -26,8 +26,18 @@ export interface PartnerRules {
   /** Invested money asked back is paid this many days after the request. */
   capitalNoticeDays: number;
   minWithdrawalCents: number;
+  /** Earnings can be asked for only on this day of the month (1–28); 0 = any day. */
+  earningsWithdrawalDay: number;
 }
-export const DEFAULT_PARTNER_RULES: PartnerRules = { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000 };
+export const DEFAULT_PARTNER_RULES: PartnerRules = { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 24 };
+/** At most this many days are worked out per partner in one run (catching up after downtime). */
+const DAYS_PER_RUN = 120;
+/** A partner's revenue share for one day: their % of the day's profit, up to their daily maximum; nothing on a loss. */
+export function dayShare(profitCents: number, shareBp: number, maxDailyCents: number | null) {
+  const share = profitCents > 0 ? Math.floor((profitCents * shareBp) / 10_000) : 0;
+  return { shareCents: share, earnedCents: maxDailyCents && maxDailyCents > 0 ? Math.min(share, maxDailyCents) : share };
+}
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 const RULES_KEY = 'partner_rules';
 /** At most this many months are worked out per partner in one run (catching up after downtime). */
 const MONTHS_PER_RUN = 24;
@@ -170,7 +180,61 @@ export class PartnerInvestmentsService {
    * Works out every finished month not done yet, for every partner. Safe to run again and again:
    * each (partner, month) is stored once. Returns how many months were added.
    */
+  /** The site's profit for one local day (the Dashboard's "Profit": betting + casino, after bonuses and agents). */
+  async dayProfit(day: string) {
+    const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+    const [y2, m2, d2] = addDays(day, 1).split('-').map(Number) as [number, number, number];
+    const r = await this.analytics.report(zonedMidnight(y, m, d, this.tz), zonedMidnight(y2, m2, d2, this.tz));
+    return r.profit.siteProfitCents;
+  }
+
+  /**
+   * Revenue share, day by day (worker job, runs by itself): every finished day not done yet, for
+   * every active partner, earns their % of that day's site profit, up to their daily maximum.
+   * Safe to run again and again: each (partner, day) is stored once.
+   */
   async runEarnings(now = new Date()) {
+    const yesterday = addDays(this.today(now), -1);
+    const partners = await this.db.select().from(businessPartners).where(eq(businessPartners.active, true));
+    const profitCache = new Map<string, number>();
+    const profitOf = async (day: string) => {
+      if (!profitCache.has(day)) profitCache.set(day, await this.dayProfit(day));
+      return profitCache.get(day)!;
+    };
+    let added = 0;
+    for (const p of partners) {
+      if (!p.earningsStart) continue;
+      const [lastDay] = await this.db.select({ day: partnerDailyEarnings.day }).from(partnerDailyEarnings).where(eq(partnerDailyEarnings.partnerId, p.id)).orderBy(desc(partnerDailyEarnings.day)).limit(1);
+      // Months already worked out the old (monthly) way are not counted again.
+      const [lastMonth] = await this.db.select({ month: partnerEarnings.month }).from(partnerEarnings).where(eq(partnerEarnings.partnerId, p.id)).orderBy(desc(partnerEarnings.month)).limit(1);
+      let day = p.earningsStart;
+      if (lastMonth) {
+        const afterMonth = `${addMonths(lastMonth.month, 1)}-01`;
+        if (afterMonth > day) day = afterMonth;
+      }
+      if (lastDay && addDays(lastDay.day, 1) > day) day = addDays(lastDay.day, 1);
+      let earnedRun = 0;
+      for (let i = 0; i < DAYS_PER_RUN && day <= yesterday; i++, day = addDays(day, 1)) {
+        if (p.earningsUntil && day > p.earningsUntil) break;
+        const profit = await profitOf(day);
+        const r = dayShare(profit, p.ownershipBp, p.maxDailyEarningsCents);
+        const [row] = await this.db
+          .insert(partnerDailyEarnings)
+          .values({ partnerId: p.id, day, profitCents: profit, shareBp: p.ownershipBp, shareCents: r.shareCents, earnedCents: r.earnedCents })
+          .onConflictDoNothing()
+          .returning({ id: partnerDailyEarnings.id });
+        if (!row) break; // another run did it
+        added++;
+        earnedRun += r.earnedCents;
+      }
+      if (p.userId && earnedRun > 0)
+        await this.notifications.notifyUser(p.userId, 'partner', 'New partner earnings', `You earned ${usd(earnedRun)} from BetProStar's daily profit.`, '/partner').catch(() => undefined);
+    }
+    return { added };
+  }
+
+  /** The old monthly way (months before daily revenue share), kept for history only. */
+  async runMonthlyEarningsUnused(now = new Date()) {
     const lastMonth = addMonths(this.today(now).slice(0, 7), -1);
     const partners = await this.db.select().from(businessPartners).where(eq(businessPartners.active, true));
     const netCache = new Map<string, number>();
@@ -220,7 +284,8 @@ export class PartnerInvestmentsService {
         (select coalesce(sum(amount_cents), 0) from business_entries where partner_id = ${partnerId} and kind = 'investment') as invested,
         (select coalesce(sum(amount_cents), 0) from business_entries where partner_id = ${partnerId} and kind = 'capital_return') as returned,
         (select coalesce(sum(amount_cents), 0) from business_entries where partner_id = ${partnerId} and kind = 'distribution') as distributed,
-        (select coalesce(sum(earned_cents), 0) from partner_earnings where partner_id = ${partnerId}) as earned,
+        (select coalesce(sum(earned_cents), 0) from partner_earnings where partner_id = ${partnerId})
+          + (select coalesce(sum(earned_cents), 0) from partner_daily_earnings where partner_id = ${partnerId}) as earned,
         (select coalesce(sum(amount_cents), 0) from partner_withdrawals where partner_id = ${partnerId} and kind = 'capital' and status = 'pending') as pending_capital,
         (select coalesce(sum(amount_cents), 0) from partner_withdrawals where partner_id = ${partnerId} and kind = 'earnings' and status = 'pending') as pending_earnings,
         (select count(*) from partner_withdrawals where partner_id = ${partnerId} and kind = 'earnings' and status <> 'rejected'
@@ -278,6 +343,13 @@ export class PartnerInvestmentsService {
       this.db.select({ lossCarriedCents: partnerEarnings.lossCarriedCents }).from(partnerEarnings).where(eq(partnerEarnings.partnerId, p.id)).orderBy(desc(partnerEarnings.month)).limit(1),
     ]);
     const expired = Boolean(p.earningsUntil && p.earningsUntil < today);
+    const days = await this.db.select().from(partnerDailyEarnings).where(eq(partnerDailyEarnings.partnerId, p.id)).orderBy(desc(partnerDailyEarnings.day)).limit(62);
+    // Today so far: an estimate until the day is over.
+    const inPeriod = !expired && Boolean(p.earningsStart && p.earningsStart <= today);
+    const todayProfit = inPeriod ? await this.dayProfit(today) : 0;
+    const todayEstimate = inPeriod ? dayShare(todayProfit, p.ownershipBp, p.maxDailyEarningsCents).earnedCents : 0;
+    const monthKey = today.slice(0, 7);
+    const thisMonthDaily = days.filter((d) => d.day.startsWith(monthKey)).reduce((a, d) => a + d.earnedCents, 0);
     // This month so far (an estimate until the month is over).
     const month = today.slice(0, 7);
     const activeDays = expired ? 0 : activeDaysIn(month, p.earningsStart, p.earningsUntil, today);
@@ -300,6 +372,10 @@ export class PartnerInvestmentsService {
       ...money,
       thisMonth,
       lossToMakeUpCents: lastRow[0]?.lossCarriedCents ?? 0,
+      today: { day: today, estimateCents: todayEstimate },
+      thisMonthEarnedCents: thisMonthDaily,
+      daily: days.map((d) => ({ day: d.day, profitCents: d.profitCents, shareBp: d.shareBp, shareCents: d.shareCents, earnedCents: d.earnedCents })),
+      withdrawalDay: rules.earningsWithdrawalDay ?? 0,
       history: history.map((h) => ({
         month: h.month,
         netProfitCents: h.netProfitCents,
@@ -326,6 +402,9 @@ export class PartnerInvestmentsService {
       const money = await this.money(p.id, rules, p.capitalReturnable, today);
       let payableOn = today;
       if (input.kind === 'earnings') {
+        const wd = rules.earningsWithdrawalDay ?? 0;
+        if (wd > 0 && Number(today.slice(8, 10)) !== wd)
+          throw new BadRequestException({ message: `Earnings can be asked for on the ${ordinal(wd)} of each month.`, reason: 'withdrawal_day' });
         if (money.earningsRequestsLeft <= 0)
           throw new BadRequestException({ message: `You can ask for your earnings ${rules.earningsWithdrawalsPerMonth === 1 ? 'once' : `${rules.earningsWithdrawalsPerMonth} times`} a month. Try again next month.`, reason: 'monthly_limit' });
         if (input.amountCents > money.earningsAvailableCents)
@@ -384,6 +463,12 @@ export class PartnerInvestmentsService {
         .orderBy(desc(partnerEnquiries.id))
         .limit(100),
     ]);
+    const daily = await this.db
+      .select({ e: partnerDailyEarnings, name: businessPartners.name })
+      .from(partnerDailyEarnings)
+      .innerJoin(businessPartners, eq(businessPartners.id, partnerDailyEarnings.partnerId))
+      .orderBy(desc(partnerDailyEarnings.day), asc(businessPartners.name))
+      .limit(300);
     const partnerRows = await Promise.all(
       partners.map(async ({ p, phone, packageName }) => ({
         id: p.id,
@@ -424,6 +509,7 @@ export class PartnerInvestmentsService {
         createdAt: w.createdAt.toISOString(),
         decidedAt: w.decidedAt?.toISOString() ?? null,
       })),
+      daily: daily.map(({ e, name }) => ({ partnerId: e.partnerId, partnerName: name, day: e.day, profitCents: e.profitCents, shareBp: e.shareBp, shareCents: e.shareCents, earnedCents: e.earnedCents })),
       earnings: earnings.map(({ e, name }) => ({ partnerId: e.partnerId, partnerName: name, month: e.month, netProfitCents: e.netProfitCents, lossBroughtCents: e.lossBroughtCents, activeDays: e.activeDays, shareCents: e.shareCents, earnedCents: e.earnedCents })),
       packageRequests: enquiries.map(({ q, packageName }) => ({ id: q.id, fullName: q.fullName, phone: q.phone, packageId: q.packageId, packageName, message: q.message, status: q.status, createdAt: q.createdAt.toISOString() })),
     };
@@ -552,6 +638,7 @@ const packageSchema = z.object({
 type PackageInput = z.infer<typeof packageSchema>;
 const rulesSchema = z.object({
   earningsWithdrawalsPerMonth: z.number().int().min(1).max(31),
+  earningsWithdrawalDay: z.number().int().min(0).max(28).default(24),
   capitalLockMonths: z.number().int().min(0).max(120),
   capitalNoticeDays: z.number().int().min(0).max(365),
   minWithdrawalCents: z.number().int().min(100).max(100_000_000),

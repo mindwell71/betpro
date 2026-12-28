@@ -123,38 +123,42 @@ describe('partner investments', () => {
       capitalAvailableCents: 0,
       nextUnlockOn: expect.any(String),
       earnedCents: 0,
-      rules: { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000 },
+      rules: { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000, earningsWithdrawalDay: 24 },
+      withdrawalDay: 24,
+      daily: [],
     });
     // The investment shows in Business finance against the partner.
     const fin = (await req('GET', '/api/admin/finance?period=all_time', { token: owner })).json();
     expect(fin.partners[0]).toMatchObject({ name: 'Rudo Partner', accountPhone: '+263771900101', packageName: 'Silver', capitalCents: 100_000, expired: false });
   });
 
-  it('works out monthly earnings once, carries losses forward and applies the daily maximum', async () => {
+  it('works out each day automatically: their % of the day\'s site profit, never above the daily maximum, nothing on a loss', async () => {
     const pkg = (await req('POST', '/api/admin/partner-investments/packages', { token: owner, body: pkgBody({ maxDailyEarningsCents: 50, durationDays: null }) })).json();
     const token = await player('+263771900102');
     const { partnerId } = await joinPackage(token, '+263771900102', pkg.id);
-    const thisMonth = today().slice(0, 7);
-    const [m1, m2, m3] = [addMonths(thisMonth, -3), addMonths(thisMonth, -2), addMonths(thisMonth, -1)];
-    await handle.sql`update business_partners set earnings_start = ${`${m1}-01`}::date where id = ${partnerId}`;
-    const nets: Record<string, number> = { [m1]: -50_000, [m2]: 80_000, [m3]: 10_000, [thisMonth]: 20_000 };
+    const [d3, d2, d1] = [addDays(today(), -3), addDays(today(), -2), addDays(today(), -1)];
+    await handle.sql`update business_partners set earnings_start = ${d3}::date where id = ${partnerId}`;
+    const profit: Record<string, number> = { [d3]: -5_000, [d2]: 80_000, [d1]: 300, [today()]: 1_000 };
     const svc = app.get(PartnerInvestmentsService);
-    vi.spyOn(svc, 'netProfit').mockImplementation(async (from: string) => nets[from.slice(0, 7)] ?? 0);
+    vi.spyOn(svc, 'dayProfit').mockImplementation(async (day: string) => profit[day] ?? 0);
 
     expect(await svc.runEarnings()).toEqual({ added: 3 });
     expect(await svc.runEarnings()).toEqual({ added: 0 });
     const d = (await req('GET', '/api/v1/partner', { token })).json();
-    const cap = (m: string) => 50 * daysInMonth(m);
-    expect(d.history.map((h: { month: string; earnedCents: number; lossBroughtCents: number }) => [h.month, h.lossBroughtCents, h.earnedCents])).toEqual([
-      [m3, 0, Math.min(1000, cap(m3))],
-      [m2, 50_000, Math.min(3000, cap(m2))],
-      [m1, 0, 0],
+    // 10% each day: a loss earns 0; $800 profit → $80 share, capped at $0.50; $3 profit → $0.30.
+    expect(d.daily.map((x: { day: string; profitCents: number; shareCents: number; earnedCents: number }) => [x.day, x.profitCents, x.shareCents, x.earnedCents])).toEqual([
+      [d1, 300, 30, 30],
+      [d2, 80_000, 8_000, 50],
+      [d3, -5_000, 0, 0],
     ]);
-    expect(d.earnedCents).toBe(Math.min(1000, cap(m3)) + Math.min(3000, cap(m2)));
-    expect(d.thisMonth.estimateCents).toBeGreaterThan(0);
-    // The partner was told about each month.
-    const [{ n }] = (await handle.sql<{ n: number }[]>`select count(*)::int as n from notifications where kind = 'partner' and title like 'Your partner earnings%'`) as unknown as [{ n: number }];
-    expect(n).toBe(3);
+    expect(d.earnedCents).toBe(80);
+    expect(d.today).toEqual({ day: today(), estimateCents: 50 });
+    // The owner sees every day too.
+    const ov = (await req('GET', '/api/admin/partner-investments', { token: owner })).json();
+    expect(ov.daily.filter((x: { partnerId: number }) => x.partnerId === partnerId)).toHaveLength(3);
+    expect(ov.totals.earnedCents).toBe(80);
+    const [{ n }] = (await handle.sql<{ n: number }[]>`select count(*)::int as n from notifications where kind = 'partner' and title = 'New partner earnings'`) as unknown as [{ n: number }];
+    expect(n).toBe(1);
   });
 
   it('withdrawal rules: minimum, once a month for earnings, capital locked then paid after notice; owner pays or rejects', async () => {
@@ -163,6 +167,13 @@ describe('partner investments', () => {
     const { partnerId } = await joinPackage(token, '+263771900103', pkg.id);
     await handle.sql`insert into partner_earnings (partner_id, month, net_profit_cents, ownership_bp, active_days, share_cents, earned_cents) values (${partnerId}, '2020-01', 100000, 1000, 31, 10000, 10000)`;
     const ask = (body: object) => req('POST', '/api/v1/partner/withdrawals', { token, body });
+    // Earnings can be asked for only on the set day of the month (the 24th by default).
+    const dayNow = Number(today().slice(8, 10));
+    const rules = { earningsWithdrawalsPerMonth: 1, capitalLockMonths: 6, capitalNoticeDays: 30, minWithdrawalCents: 1000 };
+    await req('PUT', '/api/admin/partner-investments/rules', { token: owner, body: { ...rules, earningsWithdrawalDay: dayNow === 1 ? 2 : 1 } });
+    const wrongDay = await ask({ kind: 'earnings', amountCents: 2000 });
+    expect(wrongDay.json()).toMatchObject({ reason: 'withdrawal_day' });
+    await req('PUT', '/api/admin/partner-investments/rules', { token: owner, body: { ...rules, earningsWithdrawalDay: 0 } });
 
     expect((await ask({ kind: 'earnings', amountCents: 500 })).json().reason).toBe('below_minimum');
     expect((await ask({ kind: 'earnings', amountCents: 10_001 })).json().reason).toBe('over_available');
@@ -226,7 +237,7 @@ describe('partner investments', () => {
   });
 
   it('rules can be changed by the owner only', async () => {
-    const body = { earningsWithdrawalsPerMonth: 2, capitalLockMonths: 3, capitalNoticeDays: 14, minWithdrawalCents: 2000 };
+    const body = { earningsWithdrawalsPerMonth: 2, capitalLockMonths: 3, capitalNoticeDays: 14, minWithdrawalCents: 2000, earningsWithdrawalDay: 24 };
     expect((await req('PUT', '/api/admin/partner-investments/rules', { token: admin, body })).statusCode).toBe(403);
     expect((await req('PUT', '/api/admin/partner-investments/rules', { token: owner, body })).statusCode).toBe(200);
     expect((await req('GET', '/api/admin/partner-investments', { token: owner })).json().rules).toEqual(body);

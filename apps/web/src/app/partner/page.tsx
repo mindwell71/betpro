@@ -29,12 +29,17 @@ interface Dashboard {
   earningsAvailableCents: number;
   earningsRequestsLeft: number;
   thisMonth: { netProfitCents: number; estimateCents: number; activeDays: number };
+  today?: { day: string; estimateCents: number };
+  thisMonthEarnedCents?: number;
+  daily?: { day: string; profitCents: number; shareBp: number; shareCents: number; earnedCents: number }[];
+  withdrawalDay?: number;
   lossToMakeUpCents: number;
   history: { month: string; netProfitCents: number; lossBroughtCents: number; activeDays: number; shareCents: number; earnedCents: number }[];
   requests: { id: number; kind: 'earnings' | 'capital'; amountCents: number; status: 'pending' | 'paid' | 'rejected'; payableOn: string; rejectReason: string | null; createdAt: string }[];
   rules: { earningsWithdrawalsPerMonth: number; capitalLockMonths: number; capitalNoticeDays: number; minWithdrawalCents: number };
 }
 
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 const pct = (bp: number) => `${(bp / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
 const day = (d: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
 const month = (m: string) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${m}-01T00:00:00Z`));
@@ -81,10 +86,9 @@ export default async function PartnerPage() {
       <div className="grid grid-cols-2 gap-3">
         <Tile label="Earnings available" value={formatUsd(d.earningsAvailableCents)} testId="partner-available" hint={d.pendingEarningsCents ? `${formatUsd(d.pendingEarningsCents)} waiting to be paid` : undefined} />
         <Tile label="Total earned" value={formatUsd(d.earnedCents)} hint={`${formatUsd(d.paidOutCents)} paid to you`} />
-        <Tile label="This month so far" value={formatUsd(d.thisMonth.estimateCents)} hint="An estimate until the month is over" />
+        <Tile label="Today so far" value={formatUsd(d.today?.estimateCents ?? 0)} testId="partner-today" hint={`This month: ${formatUsd(d.thisMonthEarnedCents ?? 0)}`} />
         <Tile label="Invested" value={formatUsd(d.capitalInBusinessCents)} testId="partner-invested" hint={d.capitalReturnable ? (d.capitalAvailableCents > 0 ? `${formatUsd(d.capitalAvailableCents)} can be asked back` : d.nextUnlockOn ? `Can be asked back from ${day(d.nextUnlockOn)}` : undefined) : 'Not returned (your agreement)'} />
       </div>
-      {d.lossToMakeUpCents > 0 && <p className="text-sm text-muted">A loss of {formatUsd(d.lossToMakeUpCents)} from earlier months is made up from the next profits before new earnings.</p>}
 
       <section className="rounded-xl border border-line bg-white p-4 dark:bg-white/5">
         <h2 className="mb-3 text-lg font-bold">Ask for a withdrawal</h2>
@@ -97,7 +101,10 @@ export default async function PartnerPage() {
         />
         <h3 className="mt-4 text-sm font-bold">Withdrawal rules</h3>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted" data-testid="partner-rules">
-          <li>Earnings can be asked for {d.rules.earningsWithdrawalsPerMonth === 1 ? 'once' : `${d.rules.earningsWithdrawalsPerMonth} times`} a month{d.earningsRequestsLeft === 0 ? ' (used this month)' : ''}.</li>
+          <li>
+            Earnings can be asked for {d.withdrawalDay ? `on the ${ordinal(d.withdrawalDay)} of each month` : d.rules.earningsWithdrawalsPerMonth === 1 ? 'once a month' : `${d.rules.earningsWithdrawalsPerMonth} times a month`}
+            {d.earningsRequestsLeft === 0 ? ' (used this month)' : ''}.
+          </li>
           {d.capitalReturnable ? (
             <>
               <li>Invested money can be asked back {d.rules.capitalLockMonths} months after it was invested.</li>
@@ -113,10 +120,32 @@ export default async function PartnerPage() {
       </section>
 
       <section className="rounded-xl border border-line bg-white p-4 dark:bg-white/5">
-        <h2 className="mb-3 text-lg font-bold">Monthly earnings</h2>
-        {d.history.length === 0 ? (
-          <p className="text-sm text-muted">Each month is worked out when it is over. Your first month shows here then.</p>
+        <h2 className="mb-1 text-lg font-bold">Daily earnings</h2>
+        <p className="mb-3 text-xs text-muted">Each day, when it is over: your {pct(d.ownershipBp)} of that day&apos;s site profit{d.maxDailyEarningsCents != null ? `, at most ${formatUsd(d.maxDailyEarningsCents)} a day` : ''}. A day with a loss earns nothing.</p>
+        {!d.daily || d.daily.length === 0 ? (
+          <p className="text-sm text-muted">Your first day shows here once it is over.</p>
         ) : (
+          <table className="w-full text-sm" aria-label="Daily earnings">
+            <thead className="text-left text-xs uppercase tracking-wide text-muted">
+              <tr><th className="py-2 pr-2">Day</th><th className="py-2 pr-2 text-right">Site profit</th><th className="py-2 text-right">You earned</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {d.daily.map((x) => (
+                <tr key={x.day} data-testid="partner-day">
+                  <td className="py-2 pr-2">{day(x.day)}</td>
+                  <td className={`py-2 pr-2 text-right tabular-nums ${x.profitCents < 0 ? 'text-red-600' : ''}`}>{formatUsd(x.profitCents)}</td>
+                  <td className="py-2 text-right font-bold tabular-nums">{formatUsd(x.earnedCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {d.history.length > 0 && (
+      <section className="rounded-xl border border-line bg-white p-4 dark:bg-white/5">
+        <h2 className="mb-3 text-lg font-bold">Earlier monthly earnings</h2>
+        {(
           <table className="w-full text-sm" aria-label="Monthly earnings">
             <thead className="text-left text-xs uppercase tracking-wide text-muted">
               <tr><th className="py-2 pr-2">Month</th><th className="py-2 pr-2 text-right">Company net profit</th><th className="py-2 text-right">You earned</th></tr>
@@ -133,6 +162,7 @@ export default async function PartnerPage() {
           </table>
         )}
       </section>
+      )}
 
       {d.requests.length > 0 && (
         <section className="rounded-xl border border-line bg-white p-4 dark:bg-white/5">
@@ -150,7 +180,7 @@ export default async function PartnerPage() {
           </ul>
         </section>
       )}
-      <p className="text-xs text-muted">Earnings are your share of BetProStar’s real net profit (betting and casino profit minus business costs). They are not guaranteed: a month with a loss earns nothing.</p>
+      <p className="text-xs text-muted">Earnings are your share of BetProStar’s real daily site profit (betting and casino profit after bonuses and agents). They are not guaranteed: a day with a loss earns nothing.</p>
     </div>
   );
 }
