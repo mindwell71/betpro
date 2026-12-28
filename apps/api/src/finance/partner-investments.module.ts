@@ -469,8 +469,17 @@ export class PartnerInvestmentsService {
       .innerJoin(businessPartners, eq(businessPartners.id, partnerDailyEarnings.partnerId))
       .orderBy(desc(partnerDailyEarnings.day), asc(businessPartners.name))
       .limit(300);
+    // Live: today's site profit so far, and each partner's share of it (an estimate until the day ends).
+    const todayProfit = await this.dayProfit(today).catch(() => 0);
+    const monthKey = today.slice(0, 7);
+    const monthRows = await this.db.execute<{ partner_id: number; earned: string }>(sql`
+      select partner_id, coalesce(sum(earned_cents), 0) as earned from partner_daily_earnings
+      where to_char(day, 'YYYY-MM') = ${monthKey} group by partner_id`);
+    const monthOf = new Map(monthRows.map((m) => [Number(m.partner_id), n(m.earned)]));
     const partnerRows = await Promise.all(
       partners.map(async ({ p, phone, packageName }) => ({
+        todayEstimateCents: p.active && p.earningsStart && p.earningsStart <= today && !(p.earningsUntil && p.earningsUntil < today) ? dayShare(todayProfit, p.ownershipBp, p.maxDailyEarningsCents).earnedCents : 0,
+        thisMonthCents: monthOf.get(p.id) ?? 0,
         id: p.id,
         name: p.name,
         accountPhone: phone,
@@ -488,6 +497,7 @@ export class PartnerInvestmentsService {
     return {
       rules,
       packages,
+      today: { day: today, profitCents: todayProfit, partnersCents: partnerRows.reduce((a, r) => a + r.todayEstimateCents, 0) },
       partners: partnerRows,
       totals: {
         capitalInBusinessCents: partnerRows.reduce((a, r) => a + r.capitalInBusinessCents, 0),

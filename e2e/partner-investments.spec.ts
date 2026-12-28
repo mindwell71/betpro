@@ -130,3 +130,15 @@ test('the partner sees their dashboard, asks for earnings and the owner pays', a
   await page.reload();
   await expect(page.getByTestId('partner-request-row')).toContainText('Paid');
 });
+
+test('Revenue share in the admin menu: live today, each partner\'s %, daily maximum and day by day', async ({ page }) => {
+  await owner(page, '/');
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Revenue share' }).click();
+  await expect(page.getByRole('heading', { name: 'Revenue share' })).toBeVisible();
+  await expect(page.getByTestId('rs-profit')).toHaveText(/^-?\$[\d,]+\.\d\d$/);
+  await expect(page.getByTestId('rs-today')).toHaveText(/^\$[\d,]+\.\d\d$/);
+  const row = page.getByTestId('rs-partner').filter({ hasText: 'Rudo Investor' });
+  await expect(row).toContainText('5%');
+  await expect(row).toContainText('$20.00');
+  await expect(page.getByRole('table', { name: 'Revenue share by day' })).toContainText('Rudo Investor');
+});

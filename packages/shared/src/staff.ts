@@ -48,7 +48,7 @@ export const STAFF_SECTIONS: StaffSection[] = [
 
 /** Owner-only areas: never given to staff. */
 export const OWNER_ONLY_API = ['finance', 'partner-investments', 'partner-enquiries', 'jobs', 'staff', 'workers'];
-export const OWNER_ONLY_PAGES = ['/finance', '/partner-requests', '/partner-investments', '/careers', '/staff', '/workers'];
+export const OWNER_ONLY_PAGES = ['/finance', '/partner-requests', '/partner-investments', '/revenue-share', '/careers', '/staff', '/workers'];
 /** Open to every signed-in staff member. */
 const ALWAYS_API = ['auth', 'login', 'logout', 'me'];
 const ALWAYS_PAGES = ['/account', '/login'];
