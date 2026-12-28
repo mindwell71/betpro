@@ -855,6 +855,19 @@ export async function testIntegrationAction(kind: 'sports' | 'push' | 'ai' | 'pa
 
 /* ---------------- payments ---------------- */
 
+export async function approveDepositAction(depositId: number, _prev: SimpleState, form: FormData): Promise<SimpleState> {
+  try {
+    await apiRequest(`/payments/deposits/${id(depositId)}/approve`, { method: 'POST', body: { note: String(form.get('note') ?? '').trim().slice(0, 200) } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not approve this deposit') };
+  }
+  revalidatePath('/payments');
+  revalidatePath('/transactions');
+  revalidatePath('/', 'layout');
+  return { ok: 'Approved: the money was added to the player\'s balance.' };
+}
+
 export async function checkDepositAction(depositId: number): Promise<SimpleState> {
   try {
     const r = await apiRequest<{ status: string | null }>(`/payments/deposits/${id(depositId)}/check`, { method: 'POST', body: {} });

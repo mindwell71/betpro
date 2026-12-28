@@ -3,7 +3,7 @@ import { apiRequest, canWrite, type Me } from '@/lib/api';
 import { formatUsd } from '@/lib/money';
 import { Card, Empty, PageHeader, Pagination } from '@/components/ui';
 import { LocalTime } from '@/components/local-time';
-import { CheckDeposit, DecideWithdrawal } from './decide';
+import { ApproveDeposit, CheckDeposit, DecideWithdrawal } from './decide';
 
 export const metadata = { title: 'Payments' };
 
@@ -134,6 +134,7 @@ async function Deposits({ qs, writable, pageHref }: { qs: URLSearchParams; writa
                     {d.providerStatus && <span className="block text-xs text-muted">{d.provider}: {d.providerStatus}</span>}
                     {d.error && <span className="block max-w-56 text-xs text-red-600">{d.error}</span>}
                     {(d.status === 'pending' || d.status === 'expired' || d.status === 'cancelled') && writable && d.provider === 'Dischub' && <CheckDeposit id={d.id} />}
+                    {d.status !== 'paid' && writable && d.provider === 'Dischub' && <ApproveDeposit id={d.id} amount={formatUsd(d.amountCents)} />}
                   </td>
                   <td className="px-4 py-2.5 font-mono text-xs">{d.reference}<span className="block text-muted">{d.provider}</span></td>
                 </tr>

@@ -286,11 +286,25 @@ export class PaymentsService {
     return p.status;
   }
 
-  private async credit(paymentId: number) {
+  /**
+   * Staff approve a deposit by hand when the money reached the business but Dischub showed an error
+   * (or it timed out). Credits it exactly like a paid deposit; never twice.
+   */
+  async approveManually(paymentId: number) {
+    const [p] = await this.db.select({ status: payments.status }).from(payments).where(eq(payments.id, paymentId)).limit(1);
+    if (!p) throw new NotFoundException('Deposit not found');
+    if (p.status === 'paid') throw new BadRequestException({ message: 'This deposit is already paid', reason: 'already_paid' });
+    const credited = await this.credit(paymentId, true);
+    if (!credited) throw new BadRequestException({ message: 'This deposit could not be approved', reason: 'not_approved' });
+    return { ok: true };
+  }
+
+  private async credit(paymentId: number, byStaff = false): Promise<boolean> {
     const done = await this.db.transaction(async (tx) => {
       const [p] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
       // A deposit closed for taking too long is still credited if Dischub later reports it paid.
-      if (!p || (p.status !== 'pending' && p.status !== 'expired' && p.status !== 'cancelled')) return null;
+      // Staff may also approve one that failed (money taken although Dischub showed an error).
+      if (!p || (p.status !== 'pending' && p.status !== 'expired' && p.status !== 'cancelled' && !(byStaff && p.status === 'failed'))) return null;
       const firstDeposit = (await this.wallet.depositCount(p.userId, tx)) === 0;
       const posted = await this.wallet.post(tx, {
         kind: 'deposit',
@@ -305,16 +319,17 @@ export class PaymentsService {
           { accountId: await this.wallet.playerAccountId(p.userId, tx), amountCents: p.amountCents },
         ],
       });
-      await tx.update(payments).set({ status: 'paid', paidAt: new Date(), providerStatus: 'success', error: null, updatedAt: new Date() }).where(eq(payments.id, p.id));
+      await tx.update(payments).set({ status: 'paid', paidAt: new Date(), providerStatus: byStaff ? 'approved by staff' : 'success', error: null, updatedAt: new Date() }).where(eq(payments.id, p.id));
       return posted.duplicate ? null : { p, firstDeposit };
     });
-    if (!done) return;
+    if (!done) return false;
     const { p, firstDeposit } = done;
     this.logger.log(`Deposit ${p.reference} paid: ${p.amountCents}c`);
     const ref = depositRef(p);
     await this.commission.onDeposit({ customerId: p.userId, depositId: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Commission on ${ref}: ${e}`));
     await this.promotions.onDeposit({ userId: p.userId, depositRef: ref, amountCents: p.amountCents, isFirstDeposit: firstDeposit }).catch((e) => this.logger.error(`Promotions on ${ref}: ${e}`));
     await this.notifications.notifyUser(p.userId, 'deposit', 'Deposit received', p.currency === 'ZWG' && p.chargedCents ? `Your ${formatZig(p.chargedCents)} deposit was changed to ${formatUsd(p.amountCents)} and added to your balance.` : `${formatUsd(p.amountCents)} has been added to your balance.`, '/wallet');
+    return true;
   }
 
   /**

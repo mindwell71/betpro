@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState, useTransition } from 'react';
-import { checkDepositAction, decideWithdrawalAction, type SimpleState } from '../../actions';
+import { approveDepositAction, checkDepositAction, decideWithdrawalAction, type SimpleState } from '../../actions';
 
 /** Approve (after sending the money on EcoCash) or reject (money returned to the player). */
 export function DecideWithdrawal({ id, amount, amountCents, number }: { id: number; amount: string; amountCents: number; number: string }) {
@@ -66,5 +66,32 @@ export function CheckDeposit({ id }: { id: number }) {
       </button>
       {msg && <span className="block text-xs text-muted">{msg}</span>}
     </span>
+  );
+}
+
+/**
+ * Money reached the business account but Dischub showed an error (or it timed out):
+ * staff check their EcoCash/Dischub statement, then credit the deposit by hand.
+ */
+export function ApproveDeposit({ id, amount }: { id: number; amount: string }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<SimpleState, FormData>(approveDepositAction.bind(null, id), {});
+  if (state.ok) return <span role="status" className="block text-xs font-semibold text-green-700">{state.ok}</span>;
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="mt-1 block text-xs font-semibold text-green-700 hover:underline">
+        Approve manually
+      </button>
+    );
+  return (
+    <form action={action} className="mt-1 w-56 space-y-1 rounded-lg bg-green-50 p-2 text-xs">
+      <p className="font-semibold text-green-900">Only if the {amount} is really in your EcoCash/Dischub account.</p>
+      <input name="note" required minLength={3} maxLength={200} placeholder="EcoCash or Dischub reference" aria-label="Payment reference" className="w-full rounded border border-line bg-white px-2 py-1" />
+      <div className="flex gap-2">
+        <button disabled={pending} className="rounded bg-green-700 px-2 py-1 font-bold text-white disabled:opacity-50">{pending ? 'Approving…' : `Approve ${amount}`}</button>
+        <button type="button" onClick={() => setOpen(false)} className="font-semibold text-muted">Cancel</button>
+      </div>
+      {state.error && <p role="alert" className="text-red-600">{state.error}</p>}
+    </form>
   );
 }

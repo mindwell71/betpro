@@ -214,6 +214,24 @@ describe('Dischub deposits', () => {
     expect(await wallet.balanceCents(p.id)).toBe(0);
   });
 
+  it('staff approve by hand a deposit Dischub showed as failed but the money was taken; never twice', async () => {
+    const p = await player('+263771400031');
+    const d = (await startDeposit(p.token, { method: 'ecocash', amountUsd: 7, phone: '0771234567' })).json();
+    fake.status = 'failed';
+    expect(await depositStatus(p.token, d.id)).toMatchObject({ status: 'failed' });
+    fake.status = 'pending';
+    expect((await req('POST', `/api/admin/payments/deposits/${d.id}/approve`, { token: adminToken, body: {} })).statusCode).toBe(400); // a reference is needed
+    const ok = await req('POST', `/api/admin/payments/deposits/${d.id}/approve`, { token: adminToken, body: { note: 'EcoCash MP250101.1234' } });
+    expect(ok.statusCode).toBe(200);
+    expect(await wallet.balanceCents(p.id)).toBe(700);
+    const [row] = await handle.sql`select status, provider_status from payments where id = ${d.id}`;
+    expect(row).toMatchObject({ status: 'paid', provider_status: 'approved by staff' });
+    const again = await req('POST', `/api/admin/payments/deposits/${d.id}/approve`, { token: adminToken, body: { note: 'EcoCash MP250101.1234' } });
+    expect(again.json().reason).toBe('already_paid');
+    expect(await wallet.balanceCents(p.id)).toBe(700);
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
   it('ZiG: paid in ZiG through Dischub, added to the USD balance at the admin rate', async () => {
     const p = await player('+263771400009');
     // Off by default.

@@ -101,6 +101,17 @@ export class AdminPaymentsController {
     return { status };
   }
 
+  /** Money reached us but Dischub showed an error or timed out: staff credit the deposit by hand. */
+  @Post('deposits/:id/approve')
+  @HttpCode(200)
+  @Roles('owner', 'admin')
+  async approve(@Param('id', ParseIntPipe) id: number, @Body() body: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ note: z.string().trim().min(3).max(200) }), body);
+    const r = await this.payments.approveManually(id);
+    await this.audit.record({ adminId: admin.id, action: 'deposit.approve_manually', entity: 'payment', entityId: id, details: { note: v.note }, ip });
+    return r;
+  }
+
   /** Keys & integrations → Test connection for Dischub. */
   @Post('test')
   @HttpCode(200)
