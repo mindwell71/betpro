@@ -28,11 +28,7 @@ export class WalletController {
     return { balanceCents: await this.wallet.balanceCents(p.id), bonusBalanceCents: await this.wallet.bonusBalanceCents(p.id), currency: 'USD' };
   }
 
-  @Get('transactions')
-  transactions(@CurrentPlayer() p: PlayerIdentity, @Query() query: Record<string, unknown>) {
-    const q = parse(pageQuery, query);
-    return this.wallet.history(p.id, q.page, q.pageSize);
-  }
+  // Players do not see their transaction history (owner's choice); staff see it in admin.
 }
 
 /**

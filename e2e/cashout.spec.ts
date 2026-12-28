@@ -53,8 +53,6 @@ test('a player cashes out an open ticket from My bets', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Cashed out $9.00' })).toBeVisible();
   await expect(ticket).toContainText('Cashed out');
   await expect(page.getByRole('link', { name: 'Balance $19.00' })).toBeVisible(); // 20 − 10 + 9.00
-  await page.goto('/wallet');
-  await expect(page.getByText('Cash out').first()).toBeVisible();
 });
 
 test('cash out is offered right on the "Bet placed!" receipt in the bet slip', async ({ page }) => {

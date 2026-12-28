@@ -94,7 +94,9 @@ describe('wallet', () => {
     const p = await player('+263771100001');
     expect((await req('GET', '/api/v1/wallet', { token: p.token })).json()).toEqual({ balanceCents: 0, bonusBalanceCents: 0, currency: 'USD' });
     expect((await deposit(p.id, 25)).balanceCents).toBe(2500);
-    const history = (await req('GET', '/api/v1/wallet/transactions', { token: p.token })).json();
+    // Players do not get their transaction history; staff do (admin player page).
+    expect((await req('GET', '/api/v1/wallet/transactions', { token: p.token })).statusCode).toBe(404);
+    const history = (await req('GET', `/api/admin/players/${p.id}/wallet`, { token: adminToken })).json().history;
     expect(history.data[0]).toMatchObject({ kind: 'deposit', amountCents: 2500, balanceAfterCents: 2500 });
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
@@ -469,7 +471,7 @@ describe('no company commission: winners get the full stake × odds', () => {
     await betting.settlePending();
     await betting.settleTicket(t.id); // running settlement again must not pay again
     expect(await wallet.balanceCents(p.id)).toBe(2000);
-    const history = (await req('GET', '/api/v1/wallet/transactions', { token: p.token })).json().data;
+    const history = (await req('GET', `/api/admin/players/${p.id}/wallet`, { token: adminToken })).json().history.data;
     expect(history.filter((e: { kind: string }) => e.kind === 'commission')).toHaveLength(0);
     expect(history[0]).toMatchObject({ kind: 'payout', amountCents: 2000 });
     expect(await wallet.ledgerIsBalanced()).toBe(true);

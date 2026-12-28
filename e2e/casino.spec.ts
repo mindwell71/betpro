@@ -210,9 +210,6 @@ test('casino lobby: search, providers, real money with the balance (no demo); st
   const pid = `bps-${userId}`;
   expect((await (await hzura(request, { operation: 'DEBIT', player_id: pid, currency: 'USD', transaction_id: 'E1', amount: '2.00', reason: 'BET', round_id: 'ER1', game_id: 'PP-sweetbonanza' })).json()).balance).toBe('8.00');
   expect((await (await hzura(request, { operation: 'CREDIT', player_id: pid, currency: 'USD', transaction_id: 'E2', amount: '5.00', reason: 'WIN', round_id: 'ER1', game_id: 'PP-sweetbonanza', round_completed: true })).json()).balance).toBe('13.00');
-  await page.goto('/wallet');
-  await expect(page.locator('main')).toContainText('Casino win');
-  await expect(page.locator('main')).toContainText('Casino bet');
   // My bets → Casino: the round with its stake, win and result.
   await page.goto('/my-bets');
   await page.getByRole('navigation', { name: 'Filter bets' }).getByRole('link', { name: 'Casino' }).click();

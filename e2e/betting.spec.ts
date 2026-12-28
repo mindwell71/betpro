@@ -145,8 +145,10 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await expect(dialog.getByRole('img', { name: /Barcode BPS-\d{6}/ }).locator('rect').first()).toBeAttached();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toBeHidden();
+  // The Wallet shows the balance only: players do not see a transaction history.
   await page.goto('/wallet');
-  await expect(page.getByText('Winnings').first()).toBeVisible();
+  await expect(page.getByText('Balance').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Transactions' })).toHaveCount(0);
   await expect(page.getByText(/commission/i)).toHaveCount(0);
 });
 
