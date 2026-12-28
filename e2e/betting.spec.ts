@@ -88,7 +88,7 @@ test('book a bet: the slip gives a code; a shared link loads the same picks, eve
   const other = await browser.newPage();
   await other.goto(`/?book=${code}`);
   const otherSlip = other.locator('aside', { hasText: 'Bet slip' }).last();
-  await expect(otherSlip).toContainText('Demo City');
+  await expect(otherSlip).toContainText('Demo City', { timeout: 15_000 });
   await expect(otherSlip).toContainText('2.90');
   await expect(other).not.toHaveURL(/book=/);
   await other.close();
@@ -170,7 +170,7 @@ test('when the match ends, the ticket settles and winnings land in the wallet', 
   await expect(page.getByRole('heading', { name: 'Transactions' })).toHaveCount(0);
   // Only their bets show as history.
   await expect(page.getByRole('heading', { name: 'Bet history' })).toBeVisible();
-  await expect(page.getByTestId('wallet-bet').first()).toContainText('Ticket #');
+  await expect(page.getByTestId('wallet-bet').first()).toContainText('Sample United');
   await expect(page.getByText(/commission/i)).toHaveCount(0);
 });
 

@@ -196,7 +196,17 @@ export function BetSlipProvider({
     const url = new URL(window.location.href);
     url.searchParams.delete('book');
     window.history.replaceState(null, '', url.toString());
-    void loadBookingAction(code).then((r) => {
+    const tryLoad = async (attempt: number): Promise<Awaited<ReturnType<typeof loadBookingAction>>> => {
+      try {
+        const r = await loadBookingAction(code);
+        if (r.ok || r.message === 'No booking with this code' || attempt >= 2) return r;
+      } catch {
+        if (attempt >= 2) return { ok: false, message: 'Could not load this code' };
+      }
+      await new Promise((res) => setTimeout(res, 1000));
+      return tryLoad(attempt + 1);
+    };
+    void tryLoad(0).then((r) => {
       if (!r.ok || r.selections.length + r.combos.length === 0) return;
       dispatch({ type: 'hydrate', selections: (r.selections as SlipSelection[]).filter(isSlipSelection) });
       setCombos((r.combos as SlipCombo[]).filter(isSlipCombo).slice(0, 20));
