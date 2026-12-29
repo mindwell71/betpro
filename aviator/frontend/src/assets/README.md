@@ -1,4 +1,8 @@
-# Optional artwork and sounds
+# Artwork and sounds
+
+`plane.png` is BetProStar's own plane (drawn for BetProStar; the source is `plane.svg`).
+
+## Changing them
 
 The game draws its own plane and synthesises all of its audio. To use your own files
 instead, add any of these and rebuild the `web` image. Only use files you have the
