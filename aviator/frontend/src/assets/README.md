@@ -8,7 +8,7 @@ rights to.
 |---|---|
 | `plane.png` | The plane, nose up and to the right, transparent background |
 | `sounds/music.mp3` | Background music (looped) |
-| `sounds/flying.mp3` | While the plane is in the air (looped) |
+| `sounds/flying.mp3` | While the plane is in the air (looped), in place of the flying tune |
 | `sounds/takeoff.mp3` | Take-off |
 | `sounds/flew-away.mp3` | The plane flies away |
 | `sounds/cashout.mp3` | The player cashes out |

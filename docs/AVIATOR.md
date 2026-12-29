@@ -44,9 +44,9 @@ Aviator page. It opens full screen like the other casino games.
 - When the plane flies away while the player **still had a bet in the air** (and cashed out
   none that round), a voice says **"You lose! You will die poorly with poverty!"**
   (`sounds/you-lose.mp3` replaces it).
-- **Flying song:** put the song in `sounds/flying.mp3` and it plays, looped, while the plane
-  is in the air, in place of the engine sound. Only use a song you have a licence to play
-  on the site.
+- **While the plane flies**, a sweet music-box tune plays (written for this game, nothing to
+  license); it speeds up a little as the multiplier climbs, and the background music goes
+  quiet meanwhile. A licensed song in `sounds/flying.mp3` replaces it.
 
 The game makes its own sounds. To use your own, put licensed `.mp3` files in
 `aviator/frontend/src/assets/sounds/` (`music.mp3`, `flying.mp3`, `takeoff.mp3`,

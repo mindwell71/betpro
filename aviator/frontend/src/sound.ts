@@ -222,8 +222,8 @@ export function playTick() {
 }
 
 /**
- * Take-off, then the propeller drone: a low buzz chopped by the propeller
- * that revs up as the multiplier climbs.
+ * While the plane is in the air: sounds/flying.mp3 (looped) when the build has it,
+ * otherwise the sweet flying tune below.
  */
 export function startEngine() {
   const c = ready();
@@ -241,67 +241,101 @@ export function startEngine() {
     return;
   }
 
-  if (!clips.takeoff) {
-    // Rev-up: the drone's pitch swings up from idle.
-    const rev = c.createOscillator();
-    const rg = c.createGain();
-    rev.type = 'sawtooth';
-    rev.frequency.setValueAtTime(40, t);
-    rev.frequency.exponentialRampToValueAtTime(95, t + 0.9);
-    rg.gain.setValueAtTime(0.0001, t);
-    rg.gain.exponentialRampToValueAtTime(0.06, t + 0.2);
-    rg.gain.exponentialRampToValueAtTime(0.0001, t + 1);
-    const rlp = c.createBiquadFilter();
-    rlp.type = 'lowpass'; rlp.frequency.value = 900;
-    rev.connect(rlp).connect(rg).connect(master);
-    rev.start(t); rev.stop(t + 1.05);
-  }
+  engine = startFlightTune(c, master);
+}
 
-  // Drone: saw + square an octave apart, through a low-pass, amplitude-chopped
-  // by a fast LFO (the propeller), with a little air noise on top.
+/* ------------------------------------------------------------------------ */
+/* The flying tune: an original, gentle music-box melody (bells over a soft */
+/* pad, with a light echo) that plays while the plane is in the air and     */
+/* speeds up a little as the multiplier climbs. The background music is     */
+/* turned down meanwhile so the two don't clash.                            */
+/* ------------------------------------------------------------------------ */
+
+const TUNE_STEP = 60 / 104 / 2; // eighth notes at 104 BPM
+// C – Am – F – G, twice; the second time ends on a lift back to C.
+const TUNE_CHORDS = [48, 45, 41, 43, 48, 45, 41, 43];
+const TUNE: (number | null)[][] = [
+  [76, 79, 84, 79, 76, null, 72, 76],
+  [76, 81, 84, 81, 76, null, 72, 69],
+  [77, 81, 84, 81, 77, null, 72, 77],
+  [79, null, 83, 86, 83, 79, 74, 71],
+  [84, 83, 79, 76, 79, null, 76, 72],
+  [81, 79, 76, 72, 76, null, 81, 84],
+  [84, 81, 77, 81, 84, null, 86, 84],
+  [83, 79, 74, 79, 83, 86, 88, null],
+];
+
+/** A music-box bell: a pure tone with a soft overtone, struck and fading. */
+function bell(c: AudioContext, out: AudioNode, freq: number, at: number, dur: number, vol: number) {
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  g.connect(out);
+  const o1 = c.createOscillator();
+  o1.type = 'sine'; o1.frequency.value = freq;
+  const o2 = c.createOscillator();
+  o2.type = 'sine'; o2.frequency.value = freq * 3.01;
+  const g2 = c.createGain(); g2.gain.value = 0.12;
+  o1.connect(g);
+  o2.connect(g2).connect(g);
+  [o1, o2].forEach((o) => { o.start(at); o.stop(at + dur + 0.05); });
+}
+
+function duckMusic(on: boolean) {
+  const c = ctx;
+  if (!c || !musicBus || !musicOn) return;
+  musicBus.gain.setTargetAtTime(on ? MUSIC_VOLUME * 0.15 : MUSIC_VOLUME, c.currentTime, on ? 0.2 : 0.8);
+}
+
+function startFlightTune(c: AudioContext, dest: AudioNode) {
   const out = c.createGain();
+  const t = c.currentTime;
   out.gain.setValueAtTime(0.0001, t);
-  out.gain.exponentialRampToValueAtTime(0.085, t + 0.7);
-  out.connect(master);
-  const chop = c.createGain();
-  chop.gain.value = 0.7;
-  const lfo = c.createOscillator();
-  lfo.frequency.value = 24;
-  const lfoDepth = c.createGain();
-  lfoDepth.gain.value = 0.3;
-  lfo.connect(lfoDepth).connect(chop.gain);
-  chop.connect(out);
-  const lp = c.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 650; lp.Q.value = 3;
-  lp.connect(chop);
-  const saw = c.createOscillator();
-  saw.type = 'sawtooth'; saw.frequency.value = 95;
-  const sq = c.createOscillator();
-  sq.type = 'square'; sq.frequency.value = 47.5;
-  const sqg = c.createGain(); sqg.gain.value = 0.5;
-  saw.connect(lp); sq.connect(sqg).connect(lp);
-  const air = c.createBufferSource();
-  air.buffer = noiseBuffer(c, 2); air.loop = true;
-  const af = c.createBiquadFilter();
-  af.type = 'bandpass'; af.frequency.value = 1800; af.Q.value = 0.6;
-  const ag = c.createGain(); ag.gain.value = 0.18;
-  air.connect(af).connect(ag).connect(out);
-  [lfo, saw, sq, air].forEach((n) => n.start(t));
+  out.gain.exponentialRampToValueAtTime(1, t + 0.4);
+  out.connect(dest);
+  // A soft echo makes the bells shimmer.
+  const echo = c.createDelay(1);
+  echo.delayTime.value = TUNE_STEP * 1.5;
+  const fb = c.createGain(); fb.gain.value = 0.28;
+  const tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 3200;
+  echo.connect(tone).connect(fb).connect(echo);
+  tone.connect(out);
+  const dry = c.createGain(); dry.gain.value = 1;
+  dry.connect(out); dry.connect(echo);
+  duckMusic(true);
 
-  engine = {
-    set(m: number) {
-      const now = c.currentTime;
-      const lift = Math.min(Math.log(Math.max(1, m)), 4); // 0 at 1x, ~2.3 at 10x
-      saw.frequency.setTargetAtTime(95 + lift * 38, now, 0.25);
-      sq.frequency.setTargetAtTime((95 + lift * 38) / 2, now, 0.25);
-      lfo.frequency.setTargetAtTime(24 + lift * 9, now, 0.25);
-      lp.frequency.setTargetAtTime(650 + lift * 420, now, 0.25);
-    },
+  let speed = 1; // 1 at take-off, up to about 1.35 high in the sky
+  let step = 0;
+  let next = t + 0.05;
+  const timer = window.setInterval(() => {
+    while (next < c.currentTime + 0.2) {
+      const bar = Math.floor(step / 8) % TUNE.length;
+      const beat = step % 8;
+      const len = TUNE_STEP / speed;
+      const n = TUNE[bar][beat];
+      if (n !== null) bell(c, dry, midi(n), next, len * 3, 0.09);
+      if (beat === 0 || beat === 4) {
+        // Warm pad: the chord's root and fifth, swelling softly.
+        const root = TUNE_CHORDS[bar];
+        for (const k of [root + 12, root + 19]) note(c, dry, midi(k), next, len * 4.2, 0.022, 'triangle', len * 1.2);
+        note(c, dry, midi(root), next, len * 3.8, 0.05, 'sine', 0.02);
+      }
+      if (beat === 0) bell(c, dry, midi(TUNE_CHORDS[bar] + 36), next, len * 6, 0.025); // a high sparkle each bar
+      next += len;
+      step = (step + 1) % (8 * TUNE.length);
+    }
+  }, 50);
+
+  return {
+    set(m: number) { speed = 1 + Math.min(Math.log(Math.max(1, m)), 3) * 0.12; },
     stop() {
+      window.clearInterval(timer);
       const now = c.currentTime;
       out.gain.cancelScheduledValues(now);
-      out.gain.setTargetAtTime(0.0001, now, 0.06);
-      [lfo, saw, sq, air].forEach((n) => n.stop(now + 0.4));
+      out.gain.setTargetAtTime(0.0001, now, 0.12);
+      window.setTimeout(() => out.disconnect(), 3000);
+      duckMusic(false);
     },
   };
 }
