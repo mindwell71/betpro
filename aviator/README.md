@@ -84,9 +84,11 @@ Left out on purpose:
   betting real money.
 - **House edge rotation and schedules.** One edge, set in the admin, used from the next
   round and published with each round.
-- **`plane.png` and the custom admin screens.** The code marks that artwork as coming from
-  a purchased game package, so check its licence before reusing it. The built-in drawn
-  plane is used instead; see `frontend/src/assets/README.md` to add your own.
+- **The custom admin screens.** Django admin replaces them.
+
+The plane artwork (`frontend/src/assets/plane.png`) comes from a purchased game package.
+Check that its licence covers each system you deploy this to. Without the file, the game
+draws its own plane.
 
 ## Develop
 

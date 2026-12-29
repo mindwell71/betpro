@@ -43,7 +43,7 @@ function drawPlane(ctx: CanvasRenderingContext2D, scale: number, spin: number) {
   ctx.restore();
 }
 
-/** Optional artwork (see assets/README.md); without it drawPlane is used. */
+/** The plane artwork (see assets/README.md); without the file drawPlane is used. */
 const PLANE_SRC = Object.values(import.meta.glob<string>('./assets/plane.png', { eager: true, query: '?url', import: 'default' }))[0];
 // Where the plane's tail sits in the image, as a fraction of its size — the
 // curve's tip is drawn there so the plane looks like it's pulling the line.
