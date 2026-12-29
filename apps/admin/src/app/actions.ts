@@ -1532,3 +1532,26 @@ export async function removeAgentChangeAction(agentId: number, kind: 'money' | '
   revalidatePath(base);
   redirect(base + msg);
 }
+
+export async function saveGeoLockAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const countries = String(form.get('countries') ?? '').split(',').map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 300);
+  try {
+    await apiRequest('/geo-lock', { method: 'PUT', body: { enabled: form.get('enabled') === '1', countries, allowUnknown: form.get('allowUnknown') === '1' } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the countries') };
+  }
+  revalidatePath('/countries');
+  return { ok: 'Saved. It applies to visitors within seconds.' };
+}
+
+export async function refreshGeoDatabaseAction(): Promise<SimpleState> {
+  try {
+    await apiRequest('/geo-lock/refresh', { method: 'POST', body: {} });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not update the country database') };
+  }
+  revalidatePath('/countries');
+  return { ok: 'Updated.' };
+}

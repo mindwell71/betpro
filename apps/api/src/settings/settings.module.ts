@@ -12,6 +12,7 @@ import type { AdminIdentity } from '../admin/admin-auth.service';
 import { AuditService } from '../admin/audit.service';
 import { APP_GUARD } from '@nestjs/core';
 import { AdminMaintenanceController, MaintenanceGuard, MaintenanceModeService } from './maintenance-mode';
+import { AdminGeoLockController, GeoIpService, GeoLockGuard, GeoLockService } from './geo-lock';
 
 const RULES_KEY = 'bettingRules';
 const WHATSAPP_KEY = 'whatsappGroupUrl';
@@ -237,13 +238,17 @@ export class PublicSiteController {
     @Inject(SettingsService) private readonly settings: SettingsService,
     @Inject(SecretsService) private readonly secrets: SecretsService,
     @Inject(MaintenanceModeService) private readonly maintenance: MaintenanceModeService,
+    @Inject(GeoLockService) private readonly geo: GeoLockService,
   ) {}
 
   @Get()
-  async site() {
+  async site(@ClientIp() ip: string) {
     const m = await this.maintenance.state();
+    const g = await this.geo.check(ip);
     return {
       maintenance: m.enabled ? { message: m.message, endsAt: m.endsAt } : null,
+      // Outside the countries BetProStar works in: the site shows "not available in your country".
+      geoBlocked: g.allowed ? null : { country: g.country },
       whatsappGroupUrl: this.settings.whatsappGroupUrl,
       telegramGroupUrl: this.settings.telegramGroupUrl,
       // The AI assistant answers in the support chat (players are told so).
@@ -459,8 +464,8 @@ export class AdminSettingsController {
 @Global()
 @Module({
   imports: [AdminModule],
-  controllers: [PublicRulesController, PublicSiteController, AdminSettingsController, AdminMaintenanceController],
-  providers: [SettingsService, MaintenanceModeService, { provide: APP_GUARD, useClass: MaintenanceGuard }],
-  exports: [SettingsService, MaintenanceModeService],
+  controllers: [PublicRulesController, PublicSiteController, AdminSettingsController, AdminMaintenanceController, AdminGeoLockController],
+  providers: [SettingsService, MaintenanceModeService, GeoIpService, GeoLockService, { provide: APP_GUARD, useClass: MaintenanceGuard }, { provide: APP_GUARD, useClass: GeoLockGuard }],
+  exports: [SettingsService, MaintenanceModeService, GeoIpService, GeoLockService],
 })
 export class SettingsModule {}

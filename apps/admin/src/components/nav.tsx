@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Crown, Smartphone, ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Zap, MonitorPlay, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 import { sectionForPage, staffAllowed } from '@betpro/shared';
-import { ArrowLeftRight, ArrowUpFromLine, Briefcase, PieChart, Target, UsersRound } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpFromLine, Briefcase, Globe2, PieChart, Target, UsersRound } from 'lucide-react';
 
 const MAIN = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -72,7 +72,7 @@ function Links({ pathname, badges = {}, owner = false, access }: { pathname: str
   return (
     <>
       <div className="space-y-0.5">
-        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark }), item({ href: '/partner-requests', label: 'Partner requests', icon: Handshake }), item({ href: '/partner-investments', label: 'Partner investments', icon: Coins }), item({ href: '/revenue-share', label: 'Revenue share', icon: PieChart }), item({ href: '/careers', label: 'Job applications', icon: Briefcase }), item({ href: '/workers', label: 'Workers', icon: Target }), item({ href: '/staff', label: 'Staff & roles', icon: UsersRound })] : [item(l)]))}
+        {MAIN.flatMap((l) => (l.href === '/analytics' && owner ? [item(l), item({ href: '/finance', label: 'Business finance', icon: Landmark }), item({ href: '/partner-requests', label: 'Partner requests', icon: Handshake }), item({ href: '/partner-investments', label: 'Partner investments', icon: Coins }), item({ href: '/revenue-share', label: 'Revenue share', icon: PieChart }), item({ href: '/countries', label: 'Countries', icon: Globe2 }), item({ href: '/careers', label: 'Job applications', icon: Briefcase }), item({ href: '/workers', label: 'Workers', icon: Target }), item({ href: '/staff', label: 'Staff & roles', icon: UsersRound })] : [item(l)]))}
       </div>
       <p className="mt-6 px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">You</p>
       {item({ href: '/account', label: 'My account', icon: UserCog })}

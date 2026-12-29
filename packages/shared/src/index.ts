@@ -21,4 +21,5 @@ export * from './live-markets';
 export * from './rewards';
 export * from './market-info';
 export * from './staff';
+export * from './countries';
 export * from './workers';
