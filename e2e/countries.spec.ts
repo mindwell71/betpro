@@ -52,4 +52,14 @@ test('our Aviator game: the admin page tells the owner how to set it up while it
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Aviator (our game)' }).click();
   await expect(page.getByRole('heading', { name: 'Aviator (our game)' })).toBeVisible();
   await expect(page.getByText('setup-aviator.sh aviator.betprostar.com')).toBeVisible();
+  // The big switch hides it from the website, and shows it again.
+  const sw = page.getByRole('switch', { name: 'Show the game on the website' });
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await sw.click();
+  await expect(page.getByText('OFF: hidden from the website')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Show the game on the website' })).toHaveAttribute('aria-checked', 'false');
+  await page.getByRole('switch', { name: 'Show the game on the website' }).click();
+  await expect(page.getByText('ON: shown on the website')).toBeVisible();
+  await withDb((h) => h.sql`delete from app_settings where key = 'own_aviator'`);
 });

@@ -95,7 +95,7 @@ export function BetPanel({ slot, settings, round, bet, multiplier, loggedIn, onP
     sub = 'Waiting for next round';
     cls = 'bg-[#cb011a] border border-[#ff7d8c] text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)] hover:brightness-110';
   } else {
-    label = <>Bet <span className="block text-2xl font-black tabular-nums">{money(stakeNum)}</span></>;
+    label = <>Bet <span className="block text-2xl font-black tabular-nums">{stakeNum.toFixed(2)} <span className="text-base font-bold">{settings.currency}</span></span></>;
     if (!betting) sub = 'Goes on the next round';
   }
   const locked = active || queued;

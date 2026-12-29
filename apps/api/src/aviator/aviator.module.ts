@@ -86,12 +86,23 @@ export class AdminAviatorController {
   /** Settings, whether rounds are running, and takings today and over 7 days. */
   @Get()
   async overview() {
-    if (!this.aviator.configured) return { configured: false };
+    const visible = await this.aviator.visible();
+    if (!this.aviator.configured) return { configured: false, visible };
     const now = new Date();
     const day = new Date(now.getTime() - 86_400_000);
     const week = new Date(now.getTime() - 7 * 86_400_000);
     const [settings, status, last24h, last7d] = await Promise.all([this.aviator.settings(), this.aviator.status(), this.aviator.stats(day, now), this.aviator.stats(week, now)]);
-    return { configured: true, settings, status, last24h, last7d };
+    return { configured: true, visible, settings, status, last24h, last7d };
+  }
+
+  /** Show or hide the game on the website (Casino and the Aviator page). */
+  @Put('visible')
+  @Roles('owner', 'admin')
+  async setVisible(@Body() raw: unknown, @CurrentAdmin() admin: AdminIdentity, @ClientIp() ip: string) {
+    const v = parse(z.object({ visible: z.boolean() }), raw);
+    const r = await this.aviator.setVisible(v.visible, admin.id);
+    await this.audit.record({ adminId: admin.id, action: v.visible ? 'aviator.shown' : 'aviator.hidden', entity: 'settings', entityId: 'aviator', details: {}, ip });
+    return r;
   }
 
   @Put('settings')

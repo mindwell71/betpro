@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { and, casinoTransactions, eq, users, type DbHandle } from '@betpro/db';
+import { and, appSettings, casinoTransactions, eq, users, type DbHandle } from '@betpro/db';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { InsufficientFunds, WalletService } from '../wallet/wallet.service';
@@ -12,6 +12,7 @@ import { amountToCents } from '../casino/casino.service';
 export const AVIATOR_PROVIDER = 'aviator';
 export const AVIATOR_GAME_ID = 'BPS-aviator';
 const SIGNATURE_WINDOW_S = 300;
+const VISIBLE_KEY = 'own_aviator';
 
 const centsToAmount = (c: number) => (c / 100).toFixed(2);
 
@@ -56,6 +57,22 @@ export class AviatorService {
 
   private get db() {
     return this.handle.db;
+  }
+
+  /** Shown on the website (admin switch). On unless the owner turned it off. */
+  async visible(): Promise<boolean> {
+    const [row] = await this.db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, VISIBLE_KEY));
+    return (row?.value as { visible?: boolean } | undefined)?.visible !== false;
+  }
+
+  async setVisible(visible: boolean, adminId: number) {
+    const value = { visible };
+    await this.db
+      .insert(appSettings)
+      .values({ key: VISIBLE_KEY, value, updatedByAdminId: adminId })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedByAdminId: adminId, updatedAt: new Date() } });
+    this.nameCache = null;
+    return { visible };
   }
 
   get configured() {
@@ -105,6 +122,7 @@ export class AviatorService {
 
   /** A one-time launch URL for a logged-in player (put in an iframe). */
   async launch(userId: number): Promise<{ url: string }> {
+    if (!(await this.visible())) throw new ServiceUnavailableException({ message: 'This game is not available right now', reason: 'aviator_hidden' });
     const [u] = await this.db.select({ id: users.id, fullName: users.fullName, phone: users.phone, status: users.status }).from(users).where(eq(users.id, userId));
     if (!u || u.status !== 'active') throw new ServiceUnavailableException({ message: 'Your account cannot play right now', reason: 'player_blocked' });
     const username = (u.fullName?.trim().split(/\s+/)[0] || `Player${String(u.phone).slice(-3)}`).slice(0, 40);
@@ -138,6 +156,11 @@ export class AviatorService {
   /** For the lobby: is it on, and its name (cached a minute; off when not set up). */
   async info(): Promise<{ enabled: boolean; name: string }> {
     if (!this.configured) return { enabled: false, name: 'Aviator' };
+    if (this.nameCache && Date.now() - this.nameCache.at < 60_000) return this.nameCache.value;
+    if (!(await this.visible())) {
+      this.nameCache = { at: Date.now(), value: { enabled: false, name: 'Aviator' } };
+      return this.nameCache.value;
+    }
     if (this.nameCache && Date.now() - this.nameCache.at < 60_000) return this.nameCache.value;
     const value = await this.settings()
       .then((s) => ({ enabled: s.enabled, name: s.display_name }))

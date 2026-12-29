@@ -7,50 +7,100 @@ import { crashTone, fmtX, money, verifyRound, type Bet, type Round } from './gam
 const LIST_LIMIT = 150;
 
 /** The round's bets or the player's own history. */
+type ListBet = Bet & { created_at?: string; crash_point?: string | null };
+
+function BetRows({ bets, empty }: { bets: ListBet[]; empty: string }) {
+  return (
+    <>
+      <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-4 pb-1 text-[10.5px] font-bold uppercase text-white/40">
+        <span>Player</span><span className="text-right">Bet</span><span className="text-right">X</span><span className="text-right">Win</span>
+      </div>
+      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 pb-2">
+        {bets.length === 0 && <li className="px-2 py-6 text-center text-xs text-white/40">{empty}</li>}
+        {bets.slice(0, LIST_LIMIT).map((b) => (
+          <li key={b.id} className={`grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 text-xs ${
+            b.status === 'cashed' ? 'bg-[#123405] ring-1 ring-[#427f00]' : 'bg-[#101011]'
+          }`}>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Avatar name={b.player} />
+              <span className="truncate font-semibold">{b.player}</span>
+            </span>
+            <span className="text-right tabular-nums">{money(b.stake)}</span>
+            <span className={`text-right font-bold tabular-nums ${b.cashout_multiplier ? 'text-[#913ef8]' : 'text-white/30'}`}>
+              {b.cashout_multiplier ? fmtX(b.cashout_multiplier) : '—'}
+            </span>
+            <span className="text-right font-bold tabular-nums">{b.status === 'cashed' ? money(b.payout) : '—'}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** A small round badge with the player's initial, in a colour picked from the name. */
+export function Avatar({ name, size = 'sm' }: { name: string; size?: 'sm' | 'md' }) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-black text-white ring-2 ring-[#1b1c1d] ${size === 'md' ? 'size-7 text-xs' : 'size-5 text-[10px]'}`}
+      style={{ background: `hsl(${h} 65% 42%)` }}>
+      {(name.replace(/[^A-Za-z0-9]/g, '')[0] ?? '?').toUpperCase()}
+    </span>
+  );
+}
+
+/** The round's bets, the previous round, the biggest wins, or the player's own history. */
 export function BetsList({ bets, loggedIn }: { bets: Bet[]; loggedIn: boolean }) {
-  const [tab, setTab] = useState<'all' | 'mine'>('all');
+  const [tab, setTab] = useState<'all' | 'previous' | 'top' | 'mine'>('all');
   const [mine, setMine] = useState<(Bet & { created_at: string; crash_point: string | null })[] | null>(null);
+  const [previous, setPrevious] = useState<{ round: { id: number; crash_point: string } | null; bets: Bet[] } | null>(null);
+  const [period, setPeriod] = useState<'day' | 'month' | 'year'>('day');
+  const [top, setTop] = useState<ListBet[] | null>(null);
   useEffect(() => {
-    if (tab !== 'mine' || !loggedIn) return;
     let live = true;
-    void api<{ results: NonNullable<typeof mine> }>('/my-bets/').then((r) => { if (live && r.data) setMine(r.data.results); });
+    if (tab === 'mine' && loggedIn) void api<{ results: NonNullable<typeof mine> }>('/my-bets/').then((r) => { if (live && r.data) setMine(r.data.results); });
+    if (tab === 'previous') void api<NonNullable<typeof previous>>('/rounds/previous/').then((r) => { if (live && r.data) setPrevious(r.data); });
+    if (tab === 'top') void api<{ results: ListBet[] }>(`/top/?period=${period}`).then((r) => { if (live && r.data) setTop(r.data.results); });
     return () => { live = false; };
-  }, [tab, loggedIn]);
+  }, [tab, loggedIn, period]);
   const total = bets.reduce((s, b) => s + Number(b.stake), 0);
   return (
     <section className="flex h-full min-h-0 flex-col rounded-2xl border border-[#2c2d30] bg-[#1b1c1d] text-white">
       <div className="m-2 flex rounded-full border border-[#2c2d30] bg-[#141516] p-0.5 text-xs font-bold">
-        {([['all', 'All bets'], ['mine', 'My bets']] as const).map(([id, label]) => (
+        {([['all', 'All bets'], ['previous', 'Previous'], ['top', 'Top'], ['mine', 'My bets']] as const).map(([id, label]) => (
           <button key={id} onClick={() => setTab(id)}
             className={`flex-1 rounded-full py-1.5 ${tab === id ? 'bg-[#2c2d30]' : 'text-white/60'}`}>{label}</button>
         ))}
       </div>
-      {tab === 'all' ? (
+      {tab === 'all' && (
         <>
           <div className="flex justify-between px-4 pb-2 text-[11px] font-semibold text-white/50">
             <span>{bets.length} bet{bets.length === 1 ? '' : 's'} this round</span>
             <span>{money(total)} staked</span>
           </div>
-          <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 px-4 pb-1 text-[10.5px] font-bold uppercase text-white/40">
-            <span>Player</span><span className="text-right">Bet</span><span className="text-right">X</span><span className="text-right">Win</span>
-          </div>
-          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 pb-2">
-            {bets.length === 0 && <li className="px-2 py-6 text-center text-xs text-white/40">No bets yet this round.</li>}
-            {bets.slice(0, LIST_LIMIT).map((b) => (
-              <li key={b.id} className={`grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 text-xs ${
-                b.status === 'cashed' ? 'bg-[#123405] ring-1 ring-[#427f00]' : 'bg-[#101011]'
-              }`}>
-                <span className="truncate font-semibold">{b.player}</span>
-                <span className="text-right tabular-nums">{money(b.stake)}</span>
-                <span className={`text-right font-bold tabular-nums ${b.cashout_multiplier ? 'text-[#913ef8]' : 'text-white/30'}`}>
-                  {b.cashout_multiplier ? fmtX(b.cashout_multiplier) : '—'}
-                </span>
-                <span className="text-right font-bold tabular-nums">{b.status === 'cashed' ? money(b.payout) : '—'}</span>
-              </li>
-            ))}
-          </ul>
+          <BetRows bets={bets} empty="No bets yet this round." />
         </>
-      ) : (
+      )}
+      {tab === 'previous' && (
+        <>
+          <div className="flex justify-between px-4 pb-2 text-[11px] font-semibold text-white/50">
+            <span>Last round</span>
+            {previous?.round && <span className={`rounded-full px-2 font-extrabold ${crashTone(Number(previous.round.crash_point))}`}>{fmtX(previous.round.crash_point)}</span>}
+          </div>
+          <BetRows bets={previous?.bets ?? []} empty={previous ? 'Nobody bet on the last round.' : 'Loading…'} />
+        </>
+      )}
+      {tab === 'top' && (
+        <>
+          <div className="mx-auto mb-2 flex w-fit gap-1 text-[11px] font-bold">
+            {([['day', 'Day'], ['month', 'Month'], ['year', 'Year']] as const).map(([id, label]) => (
+              <button key={id} onClick={() => setPeriod(id)} className={`rounded-full px-3 py-0.5 ${period === id ? 'bg-[#2c2d30] text-white' : 'text-white/50'}`}>{label}</button>
+            ))}
+          </div>
+          <BetRows bets={top ?? []} empty={top ? 'No wins yet.' : 'Loading…'} />
+        </>
+      )}
+      {tab === 'mine' && (
         <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2 pb-2">
           {!loggedIn && <li className="px-2 py-6 text-center text-xs text-white/40">Open the game from your account to see your bets.</li>}
           {loggedIn && (mine ?? []).length === 0 && <li className="px-2 py-6 text-center text-xs text-white/40">No bets yet.</li>}
@@ -69,19 +119,51 @@ export function BetsList({ bets, loggedIn }: { bets: Bet[]; loggedIn: boolean })
   );
 }
 
+/** Players in this round, shown on the flight screen. */
+export function PlayersBadge({ bets }: { bets: Bet[] }) {
+  const names = [...new Set(bets.map((b) => b.player))];
+  if (names.length === 0) return null;
+  return (
+    <div className="pointer-events-none absolute bottom-3 right-3 flex items-center gap-2 rounded-full bg-black/55 py-1 pl-1 pr-3 text-sm font-bold text-white backdrop-blur" data-testid="players-badge">
+      <span className="flex -space-x-2">{names.slice(0, 3).map((n) => <Avatar key={n} name={n} size="md" />)}</span>
+      <span className="tabular-nums">{names.length.toLocaleString()}</span>
+    </div>
+  );
+}
+
 /** Recent crash points; tapping one opens its fairness check. */
 export function HistoryStrip({ history }: { history: { id: number; crash_point: string }[] }) {
   const [open, setOpen] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
   return (
     <>
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-        {history.map((h) => (
-          <button key={h.id} onClick={() => setOpen(h.id)}
-            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${crashTone(Number(h.crash_point))}`}>
-            {fmtX(h.crash_point)}
-          </button>
-        ))}
+      <div className="relative">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pr-12">
+          {history.map((h) => (
+            <button key={h.id} onClick={() => setOpen(h.id)}
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${crashTone(Number(h.crash_point))}`}>
+              {fmtX(h.crash_point)}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => setAll((v) => !v)} aria-label="All recent results" aria-expanded={all}
+          className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full bg-[#2c2d30] px-3 py-0.5 text-sm font-black leading-5 text-white shadow-[-8px_0_12px_#0e0e0f]">
+          {all ? '×' : '•••'}
+        </button>
       </div>
+      {all && (
+        <div className="mt-2 rounded-2xl border border-[#2c2d30] bg-[#1b1c1d] p-3">
+          <p className="mb-2 text-xs font-bold uppercase text-white/50">Round history</p>
+          <div className="flex flex-wrap gap-1.5">
+            {history.map((h) => (
+              <button key={h.id} onClick={() => setOpen(h.id)}
+                className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ${crashTone(Number(h.crash_point))}`}>
+                {fmtX(h.crash_point)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {open !== null && <FairnessModal roundId={open} onClose={() => setOpen(null)} />}
     </>
   );

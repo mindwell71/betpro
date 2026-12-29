@@ -393,6 +393,23 @@ class ApiTests(HostMixin, TestCase):
         self.assertEqual(self.host_call('GET', '/host/v1/stats/').data['stake'], '10.00')
         self.assertEqual(self.host_call('GET', '/host/v1/status/').data['wallet'], {'pending': 0, 'stuck': 0, 'oldest_seconds': 0})
 
+    def test_previous_round_and_top_wins(self):
+        rnd = self.open()
+        client = self.client_for(self.launch())
+        res = client.post('/api/bets/', {'stake': '10', 'slot': 1}, format='json')
+        self.fly(rnd)
+        Round.objects.filter(pk=rnd.pk).update(started_at=timezone.now() - timedelta(seconds=5))
+        with self.captureOnCommitCallbacks(execute=True):
+            client.post(f'/api/bets/{res.data["bet"]["id"]}/cashout/')
+        services.crash_round(rnd.id)
+        prev = APIClient().get('/api/rounds/previous/').data
+        self.assertEqual(prev['round']['id'], rnd.id)
+        self.assertEqual([b['status'] for b in prev['bets']], ['cashed'])
+        top = APIClient().get('/api/top/?period=day').data['results']
+        self.assertEqual(len(top), 1)
+        self.assertGreater(D(top[0]['payout']), D('10'))
+        self.assertEqual(APIClient().get('/api/top/?period=month&by=x').status_code, 200)
+
     def test_host_reads_and_changes_settings(self):
         res = self.host_call('GET', '/host/v1/settings/')
         self.assertEqual((res.status_code, res.data['house_edge_percent']), (200, '3.00'))

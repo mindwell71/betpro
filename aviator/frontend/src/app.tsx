@@ -4,7 +4,7 @@ import { BetPanel } from './bet-panel';
 import { ChatPanel } from './chat-panel';
 import { FlightScene } from './flight-scene';
 import { money, multiplierAt, useGame, type Bet, type Round } from './game';
-import { BetsList, HistoryStrip } from './side-panels';
+import { BetsList, HistoryStrip, PlayersBadge } from './side-panels';
 import * as sound from './sound';
 
 /** Plays the game's sounds from state changes: take-off, engine, countdown, crash and the player's cash-outs. */
@@ -243,6 +243,7 @@ export default function App() {
           <HistoryStrip history={state.history} />
           <div className="relative">
             <FlightScene round={round} rate={rate} bettingSeconds={s.betting_seconds} now={now} name={s.display_name} />
+            <PlayersBadge bets={state.bets} />
             <CashoutToast toast={toast} />
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

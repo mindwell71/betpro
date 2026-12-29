@@ -1,6 +1,8 @@
 """The game page's API. Players authenticate with their session token."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.db import connection
 from django.utils import timezone
 from rest_framework import status
@@ -104,6 +106,33 @@ class MyBetsView(APIView):
         return Response({'results': [
             {**services.bet_payload(b, mine=True), 'created_at': services.iso(b.created_at),
              'crash_point': str(b.round.crash_point) if b.round.status == Round.Status.CRASHED else None} for b in bets]})
+
+
+class PreviousRoundView(APIView):
+    """GET /api/rounds/previous/: the last finished round and its bets (the Previous tab)."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        rnd = Round.objects.filter(status=Round.Status.CRASHED).order_by('-id').first()
+        if rnd is None:
+            return Response({'round': None, 'bets': []})
+        bets = rnd.bets.filter(status__in=services.SETTLED).order_by('-payout', '-stake')[:150]
+        return Response({'round': {'id': rnd.id, 'crash_point': str(rnd.crash_point)}, 'bets': [services.bet_payload(b) for b in bets]})
+
+
+class TopWinsView(APIView):
+    """GET /api/top/?period=day|month|year&by=win|x: the biggest wins (the Top tab)."""
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        days = {'day': 1, 'month': 30, 'year': 365}.get(request.query_params.get('period') or 'day', 1)
+        order = '-cashout_multiplier' if request.query_params.get('by') == 'x' else '-payout'
+        since = timezone.now() - timedelta(days=days)
+        bets = (Bet.objects.filter(status=Bet.Status.CASHED, created_at__gte=since).select_related('round')
+                .order_by(order, '-id')[:20])
+        return Response({'results': [
+            {**services.bet_payload(b), 'created_at': services.iso(b.created_at), 'crash_point': str(b.round.crash_point) if b.round.crash_point else None}
+            for b in bets]})
 
 
 class RoundView(APIView):

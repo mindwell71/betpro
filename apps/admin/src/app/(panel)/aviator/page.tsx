@@ -1,6 +1,6 @@
 import { apiRequest } from '@/lib/api';
 import { Card, PageHeader } from '@/components/ui';
-import { AviatorSettingsForm, type AviatorSettings } from './form';
+import { AviatorSettingsForm, VisibleSwitch, type AviatorSettings } from './form';
 
 export const metadata = { title: 'Aviator (our game)' };
 export const dynamic = 'force-dynamic';
@@ -13,9 +13,10 @@ interface Stats {
   ggr: string;
 }
 type Overview =
-  | { configured: false }
+  | { configured: false; visible: boolean }
   | {
       configured: true;
+      visible: boolean;
       settings: AviatorSettings;
       status: { enabled: boolean; running: boolean; round_id: number | null; wallet: { pending: number; stuck: number; oldest_seconds: number } };
       last24h: Stats;
@@ -43,6 +44,7 @@ export default async function OwnAviatorPage() {
     return (
       <>
         <PageHeader title="Aviator (our game)" />
+        <VisibleSwitch visible={o.visible} />
         <Card className="space-y-2 p-6 text-sm">
           <p className="font-bold">Not set up on this server yet.</p>
           <p>Run this on the server once (it makes the keys, starts the game and gives it its own web address):</p>
@@ -54,6 +56,7 @@ export default async function OwnAviatorPage() {
   return (
     <>
       <PageHeader title="Aviator (our game)" subtitle="BetProStar's own Aviator. Bets and wins use players' balances and show in Casino figures and each player's casino bets." />
+      <VisibleSwitch visible={o.visible} />
       <section className="mb-5 grid grid-cols-2 gap-2.5 md:grid-cols-4" aria-label="Aviator now">
         <Box label="Rounds" value={o.status.running ? 'Running' : 'Stopped'} tone={o.status.running ? 'good' : 'bad'} note={o.status.round_id ? `Round #${o.status.round_id}` : undefined} testid="av-running" />
         <Box label="Profit, last 24 hours" value={usd(o.last24h.ggr)} tone={Number(o.last24h.ggr) >= 0 ? 'good' : 'bad'} note={`${o.last24h.bets} bets · staked ${usd(o.last24h.stake)}${kept(o.last24h)}`} testid="av-24h" />

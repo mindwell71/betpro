@@ -1,7 +1,7 @@
 'use client';
 
-import { useActionState } from 'react';
-import { saveOwnAviatorAction, type SimpleState } from '../../actions';
+import { useActionState, useState, useTransition } from 'react';
+import { saveOwnAviatorAction, setOwnAviatorVisibleAction, type SimpleState } from '../../actions';
 
 export interface AviatorSettings {
   enabled: boolean;
@@ -86,5 +86,39 @@ export function AviatorSettingsForm({ initial }: { initial: AviatorSettings }) {
         )}
       </div>
     </form>
+  );
+}
+
+/** The big switch: show or hide the game on the website (Casino and the Aviator page). */
+export function VisibleSwitch({ visible }: { visible: boolean }) {
+  const [on, setOn] = useState(visible);
+  const [msg, setMsg] = useState<SimpleState>({});
+  const [pending, start] = useTransition();
+  const flip = () =>
+    start(async () => {
+      const r = await setOwnAviatorVisibleAction(!on);
+      setMsg(r);
+      if (r.ok) setOn(!on);
+    });
+  return (
+    <div className={`mb-5 flex flex-wrap items-center gap-4 rounded-2xl p-4 ring-2 ${on ? 'bg-green-50 ring-green-400' : 'bg-red-50 ring-red-300'}`} data-testid="aviator-visible">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="Show the game on the website"
+        onClick={flip}
+        disabled={pending}
+        className={`relative h-10 w-20 shrink-0 rounded-full transition-colors disabled:opacity-60 ${on ? 'bg-green-600' : 'bg-gray-400'}`}
+      >
+        <span className={`absolute top-1 size-8 rounded-full bg-white shadow transition-all ${on ? 'left-11' : 'left-1'}`} />
+      </button>
+      <div>
+        <p className="text-lg font-black">{on ? 'ON: shown on the website' : 'OFF: hidden from the website'}</p>
+        <p className="text-sm text-muted">{on ? 'Players see it in Casino → Crash & flying games and on the Aviator page.' : 'Players cannot see or open it. Bets already riding still settle.'}</p>
+      </div>
+      {msg.ok && <span role="status" className="text-sm font-semibold text-green-700">{msg.ok}</span>}
+      {msg.error && <span role="alert" className="text-sm text-red-600">{msg.error}</span>}
+    </div>
   );
 }

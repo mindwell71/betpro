@@ -1581,3 +1581,14 @@ export async function saveOwnAviatorAction(_prev: SimpleState, form: FormData): 
   revalidatePath('/aviator');
   return { ok: 'Saved. The new house edge and limits apply from the next round.' };
 }
+
+export async function setOwnAviatorVisibleAction(visible: boolean): Promise<SimpleState> {
+  try {
+    await apiRequest('/aviator/visible', { method: 'PUT', body: { visible } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not change it') };
+  }
+  revalidatePath('/aviator');
+  return { ok: visible ? 'The game is on the website.' : 'The game is hidden from the website.' };
+}

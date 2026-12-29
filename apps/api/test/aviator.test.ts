@@ -151,5 +151,14 @@ describe('our Aviator game', () => {
     expect(bad.json().message).toContain('Between 0% and 50%');
     const [log] = await handle.sql`select action from admin_audit_log where action = 'aviator.settings'`;
     expect(log).toBeTruthy();
+
+    // The owner hides it from the website: the lobby does not show it and it cannot be opened.
+    expect((await req('PUT', '/api/admin/aviator/visible', { token: adminToken, body: { visible: false } })).json()).toEqual({ visible: false });
+    expect((await req('GET', '/api/v1/aviator')).json().enabled).toBe(false);
+    expect((await req('POST', '/api/v1/aviator/launch', { token: p.token })).json().reason).toBe('aviator_hidden');
+    expect((await req('GET', '/api/admin/aviator', { token: adminToken })).json().visible).toBe(false);
+    await req('PUT', '/api/admin/aviator/visible', { token: adminToken, body: { visible: true } });
+    expect((await req('GET', '/api/v1/aviator')).json().enabled).toBe(true);
+    await handle.sql`delete from app_settings where key = 'own_aviator'`;
   });
 });
