@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { OwnAviatorCard } from '@/components/own-aviator-card';
 import { apiCall } from '@/lib/auth';
 import { ProviderSelect } from './provider-select';
 import { SearchBox } from './search-box';
@@ -84,7 +85,7 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
   // "All games" with no search or provider: crash & flying games, then fast games, on top of everything else.
   const showTop = !collection && !category && !provider && !q && page === 1;
   const collectionCall = (key: CollectionKey) => apiCall<{ key: string; label: string; games: Game[] }>(`/casino/collections/${key}`);
-  const [status, providers, games, chicken, crash, fast, banner, wins] = await Promise.all([
+  const [status, providers, games, chicken, crash, fast, banner, wins, own] = await Promise.all([
     apiCall<Status>('/casino/status'),
     apiCall<{ id: string; name: string; image: string | null }[]>('/casino/providers'),
     collection
@@ -95,7 +96,10 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
     showTop ? collectionCall('fast') : null,
     apiCall<{ game: Game | null }>('/casino/featured/aviator'),
     apiCall<{ player: string; amountCents: number }[]>('/casino/recent-wins'),
+    apiCall<{ enabled: boolean; name: string }>('/aviator'),
   ]);
+  // Our own Aviator: first in the Crash & flying row, next to Aviator Studio's.
+  const ownAviator = showTop && own.ok && own.data.enabled ? own.data.name : null;
   const featured = banner.ok ? banner.data.game : null;
   const winners = wins.ok ? wins.data : [];
   const tops = (
@@ -106,7 +110,7 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
     ] as const
   )
     .map(([key, title, c]) => ({ key, title, games: c?.ok ? c.data.games : [] }))
-    .filter((t) => t.games.length > 0);
+    .filter((t) => t.games.length > 0 || (t.key === 'crash' && ownAviator));
   const onTop = new Set(tops.flatMap((t) => t.games.slice(0, TOP_ROW).map((g) => g.id)));
   const available = status.ok && status.data.available;
   const realMoney = status.ok && status.data.realMoney;
@@ -222,7 +226,8 @@ export default async function CasinoPage({ searchParams }: { searchParams: Promi
                     )}
                   </div>
                   <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label={t.title}>
-                    {t.games.slice(0, TOP_ROW).map((g) => (
+                    {t.key === 'crash' && ownAviator && <OwnAviatorCard name={ownAviator} />}
+                    {t.games.slice(0, t.key === 'crash' && ownAviator ? TOP_ROW - 1 : TOP_ROW).map((g) => (
                       <GameCard key={g.id} g={g} realMoney={realMoney} badge={BADGES[t.key]} />
                     ))}
                   </ul>

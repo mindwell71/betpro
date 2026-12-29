@@ -42,3 +42,14 @@ test('the owner turns on the geo lock with chosen countries; players from our ow
   await page.goto('/');
   await expect(page.getByTestId('geo-blocked-page')).toHaveCount(0);
 });
+
+test('our Aviator game: the admin page tells the owner how to set it up while it is not running', async ({ page }) => {
+  await page.goto(`${ADMIN}/login`);
+  await page.getByLabel('Email').fill('geo-boss@betpro.test');
+  await page.getByLabel('Password').fill('geo-pass-12345');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Aviator (our game)' }).click();
+  await expect(page.getByRole('heading', { name: 'Aviator (our game)' })).toBeVisible();
+  await expect(page.getByText('setup-aviator.sh aviator.betprostar.com')).toBeVisible();
+});

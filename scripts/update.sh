@@ -20,7 +20,10 @@ echo "==> Downloading the newest version"
 git pull --ff-only
 
 echo "==> Rebuilding and restarting (a few minutes; the site stays up until the new version is ready)"
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Our own Aviator game too, once scripts/setup-aviator.sh has set it up.
+PROFILES=()
+if grep -qE '^AVIATOR_PUBLIC_URL=https://' .env.production; then PROFILES=(--profile aviator); fi
+docker compose -f docker-compose.prod.yml --env-file .env.production "${PROFILES[@]}" up -d --build
 docker image prune -f >/dev/null
 
 # Web server settings from a newer version (e.g. the back office moved to /admin).

@@ -39,7 +39,7 @@ export const STAFF_SECTIONS: StaffSection[] = [
   { key: 'notifications', label: 'Notifications', description: 'Messages to players', api: ['notifications'], pages: ['/notifications'] },
   { key: 'promotions', label: 'Promotions & bonuses', description: 'Promotions, bonuses, free bets, free spins, VIP rewards', api: ['promotions', 'bonuses', 'free-spins', 'free-bets', 'bulk-bonus', 'rewards'], pages: ['/promotions', '/bonuses', '/bulk-bonus', '/free-bets', '/free-spins', '/rewards'] },
   { key: 'payments', label: 'Payments', description: 'Deposits, withdrawals and transaction history', api: ['payments', 'manual-deposits', 'transactions'], pages: ['/payments', '/withdrawals', '/ecocash-deposits', '/transactions'] },
-  { key: 'casino', label: 'Casino', description: 'Casino figures', api: ['casino'], pages: ['/casino'] },
+  { key: 'casino', label: 'Casino', description: 'Casino figures and our Aviator game', api: ['casino', 'aviator'], pages: ['/casino', '/aviator'] },
   { key: 'virtuals', label: 'Zoom & Virtual', description: 'Zoom Football and Virtual Soccer', api: ['zoom', 'virtual'], pages: ['/zoom', '/virtual-soccer'] },
   { key: 'settings', label: 'Betting settings', description: 'Betting rules, limits, maintenance mode', api: ['settings', 'maintenance'], pages: ['/settings'] },
   { key: 'integrations', label: 'Keys & integrations', description: 'API keys of outside services', api: ['integrations'], pages: ['/integrations'] },

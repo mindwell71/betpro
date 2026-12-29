@@ -58,6 +58,9 @@ services:
       BET_MIN_STAKE_CENTS: ${BET_MIN_STAKE_CENTS:-50}
       BET_MAX_STAKE_CENTS: ${BET_MAX_STAKE_CENTS:-50000}
       BET_MAX_PAYOUT_CENTS: ${BET_MAX_PAYOUT_CENTS:-500000}
+      # Our own Aviator game (aviator/, started with scripts/setup-aviator.sh). Empty: not set up.
+      AVIATOR_GAME_URL: ${AVIATOR_GAME_URL:-}
+      AVIATOR_HOST_SECRET: ${AVIATOR_HOST_SECRET:-}
     depends_on:
       migrate: { condition: service_completed_successfully }
     ports:
@@ -103,8 +106,99 @@ services:
       - "127.0.0.1:3001:3001"
     networks: [internal]
 
+  # ---------- Our own Aviator game (aviator/). Only with --profile aviator (scripts/setup-aviator.sh). ----------
+  aviator-db:
+    profiles: [aviator]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aviator
+      POSTGRES_PASSWORD: ${AVIATOR_DB_PASSWORD:-unset}
+    volumes:
+      - aviator_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aviator"]
+      interval: 5s
+      retries: 20
+    networks: [internal]
+
+  aviator-api:
+    profiles: [aviator]
+    build: ./aviator/backend
+    image: betpro-aviator-backend:latest
+    restart: unless-stopped
+    environment: &aviator-env
+      DJANGO_SECRET_KEY: ${AVIATOR_DJANGO_SECRET:-}
+      DATABASE_URL: postgres://aviator:${AVIATOR_DB_PASSWORD:-unset}@aviator-db:5432/aviator
+      REALTIME_URL: http://aviator-realtime:8080
+      REALTIME_SECRET: ${AVIATOR_REALTIME_SECRET:-}
+      AVIATOR_PUBLIC_URL: ${AVIATOR_PUBLIC_URL:-}
+      AVIATOR_HOST_WALLET_URL: http://api:4000/api/aviator/wallet
+      AVIATOR_HOST_ORIGINS: https://${DOMAIN}
+      AVIATOR_HOST_SECRET: ${AVIATOR_HOST_SECRET:-}
+      AVIATOR_CURRENCY: USD
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      aviator-db: { condition: service_healthy }
+    networks: [internal]
+
+  # Drives every round (a second copy would only stand by).
+  aviator-rounds:
+    profiles: [aviator]
+    image: betpro-aviator-backend:latest
+    restart: unless-stopped
+    command: python manage.py run_rounds
+    environment: *aviator-env
+    depends_on:
+      aviator-api: { condition: service_healthy }
+    healthcheck:
+      disable: true
+    networks: [internal]
+
+  # Sends wins and refunds to BetProStar until it confirms them.
+  aviator-dispatcher:
+    profiles: [aviator]
+    image: betpro-aviator-backend:latest
+    restart: unless-stopped
+    command: python manage.py run_dispatcher
+    environment: *aviator-env
+    depends_on:
+      aviator-api: { condition: service_healthy }
+    healthcheck:
+      disable: true
+    networks: [internal]
+
+  aviator-realtime:
+    profiles: [aviator]
+    build: ./aviator/realtime
+    image: betpro-aviator-realtime:latest
+    restart: unless-stopped
+    environment:
+      REALTIME_SECRET: ${AVIATOR_REALTIME_SECRET:-}
+    networks: [internal]
+
+  # The game page players see (Nginx on the host forwards https://aviator.<domain> here).
+  aviator-web:
+    profiles: [aviator]
+    build: { context: ./aviator, dockerfile: gateway/Dockerfile }
+    image: betpro-aviator-web:latest
+    restart: unless-stopped
+    environment:
+      AVIATOR_HOST_ORIGINS: https://${DOMAIN}
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      aviator-api: { condition: service_healthy }
+      aviator-realtime: { condition: service_healthy }
+    networks: [internal]
+
 volumes:
   pgdata:
+  aviator_db:
   chat_images:
   job_files:
 

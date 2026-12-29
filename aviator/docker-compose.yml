@@ -1,0 +1,89 @@
+name: aviator
+
+x-backend: &backend
+  build: ./backend
+  image: aviator-backend
+  restart: unless-stopped
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set it in .env}
+    DATABASE_URL: postgres://aviator:${POSTGRES_PASSWORD:?set it in .env}@db:5432/aviator
+    REALTIME_URL: http://realtime:8080
+    REALTIME_SECRET: ${REALTIME_SECRET:?set it in .env}
+    AVIATOR_PUBLIC_URL: ${AVIATOR_PUBLIC_URL:?set it in .env}
+    AVIATOR_HOST_WALLET_URL: ${AVIATOR_HOST_WALLET_URL:?set it in .env}
+    AVIATOR_HOST_ORIGINS: ${AVIATOR_HOST_ORIGINS:?set it in .env}
+    AVIATOR_HOST_SECRET: ${AVIATOR_HOST_SECRET:?set it in .env}
+    AVIATOR_CURRENCY: ${AVIATOR_CURRENCY:-USD}
+
+services:
+  # The only published port. Put your TLS proxy in front of it.
+  web:
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    image: aviator-web
+    restart: unless-stopped
+    environment:
+      AVIATOR_HOST_ORIGINS: ${AVIATOR_HOST_ORIGINS}
+    ports: ["${AVIATOR_BIND:-127.0.0.1}:${AVIATOR_PORT:-8090}:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+      realtime: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Drives the rounds. A second copy would only stand by (advisory lock).
+  rounds:
+    <<: *backend
+    command: python manage.py run_rounds
+    depends_on:
+      api: { condition: service_healthy }
+
+  # Delivers wins and refunds to the host until it confirms them.
+  dispatcher:
+    <<: *backend
+    command: python manage.py run_dispatcher
+    depends_on:
+      api: { condition: service_healthy }
+
+  realtime:
+    build: ./realtime
+    image: aviator-realtime
+    restart: unless-stopped
+    environment:
+      REALTIME_SECRET: ${REALTIME_SECRET}
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aviator
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aviator"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Play-money stand-in for your system: docker compose --profile demo up
+  demo-host:
+    profiles: [demo]
+    image: python:3.12-slim
+    command: python /mock_host.py
+    environment:
+      AVIATOR_HOST_SECRET: ${AVIATOR_HOST_SECRET}
+      AVIATOR_CURRENCY: ${AVIATOR_CURRENCY:-USD}
+      GAME_API_URL: http://api:8000
+      MOCK_CHAOS: ${MOCK_CHAOS:-0}
+    volumes: ["./examples/mock_host.py:/mock_host.py:ro"]
+    ports: ["127.0.0.1:9100:9100"]
+
+volumes:
+  db:

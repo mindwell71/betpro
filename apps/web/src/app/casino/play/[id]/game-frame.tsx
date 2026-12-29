@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, Maximize, Minimize, X } from 'lucide-react';
-import { launchGameAction } from '../../actions';
+import { launchGameAction, launchOwnAviatorAction } from '../../actions';
+
+/** Our own Aviator game (not from the casino provider). */
+export const OWN_AVIATOR_ID = 'BPS-aviator';
 
 /** Asks the browser for real full screen; quietly does nothing where it is not allowed (iPhone, no tap yet). */
 function enterFullscreen() {
@@ -36,7 +39,7 @@ export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; na
     if (needsLogin) return;
     let live = true;
     const device = window.matchMedia('(max-width: 1023px)').matches ? 'mobile' : 'desktop';
-    launchGameAction(gameId, mode, device).then((r) => {
+    (gameId === OWN_AVIATOR_ID ? launchOwnAviatorAction() : launchGameAction(gameId, mode, device)).then((r) => {
       if (!live) return;
       setState(r.ok ? { url: r.url } : { error: r.message, needsLogin: r.needsLogin });
     });
@@ -59,6 +62,21 @@ export function GameFrame({ gameId, name, mode, signedIn }: { gameId: string; na
       exitFullscreen();
     };
   }, []);
+
+  // Our Aviator tells us when the balance changed (update the header) or the session ended (open it again).
+  useEffect(() => {
+    if (gameId !== OWN_AVIATOR_ID || !state.url) return;
+    const origin = new URL(state.url).origin;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== origin || !e.data || typeof e.data !== 'object') return;
+      const type = (e.data as { type?: string }).type;
+      if (type === 'aviator:balance-changed') router.refresh();
+      if (type === 'aviator:session-required')
+        void launchOwnAviatorAction().then((r) => setState(r.ok ? { url: r.url } : { error: r.message, needsLogin: r.needsLogin }));
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [gameId, state.url, router]);
 
   const close = useCallback(() => {
     exitFullscreen();

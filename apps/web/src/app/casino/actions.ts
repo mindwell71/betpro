@@ -31,6 +31,15 @@ export async function launchGameAction(gameId: string, mode: 'real' | 'demo', de
   return r.ok ? { ok: true, url: r.data.url } : { ok: false, message: r.message };
 }
 
+/** Our own Aviator (aviator/ service): a one-time game address for the logged-in player. */
+export async function launchOwnAviatorAction(): Promise<LaunchResult> {
+  const token = await getToken();
+  if (!token) return { ok: false, message: 'Log in to play for real money.', needsLogin: true };
+  const r = await apiCall<{ url: string }>('/aviator/launch', { method: 'POST', token, body: {} });
+  if (!r.ok && r.status === 401) return { ok: false, message: 'Log in to play for real money.', needsLogin: true };
+  return r.ok ? { ok: true, url: r.data.url } : { ok: false, message: r.message };
+}
+
 /** Crash & flying games for the side menu's Games row (empty while the casino is not available). */
 export async function menuGamesAction(): Promise<AviatorGame[]> {
   const r = await apiCall<{ games: AviatorGame[] }>('/casino/collections/crash?device=mobile');

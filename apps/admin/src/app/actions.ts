@@ -1555,3 +1555,29 @@ export async function refreshGeoDatabaseAction(): Promise<SimpleState> {
   revalidatePath('/countries');
   return { ok: 'Updated.' };
 }
+
+export async function saveOwnAviatorAction(_prev: SimpleState, form: FormData): Promise<SimpleState> {
+  const s = (k: string) => String(form.get(k) ?? '').trim();
+  try {
+    await apiRequest('/aviator/settings', {
+      method: 'PUT',
+      body: {
+        enabled: form.get('enabled') === 'on',
+        chat_enabled: form.get('chat_enabled') === 'on',
+        display_name: s('display_name').slice(0, 40),
+        house_edge_percent: s('house_edge_percent'),
+        min_bet: s('min_bet'),
+        max_bet: s('max_bet'),
+        max_win: s('max_win'),
+        max_multiplier: s('max_multiplier'),
+        round_stake_limit: s('round_stake_limit'),
+        betting_seconds: Math.round(Number(s('betting_seconds'))),
+      },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: errorMessage(err, 'Could not save the Aviator settings') };
+  }
+  revalidatePath('/aviator');
+  return { ok: 'Saved. The new house edge and limits apply from the next round.' };
+}

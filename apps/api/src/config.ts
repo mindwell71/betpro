@@ -21,6 +21,10 @@ const envSchema = z
   DISCHUB_BASE_URL: z.string().url().optional(),
   /** Tests only: a stand-in for api.hzura.com. */
   HZURA_BASE_URL: z.string().url().optional(),
+  /** Our own Aviator game service (aviator/): where our server reaches it, e.g. http://aviator-web:8080. */
+  AVIATOR_GAME_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+  /** Shared with the Aviator service; signs requests both ways. */
+  AVIATOR_HOST_SECRET: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(32).optional()),
   /** Set to "true" when running behind Nginx/Docker so client IPs come from X-Forwarded-For. */
   ADMIN_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(12),
   ADMIN_MAX_FAILED_LOGINS_PER_IP: z.coerce.number().int().min(1).default(20),

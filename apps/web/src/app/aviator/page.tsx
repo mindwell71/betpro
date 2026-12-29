@@ -14,8 +14,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function AviatorPage() {
   // Aviator Studio's Aviator through the casino provider (HZURA), once it is connected.
-  const r = await apiCall<{ game: AviatorGame | null }>('/casino/aviator');
+  const [r, ownR] = await Promise.all([apiCall<{ game: AviatorGame | null }>('/casino/aviator'), apiCall<{ enabled: boolean; name: string }>('/aviator')]);
   const game = r.ok ? r.data.game : null;
+  // Our own Aviator (BetProStar's game), shown first.
+  const own = ownR.ok && ownR.data.enabled ? ownR.data.name : null;
   const href = (demo: boolean) => `/casino/play/${encodeURIComponent(game!.id)}?name=${encodeURIComponent(game!.name)}${demo ? '&mode=demo' : ''}`;
   return (
     <div className="space-y-3 px-4 pt-3 lg:px-0 lg:pt-0">
@@ -35,11 +37,18 @@ export default async function AviatorPage() {
           )}
           <h1 id="aviator-title" className="mt-4 text-3xl font-black italic tracking-wide">AVIATOR</h1>
           <p className="mt-1 max-w-md text-white/80">Place your stake, watch the multiplier climb as the plane takes off, and cash out before it flies away.</p>
-          {game ? (
+          {game || own ? (
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link href={href(false)} className="inline-flex h-12 items-center gap-2 rounded-xl bg-red-600 px-6 text-lg font-bold shadow-lg shadow-red-900/40 hover:bg-red-500">
-                <Play className="size-5" aria-hidden /> Play Aviator
-              </Link>
+              {own && (
+                <Link href={`/casino/play/BPS-aviator?name=${encodeURIComponent(own)}`} className="inline-flex h-12 items-center gap-2 rounded-xl bg-red-600 px-6 text-lg font-bold shadow-lg shadow-red-900/40 hover:bg-red-500">
+                  <Play className="size-5" aria-hidden /> Play {own}
+                </Link>
+              )}
+              {game && (
+                <Link href={href(false)} className={`inline-flex h-12 items-center gap-2 rounded-xl px-6 text-lg font-bold ${own ? 'bg-white/15 ring-1 ring-white/30 hover:bg-white/25' : 'bg-red-600 shadow-lg shadow-red-900/40 hover:bg-red-500'}`}>
+                  <Play className="size-5" aria-hidden /> {own ? 'Aviator Studio' : 'Play Aviator'}
+                </Link>
+              )}
             </div>
           ) : (
             <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold ring-1 ring-white/20">

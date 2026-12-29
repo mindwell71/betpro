@@ -1,0 +1,9 @@
+{application, aviator_realtime, [
+    {description, "Aviator realtime fan-out"},
+    {vsn, "1.0.0"},
+    {registered, [aviator_realtime_sup]},
+    {mod, {aviator_realtime_app, []}},
+    {applications, [kernel, stdlib, crypto, cowboy]},
+    {env, []},
+    {modules, []}
+]}.

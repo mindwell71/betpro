@@ -20,6 +20,7 @@ import { PartnersModule } from './partners/partners.module';
 import { JobsModule } from './jobs/jobs.module';
 import { WorkersModule } from './workers/workers.module';
 import { CasinoModule } from './casino/casino.module';
+import { AviatorModule } from './aviator/aviator.module';
 import { ZoomModule } from './zoom/zoom.module';
 import { SettingsModule } from './settings/settings.module';
 import { SecretsModule } from './secrets/secrets.module';
@@ -59,6 +60,7 @@ export class AppModule {
         JobsModule,
         WorkersModule,
         CasinoModule,
+        AviatorModule,
         ZoomModule,
         ChatModule,
         PaymentsModule,
