@@ -12,6 +12,9 @@ function useGameSounds(round: Round | null, multiplier: number, myBets: Bet[], n
   const lastStatus = useRef<string | null>(null);
   const cashed = useRef<Set<number> | null>(null);
   const [toast, setToast] = useState<{ key: number; x: string; win: string } | null>(null);
+  const myBetsRef = useRef(myBets);
+  myBetsRef.current = myBets;
+  const wonFor = useRef<number | null>(null);
 
   // Audio may only start after the player touches the page.
   useEffect(() => {
@@ -38,7 +41,11 @@ function useGameSounds(round: Round | null, multiplier: number, myBets: Bet[], n
     if (status === 'flying') sound.startEngine();
     else if (status === 'crashed') {
       sound.playCrash();
-      // Flew away at 1.99x or lower: "Wapa ganda nzara!" just after the crash sound.
+      // The player still had a bet in the air and cashed out none this round: they lost.
+      const mine = myBetsRef.current.filter((b) => b.round === round?.id);
+      const lost = mine.some((b) => b.status === 'active' || b.status === 'lost') && !mine.some((b) => b.status === 'cashed');
+      if (lost) window.setTimeout(() => sound.sayLose(), 700);
+      // Flew away at 1.99x or lower: "Wapa ganda nzara!" just after the crash sound (after the loss line, if any).
       if (Number(round?.crash_point ?? 0) > 0 && Number(round?.crash_point) < 2) window.setTimeout(() => sound.sayLowCrash(), 700);
     } else sound.stopEngine();
   }, [round?.status, round?.id]);
@@ -78,6 +85,8 @@ function useGameSounds(round: Round | null, multiplier: number, myBets: Bet[], n
         cashed.current.add(id);
         sound.playCashout();
         const b = myBets.find((x) => x.id === id)!;
+        // "You win! …" once per round, even with both bets cashed out.
+        if (wonFor.current !== b.round) { wonFor.current = b.round; window.setTimeout(() => sound.sayWin(), 400); }
         setToast({ key: id, x: Number(b.cashout_multiplier ?? 0).toFixed(2), win: money(b.payout) });
       }
     }

@@ -39,10 +39,19 @@ Aviator page. It opens full screen like the other casino games.
 - When the plane passes **2.00x**, a short sweet tune plays.
 - When a round flies away at **1.99x or lower**, a voice says **"Wapa ganda nzara!"** (the phone's
   or computer's voice; put a recording in `sounds/wapa-ganda-nzara.mp3` to use a real voice).
+- When a player **cashes out** before the plane flies away, a voice says **"You win! You will
+  become a millionaire!"** (once a round; `sounds/you-win.mp3` replaces it).
+- When the plane flies away while the player **still had a bet in the air** (and cashed out
+  none that round), a voice says **"You lose! You will die poorly with poverty!"**
+  (`sounds/you-lose.mp3` replaces it).
+- **Flying song:** put the song in `sounds/flying.mp3` and it plays, looped, while the plane
+  is in the air, in place of the engine sound. Only use a song you have a licence to play
+  on the site.
 
 The game makes its own sounds. To use your own, put licensed `.mp3` files in
 `aviator/frontend/src/assets/sounds/` (`music.mp3`, `flying.mp3`, `takeoff.mp3`,
-`flew-away.mp3`, `cashout.mp3`, `bet.mp3`, `sweet.mp3`, `wapa-ganda-nzara.mp3`) and update.
+`flew-away.mp3`, `cashout.mp3`, `bet.mp3`, `sweet.mp3`, `wapa-ganda-nzara.mp3`,
+`you-win.mp3`, `you-lose.mp3`) and update.
 
 ## Checks
 

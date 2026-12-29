@@ -3,7 +3,8 @@
  * with Web Audio (nothing to load or license). Licensed audio files can be
  * dropped into src/assets/sounds/ and are used instead when present:
  *   music.mp3 (looped) · flying.mp3 (looped in flight) · takeoff.mp3
- *   flew-away.mp3 · cashout.mp3 · bet.mp3
+ *   flew-away.mp3 · cashout.mp3 · bet.mp3 · sweet.mp3
+ *   wapa-ganda-nzara.mp3 · you-win.mp3 · you-lose.mp3 (voices)
  * Browsers only allow sound after the player interacts with the page, so the
  * audio context is created (or resumed) on the first tap/click. Sound and
  * music each have their own on/off switch, remembered per browser.
@@ -21,7 +22,7 @@ let engine: { stop: () => void; set: (m: number) => void } | null = null;
 
 const CLIP_FILES = {
   music: 'music', flying: 'flying', takeoff: 'takeoff', crash: 'flew-away', cashout: 'cashout', bet: 'bet',
-  sweet: 'sweet', lowCrash: 'wapa-ganda-nzara',
+  sweet: 'sweet', lowCrash: 'wapa-ganda-nzara', youWin: 'you-win', youLose: 'you-lose',
 } as const;
 type Clip = keyof typeof CLIP_FILES;
 const clips: Partial<Record<Clip, AudioBuffer | null>> = {};
@@ -186,26 +187,34 @@ export function playSweet() {
 }
 
 /**
- * A round flew away at 1.99x or lower: a voice says "Wapa ganda nzara!".
- * A sounds/wapa-ganda-nzara.mp3 recording replaces the browser's voice.
+ * Says a line in the phone's or computer's voice, after any line already being said.
+ * A recording (`clip`) replaces the voice when the build includes it.
  */
-export function sayLowCrash() {
+function say(text: string, clip: Clip, pitch = 1.05) {
   if (!enabled) return;
-  if (ready() && clips.lowCrash) { playClip('lowCrash'); return; }
+  if (ready() && clips[clip]) { playClip(clip); return; }
   try {
     const synth = window.speechSynthesis;
     if (!synth) return;
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance('Wapa ganda nzara!');
+    const u = new SpeechSynthesisUtterance(text);
     const voices = synth.getVoices();
     const v = voices.find((x) => /en[-_](ZA|ZW|GB)/i.test(x.lang)) ?? voices.find((x) => /^en/i.test(x.lang));
     if (v) u.voice = v;
     u.rate = 1;
-    u.pitch = 1.05;
+    u.pitch = pitch;
     u.volume = 1;
     synth.speak(u);
   } catch { /* no speech in this browser */ }
 }
+
+/** A round flew away at 1.99x or lower: "Wapa ganda nzara!" (sounds/wapa-ganda-nzara.mp3 replaces the voice). */
+export function sayLowCrash() { say('Wapa ganda nzara!', 'lowCrash'); }
+
+/** The player cashed out before the plane flew away (sounds/you-win.mp3 replaces the voice). */
+export function sayWin() { say('You win! You will become a millionaire!', 'youWin', 1.15); }
+
+/** The plane flew away before the player cashed out (sounds/you-lose.mp3 replaces the voice). */
+export function sayLose() { say('You lose! You will die poorly with poverty!', 'youLose', 0.9); }
 
 /** Last seconds of the countdown. */
 export function playTick() {
