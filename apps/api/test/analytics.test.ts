@@ -6,6 +6,7 @@ import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { BettingService } from '../src/betting/betting.service';
 import { WalletService } from '../src/wallet/wallet.service';
+import { BonusService } from '../src/wallet/bonus.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 let app: NestFastifyApplication;
@@ -105,6 +106,32 @@ describe('analytics', () => {
     expect(d.series.rows).toHaveLength(1);
     expect(d.series.rows[0]).toMatchObject({ depositsCents: 3000, sportsbookProfitCents: -1500 });
     expect(d.period.timeZone).toBe('Africa/Harare');
+  });
+
+  it('keeps bonus money apart: a winning bonus ticket is a promotion cost, not sportsbook stakes or payouts', async () => {
+    const c = await player('+263771200031');
+    await deposit(c.id, 20);
+    await handle.db.transaction((tx) =>
+      app.get(BonusService).credit(tx, { userId: c.id, amountCents: 500, source: 'Promotion: gift', reference: `test:${rid()}`, expiresAt: new Date(Date.now() + 86_400_000) }),
+    );
+    expect(await wallet.bonusBalanceCents(c.id)).toBe(500);
+    const [a, b, m, k] = [await match('A'), await match('B'), await match('C'), await match('D')];
+    // Real money: $10 at 3.00 wins $30.
+    expect((await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [{ selectionId: a.home.id, odds: 3 }], stake: 10, clientRequestId: rid() } })).statusCode).toBe(201);
+    // Bonus ticket: the whole $5 bonus on three selections (a winning ticket).
+    const bt = await req('POST', '/api/v1/tickets', { token: c.token, body: { selections: [b, m, k].map((x) => ({ selectionId: x.home.id, odds: 3 })), stake: 5, clientRequestId: rid(), useBonus: true } });
+    expect(bt.statusCode, bt.body).toBe(201);
+    for (const e of [a, b, m, k]) await finish(e.eventId, 1, 0);
+    const d = (await req('GET', '/api/admin/analytics?period=today', { token: adminToken })).json();
+    // Only real money in the sportsbook figures.
+    expect(d.sportsbook).toMatchObject({ stakesCents: 1000, payoutsCents: 3000 });
+    expect(d.profit.sportsbookProfitCents).toBe(-2000);
+    const promoWin = d.profit.promoWinningsCents;
+    expect(promoWin).toBeGreaterThan(0);
+    expect(d.promotions.bonusTicketWinningsCents).toBe(promoWin);
+    // Site profit still counts what the bonus ticket really cost.
+    expect(d.profit.siteProfitCents).toBe(-2000 - promoWin);
+    expect(d.series.rows[0].sportsbookProfitCents).toBe(-2000);
   });
 
   it('is empty for a period with no activity and needs an admin', async () => {

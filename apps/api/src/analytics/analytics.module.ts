@@ -8,6 +8,11 @@ import { PERIOD_PRESETS, PeriodError, resolvePeriod } from '@betpro/shared';
 import { DB } from '../db/db.module';
 import { APP_CONFIG, type AppConfig } from '../config';
 import { parse } from '../common/validation';
+
+/** A ledger transaction that pays out a bonus or free-bet ticket (reference "payout:ticket:<id>[:vN]"). */
+const PROMO_TICKET = sql.raw(
+  `(t.reference like 'payout:ticket:%' and exists (select 1 from tickets pk where pk.id = split_part(t.reference, ':', 3)::bigint and (pk.bonus_stake or pk.free_bet_id is not null)))`,
+);
 import { AdminModule } from '../admin/admin.module';
 import { AdminGuard } from '../admin/admin.guard';
 
@@ -47,7 +52,9 @@ export class AnalyticsService {
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'withdrawal'), 0) as withdrawals,
         count(*) filter (where t.kind = 'withdrawal') as withdrawal_count,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'stake'), 0) as stakes,
-        coalesce(sum(e.amount_cents) filter (where t.kind = 'payout'), 0) as payouts,
+        coalesce(sum(e.amount_cents) filter (where t.kind = 'payout' and not ${PROMO_TICKET}), 0) as payouts,
+        -- Winnings of bonus and free-bet tickets: a promotion cost, kept apart from real-money betting.
+        coalesce(sum(e.amount_cents) filter (where t.kind = 'payout' and ${PROMO_TICKET}), 0) as promo_payouts,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'cashout'), 0) as cashouts,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'commission'), 0) as house_commission,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'refund'), 0) as refunds,
@@ -122,7 +129,7 @@ export class AnalyticsService {
       select to_char(date_trunc(${unit}, t.created_at at time zone ${tz}), ${unit === 'day' ? 'YYYY-MM-DD' : 'YYYY-MM'}) as bucket,
         coalesce(sum(e.amount_cents) filter (where t.kind = 'deposit'), 0) as deposits,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'withdrawal'), 0) as withdrawals,
-        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'commission', 'refund', 'cashout')), 0) as sportsbook
+        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'commission', 'refund', 'cashout') and not ${PROMO_TICKET}), 0) as sportsbook
       from ledger_entries e
       join ledger_transactions t on t.id = e.transaction_id
       join wallet_accounts w on w.id = e.account_id and w.kind = 'player'
@@ -141,6 +148,7 @@ export class AnalyticsService {
     // Casino: bets taken minus wins and refunds paid (each from the player's main balance).
     const casinoProfit = n(money!.casino);
     const bonuses = n(money!.bonuses);
+    const promoWinnings = n(money!.promo_payouts);
     const agentCommission = n(agentsRow!.total);
     const adjustments = n(money!.adjustments);
     const deposits = n(money!.deposits);
@@ -165,7 +173,10 @@ export class AnalyticsService {
         averageDepositCents: n(money!.deposit_count) ? Math.round(deposits / n(money!.deposit_count)) : 0,
       },
       profit: {
-        siteProfitCents: sportsbookProfit + casinoProfit - bonuses - agentCommission - adjustments,
+        // Real-money betting and casino, minus promotions (bonus money moved to the main balance and
+        // winnings of bonus/free-bet tickets), agent commission and staff adjustments.
+        siteProfitCents: sportsbookProfit + casinoProfit - bonuses - promoWinnings - agentCommission - adjustments,
+        promoWinningsCents: promoWinnings,
         sportsbookProfitCents: sportsbookProfit,
         casinoProfitCents: casinoProfit,
         casinoAvailable: this.casino.status().available,
@@ -207,7 +218,7 @@ export class AnalyticsService {
         biggestPayoutCents: n(tix!.biggest_payout),
         bettors: n(tix!.bettors),
       },
-      promotions: { cashBonusesCents: bonuses, bonusAccountGivenCents: n(bonusRow!.given), bonusAccountUnusedCents: n(bonusRow!.unused), freeBetsGiven: n(fbGiven!.n), freeBetsGivenCents: n(fbGiven!.cents), freeBetWinningsCents: n(fb!.free_bet_winnings) },
+      promotions: { bonusTicketWinningsCents: promoWinnings, cashBonusesCents: bonuses, bonusAccountGivenCents: n(bonusRow!.given), bonusAccountUnusedCents: n(bonusRow!.unused), freeBetsGiven: n(fbGiven!.n), freeBetsGivenCents: n(fbGiven!.cents), freeBetWinningsCents: n(fb!.free_bet_winnings) },
       agents: { totalCents: agentCommission, firstDepositCents: n(agentsRow!.first_deposit), ticketsCents: n(agentsRow!.tickets), competitionsCents: n(agentsRow!.competitions) },
       players: {
         newPlayers: n(players!.new_players),
@@ -281,7 +292,7 @@ export class DashboardService {
       with d as (select generate_series((now() at time zone ${tz})::date - 6, (now() at time zone ${tz})::date, interval '1 day')::date as day)
       select to_char(d.day, 'YYYY-MM-DD') as day,
         coalesce(-sum(e.amount_cents) filter (where t.kind = 'stake'), 0) as stakes,
-        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'refund', 'cashout', 'commission')), 0) as profit
+        coalesce(-sum(e.amount_cents) filter (where t.kind in ('stake', 'payout', 'refund', 'cashout', 'commission') and not ${PROMO_TICKET}), 0) as profit
       from d
       left join ledger_transactions t on (t.created_at at time zone ${tz})::date = d.day and t.kind in ('stake', 'payout', 'refund', 'cashout', 'commission')
       left join ledger_entries e on e.transaction_id = t.id and e.account_id in (select id from wallet_accounts where kind = 'player')

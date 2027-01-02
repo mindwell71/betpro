@@ -9,12 +9,12 @@ export const metadata = { title: 'Analytics' };
 interface Analytics {
   period: { preset: string; fromDate: string | null; toDate: string | null; timeZone: string };
   money: { depositsCents: number; depositsAfterFeesCents?: number; gatewayFeesCents?: number; gatewayFeeBp?: number; depositCount: number; depositors: number; withdrawalsCents: number; withdrawalCount: number; netDepositsCents: number; averageDepositCents: number };
-  profit: { siteProfitCents: number; sportsbookProfitCents: number; casinoProfitCents: number; casinoAvailable: boolean; bonusesCents: number; agentCommissionCents: number; adjustmentsCents: number };
+  profit: { siteProfitCents: number; sportsbookProfitCents: number; casinoProfitCents: number; casinoAvailable: boolean; bonusesCents: number; promoWinningsCents?: number; agentCommissionCents: number; adjustmentsCents: number };
   sportsbook: { stakesCents: number; payoutsCents: number; refundsCents: number; paidToPlayersCents: number; marginBp: number; freeBetWinningsCents: number };
   casino?: { stakesCents: number; winsCents: number; refundsCents: number; players: number };
   totalStakesCents?: number;
   tickets: { placed: number; realMoney: number; freeBet: number; singles: number; multiples: number; open: number; won: number; lost: number; voided: number; winRateBp: number; averageStakeCents: number; biggestPayoutCents: number; bettors: number };
-  promotions: { cashBonusesCents: number; bonusAccountGivenCents?: number; bonusAccountUnusedCents?: number; freeBetsGiven: number; freeBetsGivenCents: number; freeBetWinningsCents: number };
+  promotions: { bonusTicketWinningsCents?: number; cashBonusesCents: number; bonusAccountGivenCents?: number; bonusAccountUnusedCents?: number; freeBetsGiven: number; freeBetsGivenCents: number; freeBetWinningsCents: number };
   agents: { totalCents: number; firstDepositCents: number; ticketsCents: number; competitionsCents: number };
   players: { newPlayers: number; viaAgents: number; totalPlayers: number; firstDepositors: number; activeBettors: number; balancesNowCents: number; fundedWallets: number };
   series: { unit: 'day' | 'month'; rows: { bucket: string; depositsCents: number; withdrawalsCents: number; sportsbookProfitCents: number }[] };
@@ -72,7 +72,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             />
             <Tile label="Total withdrawals" value={formatUsd(a.money.withdrawalsCents)} note={`${a.money.withdrawalCount} withdrawals`} />
             <Tile label="Net deposits" value={signed(a.money.netDepositsCents)} note="Deposits − withdrawals" />
-            <Tile label="Site profit" value={signed(a.profit.siteProfitCents)} note="After bonuses and agent commission" strong />
+            <Tile label="Site profit" value={signed(a.profit.siteProfitCents)} note="After bonuses, bonus-ticket winnings and agent commission" strong />
           </div>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Tile label="Total staked" value={formatUsd(a.totalStakesCents ?? a.sportsbook.stakesCents)} note="Sports tickets + casino bets, after refunds" />
@@ -109,9 +109,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <Rows
               title="How site profit is made up"
               rows={[
-                ['Sportsbook profit', signed(a.profit.sportsbookProfitCents)],
+                ['Sportsbook profit (real money only)', signed(a.profit.sportsbookProfitCents)],
                 ['Casino profit', signed(a.profit.casinoProfitCents), a.profit.casinoAvailable ? undefined : 'No casino games yet'],
                 ['Cash bonuses (promotions)', signed(-a.profit.bonusesCents)],
+                ['Bonus & free-bet ticket winnings', signed(-(a.profit.promoWinningsCents ?? 0)), 'Kept apart from real-money betting'],
                 ['Agent commission', signed(-a.profit.agentCommissionCents)],
                 ['Manual credits − debits', signed(-a.profit.adjustmentsCents)],
                 ['Site profit', signed(a.profit.siteProfitCents)],
@@ -123,7 +124,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 ['Real-money stakes', formatUsd(a.sportsbook.stakesCents)],
                 ['Refunded (void tickets)', formatUsd(a.sportsbook.refundsCents)],
                 ['Paid to players', formatUsd(a.sportsbook.paidToPlayersCents), `Winnings ${formatUsd(a.sportsbook.payoutsCents)} + cash outs`],
-                ['Of which free-bet winnings', formatUsd(a.sportsbook.freeBetWinningsCents)],
                 ['Profit margin', pct(a.sportsbook.marginBp)],
               ]}
             />
@@ -167,7 +167,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 ['Bonus account: given', formatUsd(a.promotions.bonusAccountGivenCents ?? 0)],
                 ['Bonus account: unused now', formatUsd(a.promotions.bonusAccountUnusedCents ?? 0)],
                 ['Free bets given', `${a.promotions.freeBetsGiven} · ${formatUsd(a.promotions.freeBetsGivenCents)}`],
-                ['Free-bet winnings paid', formatUsd(a.promotions.freeBetWinningsCents), 'Already counted in sportsbook profit'],
+                ['Bonus & free-bet ticket winnings paid', formatUsd(a.promotions.bonusTicketWinningsCents ?? 0), 'Not in sportsbook figures; taken off site profit'],
+                ['Of which free-bet winnings', formatUsd(a.promotions.freeBetWinningsCents)],
               ]}
             />
             <Rows
