@@ -14,7 +14,8 @@ export function OwnAviatorCard({ name }: { name: string }) {
               <path d="M10 6 L4 -8 L9 -8 L18 5 Z M10 6 L4 20 L9 20 L18 7 Z" fill="#fff" />
               <path d="M0 6 L-4 0 L-1 0 L4 5 Z M0 6 L-4 12 L-1 12 L4 7 Z" fill="#fff" />
             </g>
-            <text x="8" y="22" fill="#fff" fontSize="13" fontWeight="900" fontStyle="italic">{name.toUpperCase()}</text>
+            {/* Below the NEW badge, so the name is never covered. */}
+            <text x="8" y="50" fill="#fff" fontSize={Math.max(7, Math.min(12, 170 / Math.max(1, name.length)))} fontWeight="900" fontStyle="italic">{name.toUpperCase()}</text>
           </svg>
         </Link>
         <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-md bg-[#15803d] px-1.5 py-0.5 text-[11px] font-black uppercase text-white">New</span>

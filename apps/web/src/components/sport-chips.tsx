@@ -9,9 +9,9 @@ import { sportEmoji } from '@/lib/sports';
 
 /** Game tiles shown right after Football. */
 const GAMES = [
+  { href: '/navigator', label: 'Navigator', Icon: null, bg: 'bg-cyan-600', text: 'text-cyan-700' },
   { href: '/virtual', label: 'Virtual', Icon: MonitorPlay, bg: 'bg-violet-600', text: 'text-violet-700' },
   { href: '/zoom-football', label: 'Zoom Football', Icon: Zap, bg: 'bg-amber-500', text: 'text-amber-700' },
-  { href: '/navigator', label: 'Navigator', Icon: null, bg: 'bg-cyan-600', text: 'text-cyan-700' },
 ] as const;
 
 const PAGES = ['/aviator', '/live', ...GAMES.map((g) => g.href)];
@@ -36,7 +36,7 @@ export function SportChips({ sports, active: current, ownAviator = null }: { spo
               <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-[#ff3b63] to-[#9f0a1f] text-white shadow-sm shadow-red-900/30 ring-2 ring-go-600 transition group-hover:opacity-90" aria-hidden>
                 <Plane className="size-5 -rotate-45" />
               </span>
-              <span className="w-full truncate text-[11px] font-bold leading-tight text-red-600">{ownAviator}</span>
+              <span className="line-clamp-2 w-full text-[10px] font-bold leading-[1.1] text-red-600">{ownAviator}</span>
             </Link>
           </li>
         )}

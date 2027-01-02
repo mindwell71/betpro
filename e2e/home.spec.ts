@@ -234,13 +234,13 @@ test.describe('with fixtures', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
-  test('sports row: Virtual, Zoom Football and Navigator come right after Football; Casino is not in the row', async ({ page, isMobile }) => {
+  test('sports row: Navigator, Virtual and Zoom Football come right after Football; Casino is not in the row', async ({ page, isMobile }) => {
     test.skip(!isMobile, 'The sports row is on phones; the desktop menu lists the games.');
     await page.goto('/');
     const chips = page.getByRole('navigation', { name: 'Choose a sport' });
     const names = await chips.getByRole('link').evaluateAll((els) => els.map((e) => e.lastElementChild?.textContent?.trim()));
     const i = names.indexOf('Football');
-    expect(names.slice(i, i + 4)).toEqual(['Football', 'Virtual', 'Zoom Football', 'Navigator']);
+    expect(names.slice(i, i + 4)).toEqual(['Football', 'Navigator', 'Virtual', 'Zoom Football']);
     expect(names).not.toContain('Casino');
     for (const [name, heading] of [['Navigator', 'NAVIGATOR']]) {
       await chips.getByRole('link', { name, exact: true }).click();
