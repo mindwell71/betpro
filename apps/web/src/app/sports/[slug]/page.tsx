@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { getCompetitions, getMatches, getSports } from '@/lib/api';
 import { sportEmoji } from '@/lib/sports';
 import { SportChips } from '@/components/sport-chips';
+import { ownAviatorName } from '@/lib/own-aviator';
 import { MatchList } from '@/components/match-list';
 import { EmptyState } from '@/components/empty-state';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -47,7 +48,7 @@ export default async function SportPage({ params, searchParams }: Props) {
   return (
     <div className="space-y-4">
       <AutoRefresh seconds={status === 'live' ? 10 : 180} />
-      <SportChips sports={sports.ok ? sports.data : []} active={slug} />
+      <SportChips sports={sports.ok ? sports.data : []} active={slug} ownAviator={await ownAviatorName()} />
       <h1 className="flex items-center gap-2 px-4 text-2xl font-bold lg:px-0">
         <span aria-hidden>{sport ? sportEmoji(sport.icon) : '🏆'}</span>
         {sport?.name ?? slug}

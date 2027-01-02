@@ -349,6 +349,30 @@ describe('deposit bonus: no wagering', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
+  it('deposit bonus with wagering: winnings stay locked until the player has staked 2× the bonus, then move to the main balance', async () => {
+    const promo = await req('POST', '/api/admin/promotions', { token: adminToken, body: { type: 'deposit', name: 'Welcome 2x', active: true, rules: { reward: 'cash', firstDepositOnly: true, percentBp: 10000, maxBonusCents: 1000, wagering: 2 } } });
+    expect(promo.statusCode, promo.body).toBe(201);
+    const p = await player('+263771660021');
+    await deposit(p.id, 40); // bonus $10, must stake $20
+    const [g] = await handle.sql`select wagering_required_cents from bonus_grants where user_id = ${p.id} and parent_grant_id is null`;
+    expect(Number(g!.wagering_required_cents)).toBe(2000);
+    // The bonus ticket wins $70: locked in the bonus account, not in the main balance.
+    const t1 = await three();
+    expect((await placeBonus(p.token, t1.legs, 10)).statusCode).toBe(201);
+    await finishAll(t1.ms, 1, 0);
+    expect(await wallet.balanceCents(p.id)).toBe(4000);
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(7000);
+    expect((await overview(p.token)).wagering[0]).toMatchObject({ requiredCents: 2000 });
+    // $20 of real-money sportsbook tickets (that meet the bonus ticket rules) complete the wagering.
+    const t2 = await three();
+    expect((await cash(p.token, t2.legs, 20)).statusCode).toBe(201);
+    await finishAll(t2.ms, 0, 1); // lost: stake still counts
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    expect(await wallet.balanceCents(p.id)).toBe(4000 - 2000 + 7000); // winnings released
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+    await req('PATCH', `/api/admin/promotions/${promo.json().id}`, { token: adminToken, body: { active: false } });
+  });
+
   it('no wagering: deposit bonus ticket winnings go straight to the main balance and can be withdrawn', async () => {
     await depositPromo();
     const p = await player('+263771660001');
@@ -379,7 +403,8 @@ describe('deposit bonus: no wagering', () => {
     // An old-style grant: $10 bonus with $30 wagering and $70 locked winnings.
     await giveBonus('+263771660002', 10);
     const [g] = await handle.sql<{ id: number }[]>`select id from bonus_grants where user_id = ${p.id}`;
-    await handle.sql`update bonus_grants set wagering_required_cents = 3000 where id = ${g!.id}`;
+    // A bonus given under the old rules (before wagering came back on 2 January 2027).
+    await handle.sql`update bonus_grants set wagering_required_cents = 3000, created_at = '2026-12-30' where id = ${g!.id}`;
     const t1 = await three();
     await placeBonus(p.token, t1.legs, 10);
     await finishAll(t1.ms, 1, 0); // settled while the old wagering was open: $70 locked

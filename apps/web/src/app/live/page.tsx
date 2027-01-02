@@ -1,5 +1,6 @@
 import { getMatches, getSports } from '@/lib/api';
 import { SportChips } from '@/components/sport-chips';
+import { ownAviatorName } from '@/lib/own-aviator';
 import { MatchList } from '@/components/match-list';
 import { EmptyState } from '@/components/empty-state';
 import { AutoRefresh } from '@/components/auto-refresh';
@@ -15,7 +16,7 @@ export default async function LivePage() {
   return (
     <div className="space-y-4">
       <AutoRefresh seconds={10} />
-      <SportChips sports={sports.ok ? sports.data : []} active="live" />
+      <SportChips sports={sports.ok ? sports.data : []} active="live" ownAviator={await ownAviatorName()} />
       <HeroBanner page="live" signedIn={Boolean(player)} />
       <TopMatchesRow matches={featured.ok ? featured.data : []} />
       <h1 className="flex items-center gap-2 px-4 text-2xl font-bold lg:px-0">

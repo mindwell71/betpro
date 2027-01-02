@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Crown, Smartphone, ShieldCheck, KeyRound, Headset, ShieldAlert, Bell, Settings, LineChart, Landmark, Gift, Zap, MonitorPlay, Medal, Ticket, Handshake, BarChart3, CalendarDays, Coins, CreditCard, Plane, History, ListChecks, Undo2, LayoutDashboard, Menu, ReceiptText, Trophy, UserCog, Users, X } from 'lucide-react';
 import { Logo } from './logo';
 import { sectionForPage, staffAllowed } from '@betpro/shared';
-import { ArrowLeftRight, ArrowUpFromLine, Briefcase, Globe2, PieChart, Target, UsersRound } from 'lucide-react';
+import { ArrowLeftRight, ArrowUpFromLine, Briefcase, Globe2, Percent, PieChart, Target, UsersRound } from 'lucide-react';
 
 const MAIN = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -25,6 +25,7 @@ const MAIN = [
   { href: '/chat-moderation', label: 'Chat moderation', icon: ShieldAlert },
   { href: '/notifications', label: 'Notifications', icon: Bell },
   { href: '/promotions', label: 'Promotions', icon: Gift },
+  { href: '/promotions?type=deposit', label: 'Deposit bonus', icon: Percent },
   { href: '/payments', label: 'Payments (deposits)', icon: CreditCard },
   // Old EcoCash SMS deposits: shown only while some still wait for a decision.
   { href: '/ecocash-deposits', label: 'Old EcoCash deposits', icon: Smartphone },

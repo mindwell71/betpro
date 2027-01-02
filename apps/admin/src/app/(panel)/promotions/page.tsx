@@ -12,17 +12,27 @@ export const metadata = { title: 'Promotions' };
 
 const TYPE = { deposit: 'Deposit bonus', cashback: 'Cashback', big_friday: 'Big Friday', offer: 'Offer (players claim)' } as const;
 
-export default async function PromotionsPage() {
-  const [me, { data }, grants] = await Promise.all([
+export default async function PromotionsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const onlyDeposit = (await searchParams).type === 'deposit';
+  const [me, { data: all }, grants] = await Promise.all([
     apiRequest<Me>('/me'),
     apiRequest<{ data: AdminPromotion[] }>('/promotions'),
     apiRequest<Paged<PromotionGrant>>('/promotions/grants?pageSize=25'),
   ]);
   const writable = canWrite(me.role);
+  // Admin menu "Deposit bonus": only deposit bonuses (percentage packages by deposit range, wagering).
+  const data = onlyDeposit ? all.filter((p) => p.type === 'deposit' && !p.code) : all;
   const totalCents = data.reduce((a, p) => a + p.grantedCents, 0);
   return (
     <>
-      <PageHeader title="Promotions" subtitle="Deposit bonuses, cashback, Big Friday, offers players claim and promo codes (for free spins and bulk bonus see their own pages). Choose who can get each one (who deposited, who registered, who played N tickets…). Every reward is paid once and recorded below.">
+      <PageHeader
+        title={onlyDeposit ? 'Deposit bonus' : 'Promotions'}
+        subtitle={
+          onlyDeposit
+            ? 'Bonus money on deposits: a percentage for each deposit range (levels), a maximum bonus, and how many times players must bet the bonus before it can be withdrawn. Bonus money works on sportsbook tickets only, never casino games.'
+            : 'Deposit bonuses, cashback, Big Friday, offers players claim and promo codes (for free spins and bulk bonus see their own pages). Choose who can get each one (who deposited, who registered, who played N tickets…). Every reward is paid once and recorded below.'
+        }
+      >
         <form action={runPromotionsAction}>
           <ActionButton disabled={!writable} title="Pay due cashback and Big Friday rewards, and expire old free bets, now. This also runs every 10 minutes.">Run now</ActionButton>
         </form>
@@ -33,7 +43,7 @@ export default async function PromotionsPage() {
         <Card className="p-4"><p className="text-xs uppercase text-muted">Total value given</p><p className="text-2xl font-bold">{formatUsd(totalCents)}</p></Card>
       </div>
       <Card className="mb-4 p-4">
-        <h2 className="mb-3 font-bold">New promotion</h2>
+        <h2 className="mb-3 font-bold">{onlyDeposit ? 'New deposit bonus' : 'New promotion'}</h2>
         <PromotionForm disabled={!writable} />
       </Card>
       <Card className="mb-4 overflow-x-auto">

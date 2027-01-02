@@ -135,7 +135,7 @@ describe('deposit bonus: range, biggest bonus, how often and bet-through', () =>
     await deposit(p.id, 5); // second today: nothing
     expect(await wallet.bonusBalanceCents(p.id)).toBe(600);
     const [g] = await handle.sql<{ wagering_required_cents: number }[]>`select wagering_required_cents from bonus_grants where user_id = ${p.id}`;
-    expect(Number(g!.wagering_required_cents)).toBe(0); // no wagering requirements
+    expect(Number(g!.wagering_required_cents)).toBe(1200); // bet 2× the $6 bonus
     const list = (await req('GET', '/api/admin/promotions', { token: adminToken })).json().data[0];
     expect(list.summary).toContain('once a day');
   });

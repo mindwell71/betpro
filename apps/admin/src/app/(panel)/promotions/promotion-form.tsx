@@ -155,7 +155,15 @@ export function PromotionForm({ disabled, initial, onDone }: { disabled: boolean
           </p>
         </>
       )}
-      {reward === 'cash' ? (
+      {reward === 'cash' && type === 'deposit' ? (
+        <label className="text-sm font-semibold">
+          Wagering before withdrawal (× the bonus, 0 = none)
+          <input name="wagering" type="number" min={0} max={50} step={0.5} defaultValue={rules.wagering !== undefined ? String(rules.wagering) : '0'} className={inputCls} data-testid="wagering" />
+          <span className="mt-0.5 block text-xs font-normal text-muted">
+            e.g. 3: the player must stake 3× the bonus on sportsbook tickets before the bonus and its winnings can be withdrawn. Bonus money never works on casino games.
+          </span>
+        </label>
+      ) : reward === 'cash' ? (
         <input type="hidden" name="wagering" value="0" />
       ) : (
         <>

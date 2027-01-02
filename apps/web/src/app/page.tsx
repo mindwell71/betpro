@@ -4,6 +4,7 @@ import type { MatchSummary } from '@betpro/shared';
 import { getCompetitions, getMatches, getSports, type ApiResult } from '@/lib/api';
 import { dayOptions, parseHomeTab, parseMatchFilters, type HomeTab } from '@/lib/sports';
 import { SportChips } from '@/components/sport-chips';
+import { ownAviatorName } from '@/lib/own-aviator';
 import { HeroBanner, type BannerPromotion } from '@/components/hero-banner';
 import { apiCall, getPlayer } from '@/lib/auth';
 import { TopMatchesRow } from '@/components/top-matches-row';
@@ -101,13 +102,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     tabContent = <MatchesOrEmpty result={result} tab={tab} filtered={Boolean(sport || day !== undefined)} seeAll={seeAll} />;
   }
 
+  const ownAviator = await ownAviatorName();
   return (
     <div className="space-y-4">
       {/* Live tab: scores and odds update every few seconds; elsewhere prices refresh each minute. */}
       <AutoRefresh seconds={tab === 'live' ? 10 : 180} />
       {/* The page's main heading, for search engines and screen readers. */}
       <h1 className="sr-only">BetProStar: online sports betting with live odds on football, basketball, tennis and more</h1>
-      <SportChips sports={sportList} />
+      <SportChips sports={sportList} ownAviator={ownAviator} />
       {/* Phones: search any match (desktop has the search box in the top bar). */}
       <form action="/search" role="search" className="mx-4 flex items-center gap-2 rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-line focus-within:ring-2 focus-within:ring-brand-500 lg:hidden">
         <Search className="size-5 shrink-0 text-muted" aria-hidden />

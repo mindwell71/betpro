@@ -393,8 +393,9 @@ export class PromotionsService {
         spec: r,
         source: `${p.name} (deposit bonus)`,
         freeBetCount: fbLevel?.count,
-        // Bet N times the bonus before it (and its winnings) can be withdrawn: the promotion's own "bet through", else the default in settings.
-        wageringRequiredCents: this.wageringFor(r, amount, this.settings.betting.depositBonusWagering),
+        // Bet N times the bonus before it (and its winnings) can be withdrawn: the promotion's own
+        // "wagering" box in admin (none when empty or 0).
+        wageringRequiredCents: this.wageringFor(r, amount),
       });
       if (res.granted) granted++;
     }

@@ -272,8 +272,11 @@ export function depositBonus(r: DepositRules, depositCents: number, isFirstDepos
   return percentCapped(depositCents, r.percentBp, r.maxBonusCents > 0 ? r.maxBonusCents : Number.MAX_SAFE_INTEGER);
 }
 
-// No wagering requirements any more: bonus ticket winnings always go to the main balance.
-const wageringText = (_r: { reward: 'cash' | 'free_bet'; wagering?: number }) => '';
+/** A deposit bonus with a wagering requirement says so in its description. */
+const wageringText = (r: { reward: 'cash' | 'free_bet'; wagering?: number }) =>
+  r.reward === 'cash' && r.wagering && r.wagering > 0
+    ? ` Bet ${r.wagering}× the bonus on sportsbook tickets before the bonus and its winnings can be withdrawn (not valid for casino games).`
+    : '';
 
 /** Net loss = stakes − what was paid back, on settled cash tickets. Nothing if the player won overall. */
 export function cashbackAmount(r: CashbackRules, netLossCents: number): number {

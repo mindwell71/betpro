@@ -28,6 +28,9 @@ export function bonusAllAtOnce(requiredCents: number) {
   });
 }
 
+/** Wagering requirements came back on this date; bonuses given before it have none. */
+const WAGERING_BACK_AT = '2027-01-02T00:00:00Z';
+
 @Injectable()
 export class BonusService {
   private readonly logger = new Logger('Bonus');
@@ -56,8 +59,9 @@ export class BonusService {
         source: g.source.slice(0, 120),
         reference: g.reference.slice(0, 100),
         createdByAdminId: g.adminId ?? null,
-        // No wagering requirements: winnings from bonus tickets go straight to the main balance.
-        wageringRequiredCents: 0,
+        // Deposit bonuses with a wagering requirement (admin: Deposit bonus): bonus-ticket winnings
+        // stay locked in the bonus account until the player has staked this much. 0 = none.
+        wageringRequiredCents: Math.max(0, Math.round(g.wageringRequiredCents ?? 0)),
       })
       .onConflictDoNothing()
       .returning({ id: bonusGrants.id });
@@ -355,7 +359,8 @@ export class BonusService {
     const open = await this.db
       .select({ id: bonusGrants.id })
       .from(bonusGrants)
-      .where(sql`${bonusGrants.parentGrantId} is null and ${bonusGrants.wageringRequiredCents} > ${bonusGrants.wageredCents}`)
+      // Only bonuses from before wagering came back (2 January 2027): newer ones keep their requirement.
+      .where(sql`${bonusGrants.parentGrantId} is null and ${bonusGrants.wageringRequiredCents} > ${bonusGrants.wageredCents} and ${bonusGrants.createdAt} < ${WAGERING_BACK_AT}`)
       .limit(500);
     for (const o of open) {
       await this.db.transaction(async (tx) => {

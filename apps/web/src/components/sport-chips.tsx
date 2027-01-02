@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useNavTarget } from '@/lib/nav-target';
-import { MonitorPlay, Zap } from 'lucide-react';
+import { MonitorPlay, Plane, Zap } from 'lucide-react';
 import { AviatorIcon, NavigatorIcon } from './aviator-icon';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
@@ -20,7 +20,7 @@ const PAGES = ['/aviator', '/live', ...GAMES.map((g) => g.href)];
  * Sports to swipe through: Aviator first (a small red tile), then the sports, with Virtual, Zoom
  * Football and Navigator right after Football (Casino is in the menu). The open one is highlighted.
  */
-export function SportChips({ sports, active: current }: { sports: Sport[]; active?: string }) {
+export function SportChips({ sports, active: current, ownAviator = null }: { sports: Sport[]; active?: string; ownAviator?: string | null }) {
   // A tapped tile is highlighted at once, while its page loads.
   const target = useNavTarget();
   const active = target ? (/^\/sports\/([^/]+)/.exec(target.pathname)?.[1] ?? (PAGES.includes(target.pathname) ? target.pathname.slice(1) : undefined)) : current;
@@ -29,6 +29,17 @@ export function SportChips({ sports, active: current }: { sports: Sport[]; activ
   return (
     <nav aria-label="Choose a sport" className="border-b border-line bg-white lg:hidden">
       <ul className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2">
+        {/* BetProStar's own Aviator first, left of Aviator Studio's (only while it is switched on in admin). */}
+        {ownAviator && (
+          <li className="shrink-0">
+            <Link href={`/casino/play/BPS-aviator?name=${encodeURIComponent(ownAviator)}`} className="group flex w-[4.5rem] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center" data-testid="own-aviator-chip">
+              <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-[#ff3b63] to-[#9f0a1f] text-white shadow-sm shadow-red-900/30 ring-2 ring-go-600 transition group-hover:opacity-90" aria-hidden>
+                <Plane className="size-5 -rotate-45" />
+              </span>
+              <span className="w-full truncate text-[11px] font-bold leading-tight text-red-600">{ownAviator}</span>
+            </Link>
+          </li>
+        )}
         <li className="shrink-0">
           <Link href="/aviator" aria-current={active === 'aviator' ? 'page' : undefined} className="group flex w-[4.5rem] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center">
             <AviatorIcon className="grid size-11 place-items-center rounded-2xl shadow-sm shadow-red-900/30 transition group-hover:opacity-90" planeClassName="size-5" />
