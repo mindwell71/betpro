@@ -108,7 +108,7 @@ test('the player sees the bonus account and places a bonus ticket; winnings rule
   await withDb((h) => h.sql`update promotions set active = false where name = 'Loyalty reward'`);
 });
 
-test('deposit bonus: no wagering, and the deposit can be withdrawn without any bonus warning', async ({ page, request }) => {
+test('deposit bonus: no wagering; asking for a withdrawal cancels the bonus balance automatically', async ({ page, request }) => {
   const token = (await (await request.post(`${API}/admin/auth/login`, { data: { email: 'bonus@betpro.test', password: 'bonus-pass-1234' } })).json()).token;
   const auth = { authorization: `Bearer ${token}` };
   await withDb((h) => h.sql`delete from users where phone = '+263771239991'`);
@@ -134,10 +134,11 @@ test('deposit bonus: no wagering, and the deposit can be withdrawn without any b
   await page.goto('/deposit?tab=withdraw');
   await expect(page.getByRole('alert').filter({ hasText: 'You have an active bonus' })).toHaveCount(0);
   await page.getByLabel('Amount (USD)').fill('5');
-  // No free bets received: no withdrawal fee.
-  await expect(page.getByTestId('withdraw-terms')).toHaveCount(0);
+  // The player is told the bonus goes, and confirms.
+  await expect(page.getByTestId('withdraw-bonus-cancel')).toContainText('bonus balance of $10.00 will be cancelled');
+  await page.getByRole('checkbox', { name: 'I understand and want to withdraw' }).check();
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toBeVisible();
   await page.goto('/bonuses');
-  await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$10.00'); // bonus kept
+  await expect(page.getByRole('region', { name: 'Bonus account' })).toContainText('$0.00'); // bonus cancelled
 });

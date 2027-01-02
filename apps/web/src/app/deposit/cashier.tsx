@@ -557,10 +557,8 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
   const [pending, start] = useTransition();
   // 100% deposit bonus rules: withdrawing before wagering is complete cancels the bonus and its winnings.
   const [bonusOpen, setBonusOpen] = useState(activeBonuses);
-  const [acceptCancel, setAcceptCancel] = useState(false);
   const bonusCents = bonusOpen.reduce((a, b) => a + b.bonusCents, 0);
   const winningsCents = bonusOpen.reduce((a, b) => a + b.winningsCents, 0);
-  const leftCents = bonusOpen.reduce((a, b) => a + Math.max(0, b.requiredCents - b.wageredCents), 0);
   // Withdrawal fee (too little bet since the last withdrawal) and free bets that are lost.
   const [check, setCheck] = useState(initialCheck);
   const [acceptTerms, setAcceptTerms] = useState(false);
@@ -596,7 +594,8 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
   const cents = Math.round(Number(amount || 0) * 100);
   const feeCents = check && check.feePercent > 0 ? Math.round((cents * check.feePercent) / 100) : 0;
   const availableCents = check ? Math.min(balanceCents, check.availableCents) : balanceCents;
-  const termsApply = !!check && (check.feePercent > 0 || check.freeBets > 0 || check.freeBetWinningsCents > 0);
+  const bonusToCancel = Math.max(check?.bonusCents ?? 0, bonusCents + winningsCents);
+  const termsApply = !!check && (check.feePercent > 0 || check.freeBets > 0 || check.freeBetWinningsCents > 0 || bonusToCancel > 0);
   const problem =
     name.trim().length < 3
       ? 'Enter your full name'
@@ -612,23 +611,20 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
                 ? 'This is more than your balance'
                 : cents > availableCents
                   ? `Free-bet winnings are taken back when you withdraw: you can withdraw up to ${formatUsd(availableCents)}`
-                  : bonusOpen.length > 0 && !acceptCancel
-                    ? 'Tick the box to confirm your bonus will be cancelled'
-                    : termsApply && !acceptTerms
-                      ? 'Tick the box to accept the withdrawal conditions'
-                      : null;
+                  : termsApply && !acceptTerms
+                    ? 'Tick the box to accept the withdrawal conditions'
+                    : null;
 
   const submit = () => {
     setError(null);
     start(async () => {
-      const r = await withdrawAction({ fullName: name, ecocash, amountUsd: cents / 100, clientRequestId: requestId, cancelBonus: bonusOpen.length > 0 && acceptCancel, acceptTerms: termsApply && acceptTerms });
+      const r = await withdrawAction({ fullName: name, ecocash, amountUsd: cents / 100, clientRequestId: requestId, acceptTerms: termsApply && acceptTerms });
       if (!r.ok) return setError(r.message);
       setSent(r.data);
       setList((l) => [r.data, ...l.filter((w) => w.id !== r.data.id)]);
       setAmount('');
       setRequestId(newId());
       setBonusOpen([]);
-      setAcceptCancel(false);
       setAcceptTerms(false);
       setCheck(await withdrawalCheckAction());
       onDone(true);
@@ -687,19 +683,6 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
             </div>
             <input id="withdraw-amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))} inputMode="decimal" placeholder="0.00" className={`${inputCls} text-2xl font-bold tabular-nums`} />
           </div>
-          {bonusOpen.length > 0 && (
-            <div role="alert" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-              <p className="font-bold">You have an active bonus</p>
-              <p className="mt-1">
-                Your bonus wagering is not complete ({formatUsd(leftCents)} left to bet). Withdrawing now cancels your {formatUsd(bonusCents)} bonus
-                {winningsCents > 0 ? ` and ${formatUsd(winningsCents)} bonus winnings` : ''}. Your own money is not affected.
-              </p>
-              <label className="mt-2 flex items-start gap-2 font-semibold">
-                <input type="checkbox" checked={acceptCancel} onChange={(e) => setAcceptCancel(e.target.checked)} className="mt-0.5 size-4" />
-                I understand my bonus will be cancelled
-              </label>
-            </div>
-          )}
           {termsApply && check && (
             <div role="alert" data-testid="withdraw-terms" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
               <p className="font-bold">Before you withdraw</p>
@@ -720,6 +703,11 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
                 {check.freeBets > 0 && (
                   <li>
                     Your <b>{check.freeBets} unused free bet{check.freeBets === 1 ? '' : 's'}</b> ({formatUsd(check.freeBetsCents)}) will be cancelled.
+                  </li>
+                )}
+                {bonusToCancel > 0 && (
+                  <li data-testid="withdraw-bonus-cancel">
+                    Your <b>bonus balance of {formatUsd(bonusToCancel)}</b> will be cancelled.
                   </li>
                 )}
                 {check.freeBetWinningsCents > 0 && (

@@ -9,6 +9,7 @@ import { SettingsService } from '../src/settings/settings.module';
 import { BettingService } from '../src/betting/betting.service';
 import { PaymentsService } from '../src/payments/payments.service';
 import { WalletService } from '../src/wallet/wallet.service';
+import { BonusService } from '../src/wallet/bonus.service';
 import { SecretsService } from '../src/secrets/secrets.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
@@ -554,6 +555,31 @@ describe('withdrawal fee and free bets', () => {
     expect(left!.status).toBe('cancelled');
     // Never taken twice.
     expect(await check(p.token)).toMatchObject({ freeBets: 0, freeBetWinningsCents: 0 });
+    expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('withdrawing cancels the bonus balance automatically; bonus-ticket winnings stay withdrawable', async () => {
+    const p = await player('+263771700006');
+    const give = (cents: number) => handle.db.transaction((tx) => app.get(BonusService).credit(tx, { userId: p.id, amountCents: cents, source: 'Promotion: test', reference: `test:${rid()}`, expiresAt: new Date(Date.now() + 86_400_000) }));
+    await give(1000);
+    const ms = [await match('BA'), await match('BB'), await match('BC')];
+    const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), stake: 10, clientRequestId: rid(), useBonus: true } });
+    expect(t.statusCode, t.body).toBe(201);
+    for (const m of ms) await finish(m.eventId, 1, 0);
+    const won = await wallet.balanceCents(p.id);
+    expect(won).toBeGreaterThan(0); // bonus-ticket winnings in the main balance
+    await give(400); // unused bonus money
+    await deposit(p.id, 10);
+    expect(await check(p.token)).toMatchObject({ bonusCents: 400, freeBetWinningsCents: 0, availableCents: won + 1000 });
+    const refused = await withdraw(p.token, 5);
+    expect(refused.json()).toMatchObject({ reason: 'withdrawal_terms', bonusCents: 400, forfeitCents: 0 });
+    expect(refused.json().message).toContain('Your bonus balance of $4.00 will be cancelled.');
+
+    const w = await withdraw(p.token, 5, { acceptTerms: true });
+    expect(w.statusCode, w.body).toBe(201);
+    expect(await wallet.balanceCents(p.id)).toBe(won + 500); // bonus-ticket winnings kept; $5 withdrawn
+    expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
+    expect(await check(p.token)).toMatchObject({ bonusCents: 0, freeBetWinningsCents: 0 });
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 

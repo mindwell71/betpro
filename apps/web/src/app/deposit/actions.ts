@@ -89,6 +89,8 @@ export interface WithdrawalCheck {
   freeBets: number;
   freeBetsCents: number;
   freeBetWinningsCents: number;
+  /** Bonus balance that a withdrawal cancels. */
+  bonusCents?: number;
   availableCents: number;
 }
 

@@ -458,7 +458,8 @@ export class PaymentsService {
     let freeBetIds: number[] = [];
     let freeBetsCents = 0;
     let winnings: { ticketId: number; cents: number }[] = [];
-    // Always: a withdrawal cancels unused free bets and takes back free-bet winnings since the last withdrawal.
+    // Always: a withdrawal cancels unused free bets and the bonus balance, and takes back what free-bet
+    // tickets won since the last withdrawal. (Bonus-ticket winnings stay withdrawable: owner's rule.)
     {
       const fb = await db.select({ id: freeBets.id, amountCents: freeBets.amountCents }).from(freeBets).where(and(eq(freeBets.userId, userId), eq(freeBets.status, 'available')));
       freeBetIds = fb.map((f) => f.id);
@@ -484,6 +485,8 @@ export class PaymentsService {
       }
     }
     const winningsCents = winnings.reduce((a, w) => a + w.cents, 0);
+    // All bonus money still in the bonus account (including unfinished deposit-bonus wagering).
+    const bonusCents = Math.max(0, await this.wallet.bonusBalanceCents(userId));
     // EcoCash deposits still being checked (and what was won with them) cannot be withdrawn yet.
     const [lk] = await db.execute<{ s: string }>(sql`select coalesce(sum(locked_cents), 0) as s from manual_deposits where user_id = ${userId} and status = 'pending'`);
     const lockedCents = Number(lk?.s ?? 0);
@@ -499,6 +502,7 @@ export class PaymentsService {
       freeBetsCents,
       winnings,
       winningsCents,
+      bonusCents,
       /** The most that can be asked for after free-bet winnings are taken back. */
       availableCents: Math.max(0, balanceCents - winningsCents - lockedCents),
     };
@@ -517,6 +521,7 @@ export class PaymentsService {
       freeBets: t.freeBetIds.length,
       freeBetsCents: t.freeBetsCents,
       freeBetWinningsCents: t.winningsCents,
+      bonusCents: t.bonusCents,
       lockedCents: t.lockedCents,
       availableCents: t.availableCents,
     };
@@ -540,20 +545,7 @@ export class PaymentsService {
     if (existing[0]) return this.withdrawalView(existing[0]);
     await this.fraud.assertNotFrozen(userId);
     if (await this.fraud.checkWithdrawal(userId, number.e164, amountCents)) throw frozenError();
-    // 100% deposit bonus rules: withdrawing before wagering is complete cancels the remaining bonus and its winnings.
-    const open = await this.bonus.wageringSummary(userId);
-    if (open.length && !input.cancelBonus) {
-      const bonusCents = open.reduce((a, g) => a + g.bonusCents, 0);
-      const winningsCents = open.reduce((a, g) => a + g.winningsCents, 0);
-      const leftCents = open.reduce((a, g) => a + Math.max(0, g.requiredCents - g.wageredCents), 0);
-      throw new ConflictException({
-        message: `Your bonus wagering is not complete (${formatUsd(leftCents)} left to bet). Withdrawing now cancels your ${[bonusCents ? `${formatUsd(bonusCents)} bonus` : '', winningsCents ? `${formatUsd(winningsCents)} bonus winnings` : ''].filter(Boolean).join(' and ') || 'bonus'}.`,
-        reason: 'active_bonus',
-        bonusCents,
-        winningsCents,
-        wageringLeftCents: leftCents,
-      });
-    }
+    // Bonuses are cancelled automatically with the withdrawal (below), in the same step.
     const [pending] = await this.db.select({ n: count() }).from(withdrawals).where(and(eq(withdrawals.userId, userId), eq(withdrawals.status, 'pending')));
     if (Number(pending!.n) >= MAX_PENDING_WITHDRAWALS) throw new ConflictException({ message: 'You already have withdrawals waiting for approval.', reason: 'too_many_pending' });
 
@@ -572,11 +564,12 @@ export class PaymentsService {
           message: `${formatUsd(terms.winningsCents)} of your balance was won with free bets and is taken back when you withdraw. You can withdraw up to ${formatUsd(terms.availableCents)}.`,
           reason: 'insufficient_funds',
         });
-      if ((feeCents > 0 || terms.freeBetIds.length > 0 || terms.winningsCents > 0) && !input.acceptTerms) {
+      if ((feeCents > 0 || terms.freeBetIds.length > 0 || terms.winningsCents > 0 || terms.bonusCents > 0) && !input.acceptTerms) {
         const parts: string[] = [];
         if (feeCents > 0)
           parts.push(`You received free bets and have bet ${formatUsd(terms.stakedCents)} of the ${formatUsd(terms.neededCents)} needed (${terms.turnoverBp / 100}% of your deposits), so this withdrawal has a ${terms.feeBp / 100}% fee of ${formatUsd(feeCents)}: you will receive ${formatUsd(amountCents - feeCents)}.`);
         if (terms.freeBetIds.length) parts.push(`Your ${terms.freeBetIds.length} unused free bet${terms.freeBetIds.length === 1 ? '' : 's'} (${formatUsd(terms.freeBetsCents)}) will be cancelled.`);
+        if (terms.bonusCents > 0) parts.push(`Your bonus balance of ${formatUsd(terms.bonusCents)} will be cancelled.`);
         if (terms.winningsCents > 0) parts.push(`${formatUsd(terms.winningsCents)} won with free bets will be taken back.`);
         throw new ConflictException({
           message: parts.join(' '),
@@ -587,6 +580,7 @@ export class PaymentsService {
           freeBets: terms.freeBetIds.length,
           freeBetsCents: terms.freeBetsCents,
           forfeitCents: terms.winningsCents,
+          bonusCents: terms.bonusCents,
         });
       }
       const account = await this.wallet.playerAccountId(userId, tx);
@@ -616,7 +610,10 @@ export class PaymentsService {
           ...(feeCents ? [{ accountId: await this.wallet.systemAccountId('house', tx), amountCents: feeCents }] : []),
         ],
       });
-      if (input.cancelBonus) await this.bonus.cancelWagering(tx, userId);
+      // Always: unfinished deposit-bonus wagering is closed and every cent of bonus money taken back.
+      await this.bonus.cancelWagering(tx, userId);
+      const bonusLeft = await this.bonus.spendableCents(tx, userId);
+      if (bonusLeft > 0) await this.bonus.takeBack(tx, { userId, amountCents: bonusLeft, reference: `wbonus:w${row!.id}`, reason: `withdrawal #${row!.id} requested` });
       return row!;
     }).catch((err) => {
       if (err instanceof BadRequestException) throw err;
