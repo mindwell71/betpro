@@ -45,8 +45,6 @@ function useGameSounds(round: Round | null, multiplier: number, myBets: Bet[], n
       const mine = myBetsRef.current.filter((b) => b.round === round?.id);
       const lost = mine.some((b) => b.status === 'active' || b.status === 'lost') && !mine.some((b) => b.status === 'cashed');
       if (lost) window.setTimeout(() => sound.sayLose(), 700);
-      // Flew away at 1.99x or lower: "Wapa ganda nzara!" just after the crash sound (after the loss line, if any).
-      if (Number(round?.crash_point ?? 0) > 0 && Number(round?.crash_point) < 2) window.setTimeout(() => sound.sayLowCrash(), 700);
     } else sound.stopEngine();
   }, [round?.status, round?.id]);
 

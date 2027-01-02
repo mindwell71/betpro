@@ -25,7 +25,8 @@ interface Ticket {
 }
 
 const STATUS_CLS = { open: 'bg-blue-100 text-blue-700', won: 'bg-green-100 text-green-800', lost: 'bg-red-100 text-red-700', void: 'bg-gray-100 text-gray-700', cashed_out: 'bg-amber-100 text-amber-800' } as const;
-const STATUSES = ['', 'open', 'won', 'lost', 'void', 'cashed_out'];
+const STATUSES = ['', 'open', 'won', 'lost', 'void', 'cashed_out', 'cancelled_free'];
+const STATUS_LABEL: Record<string, string> = { cancelled_free: 'Cancelled free bets' };
 /** The small circle for each match on a ticket. */
 const LEG_CLS: Record<string, string> = {
   won: 'bg-green-600 text-white',
@@ -60,7 +61,7 @@ export default async function BetsPage({ searchParams }: { searchParams: Promise
             href={`/bets?${new URLSearchParams({ ...(s && { status: s }), ...(userId && { player: userId }) })}`}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold capitalize ${s === status ? 'bg-brand-600 text-white' : 'bg-white ring-1 ring-line'}`}
           >
-            {s ? s.replace('_', ' ') : 'All'}
+            {s ? (STATUS_LABEL[s] ?? s.replace('_', ' ')) : 'All'}
           </Link>
         ))}
       </nav>

@@ -61,24 +61,77 @@ function drawPlaneImage(ctx: CanvasRenderingContext2D, img: HTMLImageElement, ti
   ctx.restore();
 }
 
-/** A big two-blade propeller for the waiting screen. */
-function drawPropeller(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, angle: number) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.fillStyle = RED;
-  for (const dir of [1, -1]) {
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(r * 0.35 * dir, -r * 0.18, r * dir, -r * 0.08);
-    ctx.quadraticCurveTo(r * 1.04 * dir, 0, r * dir, r * 0.08);
-    ctx.quadraticCurveTo(r * 0.35 * dir, r * 0.18, 0, 0);
-    ctx.fill();
+/**
+ * The waiting screen between rounds: drifting stars, a radar sweep, pulse rings every second and a
+ * countdown ring that drains as betting time runs out (red to orange, glowing).
+ */
+function drawWaiting(
+  ctx: CanvasRenderingContext2D, w: number, h: number, t: number, progress: number, leftMs: number,
+  stars: { x: number; y: number; z: number }[], dt: number,
+) {
+  // Deep background with a soft red glow in the middle.
+  const bg = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * 0.7);
+  bg.addColorStop(0, '#2a0713');
+  bg.addColorStop(0.55, '#10040a');
+  bg.addColorStop(1, '#050306');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Stars drifting left, faster when nearer.
+  for (const s of stars) {
+    s.x -= dt * 0.03 * s.z;
+    if (s.x < 0) { s.x = 1; s.y = Math.random(); }
+    ctx.fillStyle = `rgba(255,255,255,${0.15 + s.z * 0.45})`;
+    ctx.fillRect(s.x * w, s.y * h, s.z * 1.8, s.z * 1.8);
   }
-  ctx.fillStyle = '#ff2b5e';
-  ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
+
+  const r = Math.min(w, h) * 0.3;
+  const cx = w / 2, cy = h / 2;
+
+  // Radar grid and sweep.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 1;
+  for (const k of [0.45, 0.75, 1.25, 1.6]) { ctx.beginPath(); ctx.arc(cx, cy, r * k, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(cx - r * 1.7, cy); ctx.lineTo(cx + r * 1.7, cy); ctx.moveTo(cx, cy - r * 1.7); ctx.lineTo(cx, cy + r * 1.7); ctx.stroke();
+  const sweep = (t / 1400) % (Math.PI * 2);
+  for (let i = 0; i < 24; i++) {
+    const a0 = sweep - (i / 24) * 0.9;
+    ctx.fillStyle = `rgba(229,5,57,${0.16 * (1 - i / 24)})`;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r * 1.6, a0 - 0.04, a0); ctx.closePath(); ctx.fill();
+  }
   ctx.restore();
+
+  // A pulse ring every second.
+  const phase = (t % 1000) / 1000;
+  ctx.strokeStyle = `rgba(255,90,110,${0.5 * (1 - phase)})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, r * (1 + phase * 0.7), 0, Math.PI * 2); ctx.stroke();
+
+  // Countdown ring: the track, then what is left, glowing.
+  ctx.lineCap = 'round';
+  ctx.lineWidth = Math.max(6, r * 0.09);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  if (progress > 0) {
+    const start = -Math.PI / 2;
+    const end = start + progress * Math.PI * 2;
+    const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    grad.addColorStop(0, '#ff9f1c');
+    grad.addColorStop(1, '#e50539');
+    ctx.save();
+    ctx.shadowColor = leftMs < 1000 ? 'rgba(255,159,28,0.9)' : 'rgba(229,5,57,0.85)';
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = grad;
+    ctx.beginPath(); ctx.arc(cx, cy, r, start, end); ctx.stroke();
+    // A bright dot at the ring's moving end.
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(cx + Math.cos(end) * r, cy + Math.sin(end) * r, ctx.lineWidth * 0.42, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.lineCap = 'butt';
 }
+
 
 /** Multiplier colour bands, as in the history strip: blue, purple, pink. */
 function bandColor(m: number): [number, number, number] {
@@ -119,6 +172,8 @@ export function FlightScene({ round, rate, bettingSeconds, now, name }: {
     let crashId = 0;
     let lastT = 0;
     let rayAngle = 0;
+    // Drifting stars for the waiting screen (positions as fractions of the scene).
+    const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random() * 0.7 }));
     let glow: [number, number, number] = [52, 180, 255];
 
     const frame = () => {
@@ -282,17 +337,9 @@ export function FlightScene({ round, rate, bettingSeconds, now, name }: {
       } else if (r && r.status === 'betting') {
         const left = Math.max(0, Date.parse(r.betting_ends_at) - t);
         progress = Math.min(1, left / Math.max(1, bettingSeconds * 1000));
-        const pr = Math.min(46, h / 7.5);
-        const cx = w / 2, cy = h / 2 - pr - 34;
-        // Spinning blur disc behind the propeller.
-        const disc = ctx.createRadialGradient(cx, cy, pr * 0.2, cx, cy, pr * 1.15);
-        disc.addColorStop(0, 'rgba(229,5,57,0.25)');
-        disc.addColorStop(1, 'rgba(229,5,57,0)');
-        ctx.fillStyle = disc;
-        ctx.beginPath(); ctx.arc(cx, cy, pr * 1.15, 0, Math.PI * 2); ctx.fill();
-        drawPropeller(ctx, cx, cy, pr, (t / 70) % (Math.PI * 2));
-        big = 'Waiting for next round';
-        small = `${(left / 1000).toFixed(1)}s`;
+        drawWaiting(ctx, w, h, t, progress, left, stars, dt);
+        big = left < 1000 ? 'Get ready!' : 'Next round starts in';
+        small = (left / 1000).toFixed(1);
         tone = 'wait';
       } else {
         big = 'Connecting…';
@@ -318,18 +365,21 @@ export function FlightScene({ round, rate, bettingSeconds, now, name }: {
           <p className="mb-1 animate-[jet-pop_0.35s_ease-out] text-xl font-extrabold uppercase tracking-[0.12em] text-white sm:text-3xl">{label.small}</p>
         )}
         {label.tone === 'wait' ? (
-          <div className="mt-28 w-64 max-w-[76%]">
+          <div className="flex flex-col items-center">
+            <span className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-[#123405]/90 px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#4ade80] ring-1 ring-[#427f00]">
+              <span className="size-2 animate-pulse rounded-full bg-[#4ade80] shadow-[0_0_8px_#4ade80]" /> Bets open
+            </span>
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.25em] text-white/60 sm:text-xs">{label.big}</p>
+            <p className="text-5xl font-black tabular-nums text-white [text-shadow:0_0_24px_rgba(229,5,57,0.65)] sm:text-7xl" data-testid="countdown">
+              {label.small}
+              <span className="ml-1 text-xl font-extrabold text-white/60 sm:text-2xl">s</span>
+            </p>
             {name && (
-              <p className="mb-2 leading-none">
-                {rest.length > 0 && <span className="block text-[10px] font-extrabold uppercase tracking-[0.25em] text-white/70">{brand}</span>}
-                <span className="text-3xl font-black italic text-[#e50539] [text-shadow:0_2px_14px_rgba(229,5,57,0.5)]">{rest.length ? rest.join(' ') : brand}</span>
+              <p className="mt-1 leading-none">
+                {rest.length > 0 && <span className="mr-1 text-[10px] font-extrabold uppercase tracking-[0.25em] text-white/60">{brand}</span>}
+                <span className="text-lg font-black italic text-[#ff3b63] [text-shadow:0_2px_14px_rgba(229,5,57,0.5)]">{rest.length ? rest.join(' ') : brand}</span>
               </p>
             )}
-            <p className="mb-3 text-xs font-extrabold uppercase tracking-[0.2em] text-white/90">{label.big}</p>
-            <div className="h-2 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-[#ff2b5e] to-[#e50539] shadow-[0_0_12px_rgba(229,5,57,0.8)]" style={{ width: `${label.progress * 100}%` }} />
-            </div>
-            <p className="mt-2 text-xs font-bold tabular-nums text-white/60">{label.small}</p>
           </div>
         ) : (
           <p

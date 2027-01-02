@@ -14,6 +14,5 @@ rights to.
 | `sounds/cashout.mp3` | The player cashes out |
 | `sounds/bet.mp3` | A bet is placed or cancelled |
 | `sounds/sweet.mp3` | The plane passes 2.00x |
-| `sounds/wapa-ganda-nzara.mp3` | Voice: the round flew away at 1.99x or lower |
 | `sounds/you-win.mp3` | Voice: the player cashed out |
 | `sounds/you-lose.mp3` | Voice: the plane flew away with the player's bet |

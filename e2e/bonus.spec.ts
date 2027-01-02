@@ -134,9 +134,9 @@ test('deposit bonus: no wagering; asking for a withdrawal cancels the bonus bala
   await page.goto('/deposit?tab=withdraw');
   await expect(page.getByRole('alert').filter({ hasText: 'You have an active bonus' })).toHaveCount(0);
   await page.getByLabel('Amount (USD)').fill('5');
-  // The player is told the bonus goes, and confirms.
-  await expect(page.getByTestId('withdraw-bonus-cancel')).toContainText('bonus balance of $10.00 will be cancelled');
-  await page.getByRole('checkbox', { name: 'I understand and want to withdraw' }).check();
+  // A red note, no tick box: the bonus goes with the withdrawal.
+  await expect(page.getByTestId('withdraw-red-note')).toContainText('A withdrawal cancels your $10.00 bonus balance');
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Submit' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Waiting for approval' })).toBeVisible();
   await page.goto('/bonuses');

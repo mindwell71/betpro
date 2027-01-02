@@ -595,7 +595,9 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
   const feeCents = check && check.feePercent > 0 ? Math.round((cents * check.feePercent) / 100) : 0;
   const availableCents = check ? Math.min(balanceCents, check.availableCents) : balanceCents;
   const bonusToCancel = Math.max(check?.bonusCents ?? 0, bonusCents + winningsCents);
-  const termsApply = !!check && (check.feePercent > 0 || check.freeBets > 0 || check.freeBetWinningsCents > 0 || bonusToCancel > 0);
+  // Free bets and bonus money are cancelled automatically with a withdrawal (the player is notified
+  // afterwards); only a withdrawal fee would need accepting first.
+  const termsApply = !!check && check.feePercent > 0;
   const problem =
     name.trim().length < 3
       ? 'Enter your full name'
@@ -683,6 +685,15 @@ function WithdrawTab({ options, balanceCents, phone, fullName, initial, onDone, 
             </div>
             <input id="withdraw-amount" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))} inputMode="decimal" placeholder="0.00" className={`${inputCls} text-2xl font-bold tabular-nums`} />
           </div>
+          {check && (bonusToCancel > 0 || check.freeBets > 0 || check.freeBetWinningsCents > 0) && (
+            <p className="text-sm font-bold text-red-600" data-testid="withdraw-red-note">
+              A withdrawal cancels {[
+                bonusToCancel > 0 ? `your ${formatUsd(bonusToCancel)} bonus balance` : '',
+                check.freeBets > 0 ? `your ${check.freeBets} free bet${check.freeBets === 1 ? '' : 's'}` : '',
+                check.freeBetWinningsCents > 0 ? `${formatUsd(check.freeBetWinningsCents)} won with free bets or bonus money` : '',
+              ].filter(Boolean).join(', ')}, and any open tickets paid with a free bet or bonus money.
+            </p>
+          )}
           {termsApply && check && (
             <div role="alert" data-testid="withdraw-terms" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
               <p className="font-bold">Before you withdraw</p>

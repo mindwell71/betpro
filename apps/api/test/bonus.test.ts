@@ -363,7 +363,8 @@ describe('deposit bonus: no wagering', () => {
     expect(await wallet.balanceCents(p.id)).toBe(4000 + 7000);
     const [won] = await handle.sql`select body from notifications where user_id = ${p.id} and kind = 'ticket_won'`;
     expect(won!.body).toBe('$70.00 has been added to your balance.');
-    // Withdraw deposit + winnings with no bonus warning.
+    // More than 10 hours after the bonus: its ticket winnings stay withdrawable.
+    await handle.sql`update bonus_grants set created_at = now() - interval '11 hours' where user_id = ${p.id}`;
     const w = await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 110, clientRequestId: rid(), acceptTerms: true } });
     expect(w.statusCode).toBe(201);
     expect(await wallet.balanceCents(p.id)).toBe(0);
@@ -401,6 +402,7 @@ describe('deposit bonus: no wagering', () => {
     await placeBonus(p.token, t.legs, 5);
     await finishAll(t.ms, 1, 0);
     expect(await wallet.balanceCents(p.id)).toBe(3500);
+    await handle.sql`update bonus_grants set created_at = now() - interval '11 hours' where user_id = ${p.id}`;
     expect((await req('POST', '/api/v1/payments/withdrawals', { token: p.token, body: { fullName: 'Test Player', ecocash: '0771234567', amountUsd: 5, clientRequestId: rid() } })).statusCode).toBe(201);
   });
 });

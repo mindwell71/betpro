@@ -32,7 +32,8 @@ const placeSchema = z.object({
 });
 
 const listSchema = z.object({
-  status: z.enum(['open', 'won', 'lost', 'void', 'cashed_out']).optional(),
+  /** cancelled_free: free-bet and bonus tickets cancelled because the player asked for a withdrawal. */
+  status: z.enum(['open', 'won', 'lost', 'void', 'cashed_out', 'cancelled_free']).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

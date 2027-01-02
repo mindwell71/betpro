@@ -544,12 +544,11 @@ describe('withdrawal fee and free bets', () => {
     await place(p.token, [{ selectionId: m2.home.id, odds: 2 }], 5);
     expect(await check(p.token)).toMatchObject({ feePercent: 0, freeBets: 1, freeBetsCents: 300, freeBetWinningsCents: 500, availableCents: 500 });
     expect((await withdraw(p.token, 6, { acceptTerms: true })).json()).toMatchObject({ reason: 'insufficient_funds' });
-    const refused = await withdraw(p.token, 5);
-    expect(refused.json()).toMatchObject({ reason: 'withdrawal_terms', feeCents: 0, freeBets: 1, forfeitCents: 500 });
-    expect(refused.json().message).toBe('Your 1 unused free bet ($3.00) will be cancelled. $5.00 won with free bets will be taken back.');
-
-    const w = await withdraw(p.token, 5, { acceptTerms: true });
+    // No question first: it all happens with the request, and the player is notified.
+    const w = await withdraw(p.token, 5);
     expect(w.json()).toMatchObject({ amountCents: 500, feeCents: 0, forfeitedCents: 500 });
+    const notes = await handle.sql`select title from notifications where user_id = ${p.id} and kind = 'bonus' order by id`;
+    expect(notes.map((n) => n.title)).toEqual(['Free bets cancelled', 'Bonus money taken back']);
     expect(await wallet.balanceCents(p.id)).toBe(0);
     const [left] = await handle.sql`select status from free_bets where id = ${unused}`;
     expect(left!.status).toBe('cancelled');
@@ -558,29 +557,63 @@ describe('withdrawal fee and free bets', () => {
     expect(await wallet.ledgerIsBalanced()).toBe(true);
   });
 
-  it('withdrawing cancels the bonus balance automatically; bonus-ticket winnings stay withdrawable', async () => {
+  it('withdrawing within 10 hours of a bonus takes back the bonus, bonus-ticket winnings and open bonus tickets, then notifies', async () => {
     const p = await player('+263771700006');
     const give = (cents: number) => handle.db.transaction((tx) => app.get(BonusService).credit(tx, { userId: p.id, amountCents: cents, source: 'Promotion: test', reference: `test:${rid()}`, expiresAt: new Date(Date.now() + 86_400_000) }));
+    const bonusTicket = async (tag: string, stake: number) => {
+      const ms = [await match(`${tag}A`), await match(`${tag}B`), await match(`${tag}C`)];
+      const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), stake, clientRequestId: rid(), useBonus: true } });
+      expect(t.statusCode, t.body).toBe(201);
+      return { ms, id: t.json().id as number };
+    };
     await give(1000);
-    const ms = [await match('BA'), await match('BB'), await match('BC')];
-    const t = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), stake: 10, clientRequestId: rid(), useBonus: true } });
-    expect(t.statusCode, t.body).toBe(201);
-    for (const m of ms) await finish(m.eventId, 1, 0);
-    const won = await wallet.balanceCents(p.id);
-    expect(won).toBeGreaterThan(0); // bonus-ticket winnings in the main balance
+    const won = await bonusTicket('W', 10);
+    for (const m of won.ms) await finish(m.eventId, 1, 0);
+    const winnings = await wallet.balanceCents(p.id);
+    expect(winnings).toBeGreaterThan(0);
+    await give(300);
+    const open = await bonusTicket('O', 3); // still open when the player withdraws
     await give(400); // unused bonus money
+    // A used free bet on a ticket that is still open.
+    const [fb] = await handle.db.insert(freeBets).values({ userId: p.id, amountCents: 200, expiresAt: new Date(Date.now() + 86_400_000), source: 'Promotion: test' }).returning({ id: freeBets.id });
+    const fm = await match('FO');
+    const ft = await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: [{ selectionId: fm.home.id, odds: 2 }], stake: 2, freeBetId: fb!.id, clientRequestId: rid() } });
+    expect(ft.statusCode, ft.body).toBe(201);
     await deposit(p.id, 10);
-    expect(await check(p.token)).toMatchObject({ bonusCents: 400, freeBetWinningsCents: 0, availableCents: won + 1000 });
-    const refused = await withdraw(p.token, 5);
-    expect(refused.json()).toMatchObject({ reason: 'withdrawal_terms', bonusCents: 400, forfeitCents: 0 });
-    expect(refused.json().message).toContain('Your bonus balance of $4.00 will be cancelled.');
+    expect(await check(p.token)).toMatchObject({ bonusCents: 400, freeBetWinningsCents: winnings, availableCents: 1000 });
 
-    const w = await withdraw(p.token, 5, { acceptTerms: true });
+    const w = await withdraw(p.token, 5);
     expect(w.statusCode, w.body).toBe(201);
-    expect(await wallet.balanceCents(p.id)).toBe(won + 500); // bonus-ticket winnings kept; $5 withdrawn
+    expect(await wallet.balanceCents(p.id)).toBe(500); // $10 deposit − $5; bonus winnings taken back
     expect(await wallet.bonusBalanceCents(p.id)).toBe(0);
-    expect(await check(p.token)).toMatchObject({ bonusCents: 0, freeBetWinningsCents: 0 });
+    const [t] = await handle.sql`select status, payout_cents, void_reason from tickets where id = ${open.id}`;
+    expect(t).toMatchObject({ status: 'void', payout_cents: '0' });
+    expect(t!.void_reason).toContain('withdrawal');
+    // The cancelled ticket can no longer pay out.
+    for (const m of open.ms) await finish(m.eventId, 1, 0);
+    expect(await wallet.balanceCents(p.id)).toBe(500);
+    const [note] = await handle.sql`select title, body from notifications where user_id = ${p.id} and kind = 'bonus'`;
+    expect(note).toMatchObject({ title: 'Bonus money taken back' });
+    expect(note!.body).toContain('2 open tickets paid with a free bet or bonus money were cancelled');
+    const [usedFb] = await handle.sql`select status from free_bets where id = ${fb!.id}`;
+    expect(usedFb!.status).toBe('cancelled');
+    // "Cancelled free bets" in the player's bets list.
+    const cancelled = (await req('GET', '/api/v1/tickets?status=cancelled_free', { token: p.token })).json();
+    expect(cancelled.data.map((x: { id: number }) => x.id).sort()).toEqual([open.id, ft.json().id].sort());
     expect(await wallet.ledgerIsBalanced()).toBe(true);
+  });
+
+  it('more than 10 hours after the bonus, bonus-ticket winnings stay withdrawable (the bonus balance is still taken back)', async () => {
+    const p = await player('+263771700007');
+    await handle.db.transaction((tx) => app.get(BonusService).credit(tx, { userId: p.id, amountCents: 1000, source: 'Promotion: test', reference: `test:${rid()}`, expiresAt: new Date(Date.now() + 86_400_000) }));
+    const ms = [await match('LA'), await match('LB'), await match('LC')];
+    expect((await req('POST', '/api/v1/tickets', { token: p.token, body: { selections: ms.map((m) => ({ selectionId: m.home.id, odds: 2 })), stake: 10, clientRequestId: rid(), useBonus: true } })).statusCode).toBe(201);
+    for (const m of ms) await finish(m.eventId, 1, 0);
+    const winnings = await wallet.balanceCents(p.id);
+    await handle.sql`update bonus_grants set created_at = now() - interval '11 hours' where user_id = ${p.id}`;
+    expect(await check(p.token)).toMatchObject({ freeBetWinningsCents: 0, availableCents: winnings });
+    expect((await withdraw(p.token, 5)).statusCode).toBe(201);
+    expect(await wallet.balanceCents(p.id)).toBe(winnings - 500);
   });
 
   it('free-bet winnings already lost are only taken back up to the balance', async () => {

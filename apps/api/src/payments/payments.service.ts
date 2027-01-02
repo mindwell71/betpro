@@ -32,6 +32,8 @@ const CLOSED_NOTE = 'If you already entered your PIN, the money will still be ad
 const LATE_CHECK_FOR_MS = 2 * 3_600_000;
 const LATE_CHECK_EVERY_MS = 120_000;
 
+/** Withdrawing this soon after a bonus or free bet also takes back bonus-ticket winnings. */
+const BONUS_WINDOW_MS = 10 * 3600_000;
 const MAX_PENDING_WITHDRAWALS = 3;
 
 type WithdrawalRow = typeof withdrawals.$inferSelect;
@@ -455,11 +457,20 @@ export class PaymentsService {
     // No withdrawal fee is ever charged, so there is no amount to bet first.
     const neededCents = 0;
 
+    // Withdrawing within 10 hours of the latest bonus or free bet takes back bonus-ticket winnings too.
+    const [recent] = await db.execute<{ at: string | null }>(sql`
+      select greatest(
+        (select max(created_at) from bonus_grants where user_id = ${userId} and parent_grant_id is null),
+        (select max(created_at) from free_bets where user_id = ${userId})
+      ) as at`);
+    const recentBonus = recent?.at ? Date.now() - new Date(recent.at).getTime() < BONUS_WINDOW_MS : false;
+
     let freeBetIds: number[] = [];
     let freeBetsCents = 0;
     let winnings: { ticketId: number; cents: number }[] = [];
-    // Always: a withdrawal cancels unused free bets and the bonus balance, and takes back what free-bet
-    // tickets won since the last withdrawal. (Bonus-ticket winnings stay withdrawable: owner's rule.)
+    // Always: a withdrawal cancels unused free bets, the bonus balance and open free-bet/bonus tickets,
+    // and takes back what free-bet tickets won since the last withdrawal (and bonus tickets too, within
+    // 10 hours of the latest bonus or free bet).
     {
       const fb = await db.select({ id: freeBets.id, amountCents: freeBets.amountCents }).from(freeBets).where(and(eq(freeBets.userId, userId), eq(freeBets.status, 'available')));
       freeBetIds = fb.map((f) => f.id);
@@ -473,7 +484,7 @@ export class PaymentsService {
           from ledger_entries e join ledger_transactions lt on lt.id = e.transaction_id
           where e.account_id = ${account} and e.created_at > ${since} and lt.reference ~ '^[a-z]+:ticket:[0-9]+(:|$)'
         ) x join tickets t on t.id = x.ticket_id
-        where t.user_id = ${userId} and t.free_bet_id is not null
+        where t.user_id = ${userId} and (t.free_bet_id is not null or (${recentBonus} and t.bonus_stake))
         group by t.id having sum(x.amount_cents) > 0
         order by t.id`);
       let room = Math.max(0, balanceCents);
@@ -487,6 +498,8 @@ export class PaymentsService {
     const winningsCents = winnings.reduce((a, w) => a + w.cents, 0);
     // All bonus money still in the bonus account (including unfinished deposit-bonus wagering).
     const bonusCents = Math.max(0, await this.wallet.bonusBalanceCents(userId));
+    const [ot] = await db.execute<{ n: string }>(sql`select count(*) as n from tickets where user_id = ${userId} and status = 'open' and (free_bet_id is not null or bonus_stake)`);
+    const openBonusTickets = Number(ot?.n ?? 0);
     // EcoCash deposits still being checked (and what was won with them) cannot be withdrawn yet.
     const [lk] = await db.execute<{ s: string }>(sql`select coalesce(sum(locked_cents), 0) as s from manual_deposits where user_id = ${userId} and status = 'pending'`);
     const lockedCents = Number(lk?.s ?? 0);
@@ -503,6 +516,8 @@ export class PaymentsService {
       winnings,
       winningsCents,
       bonusCents,
+      openBonusTickets,
+      recentBonus,
       /** The most that can be asked for after free-bet winnings are taken back. */
       availableCents: Math.max(0, balanceCents - winningsCents - lockedCents),
     };
@@ -564,7 +579,7 @@ export class PaymentsService {
           message: `${formatUsd(terms.winningsCents)} of your balance was won with free bets and is taken back when you withdraw. You can withdraw up to ${formatUsd(terms.availableCents)}.`,
           reason: 'insufficient_funds',
         });
-      if ((feeCents > 0 || terms.freeBetIds.length > 0 || terms.winningsCents > 0 || terms.bonusCents > 0) && !input.acceptTerms) {
+      if (feeCents > 0 && !input.acceptTerms) {
         const parts: string[] = [];
         if (feeCents > 0)
           parts.push(`You received free bets and have bet ${formatUsd(terms.stakedCents)} of the ${formatUsd(terms.neededCents)} needed (${terms.turnoverBp / 100}% of your deposits), so this withdrawal has a ${terms.feeBp / 100}% fee of ${formatUsd(feeCents)}: you will receive ${formatUsd(amountCents - feeCents)}.`);
@@ -611,16 +626,42 @@ export class PaymentsService {
         ],
       });
       // Always: unfinished deposit-bonus wagering is closed and every cent of bonus money taken back.
-      await this.bonus.cancelWagering(tx, userId);
+      const wag = await this.bonus.cancelWagering(tx, userId);
       const bonusLeft = await this.bonus.spendableCents(tx, userId);
-      if (bonusLeft > 0) await this.bonus.takeBack(tx, { userId, amountCents: bonusLeft, reference: `wbonus:w${row!.id}`, reason: `withdrawal #${row!.id} requested` });
-      return row!;
+      const bonusTaken = wag.bonusCents + wag.winningsCents + (bonusLeft > 0 ? await this.bonus.takeBack(tx, { userId, amountCents: bonusLeft, reference: `wbonus:w${row!.id}`, reason: `withdrawal #${row!.id} requested` }) : 0);
+      // Open tickets paid with a free bet or bonus money are cancelled: they can no longer win.
+      const voided = await tx.execute<{ id: number; free_bet_id: number | null }>(sql`
+        update tickets set status = 'void', payout_cents = 0, settled_at = now(), void_reason = ${`Cancelled: withdrawal #${row!.id} requested`}
+        where user_id = ${userId} and status = 'open' and (free_bet_id is not null or bonus_stake)
+        returning id, free_bet_id`);
+      // Their free bets are marked cancelled too (not "used").
+      const fbIds = voided.map((v) => Number((v as { free_bet_id: number | null }).free_bet_id)).filter((x) => x > 0);
+      if (fbIds.length) await tx.update(freeBets).set({ status: 'cancelled' }).where(inArray(freeBets.id, fbIds));
+      return Object.assign(row!, { _forfeit: { freeBets: terms.freeBetIds.length, freeBetsCents: terms.freeBetsCents, winningsCents: terms.winningsCents, bonusCents: bonusTaken, tickets: voided.length } });
     }).catch((err) => {
       if (err instanceof BadRequestException) throw err;
       if (err?.response?.reason === 'insufficient_funds') throw new BadRequestException({ message: 'Your balance is too low for this withdrawal.', reason: 'insufficient_funds' });
       throw err;
     });
     this.logger.log(`Withdrawal #${w.id} requested: ${amountCents}c`);
+    // Tell the player what the withdrawal cancelled (it happens automatically, with no question first).
+    const f = (w as typeof w & { _forfeit?: { freeBets: number; freeBetsCents: number; winningsCents: number; bonusCents: number; tickets: number } })._forfeit;
+    if (f) {
+      if (f.freeBets > 0)
+        await this.notifications.notifyUser(userId, 'bonus', 'Free bets cancelled', `You asked for a withdrawal, so your ${f.freeBets} unused free bet${f.freeBets === 1 ? '' : 's'} (${formatUsd(f.freeBetsCents)}) ${f.freeBets === 1 ? 'was' : 'were'} cancelled.`, '/bonuses');
+      const taken = f.bonusCents + f.winningsCents;
+      if (taken > 0 || f.tickets > 0)
+        await this.notifications.notifyUser(
+          userId,
+          'bonus',
+          'Bonus money taken back',
+          [
+            taken > 0 ? `You asked for a withdrawal, so ${formatUsd(taken)} of bonus money and winnings from free bets or bonus money was taken back.` : 'You asked for a withdrawal.',
+            f.tickets > 0 ? `${f.tickets} open ticket${f.tickets === 1 ? '' : 's'} paid with a free bet or bonus money ${f.tickets === 1 ? 'was' : 'were'} cancelled.` : '',
+          ].filter(Boolean).join(' '),
+          '/bonuses',
+        );
+    }
     return this.withdrawalView(w);
   }
 

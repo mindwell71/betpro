@@ -116,7 +116,9 @@ const STATUS = {
 
 /** `canDelete`: the player's own My bets (settled tickets get a Delete button). */
 export function TicketCard({ t, canDelete = false }: { t: TicketView; canDelete?: boolean }) {
-  const s = STATUS[t.status];
+  // Free-bet / bonus tickets cancelled by a withdrawal: nothing is refunded.
+  const cancelledFree = t.status === 'void' && /^Cancelled: withdrawal/.test(t.voidReason ?? '');
+  const s = cancelledFree ? { label: 'Cancelled (withdrawal)', cls: 'bg-red-50 text-red-700' } : STATUS[t.status];
   const gs = groups(t.selections);
   const settled = t.status !== 'open';
   const refund = t.status === 'lost' && t.refundCents ? t.refundCents : 0;

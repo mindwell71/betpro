@@ -14,6 +14,7 @@ const TABS = [
   { key: 'won', label: 'Won' },
   { key: 'lost', label: 'Lost' },
   { key: 'cashed_out', label: 'Cashed out' },
+  { key: 'cancelled_free', label: 'Cancelled free bets' },
   { key: 'casino', label: 'Casino' },
 ] as const;
 
