@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config';
 import { hashPassword } from '../src/common/password';
 import { WalletService } from '../src/wallet/wallet.service';
 import { SecretsService } from '../src/secrets/secrets.service';
-import { CasinoService, amountToCents, belongsTo, collectionOf, gameName, maskWinner } from '../src/casino/casino.service';
+import { CasinoService, amountToCents, belongsTo, collectionOf, gameName, maskWinner, pickFeatured } from '../src/casino/casino.service';
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://betpro:betpro@localhost:5432/betpro_test';
 const SECRET = 'whsec_test_0123456789abcdef';
@@ -128,6 +128,17 @@ describe('HZURA casino', () => {
     expect(belongsTo(g('Sweet Bonanza', 'CASINO/SLOT'), 'roulette')).toBe(false);
     // Crash and fast games stay in their own group only.
     expect(belongsTo(g('Aviator'), 'fast')).toBe(false);
+  });
+
+  it('a site button opens the exact game, preferring one with a picture (Navigator from any provider)', () => {
+    const n = (id: string, name: string, image: string | null, providerId = 'x', providerName = 'X') => ({ id, name, image, providerId, providerName });
+    const noPic = n('A-nav', 'Navigator', null);
+    const pic = n('B-nav', 'Navigator', 'https://cdn.hzura.test/nav.png', 'solidicon', 'Solidicon');
+    const deluxe = n('C-nav', 'Navigator Deluxe', 'https://cdn.hzura.test/deluxe.png');
+    expect(pickFeatured([deluxe, noPic, pic], 'navigator')?.id).toBe('B-nav');
+    expect(pickFeatured([deluxe, noPic], 'navigator')?.id).toBe('A-nav'); // exact name still wins
+    expect(pickFeatured([deluxe], 'navigator')?.id).toBe('C-nav');
+    expect(pickFeatured([n('S', 'Aviator', 'https://cdn.hzura.test/s.png', 'spribe', 'Spribe')], 'aviator')).toBeNull();
   });
 
   it('lists providers and games, and launches demo for anyone and real money for players only', async () => {

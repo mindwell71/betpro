@@ -184,6 +184,18 @@ export const FEATURED = {
 } as const;
 export type FeaturedGame = keyof typeof FEATURED;
 
+/**
+ * Which catalogue game a site button opens: an exact name before a longer one ("Navigator Deluxe"),
+ * and, among those, one with a picture first, so the button shows the game's own picture.
+ */
+export function pickFeatured<G extends { name: string; image: string | null; providerId: string; providerName: string }>(games: G[], key: FeaturedGame): G | null {
+  const spec = FEATURED[key];
+  const ok = games.filter((g) => !spec.provider || spec.provider.test(`${g.providerId} ${g.providerName}`));
+  const exact = ok.filter((g) => spec.exact.test(g.name.trim()));
+  const loose = ok.filter((g) => spec.loose.test(g.name));
+  return exact.find((g) => g.image) ?? exact[0] ?? loose.find((g) => g.image) ?? loose[0] ?? null;
+}
+
 /** Casino limits the owner sets: the biggest bet allowed on Aviator (0 = no limit). */
 export interface CasinoLimits {
   aviatorMaxBetCents: number;
@@ -317,11 +329,9 @@ export class CasinoService {
    */
   async featured(key: FeaturedGame): Promise<HzuraGame | null> {
     if (!this.client()) return null;
-    const spec = FEATURED[key];
     try {
-      const { games } = await this.games({ search: spec.search });
-      const ok = games.filter((g) => !spec.provider || spec.provider.test(`${g.providerId} ${g.providerName}`));
-      return ok.find((g) => spec.exact.test(g.name.trim())) ?? ok.find((g) => spec.loose.test(g.name)) ?? null;
+      const { games } = await this.games({ search: FEATURED[key].search });
+      return pickFeatured(games, key);
     } catch {
       return null;
     }
