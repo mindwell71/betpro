@@ -34,6 +34,13 @@ The house edge applies from the next round, and each round publishes the edge it
 First in Casino → Crash & flying games (next to Aviator Studio's Aviator), and on the
 Aviator page. It opens full screen like the other casino games.
 
+Its buttons show the game's own plane (`apps/web/public/aviator/plane.png`, a copy of
+`aviator/frontend/src/assets/plane.png`): in the top row of the home page and on its Casino card.
+
+| Home page, top row | Casino, Crash & flying games |
+|---|---|
+| ![Our Aviator first in the top row](screenshots/own-aviator-home.png) | ![Our Aviator card](screenshots/own-aviator-casino.png) |
+
 ## Sounds
 
 - When the plane passes **2.00x**, a short sweet tune plays.

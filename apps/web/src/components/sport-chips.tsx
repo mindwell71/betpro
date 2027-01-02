@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useNavTarget } from '@/lib/nav-target';
-import { MonitorPlay, Plane, Zap } from 'lucide-react';
+import { MonitorPlay, Zap } from 'lucide-react';
 import { AviatorIcon, NavigatorIcon } from './aviator-icon';
+import { OWN_AVIATOR_PLANE } from './own-aviator-card';
 import type { Sport } from '@betpro/shared';
 import { sportEmoji } from '@/lib/sports';
 
@@ -33,8 +34,9 @@ export function SportChips({ sports, active: current, ownAviator = null }: { spo
         {ownAviator && (
           <li className="shrink-0">
             <Link href={`/casino/play/BPS-aviator?name=${encodeURIComponent(ownAviator)}`} className="group flex w-[4.5rem] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center" data-testid="own-aviator-chip">
-              <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-[#ff3b63] to-[#9f0a1f] text-white shadow-sm shadow-red-900/30 ring-2 ring-go-600 transition group-hover:opacity-90" aria-hidden>
-                <Plane className="size-5 -rotate-45" />
+              <span className="grid size-11 place-items-center overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_50%_120%,#9f1239_0%,#1a0508_60%,#07070a_100%)] shadow-sm shadow-red-900/30 ring-2 ring-go-600 transition group-hover:opacity-90" aria-hidden>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={OWN_AVIATOR_PLANE} alt="" data-testid="own-aviator-chip-plane" className="w-[88%]" />
               </span>
               <span className="line-clamp-2 w-full text-[10px] font-bold leading-[1.1] text-red-600">{ownAviator}</span>
             </Link>
